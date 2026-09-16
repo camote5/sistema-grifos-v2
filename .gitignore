@@ -1,0 +1,38 @@
+# --- General ---
+.DS_Store
+*.log
+.env
+.env.local
+.idea/
+.vscode/
+*.iml
+
+# --- Java / Spring Boot (api/) ---
+target/
+build/
+!**/src/**/target/
+*.class
+*.jar
+!**/mvnw*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# --- Python / Django (web/) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+db.sqlite3
+staticfiles/
+media/
+*.egg-info/
+
+# --- Android / Kotlin (movil/) ---
+.gradle/
+local.properties
+*.apk
+*.aab
+captures/
+.cxx/
+
+# --- Docker / datos ---
+pgdata/

@@ -1,0 +1,12 @@
+# Revisores automáticos por carpeta.
+# GitHub asigna el revisor cuando un PR toca esa ruta.
+#
+# PENDIENTE: reemplazar cada usuario cuando el equipo acepte la invitación al repo.
+
+*               @camote5
+
+/api/           @camote5
+# /web/         @usuario-de-mia
+# /movil/       @usuario-de-fabian
+# /datos/       @usuario-de-anders
+# /qa/          @usuario-de-lee
