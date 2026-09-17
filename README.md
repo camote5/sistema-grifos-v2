@@ -61,10 +61,10 @@ Cada carpeta tiene su propio README con los pasos. Resumen:
 
 ## Equipo
 
-| Integrante | Rol |
-|---|---|
-| Manuel Vega | Backend y API |
-| Mia Castillo | Web (Django) |
-| Fabian Torres | Móvil (Kotlin) |
-| Anders Diaz | Datos e integraciones |
-| Lee Chau Aquino | QA |
+| Integrante | Rol | GitHub |
+|---|---|---|
+| Manuel Vega | Backend y API | [@camote5](https://github.com/camote5) |
+| Mia Castillo | Web (Django) | [@mia851](https://github.com/mia851) |
+| Fabian Torres | Móvil (Kotlin) | [@20fabian](https://github.com/20fabian) |
+| Anders Diaz | Datos e integraciones | [@Anders142](https://github.com/Anders142) |
+| Lee Chau Aquino | QA | [@leechau-code](https://github.com/leechau-code) |
