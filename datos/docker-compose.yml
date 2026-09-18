@@ -1,0 +1,25 @@
+# Base de datos local del proyecto. Levanta PostgreSQL y aplica las migraciones
+# de migraciones/ la primera vez que se crea el volumen.
+#   docker compose up -d      → base lista en localhost:5432
+#   docker compose down -v    → borra la base para empezar de cero
+services:
+  db:
+    image: postgres:17
+    container_name: grifo_db
+    environment:
+      POSTGRES_DB: grifo
+      POSTGRES_USER: grifo
+      POSTGRES_PASSWORD: grifo
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos_grifo:/var/lib/postgresql/data
+      - ./migraciones:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grifo -d grifo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  datos_grifo:

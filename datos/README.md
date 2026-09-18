@@ -17,4 +17,5 @@ se basan en lo que está aquí; nadie define entidades por su cuenta.
 docker compose up -d      # PostgreSQL en el puerto 5432
 ```
 
-> Pendiente: el modelo ER se define en **GRIFO-12**.
+El modelo ER está en [`modelo-er.md`](modelo-er.md) y el script que crea las tablas en
+[`migraciones/V1__modelo_inicial.sql`](migraciones/V1__modelo_inicial.sql).
