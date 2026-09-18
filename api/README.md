@@ -1,27 +1,55 @@
-# api/ — API REST (Spring Boot)
+# api/ — API REST
 
 Responsable: **Manuel Vega** (Backend y API)
 
-Java 21 (Temurin) · Spring Boot · Maven · PostgreSQL
+Núcleo de negocio del sistema. Las tres aplicaciones consumen esta API.
 
-## Levantarlo
+- Java 21 · Spring Boot 4.1.1 · Maven
+- Web MVC, Data JPA, Validation, Actuator, Flyway y el driver de PostgreSQL
+
+## Levantar la API
+
+Primero la base de datos, que vive en `datos/`:
 
 ```bash
-cd api
-./mvnw spring-boot:run     # http://localhost:8080
+cd ../datos && docker compose up -d
 ```
 
-La base de datos se levanta con Docker desde `datos/`. Ver `datos/README.md`.
+Después la API:
 
-## Estructura
-
-```
-src/main/java/pe/tecsup/grifo/
-  config/       Configuración y seguridad
-  domain/       Entidades JPA
-  repository/   Acceso a datos
-  service/      Lógica de negocio
-  web/          Controladores REST
+```bash
+./mvnw spring-boot:run          # http://localhost:8080
 ```
 
-> Pendiente: el proyecto base se crea en **GRIFO-13**.
+## Comprobar que está viva
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /api/salud` | Estado, versión de PostgreSQL y cuántas tablas ve |
+| `GET /actuator/health` | Salud del servicio con el detalle de la conexión a la base |
+
+```bash
+curl -s localhost:8080/api/salud
+```
+
+## Base de datos
+
+**Este proyecto no define el modelo**: lo hace `datos/migraciones/` (GRIFO-12), que es la
+fuente única. Maven copia esos scripts a `db/migration` al compilar y Flyway los aplica al
+arrancar, así que el jar viaja con las migraciones dentro. Hibernate está en `ddl-auto=none`:
+nadie crea tablas desde el código.
+
+Para apuntar a otra base, sin tocar el código:
+
+```bash
+GRIFO_DB_URL=jdbc:postgresql://host:5432/grifo GRIFO_DB_USER=usuario GRIFO_DB_PASSWORD=clave ./mvnw spring-boot:run
+```
+
+## Pruebas
+
+```bash
+./mvnw verify
+```
+
+Necesitan la base levantada: comprueban que el contexto arranca y que el modelo de GRIFO-12
+está aplicado (28 tablas y los 3 roles). En CI, GitHub Actions levanta un PostgreSQL 17 para esto.

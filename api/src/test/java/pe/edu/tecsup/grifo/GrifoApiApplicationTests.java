@@ -1,0 +1,37 @@
+package pe.edu.tecsup.grifo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Comprueba que la API arranca y que Flyway dejó el modelo de GRIFO-12 aplicado.
+ * Necesita la base de datos: en local, datos/docker-compose.yml.
+ */
+@SpringBootTest
+class GrifoApiApplicationTests {
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Test
+    void elContextoArranca() {
+        assertThat(dataSource).isNotNull();
+    }
+
+    @Test
+    void lasMigracionesCrearonElModelo() {
+        var jdbc = new JdbcTemplate(dataSource);
+        Integer tablas = jdbc.queryForObject(
+                "select count(*) from information_schema.tables where table_schema = 'public' and table_name not like 'flyway%'",
+                Integer.class);
+        assertThat(tablas).isEqualTo(28);
+
+        Integer roles = jdbc.queryForObject("select count(*) from rol", Integer.class);
+        assertThat(roles).isEqualTo(3);
+    }
+}
