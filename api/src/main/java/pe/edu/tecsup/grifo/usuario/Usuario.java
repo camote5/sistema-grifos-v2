@@ -1,0 +1,94 @@
+package pe.edu.tecsup.grifo.usuario;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+
+/**
+ * Usuario que inicia sesión en el panel o en la app. Tabla creada por datos/migraciones (GRIFO-12).
+ *
+ * La contraseña nunca se guarda: solo su hash BCrypt.
+ */
+@Entity
+@Table(name = "usuario")
+public class Usuario {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
+
+    @Column(nullable = false, unique = true, length = 40)
+    private String username;
+
+    @Column(unique = true, length = 120)
+    private String email;
+
+    @Column(name = "password_hash", nullable = false, length = 100)
+    private String passwordHash;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "rol_id", nullable = false)
+    private Rol rol;
+
+    @Column(name = "trabajador_id")
+    private Integer trabajadorId;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    @Column(name = "creado_en", nullable = false, insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
+
+    protected Usuario() {
+    }
+
+    public Usuario(String username, String email, String passwordHash, Rol rol) {
+        this.username = username;
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.rol = rol;
+    }
+
+    public Integer getId() {
+        return id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public Rol getRol() {
+        return rol;
+    }
+
+    public Integer getTrabajadorId() {
+        return trabajadorId;
+    }
+
+    public boolean estaActivo() {
+        return activo;
+    }
+
+    public void desactivar() {
+        this.activo = false;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+}
