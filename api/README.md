@@ -45,6 +45,19 @@ Para apuntar a otra base, sin tocar el código:
 GRIFO_DB_URL=jdbc:postgresql://host:5432/grifo GRIFO_DB_USER=usuario GRIFO_DB_PASSWORD=clave ./mvnw spring-boot:run
 ```
 
+## Seguridad
+
+Todavía no hay autenticación: llega en GRIFO-18 (token) y GRIFO-19 (control por rol). Hasta
+entonces, cualquier endpoint que se agregue queda abierto, así que **ningún endpoint de negocio
+debería fusionarse antes que esas dos historias**.
+
+Al desplegar (GRIFO-72), dos cosas que en local se dejan abiertas a propósito:
+
+```bash
+MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=when-authorized   # deja de mostrar el detalle de la base
+GRIFO_DB_PASSWORD=...                                     # nunca la contraseña de desarrollo
+```
+
 ## Pruebas
 
 ```bash

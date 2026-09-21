@@ -11,7 +11,8 @@ services:
       POSTGRES_USER: grifo
       POSTGRES_PASSWORD: grifo
     ports:
-      - "5432:5432"
+      # Solo esta maquina: sin el 127.0.0.1, la base queda expuesta a toda la red local.
+      - "127.0.0.1:5432:5432"
     volumes:
       - datos_grifo:/var/lib/postgresql/data
       - ./migraciones:/docker-entrypoint-initdb.d:ro
