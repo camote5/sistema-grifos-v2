@@ -1,0 +1,31 @@
+# Formato común del proyecto (GRIFO-16). IntelliJ, Android Studio y PyCharm
+# lo respetan solos; VS Code necesita la extensión "EditorConfig for VS Code".
+# Ver docs/estandar-codigo.md.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{java,kt,kts}]
+max_line_length = 120
+
+[*.py]
+max_line_length = 88
+
+[*.{yml,yaml,json,xml,html,toml}]
+indent_size = 2
+
+[*.md]
+# En Markdown dos espacios al final de línea son un salto de línea.
+trim_trailing_whitespace = false
+
+[{Makefile,*.mk}]
+indent_style = tab
+
+[*.{bat,cmd}]
+end_of_line = crlf
