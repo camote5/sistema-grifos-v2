@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Panel — Sistema de Gestión de Grifos</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; color: #16222a; }
+    h1 { font-size: 1.5rem; }
+    .dato { border: 1px solid #d9e0e2; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
+    .ok { color: #2e8b57; font-weight: 600; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #eef1f2; }
+  </style>
+</head>
+<body>
+  <h1>Panel administrativo — Sistema de Gestión de Grifos</h1>
+  <p>Proyecto base de Django (GRIFO-14). Las pantallas del administrador y del cajero se construyen en los sprints siguientes.</p>
+
+  <div class="dato">
+    <p>Base de datos: <span class="ok">conectada</span>, {{ tablas }} tablas del modelo (GRIFO-12).</p>
+    <p>API configurada en <code>{{ api_base_url }}</code>.</p>
+  </div>
+
+  <div class="dato">
+    <h2>Roles</h2>
+    <table>
+      <tr><th>Código</th><th>Nombre</th></tr>
+      {% for rol in roles %}<tr><td>{{ rol.codigo }}</td><td>{{ rol.nombre }}</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="dato">
+    <h2>Turnos</h2>
+    <table>
+      <tr><th>Turno</th><th>Inicio</th><th>Fin</th></tr>
+      {% for turno in turnos %}<tr><td>{{ turno.nombre }}</td><td>{{ turno.hora_inicio }}</td><td>{{ turno.hora_fin }}</td></tr>{% endfor %}
+    </table>
+  </div>
+</body>
+</html>
