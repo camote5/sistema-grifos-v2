@@ -1,6 +1,6 @@
 # web/ — Panel administrativo (Django)
 
-Responsable: **Mia Castillo** (Web)
+Responsable: **Fabian Quispe** (Web)
 
 Python 3.14 · Django 6.1 · PostgreSQL
 
