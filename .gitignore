@@ -14,7 +14,7 @@ build/
 *.class
 *.jar
 !**/mvnw*.jar
-!gradle/wrapper/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
 
 # --- Python / Django (web/) ---
 __pycache__/
