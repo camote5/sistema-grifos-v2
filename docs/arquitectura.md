@@ -16,8 +16,8 @@ flowchart TB
         playero["Playero<br/>isla"]
     end
 
-    web["web/ — Panel administrativo<br/>Django · Mia"]
-    movil["movil/ — App de playeros<br/>Kotlin + Compose · Jorly"]
+    web["web/ — Panel administrativo<br/>Django · Fabian"]
+    movil["movil/ — App de playeros<br/>Kotlin + Compose · Mia"]
     api["api/ — API REST<br/>Spring Boot 4 + Java 21 · Manuel<br/>toda la lógica del negocio"]
     db[("datos/ — PostgreSQL 17<br/>28 tablas · Anders<br/>fuente única del modelo")]
 
