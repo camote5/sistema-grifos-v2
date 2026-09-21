@@ -5,8 +5,8 @@ Monorepo del proyecto GRIFO. Tres aplicaciones que comparten una sola API y un s
 | Carpeta | Contenido | Responsable |
 |---|---|---|
 | `api/` | API REST — Spring Boot + Java 21 | Manuel Vega (Backend) |
-| `web/` | Panel administrativo — Django | Mia Castillo (Web) |
-| `movil/` | App de playeros — Kotlin + Compose | Fabian Torres (Móvil) |
+| `web/` | Panel administrativo — Django | Fabian Quispe (Web) |
+| `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
 | `docs/` | Arquitectura, estándar de código, manual | Equipo |
@@ -64,7 +64,7 @@ Cada carpeta tiene su propio README con los pasos. Resumen:
 | Integrante | Rol | GitHub |
 |---|---|---|
 | Manuel Vega | Backend y API | [@camote5](https://github.com/camote5) |
-| Mia Castillo | Web (Django) | [@mia851](https://github.com/mia851) |
-| Fabian Torres | Móvil (Kotlin) | [@20fabian](https://github.com/20fabian) |
+| Mia Castillo | Móvil (Kotlin) | [@mia851](https://github.com/mia851) |
+| Fabian Quispe | Web (Django) | [@20fabian](https://github.com/20fabian) |
 | Anders Diaz | Datos e integraciones | [@Anders142](https://github.com/Anders142) |
 | Lee Chau Aquino | QA | [@leechau-code](https://github.com/leechau-code) |
