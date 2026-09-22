@@ -1,0 +1,53 @@
+package pe.edu.tecsup.grifo.comun;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import pe.edu.tecsup.grifo.auth.CredencialesInvalidasException;
+import pe.edu.tecsup.grifo.auth.UsuarioDuplicadoException;
+
+/**
+ * Traduce las excepciones a respuestas con formato Problem Details (RFC 9457), el mismo
+ * para todos los endpoints. Ver docs/estandar-codigo.md, sección 5.
+ */
+@RestControllerAdvice
+public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    ProblemDetail credencialesInvalidas(CredencialesInvalidasException e) {
+        return problema(HttpStatus.UNAUTHORIZED, "Credenciales inválidas", e.getMessage());
+    }
+
+    @ExceptionHandler(UsuarioDuplicadoException.class)
+    ProblemDetail usuarioDuplicado(UsuarioDuplicadoException e) {
+        return problema(HttpStatus.CONFLICT, "Usuario duplicado", e.getMessage());
+    }
+
+    /** Validación de @Valid: devuelve qué campo falló y por qué. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Map<String, String> errores = new LinkedHashMap<>();
+        e.getBindingResult().getFieldErrors()
+                .forEach(error -> errores.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ProblemDetail problema = problema(HttpStatus.BAD_REQUEST, "Datos inválidos",
+                "Revisa los campos marcados");
+        problema.setProperty("errores", errores);
+        return ResponseEntity.badRequest().body(problema);
+    }
+
+    private static ProblemDetail problema(HttpStatus estado, String titulo, String detalle) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(estado, detalle);
+        problema.setTitle(titulo);
+        return problema;
+    }
+}
