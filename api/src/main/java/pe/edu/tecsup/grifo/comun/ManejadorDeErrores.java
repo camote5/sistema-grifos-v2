@@ -42,6 +42,11 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.CONFLICT, "Dato duplicado", e.getMessage());
     }
 
+    @ExceptionHandler(ReglaDeNegocioException.class)
+    ProblemDetail reglaDeNegocio(ReglaDeNegocioException e) {
+        return problema(HttpStatus.UNPROCESSABLE_CONTENT, "Operación no permitida", e.getMessage());
+    }
+
     /** Validación de @Valid: devuelve qué campo falló y por qué. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,

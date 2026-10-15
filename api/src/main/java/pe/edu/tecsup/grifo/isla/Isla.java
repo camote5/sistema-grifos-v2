@@ -1,0 +1,73 @@
+package pe.edu.tecsup.grifo.isla;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Isla del grifo: agrupa surtidores. Tabla creada por datos/migraciones (GRIFO-12). */
+@Entity
+@Table(name = "isla")
+public class Isla {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Short id;
+
+    @Column(nullable = false, unique = true, length = 10)
+    private String codigo;
+
+    @Column(nullable = false, length = 50)
+    private String nombre;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    @OneToMany(mappedBy = "isla")
+    @OrderBy("codigo")
+    private List<Surtidor> surtidores = new ArrayList<>();
+
+    protected Isla() {
+    }
+
+    public Isla(String codigo, String nombre) {
+        this.codigo = codigo;
+        this.nombre = nombre;
+    }
+
+    /** Agrega el surtidor a la lista en memoria, para que la respuesta lo incluya sin recargar. */
+    void agregar(Surtidor surtidor) {
+        surtidores.add(surtidor);
+    }
+
+    public void actualizar(String nombre, boolean activo) {
+        this.nombre = nombre;
+        this.activo = activo;
+    }
+
+    public Short getId() {
+        return id;
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public boolean estaActiva() {
+        return activo;
+    }
+
+    public List<Surtidor> getSurtidores() {
+        return surtidores;
+    }
+}

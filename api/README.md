@@ -87,6 +87,16 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `PUT /api/v1/productos/{id}` (nombre y activo) | ADMIN | GRIFO-24 |
 | `PUT /api/v1/productos/{id}/precio` | ADMIN | GRIFO-24 |
 | `GET /api/v1/productos/{id}/precios` (historial) | Todos | GRIFO-24 |
+| `GET /api/v1/islas?soloActivas=true` (islas → surtidores → mangueras) | Todos | GRIFO-31 |
+| `GET /api/v1/islas/{id}` | Todos | GRIFO-31 |
+| `POST /api/v1/islas` · `PUT /api/v1/islas/{id}` (nombre y activo) | ADMIN | GRIFO-31 |
+| `POST /api/v1/islas/{id}/surtidores` · `PUT …/surtidores/{surtidorId}` (activo) | ADMIN | GRIFO-31 |
+| `POST …/surtidores/{surtidorId}/mangueras` · `PUT …/mangueras/{mangueraId}` | ADMIN | GRIFO-31 |
+
+**Islas:** cada manguera toma combustible de un tanque, y por eso la respuesta indica qué producto
+despacha. Los códigos de isla y de surtidor son únicos en todo el grifo; el número de manguera
+(de 1 a 8) es único dentro de su surtidor. Una manguera no puede conectarse a un tanque inactivo
+(422). La entidad `Tanque` por ahora solo se lee; su gestión es de GRIFO-23 y GRIFO-28.
 
 **Precios:** cambiar el precio cierra el vigente y abre el nuevo en el mismo instante, así que el
 historial no tiene huecos y siempre hay un solo precio vigente (lo garantiza también el índice
