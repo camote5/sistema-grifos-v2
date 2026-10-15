@@ -18,6 +18,12 @@ Por funcionalidad, no por capa: `despacho/` contiene `DespachoController`, `Desp
 - `BigDecimal` para dinero y galones; `OffsetDateTime` para fechas.
 - Rutas `/api/v1/<recurso-en-plural>`; errores con `ProblemDetail` (RFC 9457) desde un
   `@RestControllerAdvice` en `comun/`.
+- Reutiliza lo de `comun/` en vez de crear tus propias excepciones: `RecursoNoEncontradoException`
+  (404), `DatoDuplicadoException` (409) y `ReglaDeNegocioException` (422). `ManejadorDeErrores`
+  ya las convierte a RFC 9457.
+- Fechas con `comun/Fechas`: `Fechas.ahora()` para registrar y `Fechas.enPeru(...)` para
+  responder. Todas las fechas de la API salen en hora de Perú.
+- El usuario que hace la petición sale del claim `uid` del token (`@AuthenticationPrincipal Jwt`).
 - `ddl-auto=none`: las tablas las crea Flyway desde `../datos/migraciones/`. No agregues
   migraciones aquí.
 - Logger, nunca `System.out.println`.

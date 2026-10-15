@@ -320,7 +320,7 @@ web/
 
 ## 7. App móvil — Kotlin y Jetpack Compose
 
-Kotlin 2.4 · Jetpack Compose · AGP 9.4 · minSdk 26 · compileSdk 37
+Kotlin 2.2 · Jetpack Compose · AGP 9.3 · minSdk 26 · compileSdk 37
 
 La arquitectura sigue la [Guía de arquitectura de apps de Android](https://developer.android.com/topic/architecture),
 que es la recomendación oficial de Google.

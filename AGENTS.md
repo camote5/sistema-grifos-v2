@@ -13,7 +13,7 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 |---|---|---|
 | `api/` | API REST, lógica del negocio — Spring Boot 4.1, Java 21 | Manuel Vega |
 | `web/` | Panel de administrador y cajero — Django 6.1, Python 3.14 | Fabian Quispe |
-| `movil/` | App del playero — Kotlin 2.4, Jetpack Compose | Mia Castillo |
+| `movil/` | App del playero — Kotlin 2.2, Jetpack Compose | Mia Castillo |
 | `datos/` | Modelo y migraciones — PostgreSQL 17, Flyway | Anders Diaz |
 | `qa/` | Pruebas de integración | Lee Chau |
 | `docs/` | Arquitectura, estándar, manual | Equipo |
