@@ -1,21 +1,29 @@
 # movil/ — App de playeros (Kotlin)
 
-Responsable: **Fabian Torres** (Móvil)
+Responsable: **Mia Castillo** (Móvil)
 
-Kotlin · Jetpack Compose · Android SDK 37
+Kotlin · Jetpack Compose · minSdk 26 · targetSdk 37 · compileSdk 37
 
 ## Importante
 
 Abre **esta carpeta** (`movil/`) en Android Studio, no la raíz del repositorio.
 Gradle necesita que la raíz del proyecto sea esta.
 
+La ruta del proyecto no debe tener tildes ni caracteres especiales (por ejemplo,
+`C:\Users\Mía\...`), o la sincronización de Gradle falla. Clónalo en una ruta
+simple como `C:\proyectos\`.
+
 ## Levantarlo
 
 1. Android Studio → *Open* → seleccionar `movil/`
 2. Esperar la sincronización de Gradle
-3. Elegir un emulador con imagen **arm64** (o un dispositivo real) y ▶️
+3. Elegir un emulador o un dispositivo real con Android 8.0 (API 26) o superior y ▶️
 
-La URL de la API se configura en `local.properties` como `API_BASE_URL`.
-En el emulador, `localhost` de tu PC es `10.0.2.2`.
+Para compilar desde la terminal: `./gradlew assembleDebug testDebugUnitTest`
 
-> Pendiente: el proyecto base se crea en **GRIFO-15**.
+## Estado
+
+- GRIFO-15 (proyecto base): hecho. Compose, Material 3, Retrofit, OkHttp y corrutinas.
+- Pendiente: la URL de la API por `BuildConfig` (`api.base.url` en `local.properties`)
+  se implementa junto con el login (GRIFO-21). En el emulador, `localhost` de tu PC
+  es `10.0.2.2`.
