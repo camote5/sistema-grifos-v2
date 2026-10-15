@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.comun;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -27,9 +28,9 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 /**
  * Pruebas de GRIFO-19: qué rol puede usar cada grupo de rutas.
  *
- * La matriz es una tabla de decisión: método × ruta × rol → resultado. Un 403 significa que la
- * seguridad bloqueó la petición. Un 404 significa que la seguridad la dejó pasar y el endpoint
- * todavía no existe (se construye en historias posteriores): lo que se prueba aquí es el permiso.
+ * La matriz es una tabla de decisión: método × ruta × rol → PERMITIDO o DENEGADO. Se prueba
+ * solo el permiso, no el endpoint: varias rutas todavía no existen y se construyen en
+ * historias posteriores, pero ya quedan protegidas.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -60,36 +61,45 @@ class PermisosPorRolTest {
     @ParameterizedTest(name = "{2} {0} {1} → {3}")
     @CsvSource({
             // Configuración del grifo: todos consultan, solo el administrador modifica.
-            "GET,    /api/v1/productos, PLAYERO, 404",
-            "GET,    /api/v1/islas,     CAJERO,  404",
-            "POST,   /api/v1/productos, ADMIN,   404",
-            "POST,   /api/v1/productos, CAJERO,  403",
-            "PUT,    /api/v1/tanques/1, PLAYERO, 403",
-            "DELETE, /api/v1/islas/1,   CAJERO,  403",
+            "GET,    /api/v1/productos,   PLAYERO, PERMITIDO",
+            "GET,    /api/v1/islas,       CAJERO,  PERMITIDO",
+            "POST,   /api/v1/productos,   ADMIN,   PERMITIDO",
+            "POST,   /api/v1/productos,   CAJERO,  DENEGADO",
+            "PUT,    /api/v1/productos/1/precio, CAJERO, DENEGADO",
+            "PUT,    /api/v1/tanques/1,   PLAYERO, DENEGADO",
+            "DELETE, /api/v1/islas/1,     CAJERO,  DENEGADO",
             // Operación en la isla: registra el playero, el cajero solo consulta.
-            "POST,   /api/v1/lecturas,  PLAYERO, 404",
-            "POST,   /api/v1/despachos, PLAYERO, 404",
-            "POST,   /api/v1/despachos, CAJERO,  403",
-            "GET,    /api/v1/despachos, CAJERO,  404",
+            "POST,   /api/v1/lecturas,    PLAYERO, PERMITIDO",
+            "POST,   /api/v1/despachos,   PLAYERO, PERMITIDO",
+            "POST,   /api/v1/despachos,   CAJERO,  DENEGADO",
+            "GET,    /api/v1/despachos,   CAJERO,  PERMITIDO",
             // Caja: el cajero y el administrador, nunca el playero.
-            "POST,   /api/v1/ventas,      CAJERO,  404",
-            "POST,   /api/v1/ventas,      PLAYERO, 403",
-            "GET,    /api/v1/turnos-caja, PLAYERO, 403",
+            "POST,   /api/v1/ventas,      CAJERO,  PERMITIDO",
+            "POST,   /api/v1/ventas,      PLAYERO, DENEGADO",
+            "GET,    /api/v1/turnos-caja, PLAYERO, DENEGADO",
             // Clientes: el cajero consulta, el administrador gestiona.
-            "GET,    /api/v1/clientes,  CAJERO,  404",
-            "GET,    /api/v1/clientes,  PLAYERO, 403",
-            "POST,   /api/v1/clientes,  CAJERO,  403",
-            "POST,   /api/v1/clientes,  ADMIN,   404",
+            "GET,    /api/v1/clientes,    CAJERO,  PERMITIDO",
+            "GET,    /api/v1/clientes,    PLAYERO, DENEGADO",
+            "POST,   /api/v1/clientes,    CAJERO,  DENEGADO",
+            "POST,   /api/v1/clientes,    ADMIN,   PERMITIDO",
             // Reportes y usuarios: solo el administrador.
-            "GET,    /api/v1/reportes,  ADMIN,   404",
-            "GET,    /api/v1/reportes,  CAJERO,  403",
-            "GET,    /api/v1/usuarios,  PLAYERO, 403",
+            "GET,    /api/v1/reportes,    ADMIN,   PERMITIDO",
+            "GET,    /api/v1/reportes,    CAJERO,  DENEGADO",
+            "GET,    /api/v1/usuarios,    PLAYERO, DENEGADO",
     })
-    void cadaRolSoloAccedeASusRutas(String metodo, String ruta, String rol, int esperado) throws Exception {
-        mvc.perform(request(HttpMethod.valueOf(metodo), ruta)
+    void cadaRolSoloAccedeASusRutas(String metodo, String ruta, String rol, String esperado) throws Exception {
+        int estado = mvc.perform(request(HttpMethod.valueOf(metodo), ruta)
                         .header("Authorization", "Bearer " + tokenDe(rol))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().is(esperado));
+                .andReturn().getResponse().getStatus();
+
+        // DENEGADO = 403. PERMITIDO = la seguridad dejó pasar la petición: puede responder 200,
+        // 400 (datos inválidos) o 404 (el endpoint aún no existe), pero nunca 401 ni 403.
+        if (esperado.equals("DENEGADO")) {
+            assertThat(estado).isEqualTo(403);
+        } else {
+            assertThat(estado).isNotIn(401, 403);
+        }
     }
 
     @Test

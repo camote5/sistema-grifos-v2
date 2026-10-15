@@ -74,6 +74,25 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
  "detail":"Tu rol no tiene permiso para esta operación","instance":"/api/v1/ventas"}
 ```
 
+## Endpoints
+
+| Método y ruta | Quién | Historia |
+|---|---|---|
+| `POST /api/v1/auth/login` | Público | GRIFO-18 |
+| `GET /api/v1/auth/yo` | Con sesión | GRIFO-18 |
+| `POST /api/v1/auth/registro` | ADMIN | GRIFO-18 |
+| `GET /api/v1/productos?tipo=COMBUSTIBLE&soloActivos=true` | Todos | GRIFO-24 |
+| `GET /api/v1/productos/{id}` | Todos | GRIFO-24 |
+| `POST /api/v1/productos` | ADMIN | GRIFO-24 |
+| `PUT /api/v1/productos/{id}` (nombre y activo) | ADMIN | GRIFO-24 |
+| `PUT /api/v1/productos/{id}/precio` | ADMIN | GRIFO-24 |
+| `GET /api/v1/productos/{id}/precios` (historial) | Todos | GRIFO-24 |
+
+**Precios:** cambiar el precio cierra el vigente y abre el nuevo en el mismo instante, así que el
+historial no tiene huecos y siempre hay un solo precio vigente (lo garantiza también el índice
+`ux_precio_vigente` de la base). El código, el tipo y la unidad de un producto no se editan,
+porque las ventas registradas dependen de ellos. Todas las fechas se responden en hora de Perú.
+
 Al desplegar (GRIFO-72), dos cosas que en local se dejan abiertas a propósito:
 
 ```bash

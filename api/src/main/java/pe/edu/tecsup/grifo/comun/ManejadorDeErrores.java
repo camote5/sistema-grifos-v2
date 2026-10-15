@@ -32,6 +32,16 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.CONFLICT, "Usuario duplicado", e.getMessage());
     }
 
+    @ExceptionHandler(RecursoNoEncontradoException.class)
+    ProblemDetail noEncontrado(RecursoNoEncontradoException e) {
+        return problema(HttpStatus.NOT_FOUND, "No encontrado", e.getMessage());
+    }
+
+    @ExceptionHandler(DatoDuplicadoException.class)
+    ProblemDetail duplicado(DatoDuplicadoException e) {
+        return problema(HttpStatus.CONFLICT, "Dato duplicado", e.getMessage());
+    }
+
     /** Validación de @Valid: devuelve qué campo falló y por qué. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
