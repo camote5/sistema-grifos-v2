@@ -93,6 +93,15 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `POST /api/v1/islas/{id}/surtidores` · `PUT …/surtidores/{surtidorId}` (activo) | ADMIN | GRIFO-31 |
 | `POST …/surtidores/{surtidorId}/mangueras` · `PUT …/mangueras/{mangueraId}` | ADMIN | GRIFO-31 |
 
+| `GET /api/v1/lecturas?fecha=&turnoId=&mangueraId=` (sin fecha, las de hoy) | Todos | GRIFO-32 |
+| `POST /api/v1/lecturas` (abre el turno con la lectura inicial) | PLAYERO, ADMIN | GRIFO-32 |
+| `PUT /api/v1/lecturas/{id}/final` (cierra con la lectura final) | PLAYERO, ADMIN | GRIFO-32 |
+
+**Lecturas de contómetro:** se registran por manguera, fecha y turno, sin repetir (409). Al
+cerrar, la final no puede ser menor que la inicial (422) y la respuesta trae los galones
+despachados. No se registran fechas futuras ni mangueras inactivas. La regla "no menor que la
+lectura del turno anterior" es GRIFO-33.
+
 **Islas:** cada manguera toma combustible de un tanque, y por eso la respuesta indica qué producto
 despacha. Los códigos de isla y de surtidor son únicos en todo el grifo; el número de manguera
 (de 1 a 8) es único dentro de su surtidor. Una manguera no puede conectarse a un tanque inactivo
