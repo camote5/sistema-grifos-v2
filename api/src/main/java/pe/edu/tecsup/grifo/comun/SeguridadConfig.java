@@ -22,7 +22,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Seguridad de la API (GRIFO-18).
+ * Seguridad de la API: inicio de sesión (GRIFO-18) y permisos por rol (GRIFO-19).
  *
  * Autenticación sin estado con tokens JWT: la API firma el token al iniciar sesión y lo
  * verifica en cada petición. No hay sesiones en el servidor, así que el panel Django y la
@@ -46,21 +46,67 @@ public class SeguridadConfig {
     }
 
     @Bean
-    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http) throws Exception {
+    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http, RespuestasDeSeguridad respuestas)
+            throws Exception {
         return http
                 // API sin sesiones: el token viaja en cada petición, así que CSRF no aplica.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(rutas -> rutas
+                        // ---- Públicas ----
                         .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
-                        // Crear usuarios es tarea del administrador.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/registro").hasRole("ADMIN")
+
+                        // ---- Permisos por rol (GRIFO-19) ----
+                        // La tabla completa está en api/README.md. Cada endpoint de negocio
+                        // nuevo debe caer bajo uno de estos prefijos para quedar protegido.
+
+                        // Usuarios, reportes: solo el administrador.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/registro").hasRole(ADMIN)
+                        .requestMatchers("/api/v1/usuarios/**", "/api/v1/reportes/**").hasRole(ADMIN)
+
+                        // Configuración del grifo: todos la consultan, solo el administrador la cambia.
+                        .requestMatchers(HttpMethod.GET, CONFIGURACION).authenticated()
+                        .requestMatchers(CONFIGURACION).hasRole(ADMIN)
+
+                        // Operación en la isla: el playero registra; el cajero consulta para cobrar.
+                        .requestMatchers(HttpMethod.GET, ISLA).hasAnyRole(ADMIN, CAJERO, PLAYERO)
+                        .requestMatchers(ISLA).hasAnyRole(ADMIN, PLAYERO)
+
+                        // Caja y ventas: el cajero.
+                        .requestMatchers(CAJA).hasAnyRole(ADMIN, CAJERO)
+
+                        // Clientes con crédito: el cajero consulta, el administrador los gestiona.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/clientes/**").hasAnyRole(ADMIN, CAJERO)
+                        .requestMatchers("/api/v1/clientes/**").hasRole(ADMIN)
+
+                        // Todo lo demás, por ejemplo /api/v1/auth/yo: cualquier usuario con sesión.
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles())))
+                .oauth2ResourceServer(rs -> rs
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles()))
+                        .authenticationEntryPoint(respuestas)
+                        .accessDeniedHandler(respuestas))
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(respuestas)
+                        .accessDeniedHandler(respuestas))
                 .build();
     }
+
+    // Roles del negocio, tal como vienen en el claim "rol" del token.
+    static final String ADMIN = "ADMIN";
+    static final String CAJERO = "CAJERO";
+    static final String PLAYERO = "PLAYERO";
+
+    /** Productos, precios, tanques e islas (GRIFO-24, 27, 28, 31, 34). */
+    static final String[] CONFIGURACION = {
+            "/api/v1/productos/**", "/api/v1/tanques/**", "/api/v1/islas/**"};
+
+    /** Lo que ocurre en la isla: lecturas de contómetro y despachos (GRIFO-32, 37, 38). */
+    static final String[] ISLA = {"/api/v1/lecturas/**", "/api/v1/despachos/**"};
+
+    /** Turnos de caja, ventas y medios de pago (GRIFO-43 a 50). */
+    static final String[] CAJA = {"/api/v1/ventas/**", "/api/v1/turnos-caja/**"};
 
     /** Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. */
     private JwtAuthenticationConverter convertidorDeRoles() {

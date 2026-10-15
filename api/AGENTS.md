@@ -21,7 +21,9 @@ Por funcionalidad, no por capa: `despacho/` contiene `DespachoController`, `Desp
 - `ddl-auto=none`: las tablas las crea Flyway desde `../datos/migraciones/`. No agregues
   migraciones aquí.
 - Logger, nunca `System.out.println`.
-- **Hoy no hay autenticación.** No fusiones endpoints de negocio antes de GRIFO-18 y GRIFO-19.
+- **Todo endpoint de negocio va bajo un prefijo de la matriz de permisos** de
+  `comun/SeguridadConfig.java` (tabla en `README.md`). Si creas un recurso nuevo, agrégalo a la
+  matriz y a `PermisosPorRolTest` en el mismo PR.
 
 ## Probar
 
