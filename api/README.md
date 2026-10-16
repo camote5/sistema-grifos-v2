@@ -47,9 +47,32 @@ GRIFO_DB_URL=jdbc:postgresql://host:5432/grifo GRIFO_DB_USER=usuario GRIFO_DB_PA
 
 ## Seguridad
 
-Todavía no hay autenticación: llega en GRIFO-18 (token) y GRIFO-19 (control por rol). Hasta
-entonces, cualquier endpoint que se agregue queda abierto, así que **ningún endpoint de negocio
-debería fusionarse antes que esas dos historias**.
+La API usa tokens JWT (GRIFO-18): `POST /api/v1/auth/login` devuelve un token que dura 8 horas
+y se envía en cada petición con la cabecera `Authorization: Bearer <token>`. El token lleva el rol
+del usuario, y con él se decide a qué rutas puede entrar (GRIFO-19).
+
+### Permisos por rol
+
+Las reglas están en `comun/SeguridadConfig.java`. **Todo endpoint de negocio nuevo debe ir bajo
+uno de estos prefijos**; si no, solo exigirá sesión iniciada, sin control de rol.
+
+| Rutas | Consultar (GET) | Crear, modificar, eliminar |
+|---|---|---|
+| `/api/v1/productos`, `/api/v1/tanques`, `/api/v1/islas` | ADMIN, CAJERO, PLAYERO | ADMIN |
+| `/api/v1/lecturas`, `/api/v1/despachos` | ADMIN, CAJERO, PLAYERO | ADMIN, PLAYERO |
+| `/api/v1/ventas`, `/api/v1/turnos-caja` | ADMIN, CAJERO | ADMIN, CAJERO |
+| `/api/v1/clientes` | ADMIN, CAJERO | ADMIN |
+| `/api/v1/reportes`, `/api/v1/usuarios`, `POST /api/v1/auth/registro` | ADMIN | ADMIN |
+| `/api/salud`, `POST /api/v1/auth/login` | Público | Público |
+| Cualquier otra ruta, por ejemplo `/api/v1/auth/yo` | Con sesión | Con sesión |
+
+Sin token, o con un token alterado o vencido, la respuesta es **401**; con un rol sin permiso,
+**403**. Ambas con el mismo formato RFC 9457 que el resto de errores:
+
+```json
+{"type":"about:blank","title":"Acceso denegado","status":403,
+ "detail":"Tu rol no tiene permiso para esta operación","instance":"/api/v1/ventas"}
+```
 
 Al desplegar (GRIFO-72), dos cosas que en local se dejan abiertas a propósito:
 
@@ -64,5 +87,6 @@ GRIFO_DB_PASSWORD=...                                     # nunca la contraseña
 ./mvnw verify
 ```
 
-Necesitan la base levantada: comprueban que el contexto arranca y que el modelo de GRIFO-12
-está aplicado (28 tablas y los 3 roles). En CI, GitHub Actions levanta un PostgreSQL 17 para esto.
+Necesitan la base levantada. Comprueban que el contexto arranca y que el modelo de GRIFO-12
+está aplicado (28 tablas y los 3 roles), el inicio de sesión (`AuthControllerTest`) y la matriz de
+permisos por rol (`PermisosPorRolTest`). En CI, GitHub Actions levanta un PostgreSQL 17 para esto.
