@@ -18,7 +18,8 @@ integra por pull request. Nadie sube directo a `main`.
 
 ### Ramas
 
-- `main` — estable, protegida. Solo recibe merges desde `develop`.
+- `main` — estable. Solo recibe merges desde `develop` (acuerdo del equipo: en un repositorio
+  privado gratuito GitHub no permite protegerla técnicamente).
 - `develop` — integración. Aquí llega el trabajo terminado de cada sprint.
 - Ramas de trabajo: un prefijo por área y la clave de la historia.
 
@@ -40,8 +41,14 @@ git push -u origin api/GRIFO-18-login-api
 gh pr create --base develop    # o desde la web de GitHub
 ```
 
-Al abrir el PR, GitHub asigna automáticamente al revisor de esa carpeta (ver `.github/CODEOWNERS`).
-Cuando el PR se aprueba y se fusiona, la rama se borra y la historia pasa a **En revisión** en Jira.
+Al abrir el PR, **pide la revisión al responsable de la carpeta** (ver `.github/CODEOWNERS`): en un
+repositorio privado gratuito GitHub no la asigna solo. Si el autor es el responsable, revisa otra
+persona. El revisor aprueba con *Review changes → Approve* y se fusiona con **Create a merge commit**.
+Cuando el PR se fusiona, la rama se borra y la historia pasa a **Finalizada** en Jira, para que el
+tablero y el código digan lo mismo.
+
+Si una historia depende de otra que aún no se fusiona, su rama sale de la rama de la que depende y
+el PR indica el orden de fusión.
 
 ### Mensajes de commit
 

@@ -1,0 +1,83 @@
+package pe.edu.tecsup.grifo.tanque;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import pe.edu.tecsup.grifo.producto.Producto;
+
+/**
+ * Tanque de combustible. Tabla creada por datos/migraciones (GRIFO-12).
+ *
+ * Por ahora solo se lee: GRIFO-31 lo necesita para saber de qué tanque toma cada manguera.
+ * La gestión de tanques (crear, editar, niveles) corresponde a GRIFO-23 y GRIFO-28.
+ */
+@Entity
+@Table(name = "tanque")
+public class Tanque {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
+
+    @Column(nullable = false, unique = true, length = 20)
+    private String codigo;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "producto_id", nullable = false)
+    private Producto producto;
+
+    @Column(name = "capacidad_gal", nullable = false, precision = 12, scale = 3)
+    private BigDecimal capacidadGal;
+
+    @Column(name = "nivel_minimo_gal", nullable = false, precision = 12, scale = 3)
+    private BigDecimal nivelMinimoGal;
+
+    @Column(name = "nivel_critico_gal", nullable = false, precision = 12, scale = 3)
+    private BigDecimal nivelCriticoGal;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    protected Tanque() {
+    }
+
+    public Tanque(String codigo, Producto producto, BigDecimal capacidadGal, BigDecimal nivelMinimoGal,
+            BigDecimal nivelCriticoGal) {
+        this.codigo = codigo;
+        this.producto = producto;
+        this.capacidadGal = capacidadGal;
+        this.nivelMinimoGal = nivelMinimoGal;
+        this.nivelCriticoGal = nivelCriticoGal;
+    }
+
+    public void desactivar() {
+        this.activo = false;
+    }
+
+    public Integer getId() {
+        return id;
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public Producto getProducto() {
+        return producto;
+    }
+
+    public BigDecimal getCapacidadGal() {
+        return capacidadGal;
+    }
+
+    public boolean estaActivo() {
+        return activo;
+    }
+}

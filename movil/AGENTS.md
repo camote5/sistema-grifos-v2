@@ -3,7 +3,7 @@
 Reglas comunes en [`../AGENTS.md`](../AGENTS.md). Detalle en la sección 7 de
 [`../docs/estandar-codigo.md`](../docs/estandar-codigo.md).
 
-**Dueña:** Mia Castillo · Kotlin 2.4 · Compose · AGP 9.4 · minSdk 26 · compileSdk 37 ·
+**Dueña:** Mia Castillo · Kotlin 2.2 · Compose · AGP 9.3 · minSdk 26 · compileSdk 37 ·
 paquete `com.tecsup.grifo.movil`
 
 ## Arquitectura

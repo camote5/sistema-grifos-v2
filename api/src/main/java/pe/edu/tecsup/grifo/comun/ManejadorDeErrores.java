@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.comun;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -30,6 +31,31 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
     @ExceptionHandler(UsuarioDuplicadoException.class)
     ProblemDetail usuarioDuplicado(UsuarioDuplicadoException e) {
         return problema(HttpStatus.CONFLICT, "Usuario duplicado", e.getMessage());
+    }
+
+    @ExceptionHandler(RecursoNoEncontradoException.class)
+    ProblemDetail noEncontrado(RecursoNoEncontradoException e) {
+        return problema(HttpStatus.NOT_FOUND, "No encontrado", e.getMessage());
+    }
+
+    @ExceptionHandler(DatoDuplicadoException.class)
+    ProblemDetail duplicado(DatoDuplicadoException e) {
+        return problema(HttpStatus.CONFLICT, "Dato duplicado", e.getMessage());
+    }
+
+    /**
+     * La base rechazó el cambio por una restricción (por ejemplo, dos peticiones simultáneas que
+     * registran lo mismo). Se responde 409 sin exponer el detalle SQL.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail integridad(DataIntegrityViolationException e) {
+        return problema(HttpStatus.CONFLICT, "Conflicto de datos",
+                "La operación entra en conflicto con datos ya registrados. Actualiza y vuelve a intentarlo");
+    }
+
+    @ExceptionHandler(ReglaDeNegocioException.class)
+    ProblemDetail reglaDeNegocio(ReglaDeNegocioException e) {
+        return problema(HttpStatus.UNPROCESSABLE_CONTENT, "Operación no permitida", e.getMessage());
     }
 
     /** Validación de @Valid: devuelve qué campo falló y por qué. */

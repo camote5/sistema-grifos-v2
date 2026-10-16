@@ -57,9 +57,11 @@ El panel Django no se conecta directo a PostgreSQL aunque técnicamente podría.
 las reglas del negocio quedarían duplicadas entre Java y Python y se irían separando con el tiempo.
 
 ### 4. Autenticación con token, la misma para los tres
-La API emite el token al iniciar sesión (GRIFO-18) y valida el rol en cada endpoint (GRIFO-19).
-Los roles son **administrador, cajero y playero**, y están en la tabla `rol`. La app guarda su
-sesión en el dispositivo (GRIFO-21).
+La API emite un **token JWT firmado (HS256) que vence a las 8 horas**, un turno completo, al
+iniciar sesión (GRIFO-18), y valida el rol en cada endpoint con una matriz de permisos por grupo
+de rutas (GRIFO-19; la tabla está en [`../api/README.md`](../api/README.md)). Los roles son
+**administrador, cajero y playero**, y están en la tabla `rol`. Sin token la API responde 401; con
+un rol sin permiso, 403, ambos en formato RFC 9457. La app guarda su sesión en el dispositivo (GRIFO-21).
 
 ### 5. La app móvil funciona sin señal
 Es la única parte que guarda datos localmente. Cada despacho lleva un `uuid_dispositivo` que la
@@ -115,10 +117,15 @@ descuento del crédito, o no se registra nada.
 | Tema | Estado | Quién decide |
 |---|---|---|
 | Dónde se despliega el sistema | Abierto — GRIFO-72 | Equipo |
-| Formato del token y su vencimiento | Abierto — se define en GRIFO-18 | Manuel |
-| Lecturas de contómetro por manguera o por surtidor | Abierto — GRIFO-32 dice surtidor, el modelo usa manguera | Anders y Manuel |
 | Vales de consumo del epic de clientes | Sin modelar, ninguna historia los pide | Equipo |
 | Serie y numeración de comprobantes | El modelo los soporta; falta la regla del negocio | Equipo |
+
+## Decisiones ya tomadas
+
+| Tema | Decisión | Dónde |
+|---|---|---|
+| Formato del token y su vencimiento | JWT HS256, vence a las 8 horas (un turno) | GRIFO-18, decisión 4 |
+| Lecturas de contómetro por manguera o por surtidor | **Por manguera**: cada manguera tiene su propio contómetro. Se registran por manguera, fecha y turno | GRIFO-32 |
 
 ## Referencias
 
