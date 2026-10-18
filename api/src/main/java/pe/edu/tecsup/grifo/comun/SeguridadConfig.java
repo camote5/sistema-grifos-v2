@@ -106,8 +106,8 @@ public class SeguridadConfig {
     static final String[] CONFIGURACION = {
             "/api/v1/productos/**", "/api/v1/tanques/**", "/api/v1/islas/**"};
 
-    /** Entradas de combustible a los tanques (GRIFO-25). */
-    static final String[] INVENTARIO = {"/api/v1/recepciones/**"};
+    /** Entradas de combustible y mediciones físicas de los tanques (GRIFO-25, 27). */
+    static final String[] INVENTARIO = {"/api/v1/recepciones/**", "/api/v1/mediciones/**"};
 
     /** Lo que ocurre en la isla: lecturas de contómetro y despachos (GRIFO-32, 37, 38). */
     static final String[] ISLA = {"/api/v1/lecturas/**", "/api/v1/despachos/**"};

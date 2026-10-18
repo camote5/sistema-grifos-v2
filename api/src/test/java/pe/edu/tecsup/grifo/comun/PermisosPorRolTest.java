@@ -68,11 +68,14 @@ class PermisosPorRolTest {
             "PUT,    /api/v1/productos/1/precio, CAJERO, DENEGADO",
             "PUT,    /api/v1/tanques/1,   PLAYERO, DENEGADO",
             "DELETE, /api/v1/islas/1,     CAJERO,  DENEGADO",
-            // Inventario: todos consultan, solo el administrador registra recepciones.
+            // Inventario: todos consultan, solo el administrador registra recepciones y mediciones.
             "GET,    /api/v1/recepciones, PLAYERO, PERMITIDO",
             "POST,   /api/v1/recepciones, ADMIN,   PERMITIDO",
             "POST,   /api/v1/recepciones, CAJERO,  DENEGADO",
             "POST,   /api/v1/recepciones, PLAYERO, DENEGADO",
+            "GET,    /api/v1/mediciones,  CAJERO,  PERMITIDO",
+            "POST,   /api/v1/mediciones,  PLAYERO, DENEGADO",
+            "GET,    /api/v1/tanques/1/merma, PLAYERO, PERMITIDO",
             // Operación en la isla: registra el playero, el cajero solo consulta.
             "POST,   /api/v1/lecturas,    PLAYERO, PERMITIDO",
             "POST,   /api/v1/despachos,   PLAYERO, PERMITIDO",
