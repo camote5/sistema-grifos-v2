@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Iniciar sesión{% endblock %}
+{% block contenido %}
+<div class="acceso">
+  <div class="marca-grande">Grifo<span>·</span>Panel</div>
+  <div class="tarjeta">
+    <h1>Iniciar sesión</h1>
+    {% for error in formulario.non_field_errors %}
+    <div class="mensaje error" role="alert">{{ error }}</div>
+    {% endfor %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="siguiente" value="{{ siguiente }}">
+      {% for campo in formulario %}
+      <div class="campo">
+        <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+        {{ campo }}
+        {% for error in campo.errors %}<p class="error">{{ error }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="boton" type="submit">Entrar</button>
+    </form>
+  </div>
+  <p class="ayuda">Para administradores y cajeros. Los playeros usan la app móvil.</p>
+</div>
+{% endblock %}

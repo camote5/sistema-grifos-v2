@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Servidor no disponible{% endblock %}
+{% block contenido %}
+<div class="tarjeta">
+  <h1>No se pudo conectar con el servidor</h1>
+  <p>El panel no recibe respuesta de la API. Intenta de nuevo en unos minutos.</p>
+  <a class="boton secundario" href="{{ request.get_full_path }}">Reintentar</a>
+</div>
+{% endblock %}

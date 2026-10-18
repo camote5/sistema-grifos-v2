@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "tablero",
+    "acceso",
 ]
 
 MIDDLEWARE = [
@@ -51,6 +52,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "acceso.contexto.sesion",
             ],
         },
     },
@@ -87,6 +89,16 @@ STATICFILES_DIRS = [BASE_DIR / "estaticos"] if (BASE_DIR / "estaticos").exists()
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/acceso/"
+
+# La sesión del panel guarda el token de la API, el usuario y el rol (GRIFO-20). Va en una
+# cookie firmada e inaccesible desde JavaScript, porque la base es del modelo de datos/ y no
+# tiene la tabla django_session: crearla sería tocar el modelo desde Django.
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 
 # Las pruebas leen la base compartida de datos/, no una base creada por Django.
 TEST_RUNNER = "panel.runner_pruebas.BaseCompartidaRunner"

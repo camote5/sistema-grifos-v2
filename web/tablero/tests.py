@@ -1,6 +1,8 @@
 """Pruebas del proyecto base (GRIFO-14). Necesitan la base de datos de datos/."""
 from django.test import TestCase
 
+from acceso.simulacion import con_sesion
+
 from .models import Rol, Turno
 
 
@@ -30,6 +32,7 @@ class SaludTests(TestCase):
         self.assertEqual(cuerpo["tablas"], 28)
 
     def test_inicio_muestra_los_roles(self):
+        con_sesion(self.client)  # el inicio pide sesión desde GRIFO-20
         respuesta = self.client.get("/")
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Administrador")

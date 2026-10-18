@@ -1,8 +1,13 @@
-"""Vistas mínimas del panel (GRIFO-14): inicio y comprobación de salud."""
+"""Vistas mínimas del panel (GRIFO-14): inicio y comprobación de salud.
+
+El inicio pide sesión desde GRIFO-20; la salud sigue pública para el monitoreo.
+"""
 from django.conf import settings
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import render
+
+from acceso.decoradores import requiere_sesion
 
 from .models import Rol, Turno
 
@@ -17,6 +22,7 @@ def _contar_tablas() -> int:
         return cursor.fetchone()[0]
 
 
+@requiere_sesion
 def inicio(request):
     """Pantalla de arranque: confirma que el panel ve la base y la API."""
     contexto = {
