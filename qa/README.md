@@ -15,6 +15,7 @@ Aquí va lo que **cruza las tres aplicaciones**.
 | Módulo | Historia | Archivo |
 |---|---|---|
 | Autenticación y permisos | GRIFO-22 | [`casos-prueba/autenticacion.md`](casos-prueba/autenticacion.md) |
+| Inventario: stock y mermas | GRIFO-29 | [`casos-prueba/inventario.md`](casos-prueba/inventario.md) |
 
 Las pruebas automatizadas viven en la carpeta de cada aplicación; aquí se documenta qué caso
 cubre cada criterio, con qué técnica y en qué archivo.
