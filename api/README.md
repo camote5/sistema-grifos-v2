@@ -95,12 +95,20 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 
 | `GET /api/v1/lecturas?fecha=&turnoId=&mangueraId=` (sin fecha, las de hoy) | Todos | GRIFO-32 |
 | `POST /api/v1/lecturas` (abre el turno con la lectura inicial) | PLAYERO, ADMIN | GRIFO-32 |
+| `GET /api/v1/despachos?fecha=&mangueraId=&trabajadorId=` (sin fecha, los de hoy) · `GET …/{id}` | Todos | GRIFO-38 |
+| `POST /api/v1/despachos` (201 nuevo; 200 si el `uuidDispositivo` ya existía) | PLAYERO, ADMIN | GRIFO-38 |
 | `PUT /api/v1/lecturas/{id}/final` (cierra con la lectura final) | PLAYERO, ADMIN | GRIFO-32 |
 
 **Lecturas de contómetro:** se registran por manguera, fecha y turno, sin repetir (409). Al
 cerrar, la final no puede ser menor que la inicial (422) y la respuesta trae los galones
 despachados. No se registran fechas futuras ni mangueras inactivas. La regla "no menor que la
 lectura del turno anterior" es GRIFO-33.
+
+**Despachos:** la app envía `uuidDispositivo`, `mangueraId`, `galones` y, si lo registró sin señal,
+`fechaHora`. La API pone el precio vigente del producto a esa hora y calcula el monto. Reenviar el
+mismo `uuidDispositivo` devuelve el despacho ya guardado (200) y no lo duplica. El trabajador sale
+del usuario del token (`usuario.trabajador_id`): sin vínculo, o con trabajador o manguera
+inactivos, responde 422. Se aceptan hasta 5 minutos de reloj adelantado.
 
 **Islas:** cada manguera toma combustible de un tanque, y por eso la respuesta indica qué producto
 despacha. Los códigos de isla y de surtidor son únicos en todo el grifo; el número de manguera
