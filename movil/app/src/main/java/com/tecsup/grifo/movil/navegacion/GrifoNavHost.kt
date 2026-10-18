@@ -29,6 +29,7 @@ import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
 import com.tecsup.grifo.movil.ui.cuenta.CuentaScreen
 import com.tecsup.grifo.movil.ui.cuenta.CuentaViewModel
 import com.tecsup.grifo.movil.ui.despachos.DespachosScreen
+import com.tecsup.grifo.movil.ui.despachos.DespachosViewModel
 import com.tecsup.grifo.movil.ui.seleccion.SeleccionIslaScreen
 import com.tecsup.grifo.movil.ui.seleccion.SeleccionIslaViewModel
 import com.tecsup.grifo.movil.ui.turno.TurnoScreen
@@ -73,7 +74,13 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
                     alVencerSesion = { nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } },
                 )
             }
-            composable<RutaDespachos> { DespachosScreen() }
+            composable<RutaDespachos> {
+                DespachosScreen(
+                    viewModel = viewModel(factory = fabrica { DespachosViewModel(it.puestoRepository, it.despachoRepository) }),
+                    alElegirPuesto = { nav.navigate(RutaSeleccionIsla) },
+                    alVencerSesion = { nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } },
+                )
+            }
             composable<RutaCuenta> {
                 CuentaScreen(
                     viewModel = viewModel(factory = fabrica { CuentaViewModel(it.authRepository) }),
