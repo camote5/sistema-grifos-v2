@@ -84,6 +84,7 @@ LANGUAGE_CODE = "es-pe"
 TIME_ZONE = "America/Lima"
 USE_I18N = True
 USE_TZ = True
+FORMAT_MODULE_PATH = ["panel.formatos"]
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "estaticos"] if (BASE_DIR / "estaticos").exists() else []

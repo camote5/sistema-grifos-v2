@@ -5,6 +5,8 @@ Una sola función, llamar(), agrega el token de la sesión, pone timeout y tradu
 las respuestas de error (RFC 9457) a excepciones. Los cliente_api.py de las demás
 apps la reutilizan para sus rutas.
 """
+from decimal import Decimal
+
 import requests
 from django.conf import settings
 from django.http import HttpRequest
@@ -47,7 +49,8 @@ def llamar(request: HttpRequest | None, metodo: str, ruta: str, **kwargs) -> dic
         except ValueError:
             problema = {"detail": "La API no respondió correctamente"}
         raise ErrorApi(respuesta.status_code, problema)
-    return respuesta.json() if respuesta.content else {}
+    # Los decimales de la API (precios, galones) se leen como Decimal, nunca como float.
+    return respuesta.json(parse_float=Decimal) if respuesta.content else {}
 
 
 def iniciar_sesion(username: str, password: str) -> dict:

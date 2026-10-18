@@ -11,6 +11,7 @@ from unittest.mock import patch
 import requests
 from django.test import TestCase
 
+from acceso.simulacion import ApiSimulada as ApiBase
 from acceso.simulacion import con_sesion, respuesta_api
 
 API = "acceso.cliente_api.requests.request"
@@ -26,20 +27,11 @@ ARBOL = [{
 }]
 
 
-class ApiSimulada:
-    """Responde según método y ruta; lo no previsto devuelve el árbol. Guarda cada llamada."""
+class ApiSimulada(ApiBase):
+    """Lo no previsto devuelve el árbol de islas."""
 
     def __init__(self, respuestas: dict | None = None):
-        self.respuestas = respuestas or {}
-        self.llamadas = []
-
-    def __call__(self, metodo, url, **kwargs):
-        ruta = url.removeprefix("http://localhost:8080")
-        self.llamadas.append((metodo, ruta, kwargs.get("json")))
-        return self.respuestas.get((metodo, ruta)) or respuesta_api(200, ARBOL)
-
-    def enviado(self, metodo: str, ruta: str):
-        return next((cuerpo for m, r, cuerpo in self.llamadas if (m, r) == (metodo, ruta)), "no se llamó")
+        super().__init__(respuestas, ARBOL)
 
 
 @patch("inventario.views.tanques_para_elegir", return_value=TANQUES)

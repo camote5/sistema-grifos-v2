@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Productos{% endblock %}
+{% block contenido %}
+<div class="cabecera-pagina">
+  <h1>Productos</h1>
+  {% if es_admin %}<a class="boton" href="{% url 'inventario:nuevo_producto' %}">Nuevo producto</a>{% endif %}
+</div>
+<form class="filtros" method="get">
+  <div class="campo">
+    <label>Tipo
+      <select name="tipo" onchange="this.form.submit()">
+        <option value="">Todos</option>
+        <option value="COMBUSTIBLE"{% if tipo == "COMBUSTIBLE" %} selected{% endif %}>Combustible</option>
+        <option value="TIENDA"{% if tipo == "TIENDA" %} selected{% endif %}>Tienda</option>
+      </select>
+    </label>
+  </div>
+  <noscript><button class="boton secundario" type="submit">Filtrar</button></noscript>
+</form>
+<div class="tarjeta tabla-desplazable">
+  <table>
+    <tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Unidad</th><th class="numero">Precio vigente</th><th>Estado</th></tr>
+    {% for p in productos %}
+    <tr>
+      <td><a href="{% url 'inventario:detalle_producto' p.id %}">{{ p.codigo }}</a></td>
+      <td>{{ p.nombre }}</td>
+      <td>{{ p.tipo|title }}</td>
+      <td>{{ p.unidad }}</td>
+      <td class="numero">{% if p.precioVigente is not None %}S/ {{ p.precioVigente|floatformat:"2g" }}{% else %}<span class="ayuda">Sin precio</span>{% endif %}</td>
+      <td><span class="etiqueta {{ p.activo|yesno:'activo,inactivo' }}">{{ p.activo|yesno:"Activo,Inactivo" }}</span></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6">No hay productos{% if tipo %} de este tipo{% endif %}.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

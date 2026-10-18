@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}{% if tanque %}Tanque {{ tanque.codigo }}{% else %}Nuevo tanque{% endif %}{% endblock %}
+{% block contenido %}
+<p class="miga"><a href="{% url 'inventario:lista_tanques' %}">Tanques</a> › {% if tanque %}{{ tanque.codigo }}{% else %}Nuevo{% endif %}</p>
+<div class="tarjeta">
+  {% if tanque %}
+  <h1>Tanque {{ tanque.codigo }}</h1>
+  <p>{{ tanque.productoNombre }} · capacidad {{ tanque.capacidadGal|floatformat:"-3g" }} gal
+    <span class="ayuda">(la capacidad y el combustible no se editan)</span></p>
+  {% else %}
+  <h1>Nuevo tanque</h1>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <div class="rejilla">{% include "inventario/_campos.html" %}</div>
+    <p class="ayuda">El nivel crítico debe ser menor que el mínimo, y el mínimo menor que la capacidad.</p>
+    <button class="boton" type="submit">{% if tanque %}Guardar{% else %}Registrar tanque{% endif %}</button>
+  </form>
+</div>
+{% endblock %}
