@@ -7,11 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.ui.Modifier
 import com.tecsup.grifo.movil.navegacion.GrifoNavHost
 import com.tecsup.grifo.movil.ui.theme.GrifoTheme
 
@@ -22,11 +17,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pedirRedLocalEnDesarrollo()
         setContent {
-            GrifoTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { margen ->
-                    Box(Modifier.padding(margen)) { GrifoNavHost() }
-                }
-            }
+            GrifoTheme { GrifoNavHost() }
         }
     }
 
