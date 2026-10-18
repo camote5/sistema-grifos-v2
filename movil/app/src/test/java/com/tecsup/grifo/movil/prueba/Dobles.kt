@@ -1,8 +1,11 @@
 package com.tecsup.grifo.movil.prueba
 
+import com.tecsup.grifo.movil.datos.PuestoTrabajo
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.local.AlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.AuthApi
+import com.tecsup.grifo.movil.datos.remoto.IslaApi
+import com.tecsup.grifo.movil.datos.remoto.IslaDto
 import com.tecsup.grifo.movil.datos.remoto.LoginRequest
 import com.tecsup.grifo.movil.datos.remoto.TokenDto
 import com.tecsup.grifo.movil.datos.remoto.UsuarioDto
@@ -17,11 +20,18 @@ import org.junit.runner.Description
 import retrofit2.HttpException
 import retrofit2.Response
 
-/** Sesión guardada en memoria, en lugar de DataStore. */
-class AlmacenEnMemoria(var sesion: Sesion? = null) : AlmacenSesion {
+/** Sesión y puesto guardados en memoria, en lugar de DataStore. */
+class AlmacenEnMemoria(var sesion: Sesion? = null, var puesto: PuestoTrabajo? = null) : AlmacenSesion {
     override suspend fun leer() = sesion
     override suspend fun guardar(sesion: Sesion) { this.sesion = sesion }
-    override suspend fun borrar() { sesion = null }
+    override suspend fun borrar() { sesion = null; puesto = null }
+    override suspend fun leerPuesto() = puesto
+    override suspend fun guardarPuesto(puesto: PuestoTrabajo) { this.puesto = puesto }
+}
+
+/** API de islas simulada. */
+class IslaApiFalsa(var responder: () -> List<IslaDto> = { emptyList() }) : IslaApi {
+    override suspend fun listarIslas(soloActivas: Boolean): List<IslaDto> = responder()
 }
 
 /** API de inicio de sesión simulada: responde lo que diga cada prueba y guarda lo que recibió. */

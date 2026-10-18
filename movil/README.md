@@ -49,8 +49,12 @@ Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/
 - GRIFO-35 (navegación): tras el acceso, tres secciones con barra inferior: **Turno**,
   **Despachos** y **Cuenta** (usuario, rol y cierre de sesión). Cada sección conserva su estado al
   cambiar de pestaña; Atrás desde cualquier sección vuelve a Turno y desde Turno sale de la app.
+- GRIFO-36 (isla y surtidor): desde Turno, el playero elige dónde trabaja entre las islas y
+  surtidores **activos** de la API, cada uno con los combustibles de sus mangueras activas. La
+  elección queda guardada como su puesto y se borra al cerrar sesión. Las llamadas a la API
+  llevan el token (`TokenInterceptor`); si responde 401, la sesión se cierra y se pide entrar.
 
 ## Pruebas
 
-`./gradlew testDebugUnitTest`: `AuthRepositoryTest` y `LoginViewModelTest` usan dobles en
-memoria (`prueba/Dobles.kt`) en vez de la API y DataStore, así que no necesitan emulador.
+`./gradlew testDebugUnitTest`: las pruebas de repositorios y ViewModels usan dobles en memoria
+(`prueba/Dobles.kt`, `prueba/Islas.kt`) en vez de la API y DataStore, así que no necesitan emulador.

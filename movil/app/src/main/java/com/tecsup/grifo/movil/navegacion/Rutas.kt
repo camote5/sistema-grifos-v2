@@ -22,6 +22,10 @@ object RutaDespachos
 @Serializable
 object RutaCuenta
 
+/** Fuera de la barra inferior: se abre desde Turno (GRIFO-36). */
+@Serializable
+object RutaSeleccionIsla
+
 /** Las secciones principales, en la barra inferior (GRIFO-35). */
 enum class Seccion(val ruta: Any, @param:StringRes val titulo: Int, val icono: ImageVector) {
     TURNO(RutaTurno, R.string.seccion_turno, Icons.Filled.Home),
