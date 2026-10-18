@@ -1,0 +1,111 @@
+package pe.edu.tecsup.grifo.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import pe.edu.tecsup.grifo.usuario.Rol;
+import pe.edu.tecsup.grifo.usuario.Usuario;
+
+/**
+ * Pruebas unitarias de GRIFO-22 sobre TokenService: el token lleva quién es el usuario y su rol,
+ * vence a las 8 horas y cualquier alteración lo invalida. Usa el mismo codificador y
+ * decodificador HS256 que SeguridadConfig, sin levantar Spring.
+ */
+class TokenServiceTest {
+
+    private static final SecretKey CLAVE = clave("clave-de-prueba-de-al-menos-32-bytes!!");
+
+    private JwtDecoder decodificador;
+    private Usuario playero;
+
+    @BeforeEach
+    void preparar() {
+        decodificador = NimbusJwtDecoder.withSecretKey(CLAVE).macAlgorithm(MacAlgorithm.HS256).build();
+        Rol rol = mock(Rol.class);
+        when(rol.getCodigo()).thenReturn("PLAYERO");
+        // Un usuario ya guardado: tiene id, que viaja en el claim uid.
+        playero = mock(Usuario.class);
+        when(playero.getId()).thenReturn(15);
+        when(playero.getUsername()).thenReturn("juan.isla");
+        when(playero.getRol()).thenReturn(rol);
+    }
+
+    @Test
+    void elTokenIdentificaAlUsuarioYSuRol() {
+        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(playero));
+
+        assertThat(jwt.getClaimAsString("iss")).isEqualTo("grifo-api");
+        assertThat(jwt.getSubject()).isEqualTo("juan.isla");
+        assertThat(jwt.getClaimAsString("rol")).isEqualTo("PLAYERO");
+        assertThat(((Number) jwt.getClaim("uid")).intValue()).isEqualTo(15);
+    }
+
+    @Test
+    void elTokenVenceALasOchoHoras() {
+        Instant antes = Instant.now().minusSeconds(1);
+
+        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(playero));
+
+        assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(8));
+        assertThat(jwt.getIssuedAt()).isAfter(antes);
+    }
+
+    @Test
+    void unTokenAlteradoSeRechaza() {
+        String token = servicio(CLAVE, Duration.ofHours(8)).emitir(playero);
+        String[] partes = token.split("\\.");
+        // Cambiar el rol en la carga útil sin volver a firmar: la firma ya no coincide.
+        String cargaFalsa = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                new String(java.util.Base64.getUrlDecoder().decode(partes[1]), StandardCharsets.UTF_8)
+                        .replace("PLAYERO", "ADMIN").getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> decodificador.decode(partes[0] + "." + cargaFalsa + "." + partes[2]))
+                .isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    void unTokenFirmadoConOtraClaveSeRechaza() {
+        String ajeno = servicio(clave("otra-clave-distinta-tambien-de-32-bytes"), Duration.ofHours(8)).emitir(playero);
+
+        assertThatThrownBy(() -> decodificador.decode(ajeno)).isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    void unTokenVencidoSeRechaza() {
+        // El validador tolera 60 s de diferencia de reloj; vencido hace 2 minutos ya no pasa.
+        Instant ahora = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("grifo-api").subject("juan.isla").claim("rol", "PLAYERO")
+                .issuedAt(ahora.minus(Duration.ofMinutes(10))).expiresAt(ahora.minus(Duration.ofMinutes(2))).build();
+        String vencido = new NimbusJwtEncoder(new ImmutableSecret<>(CLAVE))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+
+        assertThatThrownBy(() -> decodificador.decode(vencido)).isInstanceOf(JwtException.class);
+    }
+
+    private static TokenService servicio(SecretKey clave, Duration duracion) {
+        return new TokenService(new NimbusJwtEncoder(new ImmutableSecret<>(clave)), duracion);
+    }
+
+    private static SecretKey clave(String texto) {
+        return new SecretKeySpec(texto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    }
+}
