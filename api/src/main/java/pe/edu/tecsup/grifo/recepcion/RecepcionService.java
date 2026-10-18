@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.recepcion;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -9,6 +10,7 @@ import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.inventario.StockService;
 import pe.edu.tecsup.grifo.recepcion.dto.RecepcionDtos.RecepcionRequest;
 import pe.edu.tecsup.grifo.recepcion.dto.RecepcionDtos.RecepcionResponse;
 import pe.edu.tecsup.grifo.tanque.Tanque;
@@ -20,10 +22,12 @@ public class RecepcionService {
 
     private final RecepcionCisternaRepository recepciones;
     private final TanqueRepository tanques;
+    private final StockService stock;
 
-    public RecepcionService(RecepcionCisternaRepository recepciones, TanqueRepository tanques) {
+    public RecepcionService(RecepcionCisternaRepository recepciones, TanqueRepository tanques, StockService stock) {
         this.recepciones = recepciones;
         this.tanques = tanques;
+        this.stock = stock;
     }
 
     /** Recepciones entre dos fechas, ambas incluidas; sin fechas, las de hoy. Filtro opcional por tanque. */
@@ -66,7 +70,19 @@ public class RecepcionService {
         if (recepciones.existsByTanqueIdAndGuiaRemision(tanque.getId(), guia)) {
             throw new DatoDuplicadoException("La guía " + guia + " ya se registró en el tanque " + tanque.getCodigo());
         }
+        // GRIFO-26: lo que entra no puede superar el espacio libre que deja el stock actual.
+        BigDecimal espacioLibre = stock.calcularStock(tanque.getId()).espacioLibreGal();
+        if (solicitud.volumenGal().compareTo(espacioLibre) > 0) {
+            throw new ReglaDeNegocioException("La recepción de " + texto(solicitud.volumenGal())
+                    + " gal supera el espacio libre del tanque " + tanque.getCodigo() + " ("
+                    + texto(espacioLibre) + " gal)");
+        }
         return RecepcionResponse.de(recepciones.save(
                 new RecepcionCisterna(tanque, guia, solicitud.volumenGal(), fechaHora, usuarioId)));
+    }
+
+    /** 1000.000 y 1000 se muestran igual en los mensajes: 1000. */
+    private static String texto(BigDecimal numero) {
+        return numero.stripTrailingZeros().toPlainString();
     }
 }
