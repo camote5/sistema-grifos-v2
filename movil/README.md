@@ -21,9 +21,33 @@ simple como `C:\proyectos\`.
 
 Para compilar desde la terminal: `./gradlew assembleDebug testDebugUnitTest`
 
+## Conectarse a la API
+
+La URL sale de `BuildConfig.API_BASE_URL`. Por defecto es `http://10.0.2.2:8080/`, que en el
+emulador es tu PC. Para cambiarla, agrega a `local.properties` (no se sube):
+
+```properties
+api.base.url=http://192.168.1.50:8080/
+```
+
+**Android 17 (API 37) y la red local:** desde esta versión, una app necesita el permiso
+`ACCESS_LOCAL_NETWORK` para conectarse a la PC o a otra máquina de la red. La versión de
+desarrollo lo declara (`app/src/debug/AndroidManifest.xml`) y lo pide al abrir la app: hay que
+tocar **Permitir**. Si se negó, se concede con
+`adb shell pm grant com.tecsup.grifo.movil android.permission.ACCESS_LOCAL_NETWORK`. Sin él, el
+login responde "No se pudo conectar con el servidor". La versión final no lo pide porque la API
+desplegada estará en internet.
+
+Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/registro`.
+
 ## Estado
 
 - GRIFO-15 (proyecto base): hecho. Compose, Material 3, Retrofit, OkHttp y corrutinas.
-- Pendiente: la URL de la API por `BuildConfig` (`api.base.url` en `local.properties`)
-  se implementa junto con el login (GRIFO-21). En el emulador, `localhost` de tu PC
-  es `10.0.2.2`.
+- GRIFO-21 (inicio de sesión): el playero entra con su usuario de la API; la sesión se guarda en
+  el dispositivo (DataStore) y vence con el token. Solo entra el rol PLAYERO. Navegación con
+  rutas tipadas (`navegacion/`), MVVM e inyección manual (`di/Contenedor.kt`).
+
+## Pruebas
+
+`./gradlew testDebugUnitTest`: `AuthRepositoryTest` y `LoginViewModelTest` usan dobles en
+memoria (`prueba/Dobles.kt`) en vez de la API y DataStore, así que no necesitan emulador.
