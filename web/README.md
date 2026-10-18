@@ -35,6 +35,7 @@ contenedor de `datos/`. Para cambiarlos, copia `.env.example` como `.env`.
 | `GET /salud/` | JSON con el estado, las tablas visibles y la URL de la API (público) |
 | `GET /acceso/` · `POST /acceso/` | Inicio de sesión contra la API (GRIFO-20) |
 | `POST /acceso/salir/` | Cierre de sesión |
+| `GET /inventario/islas/` | Árbol isla → surtidores → mangueras con su producto (GRIFO-34) |
 
 ```bash
 curl -s localhost:8000/salud/
@@ -58,6 +59,17 @@ la app móvil. La sesión vence junto con el token (8 horas).
 
 Usuario local: `admin` / `admin12345` (lo crea la API al arrancar).
 
+## Islas y surtidores (GRIFO-34)
+
+`/inventario/islas/` muestra la estructura física del grifo leída de `GET /api/v1/islas`. El
+**ADMIN** registra islas, les agrega surtidores y mangueras (número de 1 a 8 y tanque), y las
+activa o desactiva; el **CAJERO** ve el árbol en solo lectura. Todo cambio va a la API: si la
+API rechaza un dato (código repetido 409, validación 400, regla 422), el error aparece en el
+campo o en el formulario que lo causó.
+
+El tanque de una manguera se elige de la tabla `tanque`, leída con un modelo `managed = False`
+(`inventario/models.py`): leer catálogos está permitido; crear o editar, no.
+
 ## El modelo de datos no se define aquí
 
 Las tablas las crea `datos/migraciones/` (GRIFO-12), que es la fuente única. Los modelos
@@ -74,6 +86,7 @@ la base compartida en vez de crear una vacía.
 panel/        configuración del proyecto (settings, urls, runner de pruebas)
 tablero/      inicio, salud y modelos compartidos
 acceso/       inicio y cierre de sesión, cliente de la API y decoradores (GRIFO-20)
+inventario/   islas (GRIFO-34); productos y tanques (GRIFO-28)
 plantillas/   base.html con el menú, y una carpeta por app
 estaticos/    panel.css
 ```
@@ -90,6 +103,9 @@ python manage.py test
 - `acceso`: login correcto e incorrecto, playero rechazado, API caída, páginas protegidas,
   `no-store`, redirección segura y cierre de sesión. **Simulan la API** con `unittest.mock`
   (`acceso/simulacion.py`), así que no necesitan la API corriendo.
+- `inventario/tests_islas.py`: árbol de solo lectura para el cajero, registro de islas,
+  surtidores y mangueras, errores 400/409/422 en su campo, valores límite del número de
+  manguera y permisos.
 
 ## Lo que viene
 

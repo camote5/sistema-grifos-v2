@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block titulo %}Islas y surtidores{% endblock %}
+{% block contenido %}
+<h1>Islas y surtidores</h1>
+<p class="ayuda">Estructura física del grifo: cada isla tiene surtidores, y cada manguera toma combustible de un tanque.
+{% if not es_admin %}Solo el administrador puede hacer cambios.{% endif %}</p>
+
+{% if es_admin %}
+<div class="tarjeta">
+  <h2>Nueva isla</h2>
+  <form method="post" action="{% url 'inventario:crear_isla' %}" novalidate>
+    {% csrf_token %}
+    <div class="rejilla">{% include "inventario/_campos.html" with formulario=form_isla %}</div>
+    <button class="boton" type="submit">Registrar isla</button>
+  </form>
+</div>
+{% endif %}
+
+{% for isla in islas %}
+<section class="tarjeta" id="isla-{{ isla.id }}">
+  <div class="acciones">
+    <h2>{{ isla.codigo }} · {{ isla.nombre }}</h2>
+    <span class="etiqueta {{ isla.activo|yesno:'activo,inactivo' }}">{{ isla.activo|yesno:"Activa,Inactiva" }}</span>
+    {% if es_admin %}
+    <form class="en-linea" method="post" action="{% url 'inventario:cambiar_estado_isla' isla.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="nombre" value="{{ isla.nombre }}">
+      <input type="hidden" name="activo" value="{{ isla.activo|yesno:'false,true' }}">
+      <button class="boton pequeno {{ isla.activo|yesno:'peligro,secundario' }}" type="submit">{{ isla.activo|yesno:"Desactivar,Activar" }}</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% for surtidor in isla.surtidores %}
+  <div class="surtidor">
+    <div class="acciones">
+      <strong>Surtidor {{ surtidor.codigo }}</strong>
+      <span class="etiqueta {{ surtidor.activo|yesno:'activo,inactivo' }}">{{ surtidor.activo|yesno:"Activo,Inactivo" }}</span>
+      {% if es_admin %}
+      <form class="en-linea" method="post" action="{% url 'inventario:cambiar_estado_surtidor' isla.id surtidor.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="activo" value="{{ surtidor.activo|yesno:'false,true' }}">
+        <button class="boton pequeno {{ surtidor.activo|yesno:'peligro,secundario' }}" type="submit">{{ surtidor.activo|yesno:"Desactivar,Activar" }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if surtidor.mangueras %}
+    <div class="tabla-desplazable">
+      <table>
+        <tr><th>Manguera</th><th>Producto</th><th>Tanque</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr>
+        {% for manguera in surtidor.mangueras %}
+        <tr>
+          <td>{{ manguera.numero }}</td>
+          <td>{{ manguera.productoNombre }}</td>
+          <td>{{ manguera.tanqueCodigo }}</td>
+          <td><span class="etiqueta {{ manguera.activo|yesno:'activo,inactivo' }}">{{ manguera.activo|yesno:"Activa,Inactiva" }}</span></td>
+          {% if es_admin %}
+          <td>
+            <form class="en-linea" method="post" action="{% url 'inventario:cambiar_estado_manguera' isla.id surtidor.id manguera.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="tanque_id" value="{{ manguera.tanqueId }}">
+              <input type="hidden" name="activo" value="{{ manguera.activo|yesno:'false,true' }}">
+              <button class="boton pequeno {{ manguera.activo|yesno:'peligro,secundario' }}" type="submit">{{ manguera.activo|yesno:"Desactivar,Activar" }}</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}
+    <p class="ayuda">Sin mangueras.</p>
+    {% endif %}
+
+    {% if es_admin %}
+    <details{% if error_en.0 == "surtidor" and error_en.1 == surtidor.id %} open{% endif %}>
+      <summary>Agregar manguera</summary>
+      <form method="post" action="{% url 'inventario:agregar_manguera' isla.id surtidor.id %}" novalidate>
+        {% csrf_token %}
+        {% if error_en.0 == "surtidor" and error_en.1 == surtidor.id %}
+          {% include "inventario/_campos.html" with formulario=form_con_error %}
+        {% else %}
+          {% include "inventario/_campos.html" with formulario=form_manguera %}
+        {% endif %}
+        <button class="boton" type="submit">Agregar manguera</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% empty %}
+  <p class="ayuda">Esta isla aún no tiene surtidores.</p>
+  {% endfor %}
+
+  {% if es_admin %}
+  <details{% if error_en.0 == "isla" and error_en.1 == isla.id %} open{% endif %}>
+    <summary>Agregar surtidor</summary>
+    <form method="post" action="{% url 'inventario:agregar_surtidor' isla.id %}" novalidate>
+      {% csrf_token %}
+      {% if error_en.0 == "isla" and error_en.1 == isla.id %}
+        {% include "inventario/_campos.html" with formulario=form_con_error %}
+      {% else %}
+        {% include "inventario/_campos.html" with formulario=form_surtidor %}
+      {% endif %}
+      <button class="boton" type="submit">Agregar surtidor</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% empty %}
+<div class="tarjeta"><p>Aún no hay islas registradas.</p></div>
+{% endfor %}
+{% endblock %}
