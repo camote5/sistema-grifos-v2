@@ -70,6 +70,10 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, CONFIGURACION).authenticated()
                         .requestMatchers(CONFIGURACION).hasRole(ADMIN)
 
+                        // Inventario de combustible: todos lo consultan, solo el administrador lo registra.
+                        .requestMatchers(HttpMethod.GET, INVENTARIO).authenticated()
+                        .requestMatchers(INVENTARIO).hasRole(ADMIN)
+
                         // Operación en la isla: el playero registra; el cajero consulta para cobrar.
                         .requestMatchers(HttpMethod.GET, ISLA).hasAnyRole(ADMIN, CAJERO, PLAYERO)
                         .requestMatchers(ISLA).hasAnyRole(ADMIN, PLAYERO)
@@ -101,6 +105,9 @@ public class SeguridadConfig {
     /** Productos, precios, tanques e islas (GRIFO-24, 27, 28, 31, 34). */
     static final String[] CONFIGURACION = {
             "/api/v1/productos/**", "/api/v1/tanques/**", "/api/v1/islas/**"};
+
+    /** Entradas de combustible a los tanques (GRIFO-25). */
+    static final String[] INVENTARIO = {"/api/v1/recepciones/**"};
 
     /** Lo que ocurre en la isla: lecturas de contómetro y despachos (GRIFO-32, 37, 38). */
     static final String[] ISLA = {"/api/v1/lecturas/**", "/api/v1/despachos/**"};
