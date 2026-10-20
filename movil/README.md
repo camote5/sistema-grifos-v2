@@ -46,6 +46,9 @@ Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/
 - GRIFO-21 (inicio de sesión): el playero entra con su usuario de la API; la sesión se guarda en
   el dispositivo (DataStore) y vence con el token. Solo entra el rol PLAYERO. Navegación con
   rutas tipadas (`navegacion/`), MVVM e inyección manual (`di/Contenedor.kt`).
+- GRIFO-35 (navegación): tras el acceso, tres secciones con barra inferior: **Turno**,
+  **Despachos** y **Cuenta** (usuario, rol y cierre de sesión). Cada sección conserva su estado al
+  cambiar de pestaña; Atrás desde cualquier sección vuelve a Turno y desde Turno sale de la app.
 
 ## Pruebas
 

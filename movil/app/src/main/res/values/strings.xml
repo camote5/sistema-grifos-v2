@@ -16,6 +16,12 @@
     <string name="login_error_credenciales">Usuario o contraseña incorrectos.</string>
     <string name="login_error_rol">Esta app es para playeros. El administrador y el cajero usan el panel web.</string>
 
-    <!-- Inicio -->
-    <string name="inicio_saludo">Hola, %1$s</string>
+    <!-- Secciones (GRIFO-35) -->
+    <string name="seccion_turno">Turno</string>
+    <string name="seccion_despachos">Despachos</string>
+    <string name="seccion_cuenta">Cuenta</string>
+    <string name="turno_puesto">Tu puesto de trabajo</string>
+    <string name="turno_sin_puesto">Aún no eliges isla y surtidor.</string>
+    <string name="despachos_vacio">Aún no registras despachos en este turno.</string>
+    <string name="cuenta_rol">Rol: %1$s</string>
 </resources>

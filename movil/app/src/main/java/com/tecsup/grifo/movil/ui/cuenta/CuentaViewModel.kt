@@ -1,4 +1,4 @@
-package com.tecsup.grifo.movil.ui.inicio
+package com.tecsup.grifo.movil.ui.cuenta
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,17 +9,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class InicioUiState(val username: String = "", val sesionCerrada: Boolean = false)
+data class CuentaUiState(val username: String = "", val rol: String = "", val sesionCerrada: Boolean = false)
 
-class InicioViewModel(private val repositorio: AuthRepository) : ViewModel() {
+/** Sección Cuenta: quién inició sesión y el cierre de sesión (GRIFO-21 y GRIFO-35). */
+class CuentaViewModel(private val repositorio: AuthRepository) : ViewModel() {
 
-    private val _estado = MutableStateFlow(InicioUiState())
-    val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
+    private val _estado = MutableStateFlow(CuentaUiState())
+    val estado: StateFlow<CuentaUiState> = _estado.asStateFlow()
 
     init {
         viewModelScope.launch {
             val sesion = repositorio.sesionVigente()
-            _estado.update { it.copy(username = sesion?.username.orEmpty(), sesionCerrada = sesion == null) }
+            _estado.update {
+                it.copy(username = sesion?.username.orEmpty(), rol = sesion?.rol.orEmpty(), sesionCerrada = sesion == null)
+            }
         }
     }
 
