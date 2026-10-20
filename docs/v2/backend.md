@@ -97,6 +97,9 @@ a 2 decimales (tasa configurable).
 - Boleta: documento opcional; desde S/ 700 (configurable) exige identificar al cliente.
 - Crédito: solo clientes registrados, con RUC y disponible suficiente.
 
+**Medios de pago:** efectivo, tarjeta, billetera digital (Yape, Plin) y crédito. Pueden
+combinarse; deben sumar exactamente el total y no repetir medio.
+
 ### 4.4 Emisión electrónica (outbox)
 | Estado | Significado |
 |---|---|
@@ -157,7 +160,41 @@ de la última venta. La app lo consulta cada 10–15 s.
 
 \* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
 
-## 6. Pendiente de confirmar fuera del código
+## 6. Endpoints implementados
+
+Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 9457.
+
+| Área | Endpoints |
+|---|---|
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/registro` |
+| Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}` |
+| Terminales | `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
+| Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`) |
+| Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
+| Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
+| Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |
+| Comprobantes | `GET /comprobantes`, `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
+| Clientes | `GET/POST /clientes`, `GET/PUT /clientes/{id}` |
+| Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
+| Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional |
+| Monitoreo | `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
+| IA | `POST /analisis-ia` (cuenta REPORTES), `GET /analisis-ia`, `GET /analisis-ia/{id}` |
+
+## 7. Pendiente
+
+**Del backend:**
+- Gestión de trabajadores y su vínculo con el usuario (hoy se hace por SQL). Sin trabajador
+  vinculado un operador no puede vender, porque el despacho lo registra.
+- Adaptador del PSE real (por ejemplo Nubefact) cuando se contrate; hoy está el simulador.
+- Reemitir un comprobante rechazado y cambiar una boleta por factura después de la venta.
+
+**De las interfaces (esperan el prototipo):**
+- Panel web: activar la terminal en el navegador (cookie HttpOnly con la credencial), terminal
+  de playa, cierre de cajas, anulaciones y reportes. Quitar el acceso directo del panel a la base.
+- App Kotlin del dueño: monitoreo, reportes y análisis.
+- `web/ia/`: el cron que pide el reporte, llama a Claude y registra el análisis.
+
+## 8. Pendiente de confirmar fuera del código
 
 - PSE/OSE a contratar y su entorno de pruebas.
 - Con el contador: monto desde el que la boleta exige DNI, plazos de envío y resumen diario de
