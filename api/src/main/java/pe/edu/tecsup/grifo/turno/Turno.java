@@ -41,4 +41,12 @@ public class Turno {
     public LocalTime getHoraFin() {
         return horaFin;
     }
+
+    /** Si la hora cae en este turno. El turno noche cruza la medianoche (22:00 a 06:00). */
+    public boolean incluye(LocalTime hora) {
+        if (horaInicio.isBefore(horaFin)) {
+            return !hora.isBefore(horaInicio) && hora.isBefore(horaFin);
+        }
+        return !hora.isBefore(horaInicio) || hora.isBefore(horaFin);
+    }
 }

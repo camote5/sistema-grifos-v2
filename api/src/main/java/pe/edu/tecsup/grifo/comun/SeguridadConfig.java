@@ -88,14 +88,14 @@ public class SeguridadConfig {
                         .requestMatchers("/api/v1/lecturas/**").hasAnyRole(ADMIN, OPERADOR)
                         // Despachos: se crean solo al vender (v2); aquí únicamente se consultan.
                         .requestMatchers(HttpMethod.GET, "/api/v1/despachos/**").hasAnyRole(PERSONAS)
-                        // Transitorio hasta la etapa de ventas: el POST pasará a /api/v1/ventas.
-                        .requestMatchers("/api/v1/despachos/**").hasAnyRole(ADMIN, OPERADOR)
+                        .requestMatchers("/api/v1/despachos/**").denyAll()
 
                         // Caja, ventas y comprobantes. El operador abre su caja y vende; el
                         // administrador cierra cajas, anula y reintenta envíos. Cada servicio limita
                         // al operador a lo suyo.
                         .requestMatchers(HttpMethod.GET, CAJA).hasAnyRole(PERSONAS)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas").hasAnyRole(ADMIN, OPERADOR)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas", "/api/v1/cajas/*/movimientos")
+                                .hasAnyRole(ADMIN, OPERADOR)
                         .requestMatchers(CAJA).hasRole(ADMIN)
 
                         // Clientes con crédito: el operador los consulta al vender, el administrador los gestiona.

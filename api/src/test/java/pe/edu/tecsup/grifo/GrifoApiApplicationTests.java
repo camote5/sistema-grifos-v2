@@ -29,8 +29,8 @@ class GrifoApiApplicationTests {
         Integer tablas = jdbc.queryForObject(
                 "select count(*) from information_schema.tables where table_schema = 'public' and table_name not like 'flyway%'",
                 Integer.class);
-        // 28 de la V1 más empresa, estacion, terminal y sesion_terminal de la V2.
-        assertThat(tablas).isEqualTo(32);
+        // 28 de la V1, más empresa, estacion, terminal y sesion_terminal (V2) y serie_comprobante (V3).
+        assertThat(tablas).isEqualTo(33);
 
         Integer roles = jdbc.queryForObject("select count(*) from rol", Integer.class);
         assertThat(roles).isEqualTo(4);
