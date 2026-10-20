@@ -59,7 +59,7 @@ uno de estos prefijos**; si no, solo exigirá sesión iniciada, sin control de r
 | Rutas | Consultar (GET) | Crear, modificar, eliminar |
 |---|---|---|
 | `/api/v1/productos`, `/api/v1/tanques`, `/api/v1/islas` | ADMIN, CAJERO, PLAYERO | ADMIN |
-| `/api/v1/recepciones` | ADMIN, CAJERO, PLAYERO | ADMIN |
+| `/api/v1/recepciones`, `/api/v1/mediciones` | ADMIN, CAJERO, PLAYERO | ADMIN |
 | `/api/v1/lecturas`, `/api/v1/despachos` | ADMIN, CAJERO, PLAYERO | ADMIN, PLAYERO |
 | `/api/v1/ventas`, `/api/v1/turnos-caja` | ADMIN, CAJERO | ADMIN, CAJERO |
 | `/api/v1/clientes` | ADMIN, CAJERO | ADMIN |
@@ -103,6 +103,8 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `GET /api/v1/recepciones?desde=&hasta=&tanqueId=` (sin fechas, las de hoy) · `GET …/{id}` | Todos | GRIFO-25 |
 | `POST /api/v1/recepciones` (descarga de una cisterna en un tanque) | ADMIN | GRIFO-25 |
 | `GET /api/v1/tanques/stock?soloActivos=true` · `GET /api/v1/tanques/{id}/stock` | Todos | GRIFO-26 |
+| `GET /api/v1/mediciones?desde=&hasta=&tanqueId=` · `POST /api/v1/mediciones` (medición física) | Todos · ADMIN | GRIFO-27 |
+| `GET /api/v1/tanques/merma?fecha=` · `GET /api/v1/tanques/{id}/merma?fecha=` | Todos | GRIFO-27 |
 
 **Lecturas de contómetro:** se registran por manguera, fecha y turno, sin repetir (409). Al
 cerrar, la final no puede ser menor que la inicial (422) y la respuesta trae los galones
@@ -141,6 +143,13 @@ y lo recibido no puede superar el espacio libre del tanque (422).
 No se guarda: se calcula en cada consulta con SQL sobre los datos base. La respuesta trae el
 porcentaje de llenado, el espacio libre y el nivel: `NORMAL`, `BAJO` (en o bajo el mínimo) o
 `CRITICO` (en o bajo el crítico).
+
+**Mermas:** la merma es el inventario teórico menos el medido físicamente, en galones y en
+porcentaje del teórico. El periodo va de la medición anterior a la última (hasta el cierre del día
+`fecha`, si se indica): teórico = medición anterior + recepciones − despachos del periodo. Con una
+sola medición, el periodo empieza en cero. Positiva, falta combustible; negativa, sobra. Sin
+mediciones, `calculada` es `false` y `mensaje` dice que no hay datos suficientes. Las mediciones
+no superan la capacidad del tanque (422) y se registran como `MANUAL`.
 
 Al desplegar (GRIFO-72), dos cosas que en local se dejan abiertas a propósito:
 
