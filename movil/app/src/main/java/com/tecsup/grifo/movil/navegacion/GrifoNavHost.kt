@@ -29,7 +29,10 @@ import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
 import com.tecsup.grifo.movil.ui.cuenta.CuentaScreen
 import com.tecsup.grifo.movil.ui.cuenta.CuentaViewModel
 import com.tecsup.grifo.movil.ui.despachos.DespachosScreen
+import com.tecsup.grifo.movil.ui.seleccion.SeleccionIslaScreen
+import com.tecsup.grifo.movil.ui.seleccion.SeleccionIslaViewModel
 import com.tecsup.grifo.movil.ui.turno.TurnoScreen
+import com.tecsup.grifo.movil.ui.turno.TurnoViewModel
 
 /**
  * Navegación de la app (GRIFO-35). Sin sesión: el acceso. Con sesión: tres secciones con barra
@@ -57,7 +60,19 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
                     alIniciarSesion = { nav.navigate(RutaTurno) { popUpTo(RutaLogin) { inclusive = true } } },
                 )
             }
-            composable<RutaTurno> { TurnoScreen() }
+            composable<RutaTurno> {
+                TurnoScreen(
+                    viewModel = viewModel(factory = fabrica { TurnoViewModel(it.puestoRepository) }),
+                    alElegirPuesto = { nav.navigate(RutaSeleccionIsla) },
+                )
+            }
+            composable<RutaSeleccionIsla> {
+                SeleccionIslaScreen(
+                    viewModel = viewModel(factory = fabrica { SeleccionIslaViewModel(it.puestoRepository) }),
+                    alTerminar = { nav.popBackStack() },
+                    alVencerSesion = { nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } },
+                )
+            }
             composable<RutaDespachos> { DespachosScreen() }
             composable<RutaCuenta> {
                 CuentaScreen(
