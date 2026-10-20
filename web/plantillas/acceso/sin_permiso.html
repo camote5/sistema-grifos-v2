@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Sin permiso{% endblock %}
+{% block contenido %}
+<div class="tarjeta">
+  <h1>No tienes permiso para esta pantalla</h1>
+  <p>Tu rol ({{ sesion_rol }}) no puede usar esta función. Si crees que es un error, habla con el administrador.</p>
+  <a class="boton secundario" href="{% url 'inicio' %}">Volver al inicio</a>
+</div>
+{% endblock %}

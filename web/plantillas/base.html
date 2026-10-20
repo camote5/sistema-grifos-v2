@@ -1,0 +1,37 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Panel{% endblock %} — Grifo</title>
+  <link rel="stylesheet" href="{% static 'panel.css' %}">
+</head>
+<body>
+  {% if sesion_usuario %}
+  <header class="cabecera">
+    <div class="cabecera-interior">
+      <a class="marca" href="{% url 'inicio' %}">Grifo<span>·</span>Panel</a>
+      <nav class="menu" aria-label="Menú principal">
+        {% block menu %}
+        <a href="{% url 'inicio' %}">Inicio</a>
+        {% endblock %}
+      </nav>
+      <div class="usuario">
+        <span>{{ sesion_usuario }}</span>
+        <span class="rol">{{ sesion_rol }}</span>
+        <form class="en-linea" method="post" action="{% url 'acceso:cerrar_sesion' %}">
+          {% csrf_token %}
+          <button class="boton-enlace" type="submit">Cerrar sesión</button>
+        </form>
+      </div>
+    </div>
+  </header>
+  {% endif %}
+  <main class="contenido">
+    {% for mensaje in messages %}
+    <div class="mensaje {{ mensaje.tags }}" role="status">{{ mensaje }}</div>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

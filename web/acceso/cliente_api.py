@@ -1,0 +1,55 @@
+"""
+Cliente de la API para todo el panel (GRIFO-20).
+
+Una sola función, llamar(), agrega el token de la sesión, pone timeout y traduce
+las respuestas de error (RFC 9457) a excepciones. Los cliente_api.py de las demás
+apps la reutilizan para sus rutas.
+"""
+import requests
+from django.conf import settings
+from django.http import HttpRequest
+
+TIMEOUT = 5  # segundos: una llamada sin timeout puede colgar el panel entero
+
+
+class ErrorApi(Exception):
+    """La API respondió con un error. problema es el cuerpo RFC 9457."""
+
+    def __init__(self, estado: int, problema: dict):
+        super().__init__(problema.get("detail") or problema.get("title") or "Error de la API")
+        self.estado = estado
+        self.problema = problema
+
+    @property
+    def errores(self) -> dict:
+        """Errores por campo de un 400 de validación: {"codigo": "El código es obligatorio"}."""
+        return self.problema.get("errores") or {}
+
+
+class ApiNoDisponible(Exception):
+    """La API no respondió: está apagada, no hay red o tardó más que el timeout."""
+
+
+def llamar(request: HttpRequest | None, metodo: str, ruta: str, **kwargs) -> dict | list:
+    """Llama a la API con el token de la sesión (si hay) y devuelve el JSON de la respuesta."""
+    cabeceras = {}
+    token = request.session.get("token") if request is not None else None
+    if token:
+        cabeceras["Authorization"] = f"Bearer {token}"
+    try:
+        respuesta = requests.request(metodo, f"{settings.API_BASE_URL}{ruta}", headers=cabeceras,
+                                     timeout=TIMEOUT, **kwargs)
+    except requests.RequestException as error:
+        raise ApiNoDisponible("No se pudo conectar con el servidor") from error
+    if respuesta.status_code >= 400:
+        try:
+            problema = respuesta.json()
+        except ValueError:
+            problema = {"detail": "La API no respondió correctamente"}
+        raise ErrorApi(respuesta.status_code, problema)
+    return respuesta.json() if respuesta.content else {}
+
+
+def iniciar_sesion(username: str, password: str) -> dict:
+    """POST /api/v1/auth/login. Devuelve token, expiraEnSegundos y usuario (con su rol)."""
+    return llamar(None, "POST", "/api/v1/auth/login", json={"username": username, "password": password})
