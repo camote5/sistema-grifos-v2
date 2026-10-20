@@ -30,8 +30,9 @@ class SaludTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         cuerpo = respuesta.json()
         self.assertEqual(cuerpo["estado"], "OK")
-        # 28 de la V1, más empresa, estacion, terminal y sesion_terminal (V2) y serie_comprobante (V3).
-        self.assertEqual(cuerpo["tablas"], 33)
+        # 28 de la V1, más empresa, estacion, terminal y sesion_terminal (V2), serie_comprobante (V3)
+        # y analisis_ia (V4).
+        self.assertEqual(cuerpo["tablas"], 34)
 
     def test_inicio_muestra_los_roles(self):
         con_sesion(self.client)  # el inicio pide sesión desde GRIFO-20

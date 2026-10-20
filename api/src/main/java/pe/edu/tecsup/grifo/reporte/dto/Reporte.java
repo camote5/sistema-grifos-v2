@@ -1,0 +1,57 @@
+package pe.edu.tecsup.grifo.reporte.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Reporte agregado de un periodo (docs/v2/backend.md 4.7). Spring lo calcula; el panel, la app
+ * del dueño y la IA solo reciben esto, nunca filas crudas. Montos en soles y volúmenes en galones.
+ */
+public record Reporte(PeriodoInfo periodo, Ventas ventas, Combustible combustible, List<Operador> operadores,
+        Cajas cajas, List<Tanque> inventario, Comprobantes comprobantes) {
+
+    public record PeriodoInfo(String tipo, String clave, LocalDate desde, LocalDate hasta, Short estacionId,
+            String estacionCodigo) {
+    }
+
+    public record Ventas(long cantidad, long anuladas, BigDecimal total, BigDecimal gravada, BigDecimal igv,
+            Map<String, BigDecimal> porMedioDePago, Map<String, BigDecimal> porComprobante) {
+    }
+
+    public record Combustible(BigDecimal galones, List<Producto> porProducto, List<Manguera> porManguera) {
+    }
+
+    public record Producto(String codigo, String nombre, BigDecimal galones, BigDecimal importe) {
+    }
+
+    public record Manguera(Integer mangueraId, String estacion, String isla, String surtidor, Short numero,
+            String producto, BigDecimal galones, BigDecimal importe) {
+    }
+
+    /** Resultado de cada operador; terminales son los códigos de las terminales donde vendió. */
+    public record Operador(Integer operadorId, String operador, long ventas, BigDecimal total, BigDecimal galones,
+            List<String> terminales) {
+    }
+
+    public record Cajas(long cerradas, long abiertas, BigDecimal diferenciaTotal, List<Cierre> cierres) {
+    }
+
+    /** Diferencia negativa: faltó efectivo; positiva: sobró. */
+    public record Cierre(Integer cajaId, String operador, LocalDate fecha, String turno, BigDecimal esperado,
+            BigDecimal contado, BigDecimal diferencia) {
+    }
+
+    /** Stock teórico al cierre del periodo contra la última medición (varillaje), con su merma. */
+    public record Tanque(Integer tanqueId, String tanque, String producto, BigDecimal stockGal, String nivel,
+            boolean mermaCalculada, BigDecimal medidoGal, BigDecimal mermaGal, BigDecimal mermaPorcentaje) {
+    }
+
+    public record Comprobantes(Map<String, Long> porEstado, long notasDeCredito, BigDecimal totalAnulado,
+            List<Rechazado> rechazados) {
+    }
+
+    public record Rechazado(String numero, String tipo, BigDecimal total, String mensaje) {
+    }
+}

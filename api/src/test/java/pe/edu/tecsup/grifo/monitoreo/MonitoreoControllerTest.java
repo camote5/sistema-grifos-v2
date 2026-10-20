@@ -1,0 +1,98 @@
+package pe.edu.tecsup.grifo.monitoreo;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.facturacion.PseSimulado;
+import pe.edu.tecsup.grifo.prueba.Escenario;
+import pe.edu.tecsup.grifo.prueba.VentaJson;
+
+/**
+ * Pruebas del monitoreo en vivo (v2, docs/v2/backend.md 4.8). Criterios: el dueño ve por estación
+ * las ventas de hoy, quién tiene caja abierta y en qué terminal está ahora, los tanques y la cola
+ * de SUNAT, con alertas listas para mostrar. El operador no accede.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class MonitoreoControllerTest {
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private PseSimulado pse;
+
+    private String operador;
+    private String dueno;
+
+    @BeforeEach
+    void preparar() throws Exception {
+        pse.reiniciar();
+        Escenario e = Escenario.preparar(jdbc, passwordEncoder);
+        operador = Escenario.entrar(mvc, "v.operador");
+        dueno = Escenario.entrar(mvc, "v.dueno");
+        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":50}"));
+        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00").json()));
+        pse.cambiarModo(PseSimulado.Modo.SIN_CONEXION);
+        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VentaJson.boleta().galones(e.manguera, "2").pago("EFECTIVO", "33.00").json()));
+    }
+
+    @AfterEach
+    void reiniciarPse() {
+        pse.reiniciar();
+    }
+
+    @Test
+    void elDuenoVeLaEstacionEnVivo() throws Exception {
+        mvc.perform(get("/api/v1/monitoreo/estaciones/1").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value("E01"))
+                .andExpect(jsonPath("$.hoy.ventas").value(2))
+                .andExpect(jsonPath("$.hoy.total").value(198.00))
+                .andExpect(jsonPath("$.hoy.galones").value(12.000))
+                .andExpect(jsonPath("$.hoy.ultimaVenta").isNotEmpty())
+                .andExpect(jsonPath("$.cajasAbiertas[?(@.operador == 'v.operador')].terminalActual").value("V-T1"))
+                .andExpect(jsonPath("$.cajasAbiertas[?(@.operador == 'v.operador')].efectivoEsperado").value(248.00))
+                .andExpect(jsonPath("$.terminales[?(@.codigo == 'V-T1')].ocupante").value("v.operador"))
+                .andExpect(jsonPath("$.tanques[?(@.tanque == 'V-TQ')].nivel").value("CRITICO"))
+                .andExpect(jsonPath("$.comprobantes.enCola").value(1))
+                .andExpect(jsonPath("$.alertas", Matchers.hasItem(Matchers.startsWith("Tanque V-TQ (Gasohol 90) en nivel CRITICO"))));
+    }
+
+    @Test
+    void alSalirElOperadorYaNoApareceEnUnaTerminal() throws Exception {
+        mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + operador));
+        mvc.perform(get("/api/v1/monitoreo/estaciones").header("Authorization", "Bearer " + dueno))
+                .andExpect(jsonPath("$[?(@.codigo == 'E01')].cajasAbiertas[?(@.operador == 'v.operador')].terminalActual")
+                        .value(Matchers.contains(Matchers.nullValue())));
+    }
+
+    @Test
+    void elOperadorNoAccedeAlMonitoreo() throws Exception {
+        mvc.perform(get("/api/v1/monitoreo/estaciones").header("Authorization", "Bearer " + operador))
+                .andExpect(status().isForbidden());
+    }
+}
