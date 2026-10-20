@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo en la versión de desarrollo. Desde Android 17 (API 37), una app necesita este permiso para
+  conectarse a direcciones de la red local, como la PC desde el emulador (10.0.2.2). La API
+  desplegada estará en internet, así que la versión final no lo pide.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+</manifest>

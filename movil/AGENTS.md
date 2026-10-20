@@ -32,7 +32,8 @@ di/
 - Corrutinas en `viewModelScope`. Nunca `GlobalScope`.
 - Textos al usuario en `strings.xml`. Versiones de librerías en `gradle/libs.versions.toml`.
 - La URL de la API sale de `BuildConfig` (`api.base.url` en `local.properties`).
-  En el emulador, la PC es `10.0.2.2`.
+  En el emulador, la PC es `10.0.2.2`. Con API 37, la red local exige el permiso
+  `ACCESS_LOCAL_NETWORK`: solo en `src/debug/`, nunca en el manifiesto principal.
 - **No subas `local.properties`.**
 - **`gradlew` necesita permiso de ejecución.** Desde Windows:
   `git update-index --chmod=+x movil/gradlew`.
