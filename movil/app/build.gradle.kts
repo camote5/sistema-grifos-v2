@@ -10,7 +10,7 @@ plugins {
 val propiedadesLocales = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val apiBaseUrl: String = propiedadesLocales.getProperty("api.base.url", "http://10.0.2.2:8080/")
+val apiBaseUrl: String = propiedadesLocales.getProperty("api.base.url", "http://10.0.2.2:8081/")
 
 android {
     namespace = "com.tecsup.grifo.movil"

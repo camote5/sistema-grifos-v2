@@ -9,6 +9,7 @@ La API se simula con unittest.mock: las pruebas no la necesitan corriendo.
 from unittest.mock import patch
 
 import requests
+from django.conf import settings
 from django.test import TestCase
 
 from .simulacion import con_sesion, login_correcto, respuesta_api
@@ -29,7 +30,7 @@ class InicioDeSesionTests(TestCase):
             respuesta = self.client.post("/acceso/", {"username": "rosa.admin", "password": "clave-segura-123"})
         self.assertRedirects(respuesta, "/", fetch_redirect_response=False)
         metodo, url = api.call_args.args
-        self.assertEqual((metodo, url), ("POST", "http://localhost:8080/api/v1/auth/login"))
+        self.assertEqual((metodo, url), ("POST", f"{settings.API_BASE_URL}/api/v1/auth/login"))
         self.assertEqual(api.call_args.kwargs["timeout"], 5)
         self.assertEqual(self.client.session["token"], "token-de-rosa.admin")
         self.assertEqual(self.client.session["rol"], "ADMIN")

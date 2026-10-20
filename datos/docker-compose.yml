@@ -1,26 +1,30 @@
-# Base de datos local del proyecto. Levanta PostgreSQL y aplica las migraciones
+# Base de datos local de la v2. Levanta PostgreSQL y aplica las migraciones
 # de migraciones/ la primera vez que se crea el volumen.
-#   docker compose up -d      → base lista en localhost:5432
+#   docker compose up -d      → base lista en localhost:5433
 #   docker compose down -v    → borra la base para empezar de cero
+# Nombre, contenedor, puerto y volumen propios: así convive con la base de la v1
+# (proyecto "datos", contenedor grifo_db, puerto 5432) sin tocarla.
+name: grifo-v2
+
 services:
   db:
     image: postgres:17
-    container_name: grifo_db
+    container_name: grifo2_db
     environment:
-      POSTGRES_DB: grifo
+      POSTGRES_DB: grifo_v2
       POSTGRES_USER: grifo
       POSTGRES_PASSWORD: grifo
     ports:
       # Solo esta maquina: sin el 127.0.0.1, la base queda expuesta a toda la red local.
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
-      - datos_grifo:/var/lib/postgresql/data
+      - datos_grifo_v2:/var/lib/postgresql/data
       - ./migraciones:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U grifo -d grifo"]
+      test: ["CMD-SHELL", "pg_isready -U grifo -d grifo_v2"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
-  datos_grifo:
+  datos_grifo_v2:

@@ -36,7 +36,7 @@ class ApiSimulada:
         self.llamadas = []
 
     def __call__(self, metodo, url, **kwargs):
-        ruta = url.removeprefix("http://localhost:8080")
+        ruta = url.removeprefix(settings.API_BASE_URL)
         self.llamadas.append((metodo, ruta, kwargs.get("json"), kwargs.get("params")))
         return self.respuestas.get((metodo, ruta)) or respuesta_api(200, self.por_defecto)
 

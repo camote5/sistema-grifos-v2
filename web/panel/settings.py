@@ -17,7 +17,7 @@ DEBUG = os.getenv("GRIFO_DEBUG", "true").lower() == "true"
 ALLOWED_HOSTS = os.getenv("GRIFO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 # URL de la API de Spring Boot (api/). El panel pide los datos ahí, no calcula reglas.
-API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8080")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8081")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -65,11 +65,11 @@ WSGI_APPLICATION = "panel.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("GRIFO_DB_NAME", "grifo"),
+        "NAME": os.getenv("GRIFO_DB_NAME", "grifo_v2"),
         "USER": os.getenv("GRIFO_DB_USER", "grifo"),
         "PASSWORD": os.getenv("GRIFO_DB_PASSWORD", "grifo"),
         "HOST": os.getenv("GRIFO_DB_HOST", "localhost"),
-        "PORT": os.getenv("GRIFO_DB_PORT", "5432"),
+        "PORT": os.getenv("GRIFO_DB_PORT", "5433"),
     }
 }
 
