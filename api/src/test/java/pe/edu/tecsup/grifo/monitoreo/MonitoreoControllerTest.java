@@ -80,7 +80,28 @@ class MonitoreoControllerTest {
                 .andExpect(jsonPath("$.terminales[?(@.codigo == 'V-T1')].ocupante").value("v.operador"))
                 .andExpect(jsonPath("$.tanques[?(@.tanque == 'V-TQ')].nivel").value("CRITICO"))
                 .andExpect(jsonPath("$.comprobantes.enCola").value(1))
-                .andExpect(jsonPath("$.alertas", Matchers.hasItem(Matchers.startsWith("Tanque V-TQ (Gasohol 90) en nivel CRITICO"))));
+                .andExpect(jsonPath("$.alertas", Matchers.hasItem(Matchers.startsWith("Gasohol 90 (V-TQ) al"))))
+                .andExpect(jsonPath("$.hoy.porMedioDePago.EFECTIVO").value(198.00))
+                .andExpect(jsonPath("$.hoy.ayerMismaHora").value(0))
+                .andExpect(jsonPath("$.hoy.variacion").isEmpty())
+                .andExpect(jsonPath("$.islas[?(@.codigo == 'V-I1')].total").value(198.00))
+                .andExpect(jsonPath("$.islas[?(@.codigo == 'V-I1')].operadores[0]").value("Rosa Quispe"))
+                .andExpect(jsonPath("$.islas[?(@.codigo == 'V-I1')].surtidoresOperativos").value(1))
+                .andExpect(jsonPath("$.ultimasVentas.length()").value(2))
+                .andExpect(jsonPath("$.ultimasVentas[0].operador").value("Rosa Quispe"))
+                .andExpect(jsonPath("$.ultimasVentas[0].isla").value("V-I1"))
+                .andExpect(jsonPath("$.ultimasVentas[0].medioPago").value("EFECTIVO"))
+                .andExpect(jsonPath("$.cajasAbiertas[0].operadorNombre").value("Rosa Quispe"));
+    }
+
+    @Test
+    void elResumenEjecutivoConsolidaLasEstaciones() throws Exception {
+        mvc.perform(get("/api/v1/monitoreo/resumen").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estaciones").isNumber())
+                .andExpect(jsonPath("$.total").isNumber())
+                .andExpect(jsonPath("$.detalle[?(@.codigo == '" + e.estacionCodigo + "')].hoy.total").value(198.00))
+                .andExpect(jsonPath("$.porMedioDePago.EFECTIVO").isNumber());
     }
 
     @Test

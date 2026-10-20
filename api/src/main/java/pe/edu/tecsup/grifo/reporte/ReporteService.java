@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.reporte;
 
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
@@ -58,10 +59,13 @@ public class ReporteService {
             estacionCodigo = estacion.getCodigo();
         }
         Object[] filtro = {periodo.desde(), periodo.hasta(), estacionId, estacionId};
+        Reporte.Ventas ventas = ventas(filtro);
+        Reporte.Combustible combustible = combustible(filtro);
         return new Reporte(
                 new Reporte.PeriodoInfo(periodo.tipo(), periodo.clave(), periodo.primerDia(), periodo.ultimoDia(),
                         estacionId, estacionCodigo),
-                ventas(filtro), combustible(filtro), operadores(filtro), cajas(periodo, estacionId),
+                ventas, comparacion(periodo.anterior(), estacionId, ventas, combustible), combustible,
+                operadores(filtro), cajas(periodo, estacionId),
                 inventario(periodo, estacionId), comprobantes(filtro));
     }
 
@@ -94,6 +98,30 @@ public class ReporteService {
                 (BigDecimal) fila.get("gravada"), (BigDecimal) fila.get("igv"), porMedio, porComprobante);
     }
 
+    private Reporte.Comparacion comparacion(Periodo anterior, Short estacionId, Reporte.Ventas ventas,
+            Reporte.Combustible combustible) {
+        Map<String, Object> fila = jdbc.queryForMap("""
+                SELECT count(*) AS cantidad, COALESCE(sum(v.total), 0) AS total, COALESCE(sum(g.galones), 0) AS galones
+                FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id
+                LEFT JOIN (SELECT venta_id, sum(cantidad) AS galones FROM venta_detalle GROUP BY venta_id) g
+                       ON g.venta_id = v.id
+                WHERE v.estado = 'EMITIDA' AND""" + FILTRO_VENTA, anterior.desde(), anterior.hasta(), estacionId,
+                estacionId);
+        BigDecimal total = (BigDecimal) fila.get("total");
+        BigDecimal galones = (BigDecimal) fila.get("galones");
+        return new Reporte.Comparacion(anterior.clave(), numero(fila, "cantidad"), total, galones,
+                variacion(ventas.total(), total), variacion(combustible.galones(), galones));
+    }
+
+    /** Cambio porcentual a 1 decimal; null si no hay base para comparar. */
+    private static BigDecimal variacion(BigDecimal actual, BigDecimal anterior) {
+        if (anterior.signum() == 0) {
+            return null;
+        }
+        return actual.subtract(anterior).multiply(BigDecimal.valueOf(100))
+                .divide(anterior, 1, RoundingMode.HALF_UP);
+    }
+
     private Reporte.Combustible combustible(Object[] filtro) {
         String base = " " + """
                 FROM venta_detalle d JOIN venta v ON v.id = d.venta_id JOIN turno_caja c ON c.id = v.turno_caja_id
@@ -122,15 +150,18 @@ public class ReporteService {
 
     private List<Reporte.Operador> operadores(Object[] filtro) {
         return jdbc.query("""
-                SELECT u.id, u.username, count(*) AS ventas, sum(v.total) AS total,
+                SELECT u.id, u.username, COALESCE(tr.nombres || ' ' || tr.apellidos, u.username) AS nombre,
+                       count(*) AS ventas, sum(v.total) AS total,
                        COALESCE(sum(g.galones), 0) AS galones,
                        string_agg(DISTINCT t.codigo, ',' ORDER BY t.codigo) AS terminales
                 FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id JOIN usuario u ON u.id = c.operador_id
+                LEFT JOIN trabajador tr ON tr.id = u.trabajador_id
                 JOIN terminal t ON t.id = v.terminal_id
                 LEFT JOIN (SELECT venta_id, sum(cantidad) AS galones FROM venta_detalle GROUP BY venta_id) g
                        ON g.venta_id = v.id
-                WHERE v.estado = 'EMITIDA' AND """ + FILTRO_VENTA + " GROUP BY u.id, u.username ORDER BY u.username",
-                (rs, i) -> new Reporte.Operador(rs.getInt("id"), rs.getString("username"), rs.getLong("ventas"),
+                WHERE v.estado = 'EMITIDA' AND """ + FILTRO_VENTA + " GROUP BY u.id, u.username, tr.nombres, tr.apellidos ORDER BY u.username",
+                (rs, i) -> new Reporte.Operador(rs.getInt("id"), rs.getString("username"), rs.getString("nombre"),
+                        rs.getLong("ventas"),
                         rs.getBigDecimal("total"), rs.getBigDecimal("galones"),
                         Arrays.asList(rs.getString("terminales").split(","))), filtro);
     }

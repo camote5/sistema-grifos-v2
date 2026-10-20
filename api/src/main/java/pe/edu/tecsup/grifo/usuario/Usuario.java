@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.trabajador.Trabajador;
 
 /**
  * Usuario que inicia sesión en el panel o en la app. Tabla creada por datos/migraciones (GRIFO-12).
@@ -39,6 +40,11 @@ public class Usuario {
 
     @Column(name = "trabajador_id")
     private Integer trabajadorId;
+
+    /** Solo lectura: la persona vinculada, para mostrar su nombre. Se cambia con trabajadorId. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "trabajador_id", insertable = false, updatable = false)
+    private Trabajador trabajador;
 
     @Column(nullable = false)
     private boolean activo = true;
@@ -83,6 +89,11 @@ public class Usuario {
 
     public Integer getTrabajadorId() {
         return trabajadorId;
+    }
+
+    /** El nombre que ven las pantallas: el del trabajador vinculado o, si no tiene, el usuario. */
+    public String nombreVisible() {
+        return trabajador != null ? trabajador.nombreCompleto() : username;
     }
 
     public boolean estaActivo() {

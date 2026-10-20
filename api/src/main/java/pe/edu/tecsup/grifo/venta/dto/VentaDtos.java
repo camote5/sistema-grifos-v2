@@ -123,6 +123,7 @@ public final class VentaDtos {
 
     public record VentaResponse(Long id, UUID uuid, OffsetDateTime fechaHora, Short estacionId, String estacionCodigo,
             Integer terminalId, String terminalCodigo, Integer cajaId, Integer operadorId, String operador,
+            String operadorNombre,
             Integer clienteCreditoId, BigDecimal gravada, BigDecimal igv, BigDecimal total, String estado,
             OffsetDateTime anuladaEn, String motivoAnulacion, List<ItemResponse> items, List<PagoResponse> pagos,
             ComprobanteResponse comprobante) {
@@ -132,7 +133,7 @@ public final class VentaDtos {
             return new VentaResponse(v.getId(), v.getUuid(), Fechas.enPeru(v.getFechaHora()),
                     caja.getEstacion().getId(), caja.getEstacion().getCodigo(), v.getTerminal().getId(),
                     v.getTerminal().getCodigo(), caja.getId(), caja.getOperador().getId(),
-                    caja.getOperador().getUsername(), v.getCliente() == null ? null : v.getCliente().getId(),
+                    caja.getOperador().getUsername(), caja.getOperador().nombreVisible(), v.getCliente() == null ? null : v.getCliente().getId(),
                     v.getSubtotal(), v.getIgv(), v.getTotal(), v.getEstado(), Fechas.enPeru(v.getAnuladaEn()),
                     v.getMotivoAnulacion(), v.getDetalles().stream().map(ItemResponse::de).toList(),
                     v.getPagos().stream().map(PagoResponse::de).toList(), comprobante);

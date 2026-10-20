@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +67,7 @@ public class CajaService {
     @Transactional
     public CajaResponse abrir(Sesion sesion, BigDecimal montoInicial) {
         SesionTerminal enTerminal = terminales.sesionVigente(sesion);
+        enTerminal.getTerminal().getEstacion().verificarQueNoEsteBloqueada();
         Usuario operador = enTerminal.getUsuario();
         cajas.abiertaDe(operador.getId()).ifPresent(abierta -> {
             throw new DatoDuplicadoException("Ya tienes una caja abierta en la estación "
@@ -75,6 +77,12 @@ public class CajaService {
         TurnoCaja caja = cajas.save(new TurnoCaja(operador, enTerminal.getTerminal().getEstacion(),
                 turnoDe(ahora.toLocalTime()), ahora.toLocalDate(), ahora, montoInicial));
         return respuesta(caja);
+    }
+
+    /** La caja abierta del usuario, si tiene (para el panel de la terminal). */
+    @Transactional(readOnly = true)
+    public Optional<CajaResponse> abiertaDe(Integer usuarioId) {
+        return cajas.abiertaDe(usuarioId).map(this::respuesta);
     }
 
     /** La caja abierta de quien pregunta. */
@@ -99,6 +107,19 @@ public class CajaService {
         return respuesta(caja);
     }
 
+    /**
+     * El operador entrega su caja al terminar el turno, declarando el efectivo. Desde ese momento
+     * ya no vende; el administrador cuenta y la cierra.
+     */
+    @Transactional
+    public CajaResponse entregar(Sesion sesion, BigDecimal declarado, String observacion) {
+        TurnoCaja caja = abiertaParaVender(sesion.usuarioId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("No tienes una caja abierta"));
+        caja.entregar(declarado, observacion == null || observacion.isBlank() ? null : observacion.trim(),
+                Fechas.ahora());
+        return respuesta(caja);
+    }
+
     /** El administrador cierra la caja con el efectivo contado; la diferencia queda registrada. */
     @Transactional
     public CajaResponse cerrar(Integer id, BigDecimal efectivoContado, String observacion, Sesion sesion) {
@@ -118,7 +139,7 @@ public class CajaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la caja " + id));
         verificarAcceso(caja, sesion);
         if (!caja.estaAbierta()) {
-            throw new ReglaDeNegocioException("La caja " + id + " está cerrada");
+            throw new ReglaDeNegocioException("La caja " + id + " ya no está abierta");
         }
         movimientos.save(new MovimientoCaja(caja, solicitud.tipo(), solicitud.monto(), solicitud.motivo().trim(),
                 Fechas.ahora(), sesion.usuarioId()));
@@ -127,9 +148,8 @@ public class CajaService {
 
     /** La caja abierta del operador, bloqueada para registrar una venta (la usa VentaService). */
     @Transactional
-    public TurnoCaja abiertaParaVender(Integer operadorId) {
-        return cajas.abiertaParaVender(operadorId)
-                .orElseThrow(() -> new ReglaDeNegocioException("Abre tu caja antes de vender"));
+    public Optional<TurnoCaja> abiertaParaVender(Integer operadorId) {
+        return cajas.abiertaParaVender(operadorId);
     }
 
     // ---------- cálculo ----------
@@ -169,7 +189,8 @@ public class CajaService {
     }
 
     private CajaResponse respuesta(TurnoCaja caja) {
-        OffsetDateTime hasta = caja.getCerradoEn() != null ? caja.getCerradoEn() : Fechas.ahora();
+        OffsetDateTime hasta = caja.getCerradoEn() != null ? caja.getCerradoEn()
+                : caja.getEntregadoEn() != null ? caja.getEntregadoEn() : Fechas.ahora();
         List<TerminalUsada> usadas = sesiones.buscar(caja.getAbiertoEn(), hasta.plusNanos(1000),
                         caja.getOperador().getId(), null, caja.getEstacion().getId()).stream()
                 .map(s -> new TerminalUsada(s.getTerminal().getId(), s.getTerminal().getCodigo(),

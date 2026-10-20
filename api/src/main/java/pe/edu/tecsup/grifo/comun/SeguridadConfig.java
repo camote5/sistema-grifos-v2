@@ -84,9 +84,15 @@ public class SeguridadConfig {
                         // Monitoreo en vivo de las estaciones: la app del dueño.
                         .requestMatchers(HttpMethod.GET, "/api/v1/monitoreo/**").hasAnyRole(ADMIN, DUENO)
 
+                        // El panel de la terminal donde se trabaja: quien vende.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/terminales/actual").hasAnyRole(ADMIN, OPERADOR)
                         // Terminales y sus sesiones: el dueño consulta, el administrador gestiona.
                         .requestMatchers(HttpMethod.GET, "/api/v1/terminales/**").hasAnyRole(ADMIN, DUENO)
                         .requestMatchers("/api/v1/terminales/**").hasRole(ADMIN)
+
+                        // El dueño también bloquea estaciones y cambia precios desde su app.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/estaciones/*/bloqueo").hasAnyRole(ADMIN, DUENO)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/productos/*/precio").hasAnyRole(ADMIN, DUENO)
 
                         // Configuración e inventario: todos consultan, solo el administrador cambia.
                         .requestMatchers(HttpMethod.GET, CONFIGURACION).hasAnyRole(PERSONAS)
@@ -105,7 +111,8 @@ public class SeguridadConfig {
                         // administrador cierra cajas, anula y reintenta envíos. Cada servicio limita
                         // al operador a lo suyo.
                         .requestMatchers(HttpMethod.GET, CAJA).hasAnyRole(PERSONAS)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas", "/api/v1/cajas/*/movimientos")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas", "/api/v1/cajas/*/movimientos",
+                                "/api/v1/cajas/actual/entrega")
                                 .hasAnyRole(ADMIN, OPERADOR)
                         .requestMatchers(CAJA).hasRole(ADMIN)
 

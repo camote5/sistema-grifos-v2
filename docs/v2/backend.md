@@ -26,7 +26,7 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 |---|---|---|
 | `ADMIN` | Panel web | Todo: configuración, usuarios, cierre de cajas, anulaciones, reportes |
 | `OPERADOR` | Terminal web de playa | Abrir su caja, vender, registrar lecturas. Reemplaza a CAJERO y PLAYERO |
-| `DUENO` | App Kotlin | Solo lectura: monitoreo en vivo, reportes, análisis |
+| `DUENO` | App Kotlin | Monitoreo en vivo, reportes y análisis; además bloquea estaciones y cambia precios |
 | `REPORTES` | Servicio `web/ia/` | Solo leer `/reportes/**` y registrar `POST /analisis-ia` |
 
 ## 3. Modelo de datos nuevo
@@ -122,9 +122,13 @@ En una transacción: se crea la nota en `PENDIENTE` con su serie (`BC..` para bo
 facturas), la venta pasa a `ANULADA` y, si fue a crédito, se devuelve el disponible al cliente.
 El despacho se conserva: el combustible salió del tanque.
 
-### 4.6 Cierre de caja (por operador, lo hace el administrador)
+### 4.6 Entrega y cierre de caja (por operador)
 - Efectivo esperado = fondo inicial + pagos en efectivo de ventas no anuladas + ingresos − egresos.
-- El administrador registra el efectivo contado; la API calcula la diferencia y cierra la caja.
+- Al terminar el turno el operador **entrega** su caja declarando el efectivo: pasa a `ENTREGADO` y
+  ya no vende. Puede abrir otra caja en su siguiente turno.
+- El administrador cuenta y la **cierra** (`CERRADO`) con el efectivo contado; la API calcula la
+  diferencia contra lo esperado y muestra también lo que declaró el operador. Una caja también
+  puede cerrarse sin entrega previa.
 - El reporte muestra por operador: ventas, galones, terminales donde trabajó y diferencia.
 
 ### 4.7 Reportes (Spring calcula, nadie recibe filas crudas)
@@ -133,10 +137,19 @@ y `estacionId` opcional. Incluyen: ventas por medio de pago y tipo de comprobant
 producto y manguera, resultados por operador, cierres de caja con diferencias, stock y merma por
 tanque, comprobantes pendientes, rechazados y anulados.
 
-### 4.8 Monitoreo en vivo (app del dueño)
-`GET /api/v1/monitoreo/estaciones`: por estación, ventas y galones de hoy, cajas abiertas con su
-operador y la terminal donde está, tanques con su nivel, comprobantes en cola o rechazados y la hora
-de la última venta. La app lo consulta cada 10–15 s.
+### 4.8 Monitoreo en vivo y control remoto (app del dueño y panel del administrador)
+`GET /api/v1/monitoreo/estaciones`: por estación, ventas y galones de hoy por medio de pago y
+contra ayer a la misma hora, islas con quién trabaja en cada una y su total, cajas abiertas con la
+terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas, cola de SUNAT y
+alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
+Se consulta cada 10–15 s.
+
+**Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
+(`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
+ven en su panel. El dueño también puede cambiar precios desde la app.
+
+**Lo que no hace el sistema:** no lee los surtidores en vivo. El estado de un surtidor es
+`DISPONIBLE` o `FUERA_DE_SERVICIO` y su actividad es la del último despacho registrado.
 
 ### 4.9 Análisis de IA
 1. El cron de `web/ia/` inicia sesión con el usuario de rol `REPORTES` y pide el reporte.
@@ -166,25 +179,24 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/registro` |
-| Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}` |
-| Terminales | `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
+| Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
+| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
-| Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
+| Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |
 | Comprobantes | `GET /comprobantes`, `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
-| Clientes | `GET/POST /clientes`, `GET/PUT /clientes/{id}` |
+| Clientes | `GET/POST /clientes`, `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
 | Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional |
-| Monitoreo | `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
+| Monitoreo | `GET /monitoreo/resumen`, `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
 | IA | `POST /analisis-ia` (cuenta REPORTES), `GET /analisis-ia`, `GET /analisis-ia/{id}` |
 
 ## 7. Pendiente
 
 **Del backend:**
-- Gestión de trabajadores y su vínculo con el usuario (hoy se hace por SQL). Sin trabajador
-  vinculado un operador no puede vender, porque el despacho lo registra.
 - Adaptador del PSE real (por ejemplo Nubefact) cuando se contrate; hoy está el simulador.
 - Reemitir un comprobante rechazado y cambiar una boleta por factura después de la venta.
 

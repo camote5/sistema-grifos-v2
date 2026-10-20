@@ -6,6 +6,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 
 /**
  * Estación de servicio de la empresa (v2). Ante SUNAT es un establecimiento: codigoSunat es su
@@ -35,6 +37,18 @@ public class Estacion {
     @Column(nullable = false)
     private boolean activo = true;
 
+    @Column(nullable = false)
+    private boolean bloqueada;
+
+    @Column(name = "bloqueo_motivo", length = 200)
+    private String bloqueoMotivo;
+
+    @Column(name = "bloqueada_en")
+    private OffsetDateTime bloqueadaEn;
+
+    @Column(name = "bloqueada_por")
+    private Integer bloqueadaPor;
+
     protected Estacion() {
     }
 
@@ -49,6 +63,39 @@ public class Estacion {
         this.nombre = nombre;
         this.direccion = direccion;
         this.activo = activo;
+    }
+
+    /** Bloqueo remoto de emergencia: mientras dure, la estación no vende ni abre cajas. */
+    public void bloquear(String motivo, Integer usuarioId, OffsetDateTime ahora) {
+        this.bloqueada = true;
+        this.bloqueoMotivo = motivo;
+        this.bloqueadaEn = ahora;
+        this.bloqueadaPor = usuarioId;
+    }
+
+    public void desbloquear() {
+        this.bloqueada = false;
+        this.bloqueoMotivo = null;
+        this.bloqueadaEn = null;
+        this.bloqueadaPor = null;
+    }
+
+    public void verificarQueNoEsteBloqueada() {
+        if (bloqueada) {
+            throw new ReglaDeNegocioException("La estación " + codigo + " está bloqueada: " + bloqueoMotivo);
+        }
+    }
+
+    public boolean estaBloqueada() {
+        return bloqueada;
+    }
+
+    public String getBloqueoMotivo() {
+        return bloqueoMotivo;
+    }
+
+    public OffsetDateTime getBloqueadaEn() {
+        return bloqueadaEn;
     }
 
     public Short getId() {

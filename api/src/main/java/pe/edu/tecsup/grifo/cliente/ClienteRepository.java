@@ -10,6 +10,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer> {
 
     boolean existsByRuc(String ruc);
 
+    Optional<Cliente> findByRuc(String ruc);
+
     /** Bloquea la fila: dos ventas a crédito simultáneas no pueden pasar juntas el límite. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Cliente c WHERE c.id = :id")

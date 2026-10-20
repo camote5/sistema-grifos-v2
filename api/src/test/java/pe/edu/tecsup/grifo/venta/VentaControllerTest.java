@@ -86,6 +86,7 @@ class VentaControllerTest {
                 .andExpect(jsonPath("$.estado").value("EMITIDA"))
                 .andExpect(jsonPath("$.terminalCodigo").value("V-T1"))
                 .andExpect(jsonPath("$.operador").value("v.operador"))
+                .andExpect(jsonPath("$.operadorNombre").value("Rosa Quispe"))
                 .andExpect(jsonPath("$.items[0].galones").value(10.000))
                 .andExpect(jsonPath("$.items[0].precioUnitario").value(16.50))
                 .andExpect(jsonPath("$.items[0].isla").value("V-I1"))

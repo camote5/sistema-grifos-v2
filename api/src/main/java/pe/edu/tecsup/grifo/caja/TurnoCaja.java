@@ -26,6 +26,8 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 public class TurnoCaja {
 
     public static final String ABIERTO = "ABIERTO";
+    /** El operador terminó su turno y declaró el efectivo; ya no vende. Espera el cierre. */
+    public static final String ENTREGADO = "ENTREGADO";
     public static final String CERRADO = "CERRADO";
 
     @Id
@@ -65,7 +67,13 @@ public class TurnoCaja {
     @Column(precision = 12, scale = 2)
     private BigDecimal diferencia;
 
-    @Column(nullable = false, length = 8)
+    @Column(name = "efectivo_declarado", precision = 12, scale = 2)
+    private BigDecimal efectivoDeclarado;
+
+    @Column(name = "entregado_en")
+    private OffsetDateTime entregadoEn;
+
+    @Column(nullable = false, length = 9)
     private String estado = ABIERTO;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -88,23 +96,48 @@ public class TurnoCaja {
         this.montoInicial = montoInicial;
     }
 
+    /** El operador entrega su caja al terminar el turno, con el efectivo que declara. */
+    void entregar(BigDecimal declarado, String observacion, OffsetDateTime ahora) {
+        if (!estaAbierta()) {
+            throw new ReglaDeNegocioException("La caja " + id + " ya fue entregada");
+        }
+        this.efectivoDeclarado = declarado;
+        this.entregadoEn = ahora;
+        this.observacion = observacion;
+        this.estado = ENTREGADO;
+    }
+
     /** Cierre del administrador: la diferencia es lo contado menos lo esperado (negativa si falta). */
     void cerrar(BigDecimal esperado, BigDecimal contado, Usuario administrador, String observacion,
             OffsetDateTime ahora) {
-        if (!estaAbierta()) {
+        if (estaCerrada()) {
             throw new ReglaDeNegocioException("La caja " + id + " ya está cerrada");
         }
         this.efectivoEsperado = esperado;
         this.efectivoContado = contado;
         this.diferencia = contado.subtract(esperado);
         this.cerradoPor = administrador;
-        this.observacion = observacion;
+        if (observacion != null) {
+            this.observacion = observacion;
+        }
         this.cerradoEn = ahora;
         this.estado = CERRADO;
     }
 
     public boolean estaAbierta() {
         return ABIERTO.equals(estado);
+    }
+
+    public boolean estaCerrada() {
+        return CERRADO.equals(estado);
+    }
+
+    public BigDecimal getEfectivoDeclarado() {
+        return efectivoDeclarado;
+    }
+
+    public OffsetDateTime getEntregadoEn() {
+        return entregadoEn;
     }
 
     public Integer getId() {

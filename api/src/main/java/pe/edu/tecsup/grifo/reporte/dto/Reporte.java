@@ -9,8 +9,13 @@ import java.util.Map;
  * Reporte agregado de un periodo (docs/v2/backend.md 4.7). Spring lo calcula; el panel, la app
  * del dueño y la IA solo reciben esto, nunca filas crudas. Montos en soles y volúmenes en galones.
  */
-public record Reporte(PeriodoInfo periodo, Ventas ventas, Combustible combustible, List<Operador> operadores,
-        Cajas cajas, List<Tanque> inventario, Comprobantes comprobantes) {
+public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacion, Combustible combustible,
+        List<Operador> operadores, Cajas cajas, List<Tanque> inventario, Comprobantes comprobantes) {
+
+    /** Contra el periodo anterior del mismo tipo. Variaciones en porcentaje; null si antes no hubo ventas. */
+    public record Comparacion(String periodoAnterior, long ventasAnterior, BigDecimal totalAnterior,
+            BigDecimal galonesAnterior, BigDecimal variacionTotal, BigDecimal variacionGalones) {
+    }
 
     public record PeriodoInfo(String tipo, String clave, LocalDate desde, LocalDate hasta, Short estacionId,
             String estacionCodigo) {
@@ -31,7 +36,7 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Combustible combustibl
     }
 
     /** Resultado de cada operador; terminales son los códigos de las terminales donde vendió. */
-    public record Operador(Integer operadorId, String operador, long ventas, BigDecimal total, BigDecimal galones,
+    public record Operador(Integer operadorId, String operador, String nombre, long ventas, BigDecimal total, BigDecimal galones,
             List<String> terminales) {
     }
 

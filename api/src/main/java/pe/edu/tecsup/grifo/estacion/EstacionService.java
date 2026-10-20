@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Ruc;
@@ -85,6 +86,21 @@ public class EstacionService {
     public EstacionResponse actualizar(Short id, EstacionActualizacion cambios) {
         Estacion estacion = obtener(id);
         estacion.actualizar(cambios.nombre().trim(), cambios.direccion().trim(), cambios.activo());
+        return EstacionResponse.de(estacion);
+    }
+
+    /** Bloqueo remoto de emergencia (dueño o administrador). Bloquear exige un motivo. */
+    @Transactional
+    public EstacionResponse cambiarBloqueo(Short id, boolean bloquear, String motivo, Integer usuarioId) {
+        Estacion estacion = obtener(id);
+        if (bloquear) {
+            if (motivo == null || motivo.isBlank()) {
+                throw new ReglaDeNegocioException("Indica el motivo del bloqueo");
+            }
+            estacion.bloquear(motivo.trim(), usuarioId, Fechas.ahora());
+        } else {
+            estacion.desbloquear();
+        }
         return EstacionResponse.de(estacion);
     }
 

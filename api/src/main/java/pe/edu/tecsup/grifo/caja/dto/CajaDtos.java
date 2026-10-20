@@ -38,6 +38,16 @@ public final class CajaDtos {
             String observacion) {
     }
 
+    public record EntregaRequest(
+            @NotNull(message = "El efectivo que entregas es obligatorio")
+            @DecimalMin(value = "0", message = "El efectivo no puede ser negativo")
+            @Digits(integer = 10, fraction = 2, message = "El efectivo admite hasta 10 enteros y 2 decimales")
+            BigDecimal efectivoDeclarado,
+
+            @Size(max = 200, message = "La observación admite hasta 200 caracteres")
+            String observacion) {
+    }
+
     public record MovimientoRequest(
             @NotBlank(message = "El tipo es obligatorio")
             @Pattern(regexp = "INGRESO|EGRESO", message = "El tipo debe ser INGRESO o EGRESO")
@@ -77,19 +87,22 @@ public final class CajaDtos {
     }
 
     public record CajaResponse(Integer id, Short estacionId, String estacionCodigo, Integer operadorId,
-            String operador, String turno, LocalDate fecha, OffsetDateTime abiertoEn, OffsetDateTime cerradoEn,
-            String estado, BigDecimal montoInicial, BigDecimal efectivoEsperado, BigDecimal efectivoContado,
-            BigDecimal diferencia, String cerradoPor, String observacion, ResumenCaja resumen,
+            String operador, String operadorNombre, String turno, LocalDate fecha, OffsetDateTime abiertoEn, OffsetDateTime cerradoEn,
+            String estado, BigDecimal montoInicial, BigDecimal efectivoEsperado, BigDecimal efectivoDeclarado,
+            OffsetDateTime entregadoEn, BigDecimal efectivoContado, BigDecimal diferencia, String cerradoPor,
+            String observacion, ResumenCaja resumen,
             List<TerminalUsada> terminales, List<MovimientoResponse> movimientos) {
 
-        /** Con la caja abierta, el efectivo esperado es el del momento; al cerrar queda congelado. */
+        /** Hasta el cierre, el efectivo esperado es el del momento; al cerrar queda congelado. */
         public static CajaResponse de(TurnoCaja c, ResumenCaja resumen, List<TerminalUsada> terminales,
                 List<MovimientoResponse> movimientos) {
             return new CajaResponse(c.getId(), c.getEstacion().getId(), c.getEstacion().getCodigo(),
-                    c.getOperador().getId(), c.getOperador().getUsername(), c.getTurno().getNombre(), c.getFecha(),
+                    c.getOperador().getId(), c.getOperador().getUsername(), c.getOperador().nombreVisible(),
+                    c.getTurno().getNombre(), c.getFecha(),
                     Fechas.enPeru(c.getAbiertoEn()), Fechas.enPeru(c.getCerradoEn()), c.getEstado(),
-                    c.getMontoInicial(), c.estaAbierta() ? resumen.efectivoEsperado() : c.getEfectivoEsperado(),
-                    c.getEfectivoContado(), c.getDiferencia(),
+                    c.getMontoInicial(), c.estaCerrada() ? c.getEfectivoEsperado() : resumen.efectivoEsperado(),
+                    c.getEfectivoDeclarado(), Fechas.enPeru(c.getEntregadoEn()), c.getEfectivoContado(),
+                    c.getDiferencia(),
                     c.getCerradoPor() == null ? null : c.getCerradoPor().getUsername(), c.getObservacion(), resumen,
                     terminales, movimientos);
         }

@@ -103,7 +103,9 @@ public class VentaService {
 
         SesionTerminal enTerminal = terminales.sesionVigente(sesion);
         Terminal terminal = enTerminal.getTerminal();
-        TurnoCaja caja = cajas.abiertaParaVender(sesion.usuarioId());
+        terminal.getEstacion().verificarQueNoEsteBloqueada();
+        TurnoCaja caja = cajas.abiertaParaVender(sesion.usuarioId())
+                .orElseThrow(() -> new ReglaDeNegocioException("Abre tu caja antes de vender"));
         if (!caja.getEstacion().getId().equals(terminal.getEstacion().getId())) {
             throw new ReglaDeNegocioException("Tu caja abierta es de la estación " + caja.getEstacion().getCodigo()
                     + "; pide que la cierren antes de vender en " + terminal.getEstacion().getCodigo());

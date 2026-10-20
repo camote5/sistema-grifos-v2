@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.monitoreo.dto.EstacionEnVivo;
+import pe.edu.tecsup.grifo.monitoreo.dto.ResumenEjecutivo;
 
 /** Monitoreo en vivo para la app del dueño. ADMIN y DUENO. */
 @RestController
@@ -21,7 +22,13 @@ public class MonitoreoController {
         this.servicio = servicio;
     }
 
-    /** Todas las estaciones activas: la pantalla principal de la app. */
+    /** Consolidado de todas las estaciones con su detalle: la pantalla "Resumen ejecutivo". */
+    @GetMapping("/resumen")
+    public ResumenEjecutivo resumen(@AuthenticationPrincipal Jwt token) {
+        return servicio.resumen(Sesion.de(token));
+    }
+
+    /** Todas las estaciones activas. */
     @GetMapping("/estaciones")
     public List<EstacionEnVivo> todas(@AuthenticationPrincipal Jwt token) {
         return servicio.todas(Sesion.de(token));

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.AbrirCajaRequest;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.CajaResponse;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.CierreRequest;
+import pe.edu.tecsup.grifo.caja.dto.CajaDtos.EntregaRequest;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.MovimientoRequest;
 import pe.edu.tecsup.grifo.comun.Sesion;
 
@@ -55,6 +56,12 @@ public class CajaController {
     @GetMapping("/{id}")
     public CajaResponse buscar(@PathVariable Integer id, @AuthenticationPrincipal Jwt token) {
         return servicio.buscar(id, Sesion.de(token));
+    }
+
+    /** El operador entrega su caja al terminar el turno. */
+    @PostMapping("/actual/entrega")
+    public CajaResponse entregar(@Valid @RequestBody EntregaRequest solicitud, @AuthenticationPrincipal Jwt token) {
+        return servicio.entregar(Sesion.de(token), solicitud.efectivoDeclarado(), solicitud.observacion());
     }
 
     @PostMapping("/{id}/cierre")

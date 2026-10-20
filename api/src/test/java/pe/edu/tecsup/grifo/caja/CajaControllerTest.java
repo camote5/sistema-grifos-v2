@@ -113,6 +113,34 @@ class CajaControllerTest {
     }
 
     @Test
+    void elOperadorEntregaSuCajaYYaNoVendeHastaQueElAdministradorLaCierre() throws Exception {
+        int caja = idDe(abrir(operador, "100.00"));
+        vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00"));
+
+        mvc.perform(post(BASE + "/actual/entrega").header("Authorization", "Bearer " + operador)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"efectivoDeclarado\":265.00,\"observacion\":\"Fin de turno\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ENTREGADO"))
+                .andExpect(jsonPath("$.efectivoDeclarado").value(265.00))
+                .andExpect(jsonPath("$.entregadoEn").isNotEmpty())
+                .andExpect(jsonPath("$.efectivoEsperado").value(265.00));
+        vender(VentaJson.boleta().galones(e.manguera, "1").pago("EFECTIVO", "16.50"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Abre tu caja antes de vender"));
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + e.estacion).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.cajasPorCerrar").value(1));
+
+        cerrar(admin, caja, "264.00")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CERRADO"))
+                .andExpect(jsonPath("$.efectivoDeclarado").value(265.00))
+                .andExpect(jsonPath("$.efectivoContado").value(264.00))
+                .andExpect(jsonPath("$.diferencia").value(-1.00))
+                .andExpect(jsonPath("$.operadorNombre").value("Rosa Quispe"));
+    }
+
+    @Test
     void unaVentaAnuladaNoEntraEnElEfectivoEsperado() throws Exception {
         int caja = idDe(abrir(operador, "0"));
         String venta = vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00"))

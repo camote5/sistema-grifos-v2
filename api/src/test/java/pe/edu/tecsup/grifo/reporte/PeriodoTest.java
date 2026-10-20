@@ -36,6 +36,16 @@ class PeriodoTest {
                 "America/Lima")).toOffsetDateTime());
     }
 
+    @ParameterizedTest(name = "antes de {0} {1} → {2}")
+    @CsvSource({
+            "DIARIO,  2026-03-01, 2026-02-28",
+            "SEMANAL, 2026-W01,   2025-W52",
+            "MENSUAL, 2026-01,    2025-12",
+    })
+    void elPeriodoAnteriorEsDelMismoTipo(String tipo, String clave, String anterior) {
+        assertThat(Periodo.de(tipo, clave).anterior().clave()).isEqualTo(anterior);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"2026-43", "43", "2026-W54", "semana"})
     void unaSemanaMalEscritaSeRechaza(String semana) {

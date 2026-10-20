@@ -49,11 +49,12 @@ public final class TerminalDtos {
     }
 
     /** Quién está trabajando ahora en la terminal, si alguien. */
-    public record OcupanteResponse(Long sesionId, Integer usuarioId, String username, OffsetDateTime desde) {
+    public record OcupanteResponse(Long sesionId, Integer usuarioId, String username, String nombre,
+            OffsetDateTime desde) {
 
         public static OcupanteResponse de(SesionTerminal s) {
             return new OcupanteResponse(s.getId(), s.getUsuario().getId(), s.getUsuario().getUsername(),
-                    Fechas.enPeru(s.getInicio()));
+                    s.getUsuario().nombreVisible(), Fechas.enPeru(s.getInicio()));
         }
     }
 
@@ -91,13 +92,14 @@ public final class TerminalDtos {
     }
 
     /** Una sesión del historial: en qué terminal trabajó el usuario y cuánto tiempo. */
-    public record SesionResponse(Long id, Integer usuarioId, String username, Integer terminalId,
+    public record SesionResponse(Long id, Integer usuarioId, String username, String nombre, Integer terminalId,
             String terminalCodigo, String terminalNombre, Short estacionId, String estacionCodigo, String islaCodigo,
             OffsetDateTime inicio, OffsetDateTime fin, String motivoFin, boolean vigente) {
 
         public static SesionResponse de(SesionTerminal s, boolean vigente) {
             Terminal t = s.getTerminal();
-            return new SesionResponse(s.getId(), s.getUsuario().getId(), s.getUsuario().getUsername(), t.getId(),
+            return new SesionResponse(s.getId(), s.getUsuario().getId(), s.getUsuario().getUsername(),
+                    s.getUsuario().nombreVisible(), t.getId(),
                     t.getCodigo(), t.getNombre(), t.getEstacion().getId(), t.getEstacion().getCodigo(),
                     t.getIsla() == null ? null : t.getIsla().getCodigo(), Fechas.enPeru(s.getInicio()),
                     Fechas.enPeru(s.getFin()), s.getMotivoFin(), vigente);

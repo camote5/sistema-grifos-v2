@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.Empresa;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 
@@ -46,12 +48,22 @@ public final class EstacionDtos {
     }
 
     public record EstacionResponse(Short id, String codigo, String nombre, String direccion, String codigoSunat,
-            boolean activo) {
+            boolean activo, boolean bloqueada, String bloqueoMotivo, OffsetDateTime bloqueadaEn) {
 
         public static EstacionResponse de(Estacion e) {
             return new EstacionResponse(e.getId(), e.getCodigo(), e.getNombre(), e.getDireccion(),
-                    e.getCodigoSunat(), e.estaActiva());
+                    e.getCodigoSunat(), e.estaActiva(), e.estaBloqueada(), e.getBloqueoMotivo(),
+                    Fechas.enPeru(e.getBloqueadaEn()));
         }
+    }
+
+    /** Bloquear exige el motivo; desbloquear no. */
+    public record BloqueoRequest(
+            @NotNull(message = "Indica si se bloquea o se desbloquea")
+            Boolean bloquear,
+
+            @Size(max = 200, message = "El motivo admite hasta 200 caracteres")
+            String motivo) {
     }
 
     public record EmpresaRequest(

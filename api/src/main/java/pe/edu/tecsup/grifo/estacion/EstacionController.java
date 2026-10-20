@@ -11,6 +11,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.BloqueoRequest;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EmpresaRequest;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EmpresaResponse;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EstacionActualizacion;
@@ -46,6 +50,13 @@ public class EstacionController {
     @PutMapping("/api/v1/estaciones/{id}")
     public EstacionResponse actualizar(@PathVariable Short id, @Valid @RequestBody EstacionActualizacion cambios) {
         return servicio.actualizar(id, cambios);
+    }
+
+    /** Bloqueo remoto de emergencia: ADMIN y DUENO. */
+    @PostMapping("/api/v1/estaciones/{id}/bloqueo")
+    public EstacionResponse cambiarBloqueo(@PathVariable Short id, @Valid @RequestBody BloqueoRequest solicitud,
+            @AuthenticationPrincipal Jwt token) {
+        return servicio.cambiarBloqueo(id, solicitud.bloquear(), solicitud.motivo(), Sesion.de(token).usuarioId());
     }
 
     @GetMapping("/api/v1/empresa")

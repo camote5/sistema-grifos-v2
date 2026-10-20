@@ -67,6 +67,19 @@ public record Periodo(String tipo, String clave, LocalDate primerDia, LocalDate 
         };
     }
 
+    /** El periodo anterior del mismo tipo: el día, la semana o el mes previo. */
+    public Periodo anterior() {
+        return switch (tipo) {
+            case DIARIO -> diario(primerDia.minusDays(1));
+            case SEMANAL -> {
+                LocalDate lunes = primerDia.minusWeeks(1);
+                yield new Periodo(SEMANAL, lunes.get(IsoFields.WEEK_BASED_YEAR) + "-W"
+                        + String.format("%02d", lunes.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)), lunes, lunes.plusDays(6));
+            }
+            default -> mensual(YearMonth.from(primerDia).minusMonths(1).toString());
+        };
+    }
+
     public OffsetDateTime desde() {
         return primerDia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
     }

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
+import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
 
 /** Clientes con crédito. Consultar: las personas del grifo. Registrar y editar: ADMIN. */
 @RestController
@@ -30,6 +31,12 @@ public class ClienteController {
     @GetMapping
     public List<ClienteResponse> listar(@RequestParam(required = false) String q) {
         return servicio.listar(q);
+    }
+
+    /** Autocompletar en la terminal: valida el documento y trae el nombre si ya se conoce. */
+    @GetMapping("/documento/{numero}")
+    public DocumentoConsultado porDocumento(@PathVariable String numero) {
+        return servicio.porDocumento(numero);
     }
 
     @GetMapping("/{id}")

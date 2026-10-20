@@ -65,6 +65,15 @@ public final class ClienteDtos {
             Boolean activo) {
     }
 
+    /**
+     * Lo que se sabe de un documento al escribirlo en la terminal. valido: formato y dígito
+     * verificador. fuente: CLIENTE (registrado, con crédito), COMPROBANTE (ya se le emitió uno) o
+     * null si es la primera vez.
+     */
+    public record DocumentoConsultado(String tipoDocumento, String numero, boolean valido, String nombre,
+            String direccion, String fuente, Integer clienteCreditoId, BigDecimal creditoDisponible) {
+    }
+
     public record ClienteResponse(Integer id, String ruc, String razonSocial, String direccion, String telefono,
             String email, BigDecimal limiteCredito, BigDecimal saldoPendiente, BigDecimal disponible, boolean activo) {
 
