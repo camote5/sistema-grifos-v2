@@ -13,7 +13,8 @@ class ModeloCompartidoTests(TestCase):
 
     def test_los_roles_del_negocio_existen(self):
         codigos = set(Rol.objects.values_list("codigo", flat=True))
-        self.assertEqual(codigos, {"ADMIN", "CAJERO", "PLAYERO"})
+        # Roles de la v2 (migración V2): OPERADOR reemplaza a CAJERO y PLAYERO.
+        self.assertEqual(codigos, {"ADMIN", "OPERADOR", "DUENO", "REPORTES"})
 
     def test_los_turnos_del_negocio_existen(self):
         self.assertEqual(Turno.objects.count(), 3)
@@ -29,7 +30,8 @@ class SaludTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         cuerpo = respuesta.json()
         self.assertEqual(cuerpo["estado"], "OK")
-        self.assertEqual(cuerpo["tablas"], 28)
+        # 28 de la V1 más empresa, estacion, terminal y sesion_terminal (V2).
+        self.assertEqual(cuerpo["tablas"], 32)
 
     def test_inicio_muestra_los_roles(self):
         con_sesion(self.client)  # el inicio pide sesión desde GRIFO-20

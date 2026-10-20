@@ -22,6 +22,7 @@ public record RegistroRequest(
         String password,
 
         @NotBlank(message = "El rol es obligatorio")
-        @Pattern(regexp = "ADMIN|CAJERO|PLAYERO", message = "El rol debe ser ADMIN, CAJERO o PLAYERO")
+        @Pattern(regexp = "ADMIN|OPERADOR|DUENO|REPORTES",
+                message = "El rol debe ser ADMIN, OPERADOR, DUENO o REPORTES")
         String rol) {
 }

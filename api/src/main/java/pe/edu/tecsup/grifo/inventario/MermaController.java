@@ -25,8 +25,9 @@ public class MermaController {
 
     /** Merma de los tanques activos con su última medición hasta el día indicado (hoy si no se indica). */
     @GetMapping("/merma")
-    public List<MermaResponse> listar(@RequestParam(required = false) LocalDate fecha) {
-        return servicio.listar(fecha);
+    public List<MermaResponse> listar(@RequestParam(required = false) LocalDate fecha,
+            @RequestParam(required = false) Short estacionId) {
+        return servicio.listar(fecha, estacionId);
     }
 
     @GetMapping("/{id}/merma")

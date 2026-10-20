@@ -10,6 +10,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import pe.edu.tecsup.grifo.comun.SeguridadConfig;
+import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 
 /** Emite los tokens JWT de sesión. */
@@ -27,17 +29,26 @@ public class TokenService {
     }
 
     public String emitir(Usuario usuario) {
+        return emitir(usuario, null);
+    }
+
+    /** Con sesión de terminal, el token lleva también la terminal, la sesión y la estación (v2). */
+    public String emitir(Usuario usuario, SesionTerminal sesion) {
         Instant ahora = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(EMISOR)
                 .subject(usuario.getUsername())
                 .issuedAt(ahora)
                 .expiresAt(ahora.plus(duracion))
-                .claim("uid", usuario.getId())
-                .claim(SeguridadConfig.CLAIM_ROL, usuario.getRol().getCodigo())
-                .build();
+                .claim(Sesion.CLAIM_USUARIO, usuario.getId())
+                .claim(SeguridadConfig.CLAIM_ROL, usuario.getRol().getCodigo());
+        if (sesion != null) {
+            claims.claim(Sesion.CLAIM_TERMINAL, sesion.getTerminal().getId())
+                    .claim(Sesion.CLAIM_SESION, sesion.getId())
+                    .claim(Sesion.CLAIM_ESTACION, sesion.getTerminal().getEstacion().getId());
+        }
         JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).build();
-        return encoder.encode(JwtEncoderParameters.from(cabecera, claims)).getTokenValue();
+        return encoder.encode(JwtEncoderParameters.from(cabecera, claims.build())).getTokenValue();
     }
 
     public Duration getDuracion() {

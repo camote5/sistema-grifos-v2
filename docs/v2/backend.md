@@ -1,0 +1,166 @@
+# Backend v2 — lógica y diseño
+
+Rediseño del sistema acordado el 20/10/2026 a partir de `sistema-grifos-2.pdf`. Este documento
+define **la lógica**; las pantallas vendrán del prototipo de interfaces. La v1 sigue intacta en su
+propio repositorio y base de datos para comparar cuál backend es más sólido.
+
+## 1. Decisiones de negocio
+
+| Tema | Decisión |
+|---|---|
+| Empresa | **Una sola empresa (un RUC)** con varias estaciones. Cada estación es un establecimiento ante SUNAT |
+| Servidor | **En la nube**, central. Todas las estaciones y la app del dueño se conectan a él |
+| Playa | 1–2 **terminales web** por isla, operadas por 1–2 personas. Ahí se despacha y se cobra |
+| Inicio de sesión | Usuario y contraseña. El operador solo entra desde una terminal registrada |
+| Caja | **Se cuadra por operador**. Lo cierra el administrador |
+| Trazabilidad | El sistema muestra en qué terminal trabajó cada operador (dónde inició sesión) |
+| Productos | Solo combustible por ahora (sin tienda) |
+| SUNAT | Obligatorio. Flujo estándar: se guarda la venta, luego se emite; nunca se duplica |
+| Sin conexión | No hay modo offline. Si cae internet se aplica la contingencia estándar de SUNAT |
+| App móvil | Solo para el **dueño**: estado en vivo de todas las estaciones, reportes y alertas |
+| IA | Solo lee reportes calculados desde PostgreSQL (vía Spring). No inventa cifras |
+
+## 2. Roles
+
+| Rol | Dónde trabaja | Qué puede hacer |
+|---|---|---|
+| `ADMIN` | Panel web | Todo: configuración, usuarios, cierre de cajas, anulaciones, reportes |
+| `OPERADOR` | Terminal web de playa | Abrir su caja, vender, registrar lecturas. Reemplaza a CAJERO y PLAYERO |
+| `DUENO` | App Kotlin | Solo lectura: monitoreo en vivo, reportes, análisis |
+| `REPORTES` | Servicio `web/ia/` | Solo leer `/reportes/**` y registrar `POST /analisis-ia` |
+
+## 3. Modelo de datos nuevo
+
+Las migraciones siguen la secuencia de la v1: `V2__estaciones_y_terminales.sql`,
+`V3__ventas_y_facturacion.sql`, `V4__analisis_ia.sql`. Ninguna edita la V1.
+
+```
+empresa (1 fila) ─── RUC, razón social, dirección fiscal
+estacion ─┬─ isla ── surtidor ── manguera ── tanque ─┐
+          ├─ tanque ◄──────────────────────────────────┘ (misma estación)
+          ├─ terminal ── sesion_terminal ── usuario (operador)
+          ├─ serie_comprobante (F001, B001, FC01, BC01 …)
+          └─ turno_caja (de un operador) ── venta ─┬─ venta_detalle ── despacho
+                                                    ├─ pago_venta
+                                                    └─ comprobante ── (nota de crédito)
+analisis_ia ─── resultado de la IA por periodo
+```
+
+- **estacion**: código, nombre, dirección, `codigo_sunat` (anexo del establecimiento, `0000` el
+  principal). Islas, tanques, terminales, series y cajas pertenecen a una estación.
+- **terminal**: equipo registrado de una estación (y de una isla, si es de playa). Guarda solo el
+  hash de su credencial.
+- **sesion_terminal**: cada inicio de sesión de un operador en una terminal, con inicio y fin.
+  Responde "¿en qué terminal trabajó?".
+- **turno_caja**: la caja de un operador en una estación y turno. Un operador solo tiene una abierta.
+- **venta**: lleva `uuid` (idempotencia), terminal y caja. Al vender se crea también el despacho.
+- **serie_comprobante**: una serie activa por estación y tipo; el correlativo se toma con
+  `UPDATE … RETURNING` dentro de la transacción de la venta.
+- **comprobante**: tipos SUNAT `01` factura, `03` boleta, `07` nota de crédito; estado del envío,
+  intentos, hash, QR y enlaces. Nunca se borra ni se edita su contenido.
+
+## 4. Flujos
+
+### 4.1 Activar una terminal (una sola vez por equipo)
+1. El administrador registra la terminal en una estación (y una isla si es de playa).
+2. La API genera un **código de activación** de un solo uso que vence en 15 minutos.
+3. En el navegador de ese equipo se ingresa el código; la API devuelve la **credencial de la
+   terminal** (secreta, solo se muestra una vez) y el panel la guarda en una cookie HttpOnly.
+
+### 4.2 Inicio de sesión del operador
+1. El panel envía usuario, contraseña y la credencial de la terminal.
+2. La API valida todo, abre una `sesion_terminal` y emite el token con `tid` (terminal) y
+   `sid` (sesión). Si el operador tenía otra sesión abierta, se cierra (`REEMPLAZADA`).
+3. Sin terminal registrada, un OPERADOR no puede entrar. ADMIN y DUENO sí.
+4. Al cerrar sesión se registra el fin. El token de una sesión cerrada ya no sirve para vender.
+
+### 4.3 Venta (guardar primero, emitir después)
+En **una sola transacción**:
+1. Si el `uuid` ya existe, se devuelve la venta registrada (un doble clic no duplica).
+2. Se valida: sesión de terminal vigente, caja abierta del operador en esa estación, mangueras
+   activas de la estación, precio vigente, datos del cliente según el comprobante y pagos que suman
+   el total.
+3. Se crean los despachos, la venta, su detalle y sus pagos. Si es a crédito, se descuenta el
+   disponible del cliente (con bloqueo de fila).
+4. Se toma el correlativo de la serie (`UPDATE … RETURNING`, bloquea la fila) y se crea el
+   comprobante en `PENDIENTE`.
+
+Después del commit, el emisor intenta enviarlo de inmediato; si el PSE no responde, queda en cola.
+La venta nunca espera a SUNAT ni se pierde por una falla del PSE.
+
+**Montos.** El precio incluye IGV. Se vende por galones (total = galones × precio) o por importe
+(galones = importe ÷ precio, a 3 decimales). Gravada = total ÷ 1.18 e IGV = total − gravada, ambos
+a 2 decimales (tasa configurable).
+
+**Reglas del comprobante** (a confirmar con el contador o el PSE):
+- Factura: RUC válido (11 dígitos, dígito verificador) y razón social.
+- Boleta: documento opcional; desde S/ 700 (configurable) exige identificar al cliente.
+- Crédito: solo clientes registrados, con RUC y disponible suficiente.
+
+### 4.4 Emisión electrónica (outbox)
+| Estado | Significado |
+|---|---|
+| `PENDIENTE` | Creado con la venta, en cola |
+| `ENVIADO` | Tomado por el emisor; si quedó así por una caída, se consulta antes de reenviar |
+| `ACEPTADO` / `OBSERVADO` | Válido ante SUNAT. Se guardan hash, QR y enlaces |
+| `RECHAZADO` | Inválido; lo revisa el administrador |
+| `ANULADO` | Anulado por una nota de crédito aceptada |
+
+- Un job revisa la cola cada pocos segundos. Cada comprobante se toma con
+  `FOR UPDATE SKIP LOCKED`, así dos procesos nunca envían el mismo.
+- Reintentos con espera creciente (30 s, 1 min, 2 min … hasta 1 h).
+- El PSE está detrás de una interfaz `ProveedorElectronico`. Por ahora hay un **simulador** para
+  desarrollo y pruebas; el adaptador del PSE real (por ejemplo Nubefact) se agrega cuando se elija
+  y se tenga su documentación y cuenta de pruebas.
+
+### 4.5 Anulación
+Solo con **nota de crédito** (tipo 07), hecha por el administrador sobre un comprobante aceptado.
+En una transacción: se crea la nota en `PENDIENTE` con su serie (`BC..` para boletas, `FC..` para
+facturas), la venta pasa a `ANULADA` y, si fue a crédito, se devuelve el disponible al cliente.
+El despacho se conserva: el combustible salió del tanque.
+
+### 4.6 Cierre de caja (por operador, lo hace el administrador)
+- Efectivo esperado = fondo inicial + pagos en efectivo de ventas no anuladas + ingresos − egresos.
+- El administrador registra el efectivo contado; la API calcula la diferencia y cierra la caja.
+- El reporte muestra por operador: ventas, galones, terminales donde trabajó y diferencia.
+
+### 4.7 Reportes (Spring calcula, nadie recibe filas crudas)
+`GET /api/v1/reportes/{diario|semanal|mensual}` con `fecha`, `semana` (2026-W43) o `mes` (2026-10),
+y `estacionId` opcional. Incluyen: ventas por medio de pago y tipo de comprobante, galones por
+producto y manguera, resultados por operador, cierres de caja con diferencias, stock y merma por
+tanque, comprobantes pendientes, rechazados y anulados.
+
+### 4.8 Monitoreo en vivo (app del dueño)
+`GET /api/v1/monitoreo/estaciones`: por estación, ventas y galones de hoy, cajas abiertas con su
+operador y la terminal donde está, tanques con su nivel, comprobantes en cola o rechazados y la hora
+de la última venta. La app lo consulta cada 10–15 s.
+
+### 4.9 Análisis de IA
+1. El cron de `web/ia/` inicia sesión con el usuario de rol `REPORTES` y pide el reporte.
+2. Lo envía al modelo pidiendo JSON: resumen, anomalías y alertas. Cada hallazgo cita sus
+   **evidencias** (`campo` del reporte y `valor`).
+3. Hace `POST /api/v1/analisis-ia`. Spring **recalcula el reporte** y rechaza el análisis si alguna
+   evidencia no coincide con el dato real: así una cifra inventada nunca llega al dueño.
+
+## 5. Permisos
+
+| Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
+|---|---|---|---|---|
+| Consultas de configuración e inventario | ✔ | ✔ | ✔ | — |
+| Cambios de configuración, inventario, usuarios, estaciones, terminales | ✔ | — | — | — |
+| `POST /cajas` (abrir la propia), `POST /ventas`, lecturas | ✔* | ✔ | — | — |
+| Cerrar cajas, notas de crédito, reintentar envíos | ✔ | — | — | — |
+| Consultar ventas, cajas y comprobantes | ✔ | ✔ (las suyas) | ✔ | — |
+| `/reportes/**` | ✔ | — | ✔ | ✔ |
+| `/monitoreo/**`, `GET /analisis-ia` | ✔ | — | ✔ | — |
+| `POST /analisis-ia` | — | — | — | ✔ |
+
+\* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
+
+## 6. Pendiente de confirmar fuera del código
+
+- PSE/OSE a contratar y su entorno de pruebas.
+- Con el contador: monto desde el que la boleta exige DNI, plazos de envío y resumen diario de
+  boletas, y el procedimiento de contingencia.
+- Cambio de boleta por factura después de la venta (nota de crédito + nueva venta del mismo
+  despacho): queda para una etapa posterior.

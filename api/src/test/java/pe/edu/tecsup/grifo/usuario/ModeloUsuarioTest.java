@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Pruebas de GRIFO-17: las entidades de usuario y rol están mapeadas contra las tablas de la
- * migración V1 (GRIFO-12), con los perfiles administrador, cajero y playero.
+ * migración V1 (GRIFO-12) y los roles de la v2 (V2): administrador, operador, dueño y servicio de reportes.
  * Corren contra PostgreSQL real; cada prueba se deshace al terminar.
  */
 @SpringBootTest
@@ -25,38 +25,39 @@ class ModeloUsuarioTest {
     private UsuarioRepository usuarios;
 
     @Test
-    void existenLosTresPerfilesDelNegocio() {
+    void existenLosCuatroRolesDeLaV2() {
         List<String> codigos = roles.findAll().stream().map(Rol::getCodigo).sorted().toList();
 
-        assertThat(codigos).containsExactly("ADMIN", "CAJERO", "PLAYERO");
+        assertThat(codigos).containsExactly("ADMIN", "DUENO", "OPERADOR", "REPORTES");
     }
 
     @Test
     void cadaPerfilTieneSuNombre() {
         assertThat(roles.findByCodigo("ADMIN")).get().extracting(Rol::getNombre).isEqualTo("Administrador");
-        assertThat(roles.findByCodigo("CAJERO")).get().extracting(Rol::getNombre).isEqualTo("Cajero");
-        assertThat(roles.findByCodigo("PLAYERO")).get().extracting(Rol::getNombre).isEqualTo("Playero");
+        assertThat(roles.findByCodigo("OPERADOR")).get().extracting(Rol::getNombre).isEqualTo("Operador de playa");
+        assertThat(roles.findByCodigo("DUENO")).get().extracting(Rol::getNombre).isEqualTo("Dueño");
+        assertThat(roles.findByCodigo("REPORTES")).get().extracting(Rol::getNombre).isEqualTo("Servicio de reportes");
     }
 
     @Test
     void unUsuarioSeGuardaConSuRolYLaBaseAsignaLaFechaDeCreacion() {
-        Rol cajero = roles.findByCodigo("CAJERO").orElseThrow();
+        Rol operador = roles.findByCodigo("OPERADOR").orElseThrow();
 
-        Usuario guardado = usuarios.saveAndFlush(new Usuario("modelo.cajero", "cajero@grifo.pe", "$2a$10$hash", cajero));
-        Usuario leido = usuarios.findByUsername("modelo.cajero").orElseThrow();
+        Usuario guardado = usuarios.saveAndFlush(new Usuario("modelo.operador", "operador@grifo.pe", "$2a$10$hash", operador));
+        Usuario leido = usuarios.findByUsername("modelo.operador").orElseThrow();
 
         assertThat(leido.getId()).isEqualTo(guardado.getId());
-        assertThat(leido.getRol().getCodigo()).isEqualTo("CAJERO");
+        assertThat(leido.getRol().getCodigo()).isEqualTo("OPERADOR");
         assertThat(leido.estaActivo()).isTrue();
-        assertThat(usuarios.existsByEmail("cajero@grifo.pe")).isTrue();
+        assertThat(usuarios.existsByEmail("operador@grifo.pe")).isTrue();
     }
 
     @Test
     void laBaseNoPermiteDosUsuariosConElMismoNombre() {
-        Rol playero = roles.findByCodigo("PLAYERO").orElseThrow();
-        usuarios.saveAndFlush(new Usuario("modelo.repetido", null, "$2a$10$hash", playero));
+        Rol operador = roles.findByCodigo("OPERADOR").orElseThrow();
+        usuarios.saveAndFlush(new Usuario("modelo.repetido", null, "$2a$10$hash", operador));
 
-        assertThatThrownBy(() -> usuarios.saveAndFlush(new Usuario("modelo.repetido", null, "$2a$10$otro", playero)))
+        assertThatThrownBy(() -> usuarios.saveAndFlush(new Usuario("modelo.repetido", null, "$2a$10$otro", operador)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

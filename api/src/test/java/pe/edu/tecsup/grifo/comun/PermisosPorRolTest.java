@@ -18,15 +18,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /**
- * Pruebas de GRIFO-19: qué rol puede usar cada grupo de rutas.
+ * Pruebas de GRIFO-19: qué rol puede usar cada grupo de rutas, con los roles de la v2
+ * (docs/v2/backend.md, sección 5).
  *
  * La matriz es una tabla de decisión: método × ruta × rol → PERMITIDO o DENEGADO. Se prueba
  * solo el permiso, no el endpoint: varias rutas todavía no existen y se construyen en
@@ -47,10 +50,12 @@ class PermisosPorRolTest {
     private RolRepository roles;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void crearUnUsuarioPorRol() {
-        for (String rol : new String[] {"ADMIN", "CAJERO", "PLAYERO"}) {
+        for (String rol : new String[] {"ADMIN", "OPERADOR", "DUENO", "REPORTES"}) {
             usuarios.save(new Usuario("prueba." + rol.toLowerCase(), null, passwordEncoder.encode(CLAVE),
                     roles.findByCodigo(rol).orElseThrow()));
         }
@@ -60,40 +65,63 @@ class PermisosPorRolTest {
 
     @ParameterizedTest(name = "{2} {0} {1} → {3}")
     @CsvSource({
-            // Configuración del grifo: todos consultan, solo el administrador modifica.
-            "GET,    /api/v1/productos,   PLAYERO, PERMITIDO",
-            "GET,    /api/v1/islas,       CAJERO,  PERMITIDO",
-            "POST,   /api/v1/productos,   ADMIN,   PERMITIDO",
-            "POST,   /api/v1/productos,   CAJERO,  DENEGADO",
-            "PUT,    /api/v1/productos/1/precio, CAJERO, DENEGADO",
-            "PUT,    /api/v1/tanques/1,   PLAYERO, DENEGADO",
-            "DELETE, /api/v1/islas/1,     CAJERO,  DENEGADO",
-            // Inventario: todos consultan, solo el administrador registra recepciones y mediciones.
-            "GET,    /api/v1/recepciones, PLAYERO, PERMITIDO",
-            "POST,   /api/v1/recepciones, ADMIN,   PERMITIDO",
-            "POST,   /api/v1/recepciones, CAJERO,  DENEGADO",
-            "POST,   /api/v1/recepciones, PLAYERO, DENEGADO",
-            "GET,    /api/v1/mediciones,  CAJERO,  PERMITIDO",
-            "POST,   /api/v1/mediciones,  PLAYERO, DENEGADO",
-            "GET,    /api/v1/tanques/1/merma, PLAYERO, PERMITIDO",
-            // Operación en la isla: registra el playero, el cajero solo consulta.
-            "POST,   /api/v1/lecturas,    PLAYERO, PERMITIDO",
-            "POST,   /api/v1/despachos,   PLAYERO, PERMITIDO",
-            "POST,   /api/v1/despachos,   CAJERO,  DENEGADO",
-            "GET,    /api/v1/despachos,   CAJERO,  PERMITIDO",
-            // Caja: el cajero y el administrador, nunca el playero.
-            "POST,   /api/v1/ventas,      CAJERO,  PERMITIDO",
-            "POST,   /api/v1/ventas,      PLAYERO, DENEGADO",
-            "GET,    /api/v1/turnos-caja, PLAYERO, DENEGADO",
-            // Clientes: el cajero consulta, el administrador gestiona.
-            "GET,    /api/v1/clientes,    CAJERO,  PERMITIDO",
-            "GET,    /api/v1/clientes,    PLAYERO, DENEGADO",
-            "POST,   /api/v1/clientes,    CAJERO,  DENEGADO",
-            "POST,   /api/v1/clientes,    ADMIN,   PERMITIDO",
-            // Reportes y usuarios: solo el administrador.
-            "GET,    /api/v1/reportes,    ADMIN,   PERMITIDO",
-            "GET,    /api/v1/reportes,    CAJERO,  DENEGADO",
-            "GET,    /api/v1/usuarios,    PLAYERO, DENEGADO",
+            // Configuración: las personas consultan, solo el administrador modifica.
+            "GET,    /api/v1/productos,   OPERADOR, PERMITIDO",
+            "GET,    /api/v1/islas,       DUENO,    PERMITIDO",
+            "GET,    /api/v1/estaciones,  OPERADOR, PERMITIDO",
+            "GET,    /api/v1/empresa,     DUENO,    PERMITIDO",
+            "POST,   /api/v1/productos,   ADMIN,    PERMITIDO",
+            "POST,   /api/v1/productos,   OPERADOR, DENEGADO",
+            "PUT,    /api/v1/productos/1/precio, DUENO, DENEGADO",
+            "PUT,    /api/v1/tanques/1,   OPERADOR, DENEGADO",
+            "DELETE, /api/v1/islas/1,     DUENO,    DENEGADO",
+            "POST,   /api/v1/estaciones,  DUENO,    DENEGADO",
+            "PUT,    /api/v1/empresa,     OPERADOR, DENEGADO",
+            "PUT,    /api/v1/empresa,     ADMIN,    PERMITIDO",
+            // Inventario: las personas consultan, solo el administrador registra.
+            "GET,    /api/v1/recepciones, OPERADOR, PERMITIDO",
+            "POST,   /api/v1/recepciones, ADMIN,    PERMITIDO",
+            "POST,   /api/v1/recepciones, OPERADOR, DENEGADO",
+            "POST,   /api/v1/recepciones, DUENO,    DENEGADO",
+            "GET,    /api/v1/mediciones,  DUENO,    PERMITIDO",
+            "POST,   /api/v1/mediciones,  OPERADOR, DENEGADO",
+            "GET,    /api/v1/tanques/1/merma, OPERADOR, PERMITIDO",
+            // Playa: el operador registra lecturas y vende; el dueño solo consulta.
+            "POST,   /api/v1/lecturas,    OPERADOR, PERMITIDO",
+            "POST,   /api/v1/lecturas,    DUENO,    DENEGADO",
+            "GET,    /api/v1/despachos,   DUENO,    PERMITIDO",
+            "POST,   /api/v1/ventas,      OPERADOR, PERMITIDO",
+            "POST,   /api/v1/ventas,      DUENO,    DENEGADO",
+            "POST,   /api/v1/cajas,       OPERADOR, PERMITIDO",
+            "GET,    /api/v1/cajas,       DUENO,    PERMITIDO",
+            "POST,   /api/v1/cajas/1/cierre, OPERADOR, DENEGADO",
+            "POST,   /api/v1/cajas/1/cierre, ADMIN,    PERMITIDO",
+            "GET,    /api/v1/comprobantes, OPERADOR, PERMITIDO",
+            "POST,   /api/v1/comprobantes/1/nota-credito, OPERADOR, DENEGADO",
+            // Clientes: el operador consulta, el administrador gestiona.
+            "GET,    /api/v1/clientes,    OPERADOR, PERMITIDO",
+            "POST,   /api/v1/clientes,    OPERADOR, DENEGADO",
+            "POST,   /api/v1/clientes,    ADMIN,    PERMITIDO",
+            // Terminales: el dueño consulta, el administrador gestiona.
+            "GET,    /api/v1/terminales,  DUENO,    PERMITIDO",
+            "GET,    /api/v1/terminales,  OPERADOR, DENEGADO",
+            "POST,   /api/v1/terminales,  DUENO,    DENEGADO",
+            // Reportes, monitoreo e IA.
+            "GET,    /api/v1/reportes/diario, ADMIN,    PERMITIDO",
+            "GET,    /api/v1/reportes/diario, DUENO,    PERMITIDO",
+            "GET,    /api/v1/reportes/diario, REPORTES, PERMITIDO",
+            "GET,    /api/v1/reportes/diario, OPERADOR, DENEGADO",
+            "GET,    /api/v1/monitoreo/estaciones, DUENO,    PERMITIDO",
+            "GET,    /api/v1/monitoreo/estaciones, OPERADOR, DENEGADO",
+            "POST,   /api/v1/analisis-ia, REPORTES, PERMITIDO",
+            "POST,   /api/v1/analisis-ia, ADMIN,    DENEGADO",
+            "GET,    /api/v1/analisis-ia, DUENO,    PERMITIDO",
+            // La cuenta de servicio solo lee reportes: nada más del sistema.
+            "GET,    /api/v1/productos,   REPORTES, DENEGADO",
+            "GET,    /api/v1/ventas,      REPORTES, DENEGADO",
+            // Usuarios: solo el administrador.
+            "GET,    /api/v1/usuarios,    OPERADOR, DENEGADO",
+            "POST,   /api/v1/auth/registro, DUENO,  DENEGADO",
     })
     void cadaRolSoloAccedeASusRutas(String metodo, String ruta, String rol, String esperado) throws Exception {
         int estado = mvc.perform(request(HttpMethod.valueOf(metodo), ruta)
@@ -136,7 +164,7 @@ class PermisosPorRolTest {
 
     @Test
     void unTokenAlteradoTambienDevuelveProblemDetails() throws Exception {
-        String token = tokenDe("CAJERO");
+        String token = tokenDe("DUENO");
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + token + "x"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.title").value("No autenticado"));
@@ -144,7 +172,7 @@ class PermisosPorRolTest {
 
     @Test
     void elError403TieneFormatoProblemDetails() throws Exception {
-        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + tokenDe("PLAYERO")))
+        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + tokenDe("DUENO")))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Acceso denegado"))
@@ -154,7 +182,11 @@ class PermisosPorRolTest {
 
     // ---------- utilidades ----------
 
+    /** El operador entra desde la terminal de prueba; los demás roles, sin terminal. */
     private String tokenDe(String rol) throws Exception {
+        if (rol.equals("OPERADOR")) {
+            return Acceso.token(mvc, jdbc, "prueba.operador", CLAVE);
+        }
         String cuerpo = "{\"username\":\"prueba." + rol.toLowerCase() + "\",\"password\":\"" + CLAVE + "\"}";
         String respuesta = mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo))

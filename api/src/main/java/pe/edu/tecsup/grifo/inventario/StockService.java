@@ -22,7 +22,7 @@ import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 public class StockService {
 
     private static final String CONSULTA = """
-            SELECT t.id, t.codigo, p.nombre AS producto, t.activo, t.capacidad_gal,
+            SELECT t.id, t.estacion_id, t.codigo, p.nombre AS producto, t.activo, t.capacidad_gal,
                    t.nivel_minimo_gal, t.nivel_critico_gal,
                    COALESCE((SELECT SUM(r.volumen_gal) FROM recepcion_cisterna r
                              WHERE r.tanque_id = t.id AND r.fecha_hora <= ?), 0) AS recibido,
@@ -37,12 +37,13 @@ public class StockService {
         this.jdbc = jdbc;
     }
 
-    /** Stock actual de todos los tanques, ordenados por código. */
+    /** Stock actual de todos los tanques, ordenados por estación y código; estacionId opcional. */
     @Transactional(readOnly = true)
-    public List<StockResponse> listar(boolean soloActivos) {
+    public List<StockResponse> listar(boolean soloActivos, Short estacionId) {
         OffsetDateTime ahora = Fechas.ahora();
-        return jdbc.query(CONSULTA + (soloActivos ? " WHERE t.activo" : "") + " ORDER BY t.codigo",
-                StockService::fila, ahora, ahora);
+        String filtro = " WHERE (? OR t.activo) AND (?::smallint IS NULL OR t.estacion_id = ?)";
+        return jdbc.query(CONSULTA + filtro + " ORDER BY t.estacion_id, t.codigo", StockService::fila,
+                ahora, ahora, !soloActivos, estacionId, estacionId);
     }
 
     /** Stock actual de un tanque. */
@@ -67,7 +68,7 @@ public class StockService {
         String nivel = stock.compareTo(rs.getBigDecimal("nivel_critico_gal")) <= 0 ? "CRITICO"
                 : stock.compareTo(rs.getBigDecimal("nivel_minimo_gal")) <= 0 ? "BAJO" : "NORMAL";
         BigDecimal porcentaje = stock.multiply(BigDecimal.valueOf(100)).divide(capacidad, 1, RoundingMode.HALF_UP);
-        return new StockResponse(rs.getInt("id"), rs.getString("codigo"), rs.getString("producto"),
+        return new StockResponse(rs.getInt("id"), rs.getShort("estacion_id"), rs.getString("codigo"), rs.getString("producto"),
                 rs.getBoolean("activo"), capacidad, recibido, despachado, stock, capacidad.subtract(stock),
                 porcentaje, nivel);
     }

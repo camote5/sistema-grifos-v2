@@ -23,8 +23,9 @@ public class StockController {
     }
 
     @GetMapping("/stock")
-    public List<StockResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivos) {
-        return servicio.listar(soloActivos);
+    public List<StockResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivos,
+            @RequestParam(required = false) Short estacionId) {
+        return servicio.listar(soloActivos, estacionId);
     }
 
     @GetMapping("/{id}/stock")

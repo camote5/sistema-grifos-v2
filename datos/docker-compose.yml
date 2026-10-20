@@ -1,5 +1,6 @@
-# Base de datos local de la v2. Levanta PostgreSQL y aplica las migraciones
-# de migraciones/ la primera vez que se crea el volumen.
+# Base de datos local de la v2. Levanta PostgreSQL vacío: las migraciones de
+# migraciones/ las aplica Flyway al arrancar la API (con varias migraciones, aplicarlas
+# también aquí haría que Flyway las intentara de nuevo).
 #   docker compose up -d      → base lista en localhost:5433
 #   docker compose down -v    → borra la base para empezar de cero
 # Nombre, contenedor, puerto y volumen propios: así convive con la base de la v1
@@ -19,7 +20,6 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - datos_grifo_v2:/var/lib/postgresql/data
-      - ./migraciones:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U grifo -d grifo_v2"]
       interval: 5s

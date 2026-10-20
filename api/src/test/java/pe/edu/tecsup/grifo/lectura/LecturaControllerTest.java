@@ -17,11 +17,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
 import pe.edu.tecsup.grifo.isla.Manguera;
@@ -30,6 +33,7 @@ import pe.edu.tecsup.grifo.isla.Surtidor;
 import pe.edu.tecsup.grifo.isla.SurtidorRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -55,6 +59,10 @@ class LecturaControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -71,22 +79,22 @@ class LecturaControllerTest {
     @Autowired
     private MangueraRepository mangueras;
 
-    private String playero;
-    private String cajero;
+    private String operador;
+    private String dueno;
     private Manguera manguera;
     private final LocalDate hoy = LocalDate.now(Fechas.ZONA);
 
     @BeforeEach
     void preparar() throws Exception {
-        crearUsuario("prueba.playero", "PLAYERO");
-        crearUsuario("prueba.cajero", "CAJERO");
-        playero = tokenDe("prueba.playero");
-        cajero = tokenDe("prueba.cajero");
+        crearUsuario("prueba.operador", "OPERADOR");
+        crearUsuario("prueba.dueno", "DUENO");
+        operador = tokenDe("prueba.operador");
+        dueno = tokenDe("prueba.dueno");
 
         Producto g90 = productos.save(new Producto("T-L-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
-        Tanque tanque = tanques.save(new Tanque("T-L-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
+        Tanque tanque = tanques.save(new Tanque(e01(), "T-L-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
-        Isla isla = islas.save(new Isla("T-L-I", "Isla de prueba"));
+        Isla isla = islas.save(new Isla(e01(), "T-L-I", "Isla de prueba"));
         Surtidor surtidor = surtidores.save(new Surtidor(isla, "T-L-S"));
         manguera = mangueras.save(new Manguera(surtidor, tanque, (short) 1));
     }
@@ -94,8 +102,8 @@ class LecturaControllerTest {
     // ---------- 1. por manguera, fecha y turno ----------
 
     @Test
-    void elPlayeroAbreElTurnoConLaLecturaInicial() throws Exception {
-        abrir(playero, manguera.getId(), hoy, MANANA, "1500.250")
+    void elOperadorAbreElTurnoConLaLecturaInicial() throws Exception {
+        abrir(operador, manguera.getId(), hoy, MANANA, "1500.250")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.turno").value("Mañana"))
                 .andExpect(jsonPath("$.isla").value("T-L-I"))
@@ -109,21 +117,21 @@ class LecturaControllerTest {
 
     @Test
     void alCerrarElTurnoSeCalculanLosGalonesDespachados() throws Exception {
-        int id = idDe(abrir(playero, manguera.getId(), hoy, MANANA, "1500.250"));
-        cerrar(playero, id, "1820.750")
+        int id = idDe(abrir(operador, manguera.getId(), hoy, MANANA, "1500.250"));
+        cerrar(operador, id, "1820.750")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cerrada").value(true))
                 .andExpect(jsonPath("$.galonesDespachados").value(320.5));
     }
 
     @Test
-    void elCajeroConsultaLasLecturasDelDiaPorTurno() throws Exception {
-        abrir(playero, manguera.getId(), hoy, MANANA, "100").andExpect(status().isCreated());
-        abrir(playero, manguera.getId(), hoy, TARDE, "200").andExpect(status().isCreated());
+    void elDuenoConsultaLasLecturasDelDiaPorTurno() throws Exception {
+        abrir(operador, manguera.getId(), hoy, MANANA, "100").andExpect(status().isCreated());
+        abrir(operador, manguera.getId(), hoy, TARDE, "200").andExpect(status().isCreated());
 
         mvc.perform(get(BASE).param("fecha", hoy.toString()).param("turnoId", String.valueOf(TARDE))
                         .param("mangueraId", String.valueOf(manguera.getId()))
-                        .header("Authorization", "Bearer " + cajero))
+                        .header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].turno").value("Tarde"));
@@ -135,65 +143,65 @@ class LecturaControllerTest {
     @ParameterizedTest(name = "inicial 1000 · final {0} → {1}")
     @CsvSource({"999.999, 422", "1000, 200", "1000.001, 200"})
     void laLecturaFinalNoPuedeSerMenorQueLaInicial(String lecturaFinal, int esperado) throws Exception {
-        int id = idDe(abrir(playero, manguera.getId(), hoy, MANANA, "1000"));
-        cerrar(playero, id, lecturaFinal).andExpect(status().is(esperado));
+        int id = idDe(abrir(operador, manguera.getId(), hoy, MANANA, "1000"));
+        cerrar(operador, id, lecturaFinal).andExpect(status().is(esperado));
     }
 
     @Test
     void elMensajeDeLecturaMenorEsClaro() throws Exception {
-        int id = idDe(abrir(playero, manguera.getId(), hoy, MANANA, "1000"));
-        cerrar(playero, id, "900")
+        int id = idDe(abrir(operador, manguera.getId(), hoy, MANANA, "1000"));
+        cerrar(operador, id, "900")
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("La lectura final (900) no puede ser menor que la inicial (1000)"));
     }
 
     @Test
     void unaLecturaCerradaNoSeVuelveACerrar() throws Exception {
-        int id = idDe(abrir(playero, manguera.getId(), hoy, MANANA, "1000"));
-        cerrar(playero, id, "1100").andExpect(status().isOk());
-        cerrar(playero, id, "1200").andExpect(status().isUnprocessableContent());
+        int id = idDe(abrir(operador, manguera.getId(), hoy, MANANA, "1000"));
+        cerrar(operador, id, "1100").andExpect(status().isOk());
+        cerrar(operador, id, "1200").andExpect(status().isUnprocessableContent());
     }
 
     // ---------- 3. no se repite la lectura de un turno ----------
 
     @Test
     void noSeRegistraDosVecesLaMismaMangueraFechaYTurno() throws Exception {
-        abrir(playero, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isCreated());
-        abrir(playero, manguera.getId(), hoy, MANANA, "1001")
+        abrir(operador, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isCreated());
+        abrir(operador, manguera.getId(), hoy, MANANA, "1001")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Dato duplicado"));
-        abrir(playero, manguera.getId(), hoy, TARDE, "1001").andExpect(status().isCreated());
+        abrir(operador, manguera.getId(), hoy, TARDE, "1001").andExpect(status().isCreated());
     }
 
     // ---------- otras reglas ----------
 
     @Test
     void noSeRegistranLecturasDeUnaFechaFutura() throws Exception {
-        abrir(playero, manguera.getId(), hoy.plusDays(1), MANANA, "1000").andExpect(status().isUnprocessableContent());
+        abrir(operador, manguera.getId(), hoy.plusDays(1), MANANA, "1000").andExpect(status().isUnprocessableContent());
     }
 
     @Test
     void unaMangueraInactivaNoRegistraLecturas() throws Exception {
         manguera.actualizar(manguera.getTanque(), false);
-        abrir(playero, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isUnprocessableContent());
+        abrir(operador, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isUnprocessableContent());
     }
 
     @Test
     void unTurnoOMangueraInexistentesDevuelven404() throws Exception {
-        abrir(playero, manguera.getId(), hoy, (short) 99, "1000").andExpect(status().isNotFound());
-        abrir(playero, 999999, hoy, MANANA, "1000").andExpect(status().isNotFound());
+        abrir(operador, manguera.getId(), hoy, (short) 99, "1000").andExpect(status().isNotFound());
+        abrir(operador, 999999, hoy, MANANA, "1000").andExpect(status().isNotFound());
     }
 
     @Test
     void unaLecturaNegativaDevuelve400() throws Exception {
-        abrir(playero, manguera.getId(), hoy, MANANA, "-1")
+        abrir(operador, manguera.getId(), hoy, MANANA, "-1")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores.lecturaInicial").exists());
     }
 
     @Test
-    void elCajeroNoRegistraLecturas() throws Exception {
-        abrir(cajero, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isForbidden());
+    void elDuenoNoRegistraLecturas() throws Exception {
+        abrir(dueno, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isForbidden());
     }
 
     // ---------- utilidades ----------
@@ -204,10 +212,7 @@ class LecturaControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private ResultActions abrir(String token, int mangueraId, LocalDate fecha, short turno, String inicial)
@@ -225,5 +230,10 @@ class LecturaControllerTest {
 
     private static int idDe(ResultActions resultado) throws Exception {
         return JsonPath.read(resultado.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

@@ -29,10 +29,10 @@ public class MermaService {
         this.stock = stock;
     }
 
-    /** Merma de todos los tanques activos al cierre del día indicado (hoy si no se indica). */
+    /** Merma de los tanques activos (de una estación, si se indica) al cierre del día (hoy si no se indica). */
     @Transactional(readOnly = true)
-    public List<MermaResponse> listar(LocalDate fecha) {
-        return stock.listar(true).stream().map(t -> calcularMerma(t.tanqueId(), fecha)).toList();
+    public List<MermaResponse> listar(LocalDate fecha, Short estacionId) {
+        return stock.listar(true, estacionId).stream().map(t -> calcularMerma(t.tanqueId(), fecha)).toList();
     }
 
     /** Merma de un tanque con su última medición hasta el cierre del día indicado (hoy si no se indica). */

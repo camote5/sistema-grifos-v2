@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
 import pe.edu.tecsup.grifo.isla.Manguera;
@@ -34,6 +36,7 @@ import pe.edu.tecsup.grifo.producto.PrecioProducto;
 import pe.edu.tecsup.grifo.producto.PrecioProductoRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -60,6 +63,8 @@ class DespachoControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -82,22 +87,22 @@ class DespachoControllerTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private String playero;
-    private String cajero;
+    private String operador;
+    private String dueno;
     private String admin;
     private int trabajador;
     private Manguera manguera;
 
     @BeforeEach
     void preparar() throws Exception {
-        int idPlayero = crearUsuario("prueba.playero", "PLAYERO");
-        crearUsuario("prueba.cajero", "CAJERO");
+        int idOperador = crearUsuario("prueba.operador", "OPERADOR");
+        crearUsuario("prueba.dueno", "DUENO");
         int idAdmin = crearUsuario("prueba.admin", "ADMIN");
         trabajador = jdbc.queryForObject("INSERT INTO trabajador (dni, nombres, apellidos) "
                 + "VALUES ('99999903', 'Rosa', 'Quispe') RETURNING id", Integer.class);
-        jdbc.update("UPDATE usuario SET trabajador_id = ? WHERE id = ?", trabajador, idPlayero);
-        playero = tokenDe("prueba.playero");
-        cajero = tokenDe("prueba.cajero");
+        jdbc.update("UPDATE usuario SET trabajador_id = ? WHERE id = ?", trabajador, idOperador);
+        operador = tokenDe("prueba.operador");
+        dueno = tokenDe("prueba.dueno");
         admin = tokenDe("prueba.admin");
 
         Producto g90 = productos.save(new Producto("T-D-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
@@ -107,18 +112,18 @@ class DespachoControllerTest {
         precios.saveAndFlush(anterior);
         precios.save(new PrecioProducto(g90, new BigDecimal("17.00"), OffsetDateTime.parse("2026-10-10T00:00:00-05:00"),
                 idAdmin));
-        Tanque tanque = tanques.save(new Tanque("T-D-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
+        Tanque tanque = tanques.save(new Tanque(e01(), "T-D-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
-        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla("T-D-I", "Isla 1")), "T-D-S"));
+        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "T-D-I", "Isla 1")), "T-D-S"));
         manguera = mangueras.save(new Manguera(surtidor, tanque, (short) 2));
     }
 
     // ---------- 1. registro y confirmación ----------
 
     @Test
-    void elPlayeroRegistraUnDespachoYLaApiCalculaPrecioYMonto() throws Exception {
+    void elOperadorRegistraUnDespachoYLaApiCalculaPrecioYMonto() throws Exception {
         UUID uuid = UUID.randomUUID();
-        despachar(playero, uuid, manguera.getId(), "3.333", null)
+        despachar(operador, uuid, manguera.getId(), "3.333", null)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.uuidDispositivo").value(uuid.toString()))
                 .andExpect(jsonPath("$.mangueraNumero").value(2))
@@ -135,7 +140,7 @@ class DespachoControllerTest {
 
     @Test
     void faltanDatosDevuelve400() throws Exception {
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + playero)
+        mvc.perform(post(BASE).header("Authorization", "Bearer " + operador)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores.uuidDispositivo").exists())
@@ -147,7 +152,7 @@ class DespachoControllerTest {
     @ParameterizedTest(name = "galones {0} → {1}")
     @CsvSource({"0, 400", "-1, 400", "0.0001, 400", "0.001, 201", "99999.999, 201", "100000, 400"})
     void valoresLimiteDeLosGalones(String galones, int esperado) throws Exception {
-        despachar(playero, UUID.randomUUID(), manguera.getId(), galones, null).andExpect(status().is(esperado));
+        despachar(operador, UUID.randomUUID(), manguera.getId(), galones, null).andExpect(status().is(esperado));
     }
 
     // ---------- 2. reenvío seguro ----------
@@ -155,13 +160,13 @@ class DespachoControllerTest {
     @Test
     void reenviarElMismoUuidDevuelveElDespachoGuardadoSinDuplicarlo() throws Exception {
         UUID uuid = UUID.randomUUID();
-        int id = idDe(despachar(playero, uuid, manguera.getId(), "10", null).andExpect(status().isCreated()));
+        int id = idDe(despachar(operador, uuid, manguera.getId(), "10", null).andExpect(status().isCreated()));
 
-        despachar(playero, uuid, manguera.getId(), "10", null)
+        despachar(operador, uuid, manguera.getId(), "10", null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.galones").value(10));
-        despachar(playero, uuid, manguera.getId(), "99", null)
+        despachar(operador, uuid, manguera.getId(), "99", null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.galones").value(10));
         assertThat(despachos.findAll().stream().filter(d -> d.getUuidDispositivo().equals(uuid))).hasSize(1);
@@ -176,7 +181,7 @@ class DespachoControllerTest {
             "2026-10-10T00:00:00-05:00,        17.00, 170.00",
     })
     void elPrecioEsElVigenteALaHoraDelDespacho(String fechaHora, double precio, double monto) throws Exception {
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "10", fechaHora)
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "10", fechaHora)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.precioUnitario").value(precio))
                 .andExpect(jsonPath("$.monto").value(monto));
@@ -184,7 +189,7 @@ class DespachoControllerTest {
 
     @Test
     void sinPrecioVigenteALaHoraDelDespachoSeRechaza() throws Exception {
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "10", "2026-09-30T23:59:59-05:00")
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "10", "2026-09-30T23:59:59-05:00")
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El producto Gasohol 90 no tenía precio vigente a esa hora"));
     }
@@ -193,8 +198,8 @@ class DespachoControllerTest {
     void unaHoraFuturaSoloSeAceptaDentroDelMargenDelReloj() throws Exception {
         String dentro = Fechas.ahora().plusMinutes(4).toString();
         String fuera = Fechas.ahora().plusMinutes(6).toString();
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "5", dentro).andExpect(status().isCreated());
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "5", fuera).andExpect(status().isUnprocessableContent());
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "5", dentro).andExpect(status().isCreated());
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "5", fuera).andExpect(status().isUnprocessableContent());
     }
 
     // ---------- 4. trabajador y manguera ----------
@@ -210,7 +215,7 @@ class DespachoControllerTest {
     @Test
     void unTrabajadorInactivoNoRegistraDespachos() throws Exception {
         jdbc.update("UPDATE trabajador SET activo = false WHERE id = ?", trabajador);
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "5", null)
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "5", null)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El trabajador Rosa Quispe está inactivo"));
     }
@@ -219,27 +224,27 @@ class DespachoControllerTest {
     void unaMangueraInactivaOInexistenteNoRegistraDespachos() throws Exception {
         manguera.actualizar(manguera.getTanque(), false);
         mangueras.flush();
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "5", null).andExpect(status().isUnprocessableContent());
-        despachar(playero, UUID.randomUUID(), 999999, "5", null).andExpect(status().isNotFound());
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "5", null).andExpect(status().isUnprocessableContent());
+        despachar(operador, UUID.randomUUID(), 999999, "5", null).andExpect(status().isNotFound());
     }
 
     @Test
-    void elCajeroConsultaPeroNoRegistra() throws Exception {
-        despachar(playero, UUID.randomUUID(), manguera.getId(), "8", "2026-10-05T09:00:00-05:00");
-        despachar(cajero, UUID.randomUUID(), manguera.getId(), "8", null).andExpect(status().isForbidden());
+    void elDuenoConsultaPeroNoRegistra() throws Exception {
+        despachar(operador, UUID.randomUUID(), manguera.getId(), "8", "2026-10-05T09:00:00-05:00");
+        despachar(dueno, UUID.randomUUID(), manguera.getId(), "8", null).andExpect(status().isForbidden());
 
         mvc.perform(get(BASE).param("fecha", "2026-10-05").param("trabajadorId", String.valueOf(trabajador))
-                        .header("Authorization", "Bearer " + cajero))
+                        .header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].monto").value(132.00));
-        mvc.perform(get(BASE).param("fecha", "2026-10-06").header("Authorization", "Bearer " + cajero))
+        mvc.perform(get(BASE).param("fecha", "2026-10-06").header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$[?(@.isla=='T-D-I')]").isEmpty());
     }
 
     @Test
     void unDespachoInexistenteDevuelve404() throws Exception {
-        mvc.perform(get(BASE + "/999999999").header("Authorization", "Bearer " + cajero))
+        mvc.perform(get(BASE + "/999999999").header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isNotFound());
     }
 
@@ -251,10 +256,7 @@ class DespachoControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private ResultActions despachar(String token, UUID uuid, int mangueraId, String galones, String fechaHora)
@@ -267,5 +269,10 @@ class DespachoControllerTest {
 
     private static int idDe(ResultActions resultado) throws Exception {
         return JsonPath.read(resultado.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

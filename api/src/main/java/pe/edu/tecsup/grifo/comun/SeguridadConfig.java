@@ -58,35 +58,55 @@ public class SeguridadConfig {
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
 
-                        // ---- Permisos por rol (GRIFO-19) ----
-                        // La tabla completa está en api/README.md. Cada endpoint de negocio
-                        // nuevo debe caer bajo uno de estos prefijos para quedar protegido.
+                        // ---- Permisos por rol (GRIFO-19, matriz de la v2: docs/v2/backend.md, sección 5) ----
+                        // Cada endpoint de negocio nuevo debe caer bajo uno de estos prefijos.
 
-                        // Usuarios, reportes: solo el administrador.
+                        // Usuarios: solo el administrador.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/registro").hasRole(ADMIN)
-                        .requestMatchers("/api/v1/usuarios/**", "/api/v1/reportes/**").hasRole(ADMIN)
+                        .requestMatchers("/api/v1/usuarios/**").hasRole(ADMIN)
 
-                        // Configuración del grifo: todos la consultan, solo el administrador la cambia.
-                        .requestMatchers(HttpMethod.GET, CONFIGURACION).authenticated()
+                        // Reportes: el administrador, el dueño y la cuenta de servicio de la IA.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reportes/**").hasAnyRole(ADMIN, DUENO, REPORTES)
+                        // Análisis de IA: solo el servicio los registra; el administrador y el dueño los leen.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/analisis-ia").hasRole(REPORTES)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/analisis-ia/**").hasAnyRole(ADMIN, DUENO)
+                        // Monitoreo en vivo de las estaciones: la app del dueño.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/monitoreo/**").hasAnyRole(ADMIN, DUENO)
+
+                        // Terminales y sus sesiones: el dueño consulta, el administrador gestiona.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/terminales/**").hasAnyRole(ADMIN, DUENO)
+                        .requestMatchers("/api/v1/terminales/**").hasRole(ADMIN)
+
+                        // Configuración e inventario: todos consultan, solo el administrador cambia.
+                        .requestMatchers(HttpMethod.GET, CONFIGURACION).hasAnyRole(PERSONAS)
                         .requestMatchers(CONFIGURACION).hasRole(ADMIN)
-
-                        // Inventario de combustible: todos lo consultan, solo el administrador lo registra.
-                        .requestMatchers(HttpMethod.GET, INVENTARIO).authenticated()
+                        .requestMatchers(HttpMethod.GET, INVENTARIO).hasAnyRole(PERSONAS)
                         .requestMatchers(INVENTARIO).hasRole(ADMIN)
 
-                        // Operación en la isla: el playero registra; el cajero consulta para cobrar.
-                        .requestMatchers(HttpMethod.GET, ISLA).hasAnyRole(ADMIN, CAJERO, PLAYERO)
-                        .requestMatchers(ISLA).hasAnyRole(ADMIN, PLAYERO)
+                        // Lecturas de contómetro: las registra el operador en su turno.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/lecturas/**").hasAnyRole(PERSONAS)
+                        .requestMatchers("/api/v1/lecturas/**").hasAnyRole(ADMIN, OPERADOR)
+                        // Despachos: se crean solo al vender (v2); aquí únicamente se consultan.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/despachos/**").hasAnyRole(PERSONAS)
+                        // Transitorio hasta la etapa de ventas: el POST pasará a /api/v1/ventas.
+                        .requestMatchers("/api/v1/despachos/**").hasAnyRole(ADMIN, OPERADOR)
 
-                        // Caja y ventas: el cajero.
-                        .requestMatchers(CAJA).hasAnyRole(ADMIN, CAJERO)
+                        // Caja, ventas y comprobantes. El operador abre su caja y vende; el
+                        // administrador cierra cajas, anula y reintenta envíos. Cada servicio limita
+                        // al operador a lo suyo.
+                        .requestMatchers(HttpMethod.GET, CAJA).hasAnyRole(PERSONAS)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas").hasAnyRole(ADMIN, OPERADOR)
+                        .requestMatchers(CAJA).hasRole(ADMIN)
 
-                        // Clientes con crédito: el cajero consulta, el administrador los gestiona.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/clientes/**").hasAnyRole(ADMIN, CAJERO)
+                        // Clientes con crédito: el operador los consulta al vender, el administrador los gestiona.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/clientes/**").hasAnyRole(PERSONAS)
                         .requestMatchers("/api/v1/clientes/**").hasRole(ADMIN)
 
-                        // Todo lo demás, por ejemplo /api/v1/auth/yo: cualquier usuario con sesión.
-                        .anyRequest().authenticated())
+                        // Sesión propia (/auth/yo, /auth/salir): cualquiera con token.
+                        .requestMatchers("/api/v1/auth/**").authenticated()
+
+                        // Todo lo demás: las personas del grifo. La cuenta de servicio no entra.
+                        .anyRequest().hasAnyRole(PERSONAS))
                 .oauth2ResourceServer(rs -> rs
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles()))
                         .authenticationEntryPoint(respuestas)
@@ -97,23 +117,24 @@ public class SeguridadConfig {
                 .build();
     }
 
-    // Roles del negocio, tal como vienen en el claim "rol" del token.
+    // Roles del negocio, tal como vienen en el claim "rol" del token (v2).
     static final String ADMIN = "ADMIN";
-    static final String CAJERO = "CAJERO";
-    static final String PLAYERO = "PLAYERO";
+    static final String OPERADOR = "OPERADOR";
+    static final String DUENO = "DUENO";
+    static final String REPORTES = "REPORTES";
 
-    /** Productos, precios, tanques e islas (GRIFO-24, 27, 28, 31, 34). */
-    static final String[] CONFIGURACION = {
-            "/api/v1/productos/**", "/api/v1/tanques/**", "/api/v1/islas/**"};
+    /** Las personas del grifo; excluye la cuenta de servicio de la IA. */
+    static final String[] PERSONAS = {ADMIN, OPERADOR, DUENO};
+
+    /** Empresa, estaciones, productos, precios, tanques e islas. */
+    static final String[] CONFIGURACION = {"/api/v1/empresa", "/api/v1/estaciones/**", "/api/v1/productos/**",
+            "/api/v1/tanques/**", "/api/v1/islas/**"};
 
     /** Entradas de combustible y mediciones físicas de los tanques (GRIFO-25, 27). */
     static final String[] INVENTARIO = {"/api/v1/recepciones/**", "/api/v1/mediciones/**"};
 
-    /** Lo que ocurre en la isla: lecturas de contómetro y despachos (GRIFO-32, 37, 38). */
-    static final String[] ISLA = {"/api/v1/lecturas/**", "/api/v1/despachos/**"};
-
-    /** Turnos de caja, ventas y medios de pago (GRIFO-43 a 50). */
-    static final String[] CAJA = {"/api/v1/ventas/**", "/api/v1/turnos-caja/**"};
+    /** Cajas de los operadores, ventas y comprobantes electrónicos (v2). */
+    static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
 
     /** Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. */
     private JwtAuthenticationConverter convertidorDeRoles() {

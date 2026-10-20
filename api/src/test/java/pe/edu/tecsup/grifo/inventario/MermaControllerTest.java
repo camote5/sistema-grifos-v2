@@ -23,8 +23,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -50,6 +53,8 @@ class MermaControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -63,7 +68,7 @@ class MermaControllerTest {
     private JdbcTemplate jdbc;
 
     private String admin;
-    private String playero;
+    private String operador;
     private int tanque;
     private int manguera;
     private int trabajador;
@@ -71,15 +76,15 @@ class MermaControllerTest {
     @BeforeEach
     void preparar() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
+        crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
+        operador = tokenDe("prueba.operador");
         Producto g95 = productos.save(new Producto("T-G95", "Gasohol 95", "COMBUSTIBLE", "GAL"));
-        tanque = tanques.save(new Tanque("T-TQ1", g95, new BigDecimal("10000"), new BigDecimal("2000"),
+        tanque = tanques.save(new Tanque(e01(), "T-TQ1", g95, new BigDecimal("10000"), new BigDecimal("2000"),
                 new BigDecimal("1000"))).getId();
         trabajador = jdbc.queryForObject("INSERT INTO trabajador (dni, nombres, apellidos) "
-                + "VALUES ('99999902', 'Prueba', 'Playero') RETURNING id", Integer.class);
-        int isla = jdbc.queryForObject("INSERT INTO isla (codigo, nombre) VALUES ('T-I1', 'Isla prueba') RETURNING id",
+                + "VALUES ('99999902', 'Prueba', 'Operador') RETURNING id", Integer.class);
+        int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-I1', 'Isla prueba') RETURNING id",
                 Integer.class);
         int surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-S1') RETURNING id",
                 Integer.class, isla);
@@ -99,7 +104,7 @@ class MermaControllerTest {
                 .andExpect(jsonPath("$.fechaHora").value("2026-10-01T12:00:00-05:00"));
 
         mvc.perform(get("/api/v1/mediciones").param("desde", "2026-10-01").param("tanqueId", String.valueOf(tanque))
-                        .header("Authorization", "Bearer " + playero))
+                        .header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].volumenGal").value(3980.25));
     }
@@ -119,8 +124,8 @@ class MermaControllerTest {
     }
 
     @Test
-    void elPlayeroNoRegistraMediciones() throws Exception {
-        mvc.perform(medir(playero, tanque, "100", null)).andExpect(status().isForbidden());
+    void elOperadorNoRegistraMediciones() throws Exception {
+        mvc.perform(medir(operador, tanque, "100", null)).andExpect(status().isForbidden());
     }
 
     // ---------- 2. merma ----------
@@ -130,7 +135,7 @@ class MermaControllerTest {
         escenarioBase();
         mvc.perform(medir(admin, tanque, "3980", "2026-10-01T12:00:00-05:00")).andExpect(status().isCreated());
 
-        mvc.perform(get("/api/v1/tanques/" + tanque + "/merma").header("Authorization", "Bearer " + playero))
+        mvc.perform(get("/api/v1/tanques/" + tanque + "/merma").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.calculada").value(true))
                 .andExpect(jsonPath("$.desde").doesNotExist())
@@ -244,10 +249,7 @@ class MermaControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private RequestBuilder recibir(String guia, String volumen, String fechaHora) {
@@ -262,5 +264,10 @@ class MermaControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tanqueId\":" + tanqueId + ",\"volumenGal\":" + volumen
                         + (fechaHora != null ? ",\"fechaHora\":\"" + fechaHora + "\"" : "") + "}");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

@@ -20,6 +20,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.tanque.Tanque;
@@ -46,6 +48,8 @@ class JornadaInventarioTest {
 
     @Autowired
     private MockMvc mvc;
+    @Autowired
+    private EstacionRepository estaciones;
     @Autowired
     private UsuarioRepository usuarios;
     @Autowired
@@ -77,7 +81,7 @@ class JornadaInventarioTest {
         db5 = tanque("T-J-DB5", productos.save(new Producto("T-J-DB5", "Diésel B5", "COMBUSTIBLE", "GAL")));
         trabajador = jdbc.queryForObject("INSERT INTO trabajador (dni, nombres, apellidos) "
                 + "VALUES ('99999904', 'Prueba', 'Jornada') RETURNING id", Integer.class);
-        int isla = jdbc.queryForObject("INSERT INTO isla (codigo, nombre) VALUES ('T-J-I', 'Isla') RETURNING id",
+        int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-J-I', 'Isla') RETURNING id",
                 Integer.class);
         int surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-J-S') RETURNING id",
                 Integer.class, isla);
@@ -150,7 +154,7 @@ class JornadaInventarioTest {
     // ---------- utilidades ----------
 
     private int tanque(String codigo, Producto producto) {
-        return tanques.save(new Tanque(codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
+        return tanques.save(new Tanque(e01(), codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
                 new BigDecimal("1000"))).getId();
     }
 
@@ -185,5 +189,10 @@ class JornadaInventarioTest {
 
     private ResultActions merma(int tanque) throws Exception {
         return mvc.perform(get("/api/v1/tanques/" + tanque + "/merma").header("Authorization", "Bearer " + admin));
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

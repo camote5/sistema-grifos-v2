@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.tanque.Tanque;
@@ -28,6 +30,8 @@ class ModeloIslaTest {
     @Autowired
     private IslaRepository islas;
     @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private SurtidorRepository surtidores;
     @Autowired
     private MangueraRepository mangueras;
@@ -43,13 +47,13 @@ class ModeloIslaTest {
     @BeforeEach
     void preparar() {
         Producto diesel = productos.save(new Producto("M-DB5", "Diésel B5", "COMBUSTIBLE", "GAL"));
-        tanqueDiesel = tanques.save(new Tanque("M-TQ-DB5", diesel, new BigDecimal("8000"),
+        tanqueDiesel = tanques.save(new Tanque(e01(), "M-TQ-DB5", diesel, new BigDecimal("8000"),
                 new BigDecimal("1200"), new BigDecimal("400")));
     }
 
     @Test
     void laEstructuraIslaSurtidorMangueraSeGuardaYSeLeeCompleta() {
-        Isla isla = islas.save(new Isla("M-I1", "Isla norte"));
+        Isla isla = islas.save(new Isla(e01(), "M-I1", "Isla norte"));
         Surtidor surtidor = surtidores.save(new Surtidor(isla, "M-S1"));
         mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 1));
         mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 2));
@@ -65,7 +69,7 @@ class ModeloIslaTest {
 
     @Test
     void cadaMangueraIndicaQueProductoDespachaPorSuTanque() {
-        Isla isla = islas.save(new Isla("M-I2", "Isla sur"));
+        Isla isla = islas.save(new Isla(e01(), "M-I2", "Isla sur"));
         Surtidor surtidor = surtidores.save(new Surtidor(isla, "M-S2"));
         Manguera manguera = mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 1));
         em.flush();
@@ -80,7 +84,7 @@ class ModeloIslaTest {
 
     @Test
     void laBaseNoPermiteRepetirElNumeroDeMangueraEnUnSurtidor() {
-        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla("M-I3", "Isla 3")), "M-S3"));
+        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "M-I3", "Isla 3")), "M-S3"));
         mangueras.saveAndFlush(new Manguera(surtidor, tanqueDiesel, (short) 1));
 
         assertThatThrownBy(() -> mangueras.saveAndFlush(new Manguera(surtidor, tanqueDiesel, (short) 1)))
@@ -89,9 +93,14 @@ class ModeloIslaTest {
 
     @Test
     void laBaseNoPermiteRepetirElCodigoDeIsla() {
-        islas.saveAndFlush(new Isla("M-REP", "Una"));
+        islas.saveAndFlush(new Isla(e01(), "M-REP", "Una"));
 
-        assertThatThrownBy(() -> islas.saveAndFlush(new Isla("M-REP", "Otra")))
+        assertThatThrownBy(() -> islas.saveAndFlush(new Isla(e01(), "M-REP", "Otra")))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

@@ -4,5 +4,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TanqueRepository extends JpaRepository<Tanque, Integer> {
 
-    boolean existsByCodigo(String codigo);
+    boolean existsByEstacionIdAndCodigo(Short estacionId, String codigo);
 }

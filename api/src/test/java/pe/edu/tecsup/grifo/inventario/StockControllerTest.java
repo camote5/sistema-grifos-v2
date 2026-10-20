@@ -23,8 +23,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -51,6 +54,8 @@ class StockControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -66,7 +71,7 @@ class StockControllerTest {
     private StockService servicio;
 
     private String admin;
-    private String playero;
+    private String operador;
     private int tanque;
     private int otroTanque;
     private int trabajador;
@@ -75,15 +80,15 @@ class StockControllerTest {
     @BeforeEach
     void preparar() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
+        crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
+        operador = tokenDe("prueba.operador");
         Producto g90 = productos.save(new Producto("T-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
         tanque = crearTanque("T-TQ1", g90);
         otroTanque = crearTanque("T-TQ2", g90);
         trabajador = jdbc.queryForObject("INSERT INTO trabajador (dni, nombres, apellidos) "
-                + "VALUES ('99999901', 'Prueba', 'Playero') RETURNING id", Integer.class);
-        int isla = jdbc.queryForObject("INSERT INTO isla (codigo, nombre) VALUES ('T-I1', 'Isla prueba') RETURNING id",
+                + "VALUES ('99999901', 'Prueba', 'Operador') RETURNING id", Integer.class);
+        int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-I1', 'Isla prueba') RETURNING id",
                 Integer.class);
         surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-S1') RETURNING id",
                 Integer.class, isla);
@@ -115,7 +120,7 @@ class StockControllerTest {
         despachar(manguera2, "300");
         despachar(mangueraOtroTanque, "999");
 
-        mvc.perform(get(BASE + "/" + tanque + "/stock").header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/" + tanque + "/stock").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recibidoGal").value(8000))
                 .andExpect(jsonPath("$.despachadoGal").value(1500.5))
@@ -131,7 +136,7 @@ class StockControllerTest {
         tanques.findById(tanque).orElseThrow().desactivar();
         tanques.flush();
 
-        mvc.perform(get(BASE + "/stock").header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/stock").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.tanque=='T-TQ1')].activo").value(false))
                 .andExpect(jsonPath("$[?(@.tanque=='T-TQ2')].stockGal").value(2500.0));
@@ -197,7 +202,7 @@ class StockControllerTest {
     }
 
     private int crearTanque(String codigo, Producto producto) {
-        return tanques.save(new Tanque(codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
+        return tanques.save(new Tanque(e01(), codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
                 new BigDecimal("1000"))).getId();
     }
 
@@ -218,10 +223,7 @@ class StockControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private RequestBuilder recibir(int tanqueId, String guia, String volumen) {
@@ -233,5 +235,10 @@ class StockControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"tanqueId\":" + tanqueId + ",\"guiaRemision\":\"" + guia + "\",\"volumenGal\":" + volumen
                         + (fechaHora != null ? ",\"fechaHora\":\"" + fechaHora + "\"" : "") + "}");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

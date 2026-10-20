@@ -34,10 +34,11 @@ public class IslaController {
         this.servicio = servicio;
     }
 
-    /** Estructura completa del grifo. ?soloActivas=true para la app del playero. */
+    /** Estructura completa de las estaciones; ?estacionId= para una sola. */
     @GetMapping
-    public List<IslaResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivas) {
-        return servicio.listar(soloActivas);
+    public List<IslaResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivas,
+            @RequestParam(required = false) Short estacionId) {
+        return servicio.listar(soloActivas, estacionId);
     }
 
     @GetMapping("/{id}")

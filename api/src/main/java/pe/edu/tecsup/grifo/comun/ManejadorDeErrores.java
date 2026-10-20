@@ -33,6 +33,11 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.CONFLICT, "Usuario duplicado", e.getMessage());
     }
 
+    @ExceptionHandler(AccesoDenegadoException.class)
+    ProblemDetail accesoDenegado(AccesoDenegadoException e) {
+        return problema(HttpStatus.FORBIDDEN, "Acceso denegado", e.getMessage());
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     ProblemDetail noEncontrado(RecursoNoEncontradoException e) {
         return problema(HttpStatus.NOT_FOUND, "No encontrado", e.getMessage());

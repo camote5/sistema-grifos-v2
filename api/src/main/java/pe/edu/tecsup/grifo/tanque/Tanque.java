@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.producto.Producto;
 
 /**
@@ -27,7 +28,12 @@ public class Tanque {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(nullable = false, unique = true, length = 20)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "estacion_id", nullable = false)
+    private Estacion estacion;
+
+    /** Único dentro de su estación (v2). */
+    @Column(nullable = false, length = 20)
     private String codigo;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -49,8 +55,9 @@ public class Tanque {
     protected Tanque() {
     }
 
-    public Tanque(String codigo, Producto producto, BigDecimal capacidadGal, BigDecimal nivelMinimoGal,
+    public Tanque(Estacion estacion, String codigo, Producto producto, BigDecimal capacidadGal, BigDecimal nivelMinimoGal,
             BigDecimal nivelCriticoGal) {
+        this.estacion = estacion;
         this.codigo = codigo;
         this.producto = producto;
         this.capacidadGal = capacidadGal;
@@ -71,6 +78,10 @@ public class Tanque {
 
     public Integer getId() {
         return id;
+    }
+
+    public Estacion getEstacion() {
+        return estacion;
     }
 
     public String getCodigo() {

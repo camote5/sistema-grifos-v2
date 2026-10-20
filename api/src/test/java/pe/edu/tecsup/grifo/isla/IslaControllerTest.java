@@ -16,12 +16,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -45,6 +49,10 @@ class IslaControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -56,16 +64,16 @@ class IslaControllerTest {
     private TanqueRepository tanques;
 
     private String admin;
-    private String playero;
+    private String operador;
     private Tanque tanqueG90;
     private Tanque tanqueDiesel;
 
     @BeforeEach
     void preparar() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
+        crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
+        operador = tokenDe("prueba.operador");
         tanqueG90 = tanque("T-TQ-G90", "T-G90", "Gasohol 90");
         tanqueDiesel = tanque("T-TQ-DB5", "T-DB5", "Diésel B5");
     }
@@ -79,7 +87,7 @@ class IslaControllerTest {
         crearManguera(isla, surtidor, 1, tanqueG90.getId()).andExpect(status().isCreated());
         crearManguera(isla, surtidor, 2, tanqueDiesel.getId()).andExpect(status().isCreated());
 
-        mvc.perform(get(BASE + "/" + isla).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/" + isla).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigo").value("T-I1"))
                 .andExpect(jsonPath("$.surtidores[0].codigo").value("T-S1"))
@@ -99,7 +107,7 @@ class IslaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false));
 
-        mvc.perform(get(BASE).param("soloActivas", "true").header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE).param("soloActivas", "true").header("Authorization", "Bearer " + operador))
                 .andExpect(jsonPath("$[?(@.codigo=='T-ACT')]").isNotEmpty())
                 .andExpect(jsonPath("$[?(@.codigo=='T-INA')]").isEmpty());
     }
@@ -193,10 +201,10 @@ class IslaControllerTest {
     }
 
     @Test
-    void elPlayeroConsultaPeroNoConfigura() throws Exception {
-        mvc.perform(get(BASE).header("Authorization", "Bearer " + playero)).andExpect(status().isOk());
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + playero).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codigo\":\"T-NO\",\"nombre\":\"No\"}"))
+    void elOperadorConsultaPeroNoConfigura() throws Exception {
+        mvc.perform(get(BASE).header("Authorization", "Bearer " + operador)).andExpect(status().isOk());
+        mvc.perform(post(BASE).header("Authorization", "Bearer " + operador).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"T-NO\",\"nombre\":\"No\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -209,21 +217,19 @@ class IslaControllerTest {
 
     private Tanque tanque(String codigo, String codigoProducto, String nombreProducto) {
         Producto producto = productos.save(new Producto(codigoProducto, nombreProducto, "COMBUSTIBLE", "GAL"));
-        return tanques.save(new Tanque(codigo, producto, new BigDecimal("10000"), new BigDecimal("1500"),
+        return tanques.save(new Tanque(e01(), codigo, producto, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private ResultActions crearIsla(String codigo, String nombre) throws Exception {
         return mvc.perform(post(BASE).header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre + "\"}"));
+                .content("{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre
+                        + "\"}"));
     }
 
     private ResultActions crearSurtidor(int isla, String codigo) throws Exception {
@@ -243,5 +249,10 @@ class IslaControllerTest {
 
     private static int idDe(ResultActions resultado, String ruta) throws Exception {
         return JsonPath.read(resultado.andReturn().getResponse().getContentAsString(), ruta);
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

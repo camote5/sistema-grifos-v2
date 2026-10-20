@@ -14,6 +14,9 @@ public final class Solicitudes {
     }
 
     public record IslaRequest(
+            @NotNull(message = "La estación es obligatoria")
+            Short estacionId,
+
             @NotBlank(message = "El código es obligatorio")
             @Size(max = 10, message = "El código admite hasta 10 caracteres")
             @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")

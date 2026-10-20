@@ -16,10 +16,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
@@ -41,6 +43,8 @@ class ProductoControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -50,14 +54,14 @@ class ProductoControllerTest {
     private PrecioProductoRepository precios;
 
     private String admin;
-    private String playero;
+    private String operador;
 
     @BeforeEach
     void prepararUsuarios() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
+        crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
+        operador = tokenDe("prueba.operador");
     }
 
     // ---------- 1. crear, listar y editar ----------
@@ -82,10 +86,10 @@ class ProductoControllerTest {
     void cualquierRolConsultaLosProductosConSuPrecioVigente() throws Exception {
         int id = idDe(crear("T-DB5", "Diésel B5", "COMBUSTIBLE", "GAL", "17.20"));
 
-        mvc.perform(get(BASE).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.codigo=='T-DB5')].precioVigente").value(17.20));
-        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nombre").value("Diésel B5"));
     }
@@ -148,7 +152,7 @@ class ProductoControllerTest {
                 .andExpect(jsonPath("$.precioVigente").value(19.40));
         mvc.perform(cambiarPrecio(admin, id, "19.80")).andExpect(status().isOk());
 
-        mvc.perform(get(BASE + "/" + id + "/precios").header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/" + id + "/precios").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].precio").value(19.80))
@@ -178,12 +182,12 @@ class ProductoControllerTest {
     // ---------- 3. solo ADMIN modifica ----------
 
     @Test
-    void unPlayeroNoPuedeCrearProductosNiCambiarPrecios() throws Exception {
+    void unOperadorNoPuedeCrearProductosNiCambiarPrecios() throws Exception {
         int id = idDe(crear("T-PROT", "Protegido", "TIENDA", "UND", "1.00"));
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + playero)
+        mvc.perform(post(BASE).header("Authorization", "Bearer " + operador)
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo("T-NO", "No", "TIENDA", "UND", null)))
                 .andExpect(status().isForbidden());
-        mvc.perform(cambiarPrecio(playero, id, "0.50")).andExpect(status().isForbidden());
+        mvc.perform(cambiarPrecio(operador, id, "0.50")).andExpect(status().isForbidden());
     }
 
     // ---------- utilidades ----------
@@ -194,10 +198,7 @@ class ProductoControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private RequestBuilder crear(String codigo, String nombre, String tipo, String unidad, String precio) {

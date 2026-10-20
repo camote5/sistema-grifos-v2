@@ -16,11 +16,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
 import pe.edu.tecsup.grifo.isla.Manguera;
@@ -29,6 +32,7 @@ import pe.edu.tecsup.grifo.isla.Surtidor;
 import pe.edu.tecsup.grifo.isla.SurtidorRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -56,6 +60,8 @@ class CoherenciaLecturasTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -63,6 +69,8 @@ class CoherenciaLecturasTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private ProductoRepository productos;
+    @Autowired
+    private JdbcTemplate jdbc;
     @Autowired
     private TanqueRepository tanques;
     @Autowired
@@ -72,7 +80,7 @@ class CoherenciaLecturasTest {
     @Autowired
     private MangueraRepository mangueras;
 
-    private String playero;
+    private String operador;
     private int manguera;
     private int otraManguera;
     private final LocalDate hoy = LocalDate.now(Fechas.ZONA);
@@ -80,17 +88,14 @@ class CoherenciaLecturasTest {
 
     @BeforeEach
     void preparar() throws Exception {
-        usuarios.save(new Usuario("prueba.playero", null, passwordEncoder.encode(CLAVE),
-                roles.findByCodigo("PLAYERO").orElseThrow()));
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"prueba.playero\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        playero = JsonPath.read(respuesta, "$.token");
+        usuarios.save(new Usuario("prueba.operador", null, passwordEncoder.encode(CLAVE),
+                roles.findByCodigo("OPERADOR").orElseThrow()));
+        operador = Acceso.token(mvc, jdbc, "prueba.operador", CLAVE);
 
         Producto g90 = productos.save(new Producto("T-C-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
-        Tanque tanque = tanques.save(new Tanque("T-C-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
+        Tanque tanque = tanques.save(new Tanque(e01(), "T-C-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
-        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla("T-C-I", "Isla de prueba")), "T-C-S"));
+        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "T-C-I", "Isla de prueba")), "T-C-S"));
         manguera = mangueras.save(new Manguera(surtidor, tanque, (short) 1)).getId();
         otraManguera = mangueras.save(new Manguera(surtidor, tanque, (short) 2)).getId();
     }
@@ -162,18 +167,23 @@ class CoherenciaLecturasTest {
     // ---------- utilidades ----------
 
     private ResultActions abrir(int mangueraId, LocalDate fecha, short turno, String inicial) throws Exception {
-        return mvc.perform(post(BASE).header("Authorization", "Bearer " + playero)
+        return mvc.perform(post(BASE).header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"mangueraId\":" + mangueraId + ",\"fecha\":\"" + fecha + "\",\"turnoId\":" + turno
                         + ",\"lecturaInicial\":" + inicial + "}"));
     }
 
     private ResultActions cerrar(int id, String lecturaFinal) throws Exception {
-        return mvc.perform(put(BASE + "/" + id + "/final").header("Authorization", "Bearer " + playero)
+        return mvc.perform(put(BASE + "/" + id + "/final").header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"lecturaFinal\":" + lecturaFinal + "}"));
     }
 
     private static int idDe(ResultActions resultado) throws Exception {
         return JsonPath.read(resultado.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

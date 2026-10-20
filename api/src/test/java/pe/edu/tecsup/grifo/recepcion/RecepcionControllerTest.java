@@ -17,13 +17,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -47,6 +51,10 @@ class RecepcionControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private EstacionRepository estaciones;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -58,19 +66,19 @@ class RecepcionControllerTest {
     private TanqueRepository tanques;
 
     private String admin;
-    private String playero;
-    private String cajero;
+    private String operador;
+    private String dueno;
     private int tanque;
     private int otroTanque;
 
     @BeforeEach
     void preparar() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
-        crearUsuario("prueba.cajero", "CAJERO");
+        crearUsuario("prueba.operador", "OPERADOR");
+        crearUsuario("prueba.dueno", "DUENO");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
-        cajero = tokenDe("prueba.cajero");
+        operador = tokenDe("prueba.operador");
+        dueno = tokenDe("prueba.dueno");
         Producto diesel = productos.save(new Producto("T-DB5", "Diésel B5", "COMBUSTIBLE", "GAL"));
         tanque = crearTanque("T-TQ1", diesel);
         otroTanque = crearTanque("T-TQ2", diesel);
@@ -152,10 +160,10 @@ class RecepcionControllerTest {
     @Test
     void cualquierRolConsultaLasRecepcionesDeHoy() throws Exception {
         int id = idDe(registrar(admin, tanque, "T001-4", "800", null));
-        mvc.perform(get(BASE).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.guiaRemision=='T001-4')]").isNotEmpty());
-        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + cajero))
+        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.volumenGal").value(800));
     }
@@ -187,9 +195,9 @@ class RecepcionControllerTest {
     // ---------- 3. solo ADMIN registra ----------
 
     @Test
-    void niElPlayeroNiElCajeroRegistranRecepciones() throws Exception {
-        mvc.perform(registrar(playero, tanque, "T001-5", "500", null)).andExpect(status().isForbidden());
-        mvc.perform(registrar(cajero, tanque, "T001-5", "500", null)).andExpect(status().isForbidden());
+    void niElOperadorNiElDuenoRegistranRecepciones() throws Exception {
+        mvc.perform(registrar(operador, tanque, "T001-5", "500", null)).andExpect(status().isForbidden());
+        mvc.perform(registrar(dueno, tanque, "T001-5", "500", null)).andExpect(status().isForbidden());
     }
 
     // ---------- utilidades ----------
@@ -200,15 +208,12 @@ class RecepcionControllerTest {
     }
 
     private int crearTanque(String codigo, Producto producto) {
-        return tanques.save(new Tanque(codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
+        return tanques.save(new Tanque(e01(), codigo, producto, new BigDecimal("10000"), new BigDecimal("2000"),
                 new BigDecimal("1000"))).getId();
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private RequestBuilder registrar(String token, int tanqueId, String guia, String volumen, String fechaHora) {
@@ -219,5 +224,10 @@ class RecepcionControllerTest {
 
     private int idDe(RequestBuilder creacion) throws Exception {
         return JsonPath.read(mvc.perform(creacion).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** La estación principal que crea la migración V2. */
+    private Estacion e01() {
+        return estaciones.findByCodigo("E01").orElseThrow();
     }
 }

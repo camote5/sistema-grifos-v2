@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.tanque.dto.TanqueDtos.TanqueActualizacion;
@@ -20,17 +22,20 @@ public class TanqueService {
 
     private final TanqueRepository tanques;
     private final ProductoRepository productos;
+    private final EstacionService estaciones;
 
-    public TanqueService(TanqueRepository tanques, ProductoRepository productos) {
+    public TanqueService(TanqueRepository tanques, ProductoRepository productos, EstacionService estaciones) {
+        this.estaciones = estaciones;
         this.tanques = tanques;
         this.productos = productos;
     }
 
     @Transactional(readOnly = true)
-    public List<TanqueResponse> listar(boolean soloActivos) {
+    public List<TanqueResponse> listar(boolean soloActivos, Short estacionId) {
         return tanques.findAll().stream()
                 .filter(t -> !soloActivos || t.estaActivo())
-                .sorted(Comparator.comparing(Tanque::getCodigo))
+                .filter(t -> estacionId == null || t.getEstacion().getId().equals(estacionId))
+                .sorted(Comparator.comparing((Tanque t) -> t.getEstacion().getCodigo()).thenComparing(Tanque::getCodigo))
                 .map(TanqueResponse::de)
                 .toList();
     }
@@ -42,9 +47,11 @@ public class TanqueService {
 
     @Transactional
     public TanqueResponse crear(TanqueRequest solicitud) {
+        Estacion estacion = estaciones.activa(solicitud.estacionId());
         String codigo = solicitud.codigo().trim().toUpperCase();
-        if (tanques.existsByCodigo(codigo)) {
-            throw new DatoDuplicadoException("Ya existe un tanque con el código " + codigo);
+        if (tanques.existsByEstacionIdAndCodigo(estacion.getId(), codigo)) {
+            throw new DatoDuplicadoException("La estación " + estacion.getCodigo() + " ya tiene un tanque con el código "
+                    + codigo);
         }
         Producto producto = productos.findById(solicitud.productoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el producto " + solicitud.productoId()));
@@ -53,7 +60,7 @@ public class TanqueService {
                     + producto.getNombre() + " es un producto de tienda");
         }
         validarNiveles(solicitud.capacidadGal(), solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal());
-        return TanqueResponse.de(tanques.save(new Tanque(codigo, producto, solicitud.capacidadGal(),
+        return TanqueResponse.de(tanques.save(new Tanque(estacion, codigo, producto, solicitud.capacidadGal(),
                 solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal())));
     }
 

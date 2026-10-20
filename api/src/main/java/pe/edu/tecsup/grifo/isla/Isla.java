@@ -2,14 +2,18 @@ package pe.edu.tecsup.grifo.isla;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
+import pe.edu.tecsup.grifo.estacion.Estacion;
 
 /** Isla del grifo: agrupa surtidores. Tabla creada por datos/migraciones (GRIFO-12). */
 @Entity
@@ -20,7 +24,12 @@ public class Isla {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Short id;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "estacion_id", nullable = false)
+    private Estacion estacion;
+
+    /** Único dentro de su estación (v2). */
+    @Column(nullable = false, length = 10)
     private String codigo;
 
     @Column(nullable = false, length = 50)
@@ -36,7 +45,8 @@ public class Isla {
     protected Isla() {
     }
 
-    public Isla(String codigo, String nombre) {
+    public Isla(Estacion estacion, String codigo, String nombre) {
+        this.estacion = estacion;
         this.codigo = codigo;
         this.nombre = nombre;
     }
@@ -53,6 +63,10 @@ public class Isla {
 
     public Short getId() {
         return id;
+    }
+
+    public Estacion getEstacion() {
+        return estacion;
     }
 
     public String getCodigo() {

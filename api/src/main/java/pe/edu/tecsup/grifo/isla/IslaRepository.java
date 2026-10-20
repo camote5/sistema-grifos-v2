@@ -4,5 +4,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface IslaRepository extends JpaRepository<Isla, Short> {
 
-    boolean existsByCodigo(String codigo);
+    boolean existsByEstacionIdAndCodigo(Short estacionId, String codigo);
 }

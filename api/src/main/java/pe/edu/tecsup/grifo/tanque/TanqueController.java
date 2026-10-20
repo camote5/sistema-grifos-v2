@@ -31,8 +31,9 @@ public class TanqueController {
     }
 
     @GetMapping
-    public List<TanqueResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivos) {
-        return servicio.listar(soloActivos);
+    public List<TanqueResponse> listar(@RequestParam(defaultValue = "false") boolean soloActivos,
+            @RequestParam(required = false) Short estacionId) {
+        return servicio.listar(soloActivos, estacionId);
     }
 
     @GetMapping("/{id}")

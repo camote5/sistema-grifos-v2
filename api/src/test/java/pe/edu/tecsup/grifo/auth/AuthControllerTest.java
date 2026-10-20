@@ -43,30 +43,30 @@ class AuthControllerTest {
     @BeforeEach
     void crearUsuariosDePrueba() {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.cajero", "CAJERO");
+        crearUsuario("prueba.dueno", "DUENO");
     }
 
     // ---------- inicio de sesión ----------
 
     @Test
     void loginCorrectoDevuelveTokenYDatosDelUsuario() throws Exception {
-        mvc.perform(login("prueba.cajero", CLAVE))
+        mvc.perform(login("prueba.dueno", CLAVE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tipo").value("Bearer"))
                 .andExpect(jsonPath("$.expiraEnSegundos").value(8 * 3600))
-                .andExpect(jsonPath("$.usuario.username").value("prueba.cajero"))
-                .andExpect(jsonPath("$.usuario.rol").value("CAJERO"))
+                .andExpect(jsonPath("$.usuario.username").value("prueba.dueno"))
+                .andExpect(jsonPath("$.usuario.rol").value("DUENO"))
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
     @Test
     void loginIgnoraMayusculasYEspaciosEnElUsuario() throws Exception {
-        mvc.perform(login("  Prueba.Cajero ", CLAVE)).andExpect(status().isOk());
+        mvc.perform(login("  Prueba.Dueno ", CLAVE)).andExpect(status().isOk());
     }
 
     @Test
     void contrasenaIncorrectaDevuelve401() throws Exception {
-        mvc.perform(login("prueba.cajero", "otra-clave"))
+        mvc.perform(login("prueba.dueno", "otra-clave"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.title").value("Credenciales inválidas"));
     }
@@ -80,7 +80,7 @@ class AuthControllerTest {
 
     @Test
     void usuarioInactivoNoPuedeIniciarSesion() throws Exception {
-        Usuario inactivo = crearUsuario("prueba.inactivo", "PLAYERO");
+        Usuario inactivo = crearUsuario("prueba.inactivo", "OPERADOR");
         inactivo.desactivar();
         mvc.perform(login("prueba.inactivo", CLAVE)).andExpect(status().isUnauthorized());
     }
@@ -102,16 +102,16 @@ class AuthControllerTest {
 
     @Test
     void conTokenValidoSeIdentificaAlUsuario() throws Exception {
-        String token = tokenDe("prueba.cajero");
+        String token = tokenDe("prueba.dueno");
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("prueba.cajero"))
-                .andExpect(jsonPath("$.rol").value("CAJERO"));
+                .andExpect(jsonPath("$.username").value("prueba.dueno"))
+                .andExpect(jsonPath("$.rol").value("DUENO"));
     }
 
     @Test
     void unTokenAlteradoSeRechaza() throws Exception {
-        String token = tokenDe("prueba.cajero");
+        String token = tokenDe("prueba.dueno");
         String alterado = token.substring(0, token.length() - 4) + "abcd";
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + alterado))
                 .andExpect(status().isUnauthorized());
@@ -126,19 +126,19 @@ class AuthControllerTest {
 
     @Test
     void unAdminPuedeRegistrarUsuariosYLaContrasenaSeGuardaCifrada() throws Exception {
-        mvc.perform(registro(tokenDe("prueba.admin"), "nuevo.playero", "PLAYERO"))
+        mvc.perform(registro(tokenDe("prueba.admin"), "nuevo.operador", "OPERADOR"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("nuevo.playero"))
-                .andExpect(jsonPath("$.rol").value("PLAYERO"))
+                .andExpect(jsonPath("$.username").value("nuevo.operador"))
+                .andExpect(jsonPath("$.rol").value("OPERADOR"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        Usuario guardado = usuarios.findByUsername("nuevo.playero").orElseThrow();
+        Usuario guardado = usuarios.findByUsername("nuevo.operador").orElseThrow();
         assertThat(guardado.getPasswordHash()).startsWith("$2").isNotEqualTo(CLAVE);
     }
 
     @Test
-    void unCajeroNoPuedeRegistrarUsuarios() throws Exception {
-        mvc.perform(registro(tokenDe("prueba.cajero"), "intento", "ADMIN"))
+    void unDuenoNoPuedeRegistrarUsuarios() throws Exception {
+        mvc.perform(registro(tokenDe("prueba.dueno"), "intento", "ADMIN"))
                 .andExpect(status().isForbidden());
     }
 
@@ -151,7 +151,7 @@ class AuthControllerTest {
 
     @Test
     void registrarUnUsuarioExistenteDevuelve409() throws Exception {
-        mvc.perform(registro(tokenDe("prueba.admin"), "prueba.cajero", "CAJERO"))
+        mvc.perform(registro(tokenDe("prueba.admin"), "prueba.dueno", "DUENO"))
                 .andExpect(status().isConflict());
     }
 

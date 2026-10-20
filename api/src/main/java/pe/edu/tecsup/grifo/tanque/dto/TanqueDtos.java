@@ -16,6 +16,9 @@ public final class TanqueDtos {
     }
 
     public record TanqueRequest(
+            @NotNull(message = "La estación es obligatoria")
+            Short estacionId,
+
             @NotBlank(message = "El código es obligatorio")
             @Size(max = 20, message = "El código admite hasta 20 caracteres")
             @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")
@@ -55,13 +58,13 @@ public final class TanqueDtos {
             Boolean activo) {
     }
 
-    public record TanqueResponse(Integer id, String codigo, Integer productoId, String productoCodigo,
+    public record TanqueResponse(Integer id, Short estacionId, String estacionCodigo, String codigo, Integer productoId, String productoCodigo,
             String productoNombre, BigDecimal capacidadGal, BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal,
             boolean activo) {
 
         public static TanqueResponse de(Tanque t) {
             var p = t.getProducto();
-            return new TanqueResponse(t.getId(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
+            return new TanqueResponse(t.getId(), t.getEstacion().getId(), t.getEstacion().getCodigo(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
                     t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo());
         }
     }

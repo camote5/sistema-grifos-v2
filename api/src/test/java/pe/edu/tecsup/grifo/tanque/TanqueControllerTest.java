@@ -15,12 +15,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.prueba.Acceso;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
@@ -42,6 +44,8 @@ class TanqueControllerTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
     private UsuarioRepository usuarios;
     @Autowired
     private RolRepository roles;
@@ -51,16 +55,16 @@ class TanqueControllerTest {
     private ProductoRepository productos;
 
     private String admin;
-    private String playero;
+    private String operador;
     private int combustible;
     private int tienda;
 
     @BeforeEach
     void preparar() throws Exception {
         crearUsuario("prueba.admin", "ADMIN");
-        crearUsuario("prueba.playero", "PLAYERO");
+        crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
-        playero = tokenDe("prueba.playero");
+        operador = tokenDe("prueba.operador");
         combustible = productos.save(new Producto("T-G90", "Gasohol 90", "COMBUSTIBLE", "GAL")).getId();
         tienda = productos.save(new Producto("T-AGUA", "Agua 625 ml", "TIENDA", "UND")).getId();
     }
@@ -82,10 +86,10 @@ class TanqueControllerTest {
     void cualquierRolConsultaLosTanques() throws Exception {
         int id = idDe(crear("T-TQ2", combustible, "8000", "1500", "800"));
 
-        mvc.perform(get(BASE).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.codigo=='T-TQ2')].nivelMinimoGal").value(1500));
-        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + playero))
+        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nivelCriticoGal").value(800));
     }
@@ -174,13 +178,13 @@ class TanqueControllerTest {
     // ---------- 3. solo ADMIN modifica ----------
 
     @Test
-    void unPlayeroNoPuedeCrearNiEditarTanques() throws Exception {
+    void unOperadorNoPuedeCrearNiEditarTanques() throws Exception {
         int id = idDe(crear("T-PROT", combustible, "5000", "1000", "500"));
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + playero)
+        mvc.perform(post(BASE).header("Authorization", "Bearer " + operador)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo("T-NO", combustible, "5000", "1000", "500")))
                 .andExpect(status().isForbidden());
-        mvc.perform(editar(playero, id, "1200", "600", true)).andExpect(status().isForbidden());
+        mvc.perform(editar(operador, id, "1200", "600", true)).andExpect(status().isForbidden());
     }
 
     // ---------- utilidades ----------
@@ -191,10 +195,7 @@ class TanqueControllerTest {
     }
 
     private String tokenDe(String username) throws Exception {
-        String respuesta = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"}"))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.token");
+        return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
     private RequestBuilder crear(String codigo, int productoId, String capacidad, String minimo, String critico) {
@@ -214,7 +215,7 @@ class TanqueControllerTest {
     }
 
     private static String cuerpo(String codigo, int productoId, String capacidad, String minimo, String critico) {
-        return "{\"codigo\":\"" + codigo + "\",\"productoId\":" + productoId + ",\"capacidadGal\":" + capacidad
+        return "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"" + codigo + "\",\"productoId\":" + productoId + ",\"capacidadGal\":" + capacidad
                 + ",\"nivelMinimoGal\":" + minimo + ",\"nivelCriticoGal\":" + critico + "}";
     }
 }

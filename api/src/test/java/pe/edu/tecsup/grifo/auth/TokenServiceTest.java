@@ -35,27 +35,27 @@ class TokenServiceTest {
     private static final SecretKey CLAVE = clave("clave-de-prueba-de-al-menos-32-bytes!!");
 
     private JwtDecoder decodificador;
-    private Usuario playero;
+    private Usuario operador;
 
     @BeforeEach
     void preparar() {
         decodificador = NimbusJwtDecoder.withSecretKey(CLAVE).macAlgorithm(MacAlgorithm.HS256).build();
         Rol rol = mock(Rol.class);
-        when(rol.getCodigo()).thenReturn("PLAYERO");
+        when(rol.getCodigo()).thenReturn("OPERADOR");
         // Un usuario ya guardado: tiene id, que viaja en el claim uid.
-        playero = mock(Usuario.class);
-        when(playero.getId()).thenReturn(15);
-        when(playero.getUsername()).thenReturn("juan.isla");
-        when(playero.getRol()).thenReturn(rol);
+        operador = mock(Usuario.class);
+        when(operador.getId()).thenReturn(15);
+        when(operador.getUsername()).thenReturn("juan.isla");
+        when(operador.getRol()).thenReturn(rol);
     }
 
     @Test
     void elTokenIdentificaAlUsuarioYSuRol() {
-        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(playero));
+        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(operador));
 
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("grifo-api");
         assertThat(jwt.getSubject()).isEqualTo("juan.isla");
-        assertThat(jwt.getClaimAsString("rol")).isEqualTo("PLAYERO");
+        assertThat(jwt.getClaimAsString("rol")).isEqualTo("OPERADOR");
         assertThat(((Number) jwt.getClaim("uid")).intValue()).isEqualTo(15);
     }
 
@@ -63,7 +63,7 @@ class TokenServiceTest {
     void elTokenVenceALasOchoHoras() {
         Instant antes = Instant.now().minusSeconds(1);
 
-        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(playero));
+        Jwt jwt = decodificador.decode(servicio(CLAVE, Duration.ofHours(8)).emitir(operador));
 
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(8));
         assertThat(jwt.getIssuedAt()).isAfter(antes);
@@ -71,12 +71,12 @@ class TokenServiceTest {
 
     @Test
     void unTokenAlteradoSeRechaza() {
-        String token = servicio(CLAVE, Duration.ofHours(8)).emitir(playero);
+        String token = servicio(CLAVE, Duration.ofHours(8)).emitir(operador);
         String[] partes = token.split("\\.");
         // Cambiar el rol en la carga útil sin volver a firmar: la firma ya no coincide.
         String cargaFalsa = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
                 new String(java.util.Base64.getUrlDecoder().decode(partes[1]), StandardCharsets.UTF_8)
-                        .replace("PLAYERO", "ADMIN").getBytes(StandardCharsets.UTF_8));
+                        .replace("OPERADOR", "ADMIN").getBytes(StandardCharsets.UTF_8));
 
         assertThatThrownBy(() -> decodificador.decode(partes[0] + "." + cargaFalsa + "." + partes[2]))
                 .isInstanceOf(JwtException.class);
@@ -84,7 +84,7 @@ class TokenServiceTest {
 
     @Test
     void unTokenFirmadoConOtraClaveSeRechaza() {
-        String ajeno = servicio(clave("otra-clave-distinta-tambien-de-32-bytes"), Duration.ofHours(8)).emitir(playero);
+        String ajeno = servicio(clave("otra-clave-distinta-tambien-de-32-bytes"), Duration.ofHours(8)).emitir(operador);
 
         assertThatThrownBy(() -> decodificador.decode(ajeno)).isInstanceOf(JwtException.class);
     }
@@ -93,7 +93,7 @@ class TokenServiceTest {
     void unTokenVencidoSeRechaza() {
         // El validador tolera 60 s de diferencia de reloj; vencido hace 2 minutos ya no pasa.
         Instant ahora = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("grifo-api").subject("juan.isla").claim("rol", "PLAYERO")
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("grifo-api").subject("juan.isla").claim("rol", "OPERADOR")
                 .issuedAt(ahora.minus(Duration.ofMinutes(10))).expiresAt(ahora.minus(Duration.ofMinutes(2))).build();
         String vencido = new NimbusJwtEncoder(new ImmutableSecret<>(CLAVE))
                 .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
