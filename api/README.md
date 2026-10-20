@@ -100,8 +100,10 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 
 **Lecturas de contómetro:** se registran por manguera, fecha y turno, sin repetir (409). Al
 cerrar, la final no puede ser menor que la inicial (422) y la respuesta trae los galones
-despachados. No se registran fechas futuras ni mangueras inactivas. La regla "no menor que la
-lectura del turno anterior" es GRIFO-33.
+despachados. No se registran fechas futuras ni mangueras inactivas. El contómetro solo avanza
+(GRIFO-33): la inicial no puede ser menor que la final del turno anterior de la misma manguera (o
+su inicial, si sigue abierto), y si ya existe un turno posterior, ninguna lectura supera su inicial
+(422 con el turno y la lectura de referencia).
 
 **Islas:** cada manguera toma combustible de un tanque, y por eso la respuesta indica qué producto
 despacha. Los códigos de isla y de surtidor son únicos en todo el grifo; el número de manguera

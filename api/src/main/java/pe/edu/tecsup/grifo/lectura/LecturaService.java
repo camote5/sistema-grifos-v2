@@ -3,6 +3,8 @@ package pe.edu.tecsup.grifo.lectura;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
@@ -19,8 +21,9 @@ import pe.edu.tecsup.grifo.turno.TurnoRepository;
 /**
  * Lecturas de contómetro por manguera y turno (GRIFO-32).
  *
- * La regla "la lectura inicial no puede ser menor que la final del turno anterior" es GRIFO-33
- * y se agrega aparte.
+ * El contómetro de una manguera solo avanza, así que sus lecturas deben ser coherentes en el
+ * tiempo (GRIFO-33): la inicial de un turno no baja de la final del turno anterior, y ninguna
+ * lectura supera la inicial del turno siguiente si ese ya se registró.
  */
 @Service
 public class LecturaService {
@@ -65,6 +68,7 @@ public class LecturaService {
                     + " del surtidor " + manguera.getSurtidor().getCodigo() + " para el turno "
                     + turno.getNombre() + " del " + solicitud.fecha());
         }
+        validarCoherencia(manguera.getId(), solicitud.fecha(), turno.getId(), "inicial", solicitud.lecturaInicial());
         LecturaContometro lectura = lecturas.save(new LecturaContometro(manguera, solicitud.fecha(), turno,
                 solicitud.lecturaInicial(), usuarioId));
         return LecturaResponse.de(lectura);
@@ -81,8 +85,40 @@ public class LecturaService {
             throw new ReglaDeNegocioException("La lectura final (" + texto(lecturaFinal)
                     + ") no puede ser menor que la inicial (" + texto(lectura.getLecturaInicial()) + ")");
         }
+        validarCoherencia(lectura.getManguera().getId(), lectura.getFecha(), lectura.getTurno().getId(), "final",
+                lecturaFinal);
         lectura.cerrar(lecturaFinal);
         return LecturaResponse.de(lectura);
+    }
+
+    /**
+     * GRIFO-33. Una lectura nueva no puede ser menor que la última del turno anterior (su final, o
+     * su inicial si sigue abierto) ni mayor que la inicial del turno siguiente.
+     */
+    private void validarCoherencia(Integer mangueraId, LocalDate fecha, Short turnoId, String tipo,
+            BigDecimal valor) {
+        Optional<LecturaContometro> anterior =
+                lecturas.buscarAnteriores(mangueraId, fecha, turnoId, Limit.of(1)).stream().findFirst();
+        if (anterior.isPresent()) {
+            LecturaContometro previa = anterior.get();
+            BigDecimal referencia = previa.estaCerrada() ? previa.getLecturaFinal() : previa.getLecturaInicial();
+            if (valor.compareTo(referencia) < 0) {
+                throw new ReglaDeNegocioException("La lectura " + tipo + " (" + texto(valor)
+                        + ") no puede ser menor que la lectura " + (previa.estaCerrada() ? "final" : "inicial")
+                        + " del turno anterior (" + texto(referencia) + ", " + turnoYFecha(previa) + ")");
+            }
+        }
+        Optional<LecturaContometro> siguiente =
+                lecturas.buscarSiguientes(mangueraId, fecha, turnoId, Limit.of(1)).stream().findFirst();
+        if (siguiente.isPresent() && valor.compareTo(siguiente.get().getLecturaInicial()) > 0) {
+            throw new ReglaDeNegocioException("La lectura " + tipo + " (" + texto(valor)
+                    + ") no puede ser mayor que la lectura inicial del turno siguiente ("
+                    + texto(siguiente.get().getLecturaInicial()) + ", " + turnoYFecha(siguiente.get()) + ")");
+        }
+    }
+
+    private static String turnoYFecha(LecturaContometro lectura) {
+        return "turno " + lectura.getTurno().getNombre() + " del " + lectura.getFecha();
     }
 
     /** 1000.000 y 1000 se muestran igual en los mensajes: 1000. */
