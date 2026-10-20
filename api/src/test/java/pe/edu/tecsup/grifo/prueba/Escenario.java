@@ -11,7 +11,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.tecsup.grifo.comun.Secretos;
 
 /**
- * Una estación lista para vender, armada con SQL (v2): empresa, producto con precio 16.50, tanque,
+ * Una estación propia lista para vender, armada con SQL (v2): sus cuatro series, empresa, producto
+ * con precio 16.50, tanque,
  * dos islas con una manguera cada una, una terminal de playa en la isla 1 y los usuarios admin,
  * dos operadores (con trabajador) y dueño. Los códigos y usuarios llevan un prefijo para que una
  * prueba con commits reales no choque con las demás.
@@ -23,6 +24,13 @@ public final class Escenario {
     public static final BigDecimal PRECIO = new BigDecimal("16.50");
 
     public final String prefijo;
+    /** La estación propia del escenario: así los reportes y el monitoreo solo ven sus datos. */
+    public short estacion;
+    public String estacionCodigo;
+    public String serieFactura;
+    public String serieBoleta;
+    public String serieNotaFactura;
+    public String serieNotaBoleta;
     public int admin;
     public int operador;
     public int otroOperador;
@@ -64,6 +72,20 @@ public final class Escenario {
         e.otroOperador = usuario(jdbc, prefijo + ".operador2", hash, "OPERADOR", trabajador2);
         e.dueno = usuario(jdbc, prefijo + ".dueno", hash, "DUENO", null);
 
+        e.estacionCodigo = P + "-EST";
+        e.estacion = jdbc.queryForObject("INSERT INTO estacion (codigo, nombre, direccion, codigo_sunat) "
+                + "VALUES (?, 'Estación de prueba', 'Av. Prueba 1', ?) RETURNING id", Short.class, e.estacionCodigo,
+                String.valueOf(9000 + Math.abs(prefijo.hashCode()) % 1000));
+        e.serieFactura = "F" + P + "90";
+        e.serieBoleta = "B" + P + "90";
+        e.serieNotaFactura = "F" + P + "91";
+        e.serieNotaBoleta = "B" + P + "91";
+        for (String[] serie : new String[][] {{"01", e.serieFactura}, {"03", e.serieBoleta},
+                {"07", e.serieNotaFactura}, {"07", e.serieNotaBoleta}}) {
+            jdbc.update("INSERT INTO serie_comprobante (estacion_id, tipo, serie) VALUES (?, ?, ?)", e.estacion,
+                    serie[0], serie[1]);
+        }
+
         if (conEmpresa) {
             jdbc.update("""
                     INSERT INTO empresa (id, ruc, razon_social, direccion_fiscal)
@@ -76,13 +98,13 @@ public final class Escenario {
                 + "VALUES (?, ?, now() - interval '1 day', ?)", e.producto, PRECIO, e.admin);
         e.tanque = jdbc.queryForObject("INSERT INTO tanque (estacion_id, codigo, producto_id, capacidad_gal, "
                 + "nivel_minimo_gal, nivel_critico_gal) VALUES (?, ?, ?, 10000, 1500, 500) RETURNING id",
-                Integer.class, Acceso.E01, P + "-TQ", e.producto);
-        e.isla = isla(jdbc, P + "-I1");
-        e.otraIsla = isla(jdbc, P + "-I2");
+                Integer.class, e.estacion, P + "-TQ", e.producto);
+        e.isla = isla(jdbc, e.estacion, P + "-I1");
+        e.otraIsla = isla(jdbc, e.estacion, P + "-I2");
         e.manguera = manguera(jdbc, e.isla, P + "-S1", e.tanque);
         e.mangueraOtraIsla = manguera(jdbc, e.otraIsla, P + "-S2", e.tanque);
         e.terminal = jdbc.queryForObject("INSERT INTO terminal (estacion_id, isla_id, codigo, nombre, credencial_hash, "
-                + "activada_en) VALUES (?, ?, ?, 'Playa 1', ?, now()) RETURNING id", Integer.class, Acceso.E01,
+                + "activada_en) VALUES (?, ?, ?, 'Playa 1', ?, now()) RETURNING id", Integer.class, e.estacion,
                 e.isla, P + "-T1", Secretos.sha256(CREDENCIAL_PLAYA + prefijo));
         return e;
     }
@@ -125,6 +147,8 @@ public final class Escenario {
         jdbc.update("DELETE FROM producto WHERE id = ?", producto);
         jdbc.update("DELETE FROM usuario WHERE id IN (" + usuarios + ")");
         jdbc.update("DELETE FROM trabajador WHERE id IN (?, ?)", trabajador1, trabajador2);
+        jdbc.update("DELETE FROM serie_comprobante WHERE estacion_id = ?", estacion);
+        jdbc.update("DELETE FROM estacion WHERE id = ?", estacion);
     }
 
     private static int usuario(JdbcTemplate jdbc, String username, String hash, String rol, Integer trabajador) {
@@ -133,9 +157,9 @@ public final class Escenario {
                 rol, trabajador);
     }
 
-    private static int isla(JdbcTemplate jdbc, String codigo) {
+    private static int isla(JdbcTemplate jdbc, short estacion, String codigo) {
         return jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES (?, ?, 'Isla') RETURNING id",
-                Integer.class, Acceso.E01, codigo);
+                Integer.class, estacion, codigo);
     }
 
     private static int manguera(JdbcTemplate jdbc, int isla, String surtidor, int tanque) {

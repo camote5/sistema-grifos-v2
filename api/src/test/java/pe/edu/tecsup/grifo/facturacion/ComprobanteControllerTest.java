@@ -83,7 +83,7 @@ class ComprobanteControllerTest {
         anular(admin, boleta, "01")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tipoDescripcion").value("NOTA_CREDITO"))
-                .andExpect(jsonPath("$.serie").value("BC01"))
+                .andExpect(jsonPath("$.serie").value(e.serieNotaBoleta))
                 .andExpect(jsonPath("$.estado").value("ACEPTADO"))
                 .andExpect(jsonPath("$.total").value(165.00))
                 .andExpect(jsonPath("$.referenciaId").value(boleta))
@@ -134,7 +134,7 @@ class ComprobanteControllerTest {
                 .andExpect(jsonPath("$.disponible").value(335.00));
 
         anular(admin, comprobanteDe(venta), "02").andExpect(status().isCreated())
-                .andExpect(jsonPath("$.serie").value("FC01"));
+                .andExpect(jsonPath("$.serie").value(e.serieNotaFactura));
         mvc.perform(get("/api/v1/clientes/" + cliente).header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.saldoPendiente").value(0.00))
                 .andExpect(jsonPath("$.disponible").value(500.00));
@@ -160,7 +160,7 @@ class ComprobanteControllerTest {
                 .andExpect(jsonPath("$.estado").value("ACEPTADO"))
                 .andExpect(jsonPath("$.intentos").value(2))
                 .andExpect(jsonPath("$.hash").isNotEmpty());
-        assertThat(pse.enviosDe("03", "B001", numero)).isEqualTo(1);
+        assertThat(pse.enviosDe("03", e.serieBoleta, numero)).isEqualTo(1);
 
         mvc.perform(post(BASE + "/" + id + "/reintentar").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isUnprocessableContent());

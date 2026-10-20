@@ -91,10 +91,10 @@ class VentaControllerTest {
                 .andExpect(jsonPath("$.items[0].isla").value("V-I1"))
                 .andExpect(jsonPath("$.pagos[0].medio").value("EFECTIVO"))
                 .andExpect(jsonPath("$.comprobante.tipoDescripcion").value("BOLETA"))
-                .andExpect(jsonPath("$.comprobante.serie").value("B001"))
+                .andExpect(jsonPath("$.comprobante.serie").value(e.serieBoleta))
                 .andExpect(jsonPath("$.comprobante.estado").value("ACEPTADO"))
                 .andExpect(jsonPath("$.comprobante.hash").isNotEmpty())
-                .andExpect(jsonPath("$.comprobante.qr").value(org.hamcrest.Matchers.startsWith("20131312955|03|B001|")))
+                .andExpect(jsonPath("$.comprobante.qr").value(org.hamcrest.Matchers.startsWith("20131312955|03|" + e.serieBoleta + "|")))
                 .andExpect(jsonPath("$.comprobante.clienteTipoDocumento").isEmpty());
     }
 
@@ -216,7 +216,7 @@ class VentaControllerTest {
         vender(operador, VentaJson.factura("20131312955", "Transportes del Sur SAC").galones(e.manguera, "10")
                         .pago("EFECTIVO", "165.00"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.comprobante.serie").value("F001"))
+                .andExpect(jsonPath("$.comprobante.serie").value(e.serieFactura))
                 .andExpect(jsonPath("$.comprobante.clienteNumeroDocumento").value("20131312955"))
                 .andExpect(jsonPath("$.comprobante.clienteNombre").value("Transportes del Sur SAC"));
     }

@@ -161,6 +161,12 @@ public class TerminalService {
                 .ifPresent(s -> s.cerrar(Fechas.ahora(), SesionTerminal.SALIDA));
     }
 
+    /** Al desactivar un usuario o su trabajador, deja de estar en cualquier terminal. */
+    @Transactional
+    public void cerrarSesionesDe(Integer usuarioId) {
+        sesiones.abiertaDe(usuarioId).ifPresent(s -> s.cerrar(Fechas.ahora(), SesionTerminal.CERRADA_ADMIN));
+    }
+
     /** El administrador saca a un usuario de una terminal. */
     @Transactional
     public SesionResponse cerrarPorAdministrador(Long sesionId) {

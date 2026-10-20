@@ -24,5 +24,12 @@ public record RegistroRequest(
         @NotBlank(message = "El rol es obligatorio")
         @Pattern(regexp = "ADMIN|OPERADOR|DUENO|REPORTES",
                 message = "El rol debe ser ADMIN, OPERADOR, DUENO o REPORTES")
-        String rol) {
+        String rol,
+
+        /** Obligatorio para un OPERADOR (v2). */
+        Integer trabajadorId) {
+
+    public RegistroRequest(String username, String email, String password, String rol) {
+        this(username, email, password, rol, null);
+    }
 }

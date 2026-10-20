@@ -2,19 +2,27 @@ package pe.edu.tecsup.grifo.comun;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -64,6 +72,9 @@ public class SeguridadConfig {
                         // Usuarios: solo el administrador.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/registro").hasRole(ADMIN)
                         .requestMatchers("/api/v1/usuarios/**").hasRole(ADMIN)
+                        // Trabajadores: el dueño consulta, el administrador gestiona.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/trabajadores/**").hasAnyRole(ADMIN, DUENO)
+                        .requestMatchers("/api/v1/trabajadores/**").hasRole(ADMIN)
 
                         // Reportes: el administrador, el dueño y la cuenta de servicio de la IA.
                         .requestMatchers(HttpMethod.GET, "/api/v1/reportes/**").hasAnyRole(ADMIN, DUENO, REPORTES)
@@ -151,9 +162,24 @@ public class SeguridadConfig {
         return new NimbusJwtEncoder(new ImmutableSecret<>(clave));
     }
 
+    /**
+     * Además de la firma y el vencimiento, el token solo vale si su usuario sigue activo: al
+     * desactivar una cuenta, su sesión se corta en la siguiente petición y no 8 horas después.
+     */
     @Bean
-    JwtDecoder jwtDecoder() {
-        return NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
+    JwtDecoder jwtDecoder(JdbcTemplate jdbc) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
+        OAuth2TokenValidator<Jwt> usuarioActivo = jwt -> {
+            Object uid = jwt.getClaim(Sesion.CLAIM_USUARIO);
+            List<Boolean> activo = uid instanceof Number n
+                    ? jdbc.queryForList("SELECT activo FROM usuario WHERE id = ?", Boolean.class, n.intValue())
+                    : List.of();
+            return !activo.isEmpty() && activo.getFirst() ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "La cuenta está desactivada",
+                            null));
+        };
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), usuarioActivo));
+        return decoder;
     }
 
     @Bean

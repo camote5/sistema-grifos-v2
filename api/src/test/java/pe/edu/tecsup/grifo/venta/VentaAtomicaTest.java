@@ -67,7 +67,6 @@ class VentaAtomicaTest {
     void limpiar() {
         jdbc.update("DELETE FROM cliente WHERE ruc = ?", RUC_CLIENTE);
         e.limpiar(jdbc);
-        jdbc.update("UPDATE serie_comprobante SET ultimo_numero = ? WHERE serie = 'B001'", numeroInicial);
     }
 
     @Test
@@ -134,6 +133,7 @@ class VentaAtomicaTest {
     }
 
     private int ultimoNumero() {
-        return jdbc.queryForObject("SELECT ultimo_numero FROM serie_comprobante WHERE serie = 'B001'", Integer.class);
+        return jdbc.queryForObject("SELECT ultimo_numero FROM serie_comprobante WHERE serie = ?", Integer.class,
+                e.serieBoleta);
     }
 }

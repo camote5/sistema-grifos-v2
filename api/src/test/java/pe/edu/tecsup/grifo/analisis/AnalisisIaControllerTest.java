@@ -48,6 +48,7 @@ class AnalisisIaControllerTest {
     @Autowired
     private PseSimulado pse;
 
+    private Escenario e;
     private String servicio;
     private String dueno;
     private final String hoy = LocalDate.now(Fechas.ZONA).toString();
@@ -55,7 +56,7 @@ class AnalisisIaControllerTest {
     @BeforeEach
     void preparar() throws Exception {
         pse.reiniciar();
-        Escenario e = Escenario.preparar(jdbc, passwordEncoder);
+        e = Escenario.preparar(jdbc, passwordEncoder);
         jdbc.update("INSERT INTO usuario (username, password_hash, rol_id) VALUES ('v.ia', ?, "
                 + "(SELECT id FROM rol WHERE codigo = 'REPORTES'))", passwordEncoder.encode(Escenario.CLAVE));
         String login = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -78,7 +79,7 @@ class AnalisisIaControllerTest {
                 .andExpect(jsonPath("$.hallazgos[0].evidencias[0].campo").value("/ventas/total"))
                 .andReturn().getResponse().getContentAsString(), "$.id")).longValue();
 
-        mvc.perform(get(BASE).param("periodo", hoy).param("estacionId", "1").header("Authorization", "Bearer " + dueno))
+        mvc.perform(get(BASE).param("periodo", hoy).param("estacionId", String.valueOf(e.estacion)).header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$[0].id").value(id))
                 .andExpect(jsonPath("$[0].modelo").value("claude-opus-5-5"));
     }
@@ -102,7 +103,7 @@ class AnalisisIaControllerTest {
 
     @Test
     void unHallazgoSinEvidenciasNoSeAcepta() throws Exception {
-        String cuerpo = "{\"tipoPeriodo\":\"DIARIO\",\"periodo\":\"" + hoy + "\",\"estacionId\":1,"
+        String cuerpo = "{\"tipoPeriodo\":\"DIARIO\",\"periodo\":\"" + hoy + "\",\"estacionId\":" + e.estacion + ","
                 + "\"modelo\":\"claude-opus-5-5\",\"resumen\":\"Día tranquilo.\",\"hallazgos\":[{\"tipo\":\"ALERTA\","
                 + "\"severidad\":\"ALTA\",\"titulo\":\"Robo\",\"detalle\":\"Falta dinero\",\"evidencias\":[]}]}";
         mvc.perform(post(BASE).header("Authorization", "Bearer " + servicio).contentType(MediaType.APPLICATION_JSON)
@@ -114,7 +115,7 @@ class AnalisisIaControllerTest {
     void repetirElAnalisisDelPeriodoLoReemplaza() throws Exception {
         registrar(servicio, "Primero.", "/ventas/cantidad", "1").andExpect(status().isCreated());
         registrar(servicio, "Segundo.", "/ventas/cantidad", "1").andExpect(status().isCreated());
-        mvc.perform(get(BASE).param("periodo", hoy).param("estacionId", "1").header("Authorization", "Bearer " + dueno))
+        mvc.perform(get(BASE).param("periodo", hoy).param("estacionId", String.valueOf(e.estacion)).header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].resumen").value("Segundo."));
     }
@@ -130,7 +131,7 @@ class AnalisisIaControllerTest {
     }
 
     private ResultActions registrar(String token, String resumen, String campo, String valor) throws Exception {
-        String cuerpo = "{\"tipoPeriodo\":\"DIARIO\",\"periodo\":\"" + hoy + "\",\"estacionId\":1,"
+        String cuerpo = "{\"tipoPeriodo\":\"DIARIO\",\"periodo\":\"" + hoy + "\",\"estacionId\":" + e.estacion + ","
                 + "\"modelo\":\"claude-opus-5-5\",\"resumen\":\"" + resumen + "\",\"hallazgos\":[{\"tipo\":\"ANOMALIA\","
                 + "\"severidad\":\"MEDIA\",\"titulo\":\"Venta del día\",\"detalle\":\"Detalle\","
                 + "\"evidencias\":[{\"campo\":\"" + campo + "\",\"valor\":\"" + valor + "\"}]}]}";

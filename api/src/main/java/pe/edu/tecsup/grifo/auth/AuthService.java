@@ -4,7 +4,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.auth.dto.LoginRequest;
-import pe.edu.tecsup.grifo.auth.dto.RegistroRequest;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
@@ -12,12 +11,14 @@ import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.terminal.Terminal;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalDeSesion;
-import pe.edu.tecsup.grifo.usuario.Rol;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
-/** Registro e inicio de sesión (GRIFO-18), con sesión por terminal en la v2 (docs/v2/backend.md, 4.2). */
+/**
+ * Inicio de sesión (GRIFO-18), con sesión por terminal en la v2 (docs/v2/backend.md, 4.2). Las
+ * cuentas se gestionan en UsuarioService.
+ */
 @Service
 public class AuthService {
 
@@ -66,23 +67,6 @@ public class AuthService {
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
         return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
                 UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
-    }
-
-    @Transactional
-    public UsuarioResponse registrar(RegistroRequest solicitud) {
-        String username = solicitud.username().trim().toLowerCase();
-        if (usuarios.existsByUsername(username)) {
-            throw new UsuarioDuplicadoException("Ya existe un usuario con el nombre " + username);
-        }
-        if (solicitud.email() != null && usuarios.existsByEmail(solicitud.email())) {
-            throw new UsuarioDuplicadoException("Ya existe un usuario con ese correo");
-        }
-        Rol rol = roles.findByCodigo(solicitud.rol())
-                .orElseThrow(() -> new IllegalStateException("Rol no encontrado: " + solicitud.rol()));
-
-        Usuario nuevo = new Usuario(username, solicitud.email(),
-                passwordEncoder.encode(solicitud.password()), rol);
-        return UsuarioResponse.de(usuarios.save(nuevo));
     }
 
     @Transactional(readOnly = true)

@@ -58,7 +58,7 @@ class CajaControllerTest {
         abrir(operador, "150.00")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("ABIERTO"))
-                .andExpect(jsonPath("$.estacionCodigo").value("E01"))
+                .andExpect(jsonPath("$.estacionCodigo").value(e.estacionCodigo))
                 .andExpect(jsonPath("$.operador").value("v.operador"))
                 .andExpect(jsonPath("$.montoInicial").value(150.00))
                 .andExpect(jsonPath("$.efectivoEsperado").value(150.00))

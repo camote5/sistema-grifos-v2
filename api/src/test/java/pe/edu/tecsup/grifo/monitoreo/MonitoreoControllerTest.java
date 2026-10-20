@@ -40,13 +40,14 @@ class MonitoreoControllerTest {
     @Autowired
     private PseSimulado pse;
 
+    private Escenario e;
     private String operador;
     private String dueno;
 
     @BeforeEach
     void preparar() throws Exception {
         pse.reiniciar();
-        Escenario e = Escenario.preparar(jdbc, passwordEncoder);
+        e = Escenario.preparar(jdbc, passwordEncoder);
         operador = Escenario.entrar(mvc, "v.operador");
         dueno = Escenario.entrar(mvc, "v.dueno");
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
@@ -67,9 +68,9 @@ class MonitoreoControllerTest {
 
     @Test
     void elDuenoVeLaEstacionEnVivo() throws Exception {
-        mvc.perform(get("/api/v1/monitoreo/estaciones/1").header("Authorization", "Bearer " + dueno))
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + e.estacion).header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.codigo").value("E01"))
+                .andExpect(jsonPath("$.codigo").value(e.estacionCodigo))
                 .andExpect(jsonPath("$.hoy.ventas").value(2))
                 .andExpect(jsonPath("$.hoy.total").value(198.00))
                 .andExpect(jsonPath("$.hoy.galones").value(12.000))
@@ -86,7 +87,7 @@ class MonitoreoControllerTest {
     void alSalirElOperadorYaNoApareceEnUnaTerminal() throws Exception {
         mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + operador));
         mvc.perform(get("/api/v1/monitoreo/estaciones").header("Authorization", "Bearer " + dueno))
-                .andExpect(jsonPath("$[?(@.codigo == 'E01')].cajasAbiertas[?(@.operador == 'v.operador')].terminalActual")
+                .andExpect(jsonPath("$[?(@.codigo == '" + e.estacionCodigo + "')].cajasAbiertas[?(@.operador == 'v.operador')].terminalActual")
                         .value(Matchers.contains(Matchers.nullValue())));
     }
 

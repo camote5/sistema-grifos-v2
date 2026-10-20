@@ -17,10 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import pe.edu.tecsup.grifo.auth.dto.LoginRequest;
-import pe.edu.tecsup.grifo.auth.dto.RegistroRequest;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
 import pe.edu.tecsup.grifo.estacion.Estacion;
@@ -199,35 +197,6 @@ class AuthServiceTest {
                 verify(terminales, never()).abrirSesion(any(), any());
             }
         }
-    }
-
-    // ---------- registro ----------
-
-    @Test
-    void alRegistrarLaContrasenaSeGuardaCifradaYElUsuarioEnMinusculas() {
-        when(roles.findByCodigo("DUENO")).thenReturn(Optional.of(dueno));
-        when(passwordEncoder.encode("clave-segura-123")).thenReturn("$2a$cifrada");
-        when(usuarios.save(any())).thenAnswer(invocacion -> invocacion.getArgument(0));
-
-        servicio.registrar(new RegistroRequest(" Luis.Caja ", null, "clave-segura-123", "DUENO"));
-
-        ArgumentCaptor<Usuario> guardado = ArgumentCaptor.forClass(Usuario.class);
-        verify(usuarios).save(guardado.capture());
-        assertThat(guardado.getValue().getUsername()).isEqualTo("luis.caja");
-        assertThat(guardado.getValue().getPasswordHash()).isEqualTo("$2a$cifrada").doesNotContain("clave-segura-123");
-    }
-
-    @Test
-    void noSeRegistraUnUsuarioNiUnCorreoRepetidos() {
-        when(usuarios.existsByUsername("rosa.duena")).thenReturn(true);
-        when(usuarios.existsByEmail("rosa@grifo.pe")).thenReturn(true);
-
-        assertThatThrownBy(() -> servicio.registrar(new RegistroRequest("rosa.duena", null, "clave-segura-123", "DUENO")))
-                .isInstanceOf(UsuarioDuplicadoException.class);
-        assertThatThrownBy(() -> servicio.registrar(new RegistroRequest("otra", "rosa@grifo.pe", "clave-segura-123", "DUENO")))
-                .isInstanceOf(UsuarioDuplicadoException.class)
-                .hasMessage("Ya existe un usuario con ese correo");
-        verify(usuarios, never()).save(any());
     }
 
     // ---------- utilidades ----------

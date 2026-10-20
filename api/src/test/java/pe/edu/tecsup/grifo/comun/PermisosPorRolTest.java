@@ -119,6 +119,11 @@ class PermisosPorRolTest {
             // La cuenta de servicio solo lee reportes: nada más del sistema.
             "GET,    /api/v1/productos,   REPORTES, DENEGADO",
             "GET,    /api/v1/ventas,      REPORTES, DENEGADO",
+            // Trabajadores: el dueño consulta, el administrador gestiona.
+            "GET,    /api/v1/trabajadores, DUENO,   PERMITIDO",
+            "GET,    /api/v1/trabajadores, OPERADOR, DENEGADO",
+            "POST,   /api/v1/trabajadores, DUENO,   DENEGADO",
+            "POST,   /api/v1/trabajadores, ADMIN,   PERMITIDO",
             // Usuarios: solo el administrador.
             "GET,    /api/v1/usuarios,    OPERADOR, DENEGADO",
             "POST,   /api/v1/auth/registro, DUENO,  DENEGADO",

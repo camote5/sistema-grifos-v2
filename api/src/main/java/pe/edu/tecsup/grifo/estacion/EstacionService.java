@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.estacion;
 
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
@@ -20,10 +21,12 @@ public class EstacionService {
 
     private final EstacionRepository estaciones;
     private final EmpresaRepository empresas;
+    private final JdbcTemplate jdbc;
 
-    public EstacionService(EstacionRepository estaciones, EmpresaRepository empresas) {
+    public EstacionService(EstacionRepository estaciones, EmpresaRepository empresas, JdbcTemplate jdbc) {
         this.estaciones = estaciones;
         this.empresas = empresas;
+        this.jdbc = jdbc;
     }
 
     @Transactional(readOnly = true)
@@ -50,8 +53,32 @@ public class EstacionService {
             throw new DatoDuplicadoException("Otra estación ya usa el código de establecimiento SUNAT "
                     + solicitud.codigoSunat());
         }
-        return EstacionResponse.de(estaciones.save(new Estacion(codigo, solicitud.nombre().trim(),
-                solicitud.direccion().trim(), solicitud.codigoSunat())));
+        Estacion estacion = estaciones.save(new Estacion(codigo, solicitud.nombre().trim(),
+                solicitud.direccion().trim(), solicitud.codigoSunat()));
+        crearSeries(estacion);
+        return EstacionResponse.de(estacion);
+    }
+
+    /**
+     * Cada estación nace con sus cuatro series: factura F00n, boleta B00n y sus notas de crédito
+     * FC0n y BC0n, con el primer n libre en toda la empresa (SUNAT no admite series repetidas).
+     */
+    private void crearSeries(Estacion estacion) {
+        int n = 1;
+        while (n < 100 && (jdbc.queryForObject("SELECT count(*) FROM serie_comprobante WHERE serie IN (?, ?, ?, ?)",
+                Integer.class, String.format("F%03d", n), String.format("B%03d", n), String.format("FC%02d", n),
+                String.format("BC%02d", n)) > 0)) {
+            n++;
+        }
+        if (n == 100) {
+            throw new ReglaDeNegocioException("No quedan series libres para la estación " + estacion.getCodigo());
+        }
+        String[][] series = {{"01", String.format("F%03d", n)}, {"03", String.format("B%03d", n)},
+                {"07", String.format("FC%02d", n)}, {"07", String.format("BC%02d", n)}};
+        for (String[] serie : series) {
+            jdbc.update("INSERT INTO serie_comprobante (estacion_id, tipo, serie) VALUES (?, ?, ?)", estacion.getId(),
+                    serie[0], serie[1]);
+        }
     }
 
     @Transactional

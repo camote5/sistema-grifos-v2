@@ -126,13 +126,13 @@ class AuthControllerTest {
 
     @Test
     void unAdminPuedeRegistrarUsuariosYLaContrasenaSeGuardaCifrada() throws Exception {
-        mvc.perform(registro(tokenDe("prueba.admin"), "nuevo.operador", "OPERADOR"))
+        mvc.perform(registro(tokenDe("prueba.admin"), "nuevo.dueno", "DUENO"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("nuevo.operador"))
-                .andExpect(jsonPath("$.rol").value("OPERADOR"))
+                .andExpect(jsonPath("$.username").value("nuevo.dueno"))
+                .andExpect(jsonPath("$.rol").value("DUENO"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        Usuario guardado = usuarios.findByUsername("nuevo.operador").orElseThrow();
+        Usuario guardado = usuarios.findByUsername("nuevo.dueno").orElseThrow();
         assertThat(guardado.getPasswordHash()).startsWith("$2").isNotEqualTo(CLAVE);
     }
 

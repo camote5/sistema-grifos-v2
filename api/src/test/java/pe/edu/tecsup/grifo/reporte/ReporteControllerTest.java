@@ -75,10 +75,10 @@ class ReporteControllerTest {
 
     @Test
     void elReporteDiarioSumaSoloLasVentasVigentes() throws Exception {
-        mvc.perform(get("/api/v1/reportes/diario").param("estacionId", "1").header("Authorization", "Bearer " + dueno))
+        mvc.perform(get("/api/v1/reportes/diario").param("estacionId", String.valueOf(e.estacion)).header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.periodo.tipo").value("DIARIO"))
-                .andExpect(jsonPath("$.periodo.estacionCodigo").value("E01"))
+                .andExpect(jsonPath("$.periodo.estacionCodigo").value(e.estacionCodigo))
                 .andExpect(jsonPath("$.ventas.cantidad").value(3))
                 .andExpect(jsonPath("$.ventas.anuladas").value(1))
                 .andExpect(jsonPath("$.ventas.total").value(264.00))
@@ -93,7 +93,8 @@ class ReporteControllerTest {
 
     @Test
     void muestraCadaOperadorConSusTerminalesYLaDiferenciaDeCaja() throws Exception {
-        mvc.perform(get("/api/v1/reportes/diario").header("Authorization", "Bearer " + dueno))
+        mvc.perform(get("/api/v1/reportes/diario").param("estacionId", String.valueOf(e.estacion))
+                        .header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.operadores[?(@.operador == 'v.operador')].ventas").value(3))
                 .andExpect(jsonPath("$.operadores[?(@.operador == 'v.operador')].terminales[0]").value("V-T1"))
                 .andExpect(jsonPath("$.cajas.cierres[?(@.operador == 'v.operador')].esperado").value(331.00))
@@ -111,14 +112,14 @@ class ReporteControllerTest {
         LocalDate hoy = LocalDate.now(Fechas.ZONA);
         String semana = hoy.get(IsoFields.WEEK_BASED_YEAR) + "-W"
                 + String.format("%02d", hoy.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
-        mvc.perform(get("/api/v1/reportes/semanal").param("semana", semana).param("estacionId", "1")
+        mvc.perform(get("/api/v1/reportes/semanal").param("semana", semana).param("estacionId", String.valueOf(e.estacion))
                         .header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.periodo.clave").value(semana))
                 .andExpect(jsonPath("$.ventas.total").value(264.00));
         mvc.perform(get("/api/v1/reportes/mensual").param("mes", YearMonth.now(Fechas.ZONA).toString())
-                        .param("estacionId", "1").header("Authorization", "Bearer " + dueno))
+                        .param("estacionId", String.valueOf(e.estacion)).header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.ventas.cantidad").value(3));
-        mvc.perform(get("/api/v1/reportes/diario").param("fecha", hoy.minusDays(1).toString()).param("estacionId", "1")
+        mvc.perform(get("/api/v1/reportes/diario").param("fecha", hoy.minusDays(1).toString()).param("estacionId", String.valueOf(e.estacion))
                         .header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.ventas.cantidad").value(0))
                 .andExpect(jsonPath("$.ventas.total").value(0));

@@ -2,26 +2,26 @@ package pe.edu.tecsup.grifo.trabajador;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.Immutable;
+import java.time.LocalDate;
 
 /**
- * Trabajador del grifo. Tabla creada por datos/migraciones.
- *
- * Por ahora solo se lee: los despachos (GRIFO-38) guardan qué trabajador atendió, y se obtiene del
- * usuario que inicia sesión (usuario.trabajador_id). El registro y la gestión de trabajadores es
- * GRIFO-58.
+ * Trabajador del grifo (la persona). Su usuario, si tiene, es la cuenta con la que entra al
+ * sistema: usuario.trabajador_id. Los despachos guardan el trabajador que atendió, así que un
+ * operador sin trabajador activo no puede vender.
  */
 @Entity
-@Immutable
 @Table(name = "trabajador")
 public class Trabajador {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(nullable = false, length = 8)
+    @Column(nullable = false, unique = true, length = 8)
     private String dni;
 
     @Column(nullable = false, length = 80)
@@ -30,10 +30,31 @@ public class Trabajador {
     @Column(nullable = false, length = 80)
     private String apellidos;
 
+    @Column(length = 15)
+    private String telefono;
+
+    @Column(name = "fecha_ingreso", nullable = false)
+    private LocalDate fechaIngreso;
+
     @Column(nullable = false)
-    private boolean activo;
+    private boolean activo = true;
 
     protected Trabajador() {
+    }
+
+    public Trabajador(String dni, String nombres, String apellidos, String telefono, LocalDate fechaIngreso) {
+        this.dni = dni;
+        this.nombres = nombres;
+        this.apellidos = apellidos;
+        this.telefono = telefono;
+        this.fechaIngreso = fechaIngreso;
+    }
+
+    public void actualizar(String nombres, String apellidos, String telefono, boolean activo) {
+        this.nombres = nombres;
+        this.apellidos = apellidos;
+        this.telefono = telefono;
+        this.activo = activo;
     }
 
     public Integer getId() {
@@ -50,6 +71,14 @@ public class Trabajador {
 
     public String getApellidos() {
         return apellidos;
+    }
+
+    public String getTelefono() {
+        return telefono;
+    }
+
+    public LocalDate getFechaIngreso() {
+        return fechaIngreso;
     }
 
     public String nombreCompleto() {

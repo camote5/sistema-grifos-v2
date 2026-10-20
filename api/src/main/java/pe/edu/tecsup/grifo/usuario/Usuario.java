@@ -50,10 +50,15 @@ public class Usuario {
     }
 
     public Usuario(String username, String email, String passwordHash, Rol rol) {
+        this(username, email, passwordHash, rol, null);
+    }
+
+    public Usuario(String username, String email, String passwordHash, Rol rol, Integer trabajadorId) {
         this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
         this.rol = rol;
+        this.trabajadorId = trabajadorId;
     }
 
     public Integer getId() {
@@ -86,6 +91,18 @@ public class Usuario {
 
     public void desactivar() {
         this.activo = false;
+    }
+
+    /** Cambios del administrador: correo, rol, trabajador vinculado y si está activo. */
+    public void actualizar(String email, Rol rol, Integer trabajadorId, boolean activo) {
+        this.email = email;
+        this.rol = rol;
+        this.trabajadorId = trabajadorId;
+        this.activo = activo;
+    }
+
+    public void cambiarClave(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public OffsetDateTime getCreadoEn() {

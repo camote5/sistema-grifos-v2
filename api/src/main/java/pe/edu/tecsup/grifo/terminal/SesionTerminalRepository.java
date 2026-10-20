@@ -26,6 +26,10 @@ public interface SesionTerminalRepository extends JpaRepository<SesionTerminal, 
     List<SesionTerminal> buscar(OffsetDateTime desde, OffsetDateTime hasta, Integer usuarioId, Integer terminalId,
             Short estacionId);
 
+    /** La sesión abierta del usuario, solo para leer. */
+    @Query("SELECT s FROM SesionTerminal s JOIN FETCH s.terminal WHERE s.usuario.id = :usuarioId AND s.fin IS NULL")
+    Optional<SesionTerminal> abiertaParaLeer(Integer usuarioId);
+
     @Query("SELECT s FROM SesionTerminal s JOIN FETCH s.usuario WHERE s.terminal.id = :terminalId AND s.fin IS NULL")
     List<SesionTerminal> abiertasEn(Integer terminalId);
 }

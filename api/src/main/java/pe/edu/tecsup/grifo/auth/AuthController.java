@@ -16,6 +16,10 @@ import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
+import pe.edu.tecsup.grifo.usuario.UsuarioService;
+import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.CambioDeClaveRequest;
+import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioDetalle;
+import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioRequest;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -23,10 +27,12 @@ public class AuthController {
 
     private final AuthService servicio;
     private final TerminalService terminales;
+    private final UsuarioService usuarios;
 
-    public AuthController(AuthService servicio, TerminalService terminales) {
+    public AuthController(AuthService servicio, TerminalService terminales, UsuarioService usuarios) {
         this.servicio = servicio;
         this.terminales = terminales;
+        this.usuarios = usuarios;
     }
 
     /** Público. Devuelve el token que el cliente usará en las demás peticiones. */
@@ -35,11 +41,19 @@ public class AuthController {
         return servicio.iniciarSesion(solicitud);
     }
 
-    /** Solo ADMIN. Crea un usuario con su rol. */
+    /** Solo ADMIN. Crea un usuario con su rol; es lo mismo que POST /api/v1/usuarios. */
     @PostMapping("/registro")
     @ResponseStatus(HttpStatus.CREATED)
-    public UsuarioResponse registrar(@Valid @RequestBody RegistroRequest solicitud) {
-        return servicio.registrar(solicitud);
+    public UsuarioDetalle registrar(@Valid @RequestBody RegistroRequest solicitud) {
+        return usuarios.crear(new UsuarioRequest(solicitud.username(), solicitud.email(), solicitud.password(),
+                solicitud.rol(), solicitud.trabajadorId()));
+    }
+
+    /** Cualquier usuario con sesión cambia su propia contraseña. */
+    @PostMapping("/clave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarClave(@Valid @RequestBody CambioDeClaveRequest solicitud, @AuthenticationPrincipal Jwt token) {
+        usuarios.cambiarMiClave(Sesion.de(token), solicitud.actual(), solicitud.nueva());
     }
 
     /**

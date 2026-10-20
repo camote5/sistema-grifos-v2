@@ -94,6 +94,24 @@ class EstacionControllerTest {
     }
 
     @Test
+    void unaEstacionNuevaNaceConSusCuatroSeriesSinRepetirLasDeOtras() throws Exception {
+        int e02 = idDe(crearEstacion("T-E02", "0007"));
+        int e03 = idDe(crearEstacion("T-E03", "0008"));
+        em.flush();
+        java.util.List<String> deE02 = jdbc.queryForList(
+                "SELECT tipo || ':' || serie FROM serie_comprobante WHERE estacion_id = ? ORDER BY tipo, serie",
+                String.class, e02);
+        assertThat(deE02).hasSize(4);
+        assertThat(deE02.get(0)).matches("01:F\\d{3}");
+        assertThat(deE02.get(1)).matches("03:B\\d{3}");
+        assertThat(deE02.subList(2, 4)).allMatch(s -> s.matches("07:(BC|FC)\\d{2}"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM serie_comprobante WHERE estacion_id IN (?, ?)",
+                Integer.class, e02, e03)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT serie) FROM serie_comprobante", Integer.class))
+                .isEqualTo(jdbc.queryForObject("SELECT count(*) FROM serie_comprobante", Integer.class));
+    }
+
+    @Test
     void elCodigoYElCodigoSunatNoSeRepiten() throws Exception {
         crearEstacion("T-E02", "0007").andExpect(status().isCreated());
         crearEstacion("T-E02", "0008").andExpect(status().isConflict());
