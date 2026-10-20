@@ -38,7 +38,9 @@ tocar **Permitir**. Si se negó, se concede con
 login responde "No se pudo conectar con el servidor". La versión final no lo pide porque la API
 desplegada estará en internet.
 
-Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/registro`.
+Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/registro`. Para
+registrar despachos debe estar vinculado a un trabajador (`usuario.trabajador_id`); hasta que llegue
+GRIFO-58, el vínculo se hace por SQL en la base local.
 
 ## Estado
 
@@ -53,6 +55,12 @@ Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/
   surtidores **activos** de la API, cada uno con los combustibles de sus mangueras activas. La
   elección queda guardada como su puesto y se borra al cerrar sesión. Las llamadas a la API
   llevan el token (`TokenInterceptor`); si responde 401, la sesión se cierra y se pide entrar.
+- GRIFO-38 (despachos): en Despachos, el playero elige la manguera de su surtidor y escribe los
+  galones; la API pone el precio vigente, calcula el monto y la app muestra la confirmación y los
+  despachos de hoy en ese surtidor. Cada despacho lleva un `uuidDispositivo`: si la red falla,
+  **Reintentar reusa el mismo uuid** y la API no lo duplica. Si la API lo rechaza (por ejemplo,
+  usuario sin trabajador vinculado), se muestra su motivo. Guardar sin señal y sincronizar
+  después es GRIFO-39 y GRIFO-40.
 
 ## Pruebas
 
