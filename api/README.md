@@ -102,6 +102,7 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `PUT /api/v1/lecturas/{id}/final` (cierra con la lectura final) | PLAYERO, ADMIN | GRIFO-32 |
 | `GET /api/v1/recepciones?desde=&hasta=&tanqueId=` (sin fechas, las de hoy) · `GET …/{id}` | Todos | GRIFO-25 |
 | `POST /api/v1/recepciones` (descarga de una cisterna en un tanque) | ADMIN | GRIFO-25 |
+| `GET /api/v1/tanques/stock?soloActivos=true` · `GET /api/v1/tanques/{id}/stock` | Todos | GRIFO-26 |
 
 **Lecturas de contómetro:** se registran por manguera, fecha y turno, sin repetir (409). Al
 cerrar, la final no puede ser menor que la inicial (422) y la respuesta trae los galones
@@ -133,7 +134,13 @@ porque las ventas registradas dependen de ellos. Todas las fechas se responden e
 
 **Recepciones de cisterna:** registran el combustible que entra a un tanque activo, con su guía de
 remisión y su volumen. La hora es opcional (por defecto, la actual) y no puede ser futura. Una
-cisterna puede descargar en varios tanques con la misma guía, pero no dos veces en el mismo (409).
+cisterna puede descargar en varios tanques con la misma guía, pero no dos veces en el mismo (409),
+y lo recibido no puede superar el espacio libre del tanque (422).
+
+**Stock:** es lo recibido de las cisternas menos lo despachado por todas las mangueras del tanque.
+No se guarda: se calcula en cada consulta con SQL sobre los datos base. La respuesta trae el
+porcentaje de llenado, el espacio libre y el nivel: `NORMAL`, `BAJO` (en o bajo el mínimo) o
+`CRITICO` (en o bajo el crítico).
 
 Al desplegar (GRIFO-72), dos cosas que en local se dejan abiertas a propósito:
 

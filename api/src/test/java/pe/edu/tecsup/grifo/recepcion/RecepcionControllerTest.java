@@ -107,9 +107,13 @@ class RecepcionControllerTest {
                 .andExpect(jsonPath("$.errores.volumenGal").exists());
     }
 
-    /** Valores límite del volumen: mayor que cero, hasta 3 decimales y 9 enteros. */
+    /**
+     * Valores límite del volumen: mayor que cero, hasta 3 decimales y 9 enteros (400), y sin superar
+     * el espacio libre del tanque vacío de 10 000 gal (422, GRIFO-26).
+     */
     @ParameterizedTest(name = "volumen {0} → {1}")
-    @CsvSource({"0, 400", "-1, 400", "0.0001, 400", "0.001, 201", "999999999.999, 201", "1000000000, 400"})
+    @CsvSource({"0, 400", "-1, 400", "0.0001, 400", "0.001, 201", "10000, 201", "10000.001, 422",
+            "999999999.999, 422", "1000000000, 400"})
     void valoresLimiteDelVolumen(String volumen, int esperado) throws Exception {
         mvc.perform(registrar(admin, tanque, "T-LIM", volumen, null)).andExpect(status().is(esperado));
     }
