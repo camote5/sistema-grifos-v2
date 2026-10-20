@@ -14,6 +14,8 @@
       <nav class="menu" aria-label="Menú principal">
         {% block menu %}
         <a href="{% url 'inicio' %}">Inicio</a>
+        <a href="{% url 'inventario:lista_productos' %}">Productos</a>
+        <a href="{% url 'inventario:lista_tanques' %}">Tanques</a>
         <a href="{% url 'inventario:lista_islas' %}">Islas</a>
         {% endblock %}
       </nav>

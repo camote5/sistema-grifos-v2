@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Tanques{% endblock %}
+{% block contenido %}
+<div class="cabecera-pagina">
+  <h1>Tanques</h1>
+  {% if es_admin %}<a class="boton" href="{% url 'inventario:nuevo_tanque' %}">Nuevo tanque</a>{% endif %}
+</div>
+<p class="ayuda">Cada tanque guarda un solo combustible. Los niveles mínimo y crítico sirven para alertar cuando el stock baja.</p>
+<div class="tarjeta tabla-desplazable">
+  <table>
+    <tr><th>Código</th><th>Combustible</th><th class="numero">Capacidad</th><th class="numero">Mínimo</th><th class="numero">Crítico</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr>
+    {% for t in tanques %}
+    <tr>
+      <td>{{ t.codigo }}</td>
+      <td>{{ t.productoNombre }}</td>
+      <td class="numero">{{ t.capacidadGal|floatformat:"-3g" }} gal</td>
+      <td class="numero">{{ t.nivelMinimoGal|floatformat:"-3g" }} gal</td>
+      <td class="numero">{{ t.nivelCriticoGal|floatformat:"-3g" }} gal</td>
+      <td><span class="etiqueta {{ t.activo|yesno:'activo,inactivo' }}">{{ t.activo|yesno:"Activo,Inactivo" }}</span></td>
+      {% if es_admin %}<td><a class="boton pequeno secundario" href="{% url 'inventario:editar_tanque' t.id %}">Editar</a></td>{% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="7">Aún no hay tanques registrados.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

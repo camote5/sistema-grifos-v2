@@ -1,12 +1,14 @@
 """
-Configuración de islas, surtidores y mangueras (GRIFO-34).
+Pantallas de inventario del panel: islas (GRIFO-34), productos y tanques (GRIFO-28).
 
-El árbol se lee de la API; cada cambio se envía a la API, que valida las reglas
-(códigos únicos, manguera de 1 a 8, tanque activo). Si la API rechaza un dato, el
-error se muestra en el campo correspondiente.
+Todo se lee de la API y cada cambio se envía a la API, que valida las reglas (códigos
+únicos, manguera de 1 a 8, tanque activo, crítico < mínimo < capacidad). Si la API
+rechaza un dato, el error se muestra en el campo correspondiente.
 """
+from datetime import datetime
+
 from django.contrib import messages
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -14,14 +16,20 @@ from acceso.cliente_api import ErrorApi
 from acceso.decoradores import requiere_rol, requiere_sesion
 
 from . import cliente_api
-from .forms import IslaForm, MangueraForm, SurtidorForm
+from .forms import (IslaForm, MangueraForm, PrecioForm, ProductoEdicionForm, ProductoForm, SurtidorForm,
+                    TanqueEdicionForm, TanqueForm)
 from .models import tanques_para_elegir
 
 
-def _pasar_errores_al_formulario(formulario, error: ErrorApi, campo_conflicto: str | None = None) -> None:
-    """400: cada error en su campo. 409: el dato repetido. Otros: error general del formulario."""
+def _pasar_errores_al_formulario(formulario, error: ErrorApi, campo_conflicto: str | None = None,
+                                 campos: dict[str, str] | None = None) -> None:
+    """
+    400: cada error en su campo. 409: el dato repetido. Otros: error general del formulario.
+    campos traduce los nombres de la API a los del formulario: {"capacidadGal": "capacidad"}.
+    """
     if error.estado == 400 and error.errores:
         for campo, mensaje in error.errores.items():
+            campo = (campos or {}).get(campo, campo)
             formulario.add_error(campo if campo in formulario.fields else None, mensaje)
     elif error.estado == 409 and campo_conflicto:
         formulario.add_error(campo_conflicto, error.problema.get("detail") or str(error))
@@ -143,3 +151,164 @@ def cambiar_estado_manguera(request: HttpRequest, isla_id: int, surtidor_id: int
     else:
         messages.success(request, f"Manguera {'activada' if activo else 'desactivada'}.")
     return redirect("inventario:lista_islas")
+
+
+# ---------- Productos y precios (GRIFO-28) ----------
+
+TIPOS_VALIDOS = {"COMBUSTIBLE", "TIENDA"}
+
+
+def _con_fechas(precio: dict) -> dict:
+    """La API manda las fechas en ISO 8601; la plantilla las formatea como datetime. Devuelve una copia."""
+    precio = dict(precio)
+    for campo in ("vigenteDesde", "vigenteHasta"):
+        if precio.get(campo):
+            precio[campo] = datetime.fromisoformat(precio[campo])
+    return precio
+
+
+@requiere_sesion
+def lista_productos(request: HttpRequest) -> HttpResponse:
+    tipo = request.GET.get("tipo")
+    tipo = tipo if tipo in TIPOS_VALIDOS else None
+    return render(request, "inventario/productos.html",
+                  {"productos": cliente_api.listar_productos(request, tipo), "tipo": tipo})
+
+
+@requiere_rol("ADMIN")
+def nuevo_producto(request: HttpRequest) -> HttpResponse:
+    formulario = ProductoForm(request.POST or None)
+    if request.method == "POST" and formulario.is_valid():
+        datos = formulario.cleaned_data
+        try:
+            producto = cliente_api.crear_producto(request, datos["codigo"], datos["nombre"], datos["tipo"],
+                                                  datos["unidad"], datos["precio"])
+        except ErrorApi as error:
+            if error.estado == 401:
+                raise
+            _pasar_errores_al_formulario(formulario, error, "codigo")
+        else:
+            messages.success(request, f"Producto {producto['codigo']} registrado.")
+            return redirect("inventario:detalle_producto", producto_id=producto["id"])
+    return render(request, "inventario/producto_nuevo.html", {"formulario": formulario},
+                  status=400 if formulario.errors else 200)
+
+
+def _detalle_producto(request: HttpRequest, producto_id: int, estado: int = 200, **formularios) -> HttpResponse:
+    try:
+        producto = cliente_api.buscar_producto(request, producto_id)
+    except ErrorApi as error:
+        if error.estado == 404:
+            raise Http404(str(error)) from error
+        raise
+    contexto = {
+        "producto": producto,
+        "historial": [_con_fechas(p) for p in cliente_api.historial_precios(request, producto_id)],
+        "form_edicion": formularios.get("form_edicion")
+        or ProductoEdicionForm(initial={"nombre": producto["nombre"], "activo": producto["activo"]}),
+        "form_precio": formularios.get("form_precio") or PrecioForm(),
+    }
+    return render(request, "inventario/producto_detalle.html", contexto, status=estado)
+
+
+@requiere_sesion
+def detalle_producto(request: HttpRequest, producto_id: int) -> HttpResponse:
+    return _detalle_producto(request, producto_id)
+
+
+@require_POST
+@requiere_rol("ADMIN")
+def editar_producto(request: HttpRequest, producto_id: int) -> HttpResponse:
+    formulario = ProductoEdicionForm(request.POST)
+    if formulario.is_valid():
+        try:
+            cliente_api.actualizar_producto(request, producto_id, formulario.cleaned_data["nombre"],
+                                            formulario.cleaned_data["activo"])
+        except ErrorApi as error:
+            if error.estado in (401, 404):
+                raise
+            _pasar_errores_al_formulario(formulario, error)
+        else:
+            messages.success(request, "Producto actualizado.")
+            return redirect("inventario:detalle_producto", producto_id=producto_id)
+    return _detalle_producto(request, producto_id, 400, form_edicion=formulario)
+
+
+@require_POST
+@requiere_rol("ADMIN")
+def cambiar_precio(request: HttpRequest, producto_id: int) -> HttpResponse:
+    formulario = PrecioForm(request.POST)
+    if formulario.is_valid():
+        try:
+            producto = cliente_api.cambiar_precio(request, producto_id, formulario.cleaned_data["precio"])
+        except ErrorApi as error:
+            if error.estado in (401, 404):
+                raise
+            _pasar_errores_al_formulario(formulario, error)
+        else:
+            messages.success(request, f"Nuevo precio vigente: S/ {producto['precioVigente']:.2f}. "
+                                      "El anterior quedó en el historial.")
+            return redirect("inventario:detalle_producto", producto_id=producto_id)
+    return _detalle_producto(request, producto_id, 400, form_precio=formulario)
+
+
+# ---------- Tanques (GRIFO-28, sobre la API de GRIFO-23) ----------
+
+CAMPOS_TANQUE = {"productoId": "producto", "capacidadGal": "capacidad", "nivelMinimoGal": "nivel_minimo",
+                 "nivelCriticoGal": "nivel_critico"}
+
+
+def _combustibles(request: HttpRequest) -> list[tuple[int, str]]:
+    return [(p["id"], f"{p['codigo']} · {p['nombre']}")
+            for p in cliente_api.listar_productos(request, "COMBUSTIBLE", solo_activos=True)]
+
+
+@requiere_sesion
+def lista_tanques(request: HttpRequest) -> HttpResponse:
+    return render(request, "inventario/tanques.html", {"tanques": cliente_api.listar_tanques(request)})
+
+
+@requiere_rol("ADMIN")
+def nuevo_tanque(request: HttpRequest) -> HttpResponse:
+    formulario = TanqueForm(request.POST or None, combustibles=_combustibles(request))
+    if request.method == "POST" and formulario.is_valid():
+        datos = formulario.cleaned_data
+        try:
+            tanque = cliente_api.crear_tanque(request, datos["codigo"], datos["producto"], datos["capacidad"],
+                                              datos["nivel_minimo"], datos["nivel_critico"])
+        except ErrorApi as error:
+            if error.estado == 401:
+                raise
+            _pasar_errores_al_formulario(formulario, error, "codigo", CAMPOS_TANQUE)
+        else:
+            messages.success(request, f"Tanque {tanque['codigo']} registrado.")
+            return redirect("inventario:lista_tanques")
+    return render(request, "inventario/tanque_form.html", {"formulario": formulario, "tanque": None},
+                  status=400 if formulario.errors else 200)
+
+
+@requiere_rol("ADMIN")
+def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
+    try:
+        tanque = cliente_api.buscar_tanque(request, tanque_id)
+    except ErrorApi as error:
+        if error.estado == 404:
+            raise Http404(str(error)) from error
+        raise
+    inicial = {"nivel_minimo": tanque["nivelMinimoGal"], "nivel_critico": tanque["nivelCriticoGal"],
+               "activo": tanque["activo"]}
+    formulario = TanqueEdicionForm(request.POST or None, initial=inicial)
+    if request.method == "POST" and formulario.is_valid():
+        datos = formulario.cleaned_data
+        try:
+            cliente_api.actualizar_tanque(request, tanque_id, datos["nivel_minimo"], datos["nivel_critico"],
+                                          datos["activo"])
+        except ErrorApi as error:
+            if error.estado == 401:
+                raise
+            _pasar_errores_al_formulario(formulario, error, campos=CAMPOS_TANQUE)
+        else:
+            messages.success(request, f"Tanque {tanque['codigo']} actualizado.")
+            return redirect("inventario:lista_tanques")
+    return render(request, "inventario/tanque_form.html", {"formulario": formulario, "tanque": tanque},
+                  status=400 if formulario.errors else 200)

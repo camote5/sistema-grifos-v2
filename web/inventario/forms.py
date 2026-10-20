@@ -1,4 +1,6 @@
 """Formularios del inventario. Validan el formato; las reglas del negocio las valida la API."""
+from decimal import Decimal
+
 from django import forms
 from django.core.validators import RegexValidator
 
@@ -30,3 +32,50 @@ class MangueraForm(forms.Form):
         kwargs.setdefault("auto_id", False)  # se repite una vez por surtidor
         super().__init__(*args, **kwargs)
         self.fields["tanque"].choices = [("", "Elige un tanque")] + tanques
+
+
+# ---------- Productos y tanques (GRIFO-28) ----------
+
+TIPOS = [("COMBUSTIBLE", "Combustible"), ("TIENDA", "Tienda")]
+UNIDADES = [("GAL", "Galón"), ("UND", "Unidad")]
+
+
+class ProductoForm(forms.Form):
+    codigo = forms.CharField(label="Código", max_length=20, validators=[codigo_valido])
+    nombre = forms.CharField(label="Nombre", max_length=80)
+    tipo = forms.ChoiceField(label="Tipo", choices=TIPOS)
+    unidad = forms.ChoiceField(label="Unidad", choices=UNIDADES)
+    precio = forms.DecimalField(label="Precio inicial (S/)", required=False, min_value=Decimal("0.01"),
+                                max_digits=10, decimal_places=2, help_text="Opcional; se puede fijar después.")
+
+
+class ProductoEdicionForm(forms.Form):
+    nombre = forms.CharField(label="Nombre", max_length=80)
+    activo = forms.BooleanField(label="Activo", required=False)
+
+
+class PrecioForm(forms.Form):
+    precio = forms.DecimalField(label="Nuevo precio (S/)", min_value=Decimal("0.01"), max_digits=10,
+                                decimal_places=2)
+
+
+def _galones(etiqueta: str, minimo: str) -> forms.DecimalField:
+    return forms.DecimalField(label=etiqueta, min_value=Decimal(minimo), max_digits=12, decimal_places=3)
+
+
+class TanqueForm(forms.Form):
+    codigo = forms.CharField(label="Código", max_length=20, validators=[codigo_valido])
+    producto = forms.TypedChoiceField(label="Combustible", coerce=int)
+    capacidad = _galones("Capacidad (gal)", "0.001")
+    nivel_minimo = _galones("Nivel mínimo (gal)", "0")
+    nivel_critico = _galones("Nivel crítico (gal)", "0")
+
+    def __init__(self, *args, combustibles: list[tuple[int, str]], **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["producto"].choices = [("", "Elige un combustible")] + combustibles
+
+
+class TanqueEdicionForm(forms.Form):
+    nivel_minimo = _galones("Nivel mínimo (gal)", "0")
+    nivel_critico = _galones("Nivel crítico (gal)", "0")
+    activo = forms.BooleanField(label="Activo", required=False)

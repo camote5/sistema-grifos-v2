@@ -36,6 +36,8 @@ contenedor de `datos/`. Para cambiarlos, copia `.env.example` como `.env`.
 | `GET /acceso/` · `POST /acceso/` | Inicio de sesión contra la API (GRIFO-20) |
 | `POST /acceso/salir/` | Cierre de sesión |
 | `GET /inventario/islas/` | Árbol isla → surtidores → mangueras con su producto (GRIFO-34) |
+| `GET /inventario/productos/?tipo=` · `…/productos/<id>/` | Productos con precio vigente; detalle con historial (GRIFO-28) |
+| `GET /inventario/tanques/` · `…/tanques/nuevo/` · `…/tanques/<id>/` | Tanques: listado, alta y edición de niveles (GRIFO-28) |
 
 ```bash
 curl -s localhost:8000/salud/
@@ -69,6 +71,18 @@ campo o en el formulario que lo causó.
 
 El tanque de una manguera se elige de la tabla `tanque`, leída con un modelo `managed = False`
 (`inventario/models.py`): leer catálogos está permitido; crear o editar, no.
+
+## Productos y tanques (GRIFO-28)
+
+- **Productos:** listado con precio vigente y filtro por tipo, alta (con precio inicial
+  opcional), edición del nombre y del estado, cambio de precio e historial. El código, el tipo y
+  la unidad no se editan.
+- **Tanques:** listado con capacidad y niveles, alta (solo con combustibles activos) y edición de
+  los niveles de alerta y del estado. La capacidad y el combustible no se editan. La regla
+  crítico < mínimo < capacidad la valida la API y su mensaje aparece en pantalla.
+- **Decimales exactos:** `llamar()` lee los números de la API como `Decimal`
+  (`parse_float=Decimal`) y el panel los envía como texto (`"16.50"`), así nunca pasan por
+  `float`. Se muestran con formato peruano (`panel/formatos/es_PE`: S/ 16.50, 10,000 gal).
 
 ## El modelo de datos no se define aquí
 
@@ -106,6 +120,9 @@ python manage.py test
 - `inventario/tests_islas.py`: árbol de solo lectura para el cajero, registro de islas,
   surtidores y mangueras, errores 400/409/422 en su campo, valores límite del número de
   manguera y permisos.
+- `inventario/tests_catalogo.py`: productos (listado, filtro, alta, precio con valores límite,
+  historial, edición, 404) y tanques (alta, regla de niveles, errores de campo traducidos,
+  edición, permisos), y que los decimales lleguen como `Decimal`.
 
 ## Lo que viene
 
