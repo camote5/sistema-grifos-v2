@@ -1,0 +1,68 @@
+package pe.edu.tecsup.grifo.tanque.dto;
+
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import pe.edu.tecsup.grifo.tanque.Tanque;
+
+/** Peticiones y respuesta de GRIFO-23. Volúmenes en galones con hasta 3 decimales. */
+public final class TanqueDtos {
+
+    private TanqueDtos() {
+    }
+
+    public record TanqueRequest(
+            @NotBlank(message = "El código es obligatorio")
+            @Size(max = 20, message = "El código admite hasta 20 caracteres")
+            @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")
+            String codigo,
+
+            @NotNull(message = "El producto es obligatorio")
+            Integer productoId,
+
+            @NotNull(message = "La capacidad es obligatoria")
+            @DecimalMin(value = "0.001", message = "La capacidad debe ser mayor que cero")
+            @Digits(integer = 9, fraction = 3, message = "La capacidad admite hasta 9 enteros y 3 decimales")
+            BigDecimal capacidadGal,
+
+            @NotNull(message = "El nivel mínimo es obligatorio")
+            @DecimalMin(value = "0", message = "El nivel mínimo no puede ser negativo")
+            @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
+            BigDecimal nivelMinimoGal,
+
+            @NotNull(message = "El nivel crítico es obligatorio")
+            @DecimalMin(value = "0", message = "El nivel crítico no puede ser negativo")
+            @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
+            BigDecimal nivelCriticoGal) {
+    }
+
+    public record TanqueActualizacion(
+            @NotNull(message = "El nivel mínimo es obligatorio")
+            @DecimalMin(value = "0", message = "El nivel mínimo no puede ser negativo")
+            @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
+            BigDecimal nivelMinimoGal,
+
+            @NotNull(message = "El nivel crítico es obligatorio")
+            @DecimalMin(value = "0", message = "El nivel crítico no puede ser negativo")
+            @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
+            BigDecimal nivelCriticoGal,
+
+            @NotNull(message = "Indica si el tanque está activo")
+            Boolean activo) {
+    }
+
+    public record TanqueResponse(Integer id, String codigo, Integer productoId, String productoCodigo,
+            String productoNombre, BigDecimal capacidadGal, BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal,
+            boolean activo) {
+
+        public static TanqueResponse de(Tanque t) {
+            var p = t.getProducto();
+            return new TanqueResponse(t.getId(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
+                    t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo());
+        }
+    }
+}

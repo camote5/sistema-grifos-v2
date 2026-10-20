@@ -92,7 +92,8 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `POST /api/v1/islas` · `PUT /api/v1/islas/{id}` (nombre y activo) | ADMIN | GRIFO-31 |
 | `POST /api/v1/islas/{id}/surtidores` · `PUT …/surtidores/{surtidorId}` (activo) | ADMIN | GRIFO-31 |
 | `POST …/surtidores/{surtidorId}/mangueras` · `PUT …/mangueras/{mangueraId}` | ADMIN | GRIFO-31 |
-
+| `GET /api/v1/tanques?soloActivos=true` · `GET /api/v1/tanques/{id}` | Todos | GRIFO-23 |
+| `POST /api/v1/tanques` · `PUT /api/v1/tanques/{id}` (niveles de alerta y activo) | ADMIN | GRIFO-23 |
 | `GET /api/v1/lecturas?fecha=&turnoId=&mangueraId=` (sin fecha, las de hoy) | Todos | GRIFO-32 |
 | `POST /api/v1/lecturas` (abre el turno con la lectura inicial) | PLAYERO, ADMIN | GRIFO-32 |
 | `PUT /api/v1/lecturas/{id}/final` (cierra con la lectura final) | PLAYERO, ADMIN | GRIFO-32 |
@@ -105,7 +106,12 @@ lectura del turno anterior" es GRIFO-33.
 **Islas:** cada manguera toma combustible de un tanque, y por eso la respuesta indica qué producto
 despacha. Los códigos de isla y de surtidor son únicos en todo el grifo; el número de manguera
 (de 1 a 8) es único dentro de su surtidor. Una manguera no puede conectarse a un tanque inactivo
-(422). La entidad `Tanque` por ahora solo se lee; su gestión es de GRIFO-23 y GRIFO-28.
+(422).
+
+**Tanques:** cada tanque guarda un solo producto, que debe ser de combustible (422 si es de
+tienda). Los niveles de alerta cumplen crítico < mínimo < capacidad, igual que el CHECK de la base,
+y se rechazan con un mensaje claro (422). La capacidad y el producto no se editan: son físicos y
+las recepciones y despachos dependen de ellos. El código es único y se guarda en mayúsculas.
 
 **Precios:** cambiar el precio cierra el vigente y abre el nuevo en el mismo instante, así que el
 historial no tiene huecos y siempre hay un solo precio vigente (lo garantiza también el índice

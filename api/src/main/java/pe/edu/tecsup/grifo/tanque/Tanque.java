@@ -15,8 +15,9 @@ import pe.edu.tecsup.grifo.producto.Producto;
 /**
  * Tanque de combustible. Tabla creada por datos/migraciones (GRIFO-12).
  *
- * Por ahora solo se lee: GRIFO-31 lo necesita para saber de qué tanque toma cada manguera.
- * La gestión de tanques (crear, editar, niveles) corresponde a GRIFO-23 y GRIFO-28.
+ * Cada tanque guarda un solo producto de combustible. Los niveles mínimo y crítico sirven para
+ * alertar cuando el stock baja (telemetría, backlog); la base exige crítico < mínimo < capacidad.
+ * Modelo y API: GRIFO-23. Las mangueras toman combustible de un tanque (GRIFO-31).
  */
 @Entity
 @Table(name = "tanque")
@@ -61,6 +62,13 @@ public class Tanque {
         this.activo = false;
     }
 
+    /** La capacidad física y el producto no cambian; los niveles de alerta y el estado sí. */
+    public void actualizar(BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal, boolean activo) {
+        this.nivelMinimoGal = nivelMinimoGal;
+        this.nivelCriticoGal = nivelCriticoGal;
+        this.activo = activo;
+    }
+
     public Integer getId() {
         return id;
     }
@@ -75,6 +83,14 @@ public class Tanque {
 
     public BigDecimal getCapacidadGal() {
         return capacidadGal;
+    }
+
+    public BigDecimal getNivelMinimoGal() {
+        return nivelMinimoGal;
+    }
+
+    public BigDecimal getNivelCriticoGal() {
+        return nivelCriticoGal;
     }
 
     public boolean estaActivo() {
