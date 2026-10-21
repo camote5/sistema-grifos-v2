@@ -9,7 +9,7 @@ La API se simula: cada prueba indica qué responde y luego revisa qué se le env
 from unittest.mock import patch
 
 import requests
-from django.test import TestCase
+from django.test import SimpleTestCase
 
 from acceso.simulacion import ApiSimulada as ApiBase
 from acceso.simulacion import con_sesion, respuesta_api
@@ -34,11 +34,11 @@ class ApiSimulada(ApiBase):
         super().__init__(respuestas, ARBOL)
 
 
-@patch("inventario.views.tanques_para_elegir", return_value=TANQUES)
-class ArbolDeIslasTests(TestCase):
+@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+class ArbolDeIslasTests(SimpleTestCase):
 
     def test_el_cajero_ve_el_arbol_en_solo_lectura(self, _):
-        con_sesion(self.client, "CAJERO")
+        con_sesion(self.client, "DUENO")
         with patch(API, ApiSimulada()):
             respuesta = self.client.get("/inventario/islas/")
         self.assertEqual(respuesta.status_code, 200)
@@ -73,8 +73,8 @@ class ArbolDeIslasTests(TestCase):
         self.assertContains(respuesta, "No se pudo conectar con el servidor", status_code=503)
 
 
-@patch("inventario.views.tanques_para_elegir", return_value=TANQUES)
-class RegistroDeIslasTests(TestCase):
+@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+class RegistroDeIslasTests(SimpleTestCase):
 
     def setUp(self):
         con_sesion(self.client, "ADMIN")
@@ -84,7 +84,8 @@ class RegistroDeIslasTests(TestCase):
         with patch(API, api):
             respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "i-02", "nombre": "Isla 2"})
         self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
-        self.assertEqual(api.enviado("POST", "/api/v1/islas"), {"codigo": "i-02", "nombre": "Isla 2"})
+        # La isla se registra en la estación elegida en el panel (v2).
+        self.assertEqual(api.enviado("POST", "/api/v1/islas"), {"estacionId": 1, "codigo": "i-02", "nombre": "Isla 2"})
 
     def test_un_codigo_repetido_se_muestra_en_el_campo(self, _):
         problema = {"title": "Dato duplicado", "status": 409, "detail": "Ya existe una isla con el código I-01"}
@@ -114,8 +115,8 @@ class RegistroDeIslasTests(TestCase):
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1"), {"nombre": "Isla 1", "activo": False})
 
 
-@patch("inventario.views.tanques_para_elegir", return_value=TANQUES)
-class SurtidoresYManguerasTests(TestCase):
+@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+class SurtidoresYManguerasTests(SimpleTestCase):
 
     def setUp(self):
         con_sesion(self.client, "ADMIN")
@@ -172,10 +173,10 @@ class SurtidoresYManguerasTests(TestCase):
                          {"tanqueId": 7, "activo": False})
 
 
-class PermisosDeIslasTests(TestCase):
+class PermisosDeIslasTests(SimpleTestCase):
 
     def test_el_cajero_no_puede_registrar_islas(self):
-        con_sesion(self.client, "CAJERO")
+        con_sesion(self.client, "DUENO")
         api = ApiSimulada()
         with patch(API, api):
             respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "I-05", "nombre": "Isla 5"})
@@ -187,14 +188,18 @@ class PermisosDeIslasTests(TestCase):
         self.assertEqual(self.client.get("/inventario/islas/nueva/").status_code, 405)
 
 
-class CatalogoDeTanquesTests(TestCase):
-    """El tanque de una manguera se elige de la tabla tanque, leída con managed = False."""
+class CatalogoDeTanquesTests(SimpleTestCase):
+    """El tanque de una manguera se elige entre los tanques activos de la estación, pedidos a la API."""
 
-    databases = {"default"}
-
-    def test_los_tanques_se_leen_sin_que_django_gestione_la_tabla(self):
-        from .models import Producto, Tanque, tanques_para_elegir
-
-        self.assertFalse(Tanque._meta.managed)
-        self.assertFalse(Producto._meta.managed)
-        self.assertIsInstance(tanques_para_elegir(), list)
+    def test_los_tanques_se_piden_a_la_api_con_la_estacion_elegida(self):
+        con_sesion(self.client, "ADMIN")
+        api = ApiSimulada({("GET", "/api/v1/tanques"): respuesta_api(200, [
+            {"id": 3, "codigo": "TQ-1", "productoNombre": "Gasohol 90", "activo": True},
+            {"id": 4, "codigo": "TQ-2", "productoNombre": "Diésel B5", "activo": False}])})
+        with patch(API, api):
+            from django.test import RequestFactory
+            from . import cliente_api
+            peticion = RequestFactory().get("/")
+            peticion.session = self.client.session
+            self.assertEqual(cliente_api.tanques_para_elegir(peticion), [(3, "TQ-1 · Gasohol 90")])
+        self.assertEqual(api.parametros("GET", "/api/v1/tanques"), {"estacionId": 1})

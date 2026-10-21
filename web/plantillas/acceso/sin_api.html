@@ -1,9 +1,12 @@
 {% extends "base.html" %}
-{% block titulo %}Servidor no disponible{% endblock %}
-{% block contenido %}
-<div class="tarjeta">
-  <h1>No se pudo conectar con el servidor</h1>
-  <p>El panel no recibe respuesta de la API. Intenta de nuevo en unos minutos.</p>
-  <a class="boton secundario" href="{{ request.get_full_path }}">Reintentar</a>
-</div>
+{% block titulo %}Sin conexión{% endblock %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso">
+    {% include "comun/marca.html" %}
+    <h2>No hay conexión con el servidor</h2>
+    <p class="suave">No se pudo conectar con el servidor. Revisa la conexión a internet e intenta de nuevo.</p>
+    <a class="boton" href="">Reintentar</a>
+  </div>
+</main>
 {% endblock %}

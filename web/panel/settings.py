@@ -19,16 +19,19 @@ ALLOWED_HOSTS = os.getenv("GRIFO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",
 # URL de la API de Spring Boot (api/). El panel pide los datos ahí, no calcula reglas.
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8081")
 
+# El panel no tiene base de datos propia ni lee la del negocio: todo pasa por la API
+# (docs/v2/backend.md, decisión "solo la API escribe y lee el dominio"). Por eso no hay
+# django.contrib.auth, admin ni contenttypes.
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "tablero",
     "acceso",
+    "playa",
+    "tablero",
     "inventario",
+    "personal",
+    "configuracion",
 ]
 
 MIDDLEWARE = [
@@ -36,7 +39,6 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -51,7 +53,6 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "acceso.contexto.sesion",
             ],
@@ -61,24 +62,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "panel.wsgi.application"
 
-# Misma base que la API. Valores por defecto: contenedor de datos/docker-compose.yml.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("GRIFO_DB_NAME", "grifo_v2"),
-        "USER": os.getenv("GRIFO_DB_USER", "grifo"),
-        "PASSWORD": os.getenv("GRIFO_DB_PASSWORD", "grifo"),
-        "HOST": os.getenv("GRIFO_DB_HOST", "localhost"),
-        "PORT": os.getenv("GRIFO_DB_PORT", "5433"),
-    }
-}
-
-AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
-]
+# Sin base de datos: el panel es un cliente de la API.
+DATABASES = {}
 
 LANGUAGE_CODE = "es-pe"
 TIME_ZONE = "America/Lima"
@@ -88,13 +73,11 @@ FORMAT_MODULE_PATH = ["panel.formatos"]
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "estaticos"] if (BASE_DIR / "estaticos").exists() else []
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/acceso/"
 
-# La sesión del panel guarda el token de la API, el usuario y el rol (GRIFO-20). Va en una
-# cookie firmada e inaccesible desde JavaScript, porque la base es del modelo de datos/ y no
-# tiene la tabla django_session: crearla sería tocar el modelo desde Django.
+# La sesión del panel guarda el token de la API, el usuario, su rol y su terminal. Va en una
+# cookie firmada e inaccesible desde JavaScript: el panel no tiene base de datos.
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -102,5 +85,10 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 
-# Las pruebas leen la base compartida de datos/, no una base creada por Django.
-TEST_RUNNER = "panel.runner_pruebas.BaseCompartidaRunner"
+# Sin base de datos, las pruebas no crean una (panel/runner_pruebas.py).
+TEST_RUNNER = "panel.runner_pruebas.SinBaseRunner"
+
+# Cookie con la credencial de la terminal (acceso/terminal_local.py): dura años, va firmada y
+# JavaScript no la lee. La pone el administrador al activar el equipo.
+TERMINAL_COOKIE = "grifo_terminal"
+TERMINAL_COOKIE_SECURE = not DEBUG

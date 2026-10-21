@@ -25,9 +25,10 @@ public interface TurnoCajaRepository extends JpaRepository<TurnoCaja, Integer> {
     @Query("SELECT c FROM TurnoCaja c WHERE c.id = :id")
     Optional<TurnoCaja> paraCerrar(Integer id);
 
+    /** Filtros opcionales. El cast de la fecha es necesario: sin él, PostgreSQL no sabe su tipo. */
     @Query("""
             SELECT c FROM TurnoCaja c JOIN FETCH c.operador JOIN FETCH c.estacion JOIN FETCH c.turno
-            WHERE (:fecha IS NULL OR c.fecha = :fecha)
+            WHERE (cast(:fecha as LocalDate) IS NULL OR c.fecha = :fecha)
               AND (:estado IS NULL OR c.estado = :estado)
               AND (:estacionId IS NULL OR c.estacion.id = :estacionId)
               AND (:operadorId IS NULL OR c.operador.id = :operadorId)

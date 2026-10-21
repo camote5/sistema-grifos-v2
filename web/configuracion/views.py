@@ -1,0 +1,177 @@
+"""
+Configuración: estaciones (con su bloqueo remoto), terminales, clientes con crédito y los datos
+de la empresa emisora. Consultar: administrador y dueño; cambiar: administrador (el dueño también
+bloquea estaciones).
+"""
+from decimal import Decimal
+
+from django.contrib import messages
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from acceso.cliente_api import ErrorApi
+from acceso.decoradores import requiere_rol
+
+from . import cliente_api
+from .forms import ClienteForm, EmpresaForm, EstacionForm, TerminalForm
+
+
+def _limpio(datos: dict) -> dict:
+    return {k: (str(v) if isinstance(v, Decimal) else v) for k, v in datos.items()
+            if v not in ("", None) or k in ("activo", "islaId")}
+
+
+def _pasar_errores(formulario, error: ErrorApi) -> None:
+    for campo, mensaje in error.errores.items():
+        formulario.add_error(campo if campo in formulario.fields else None, mensaje)
+    if not error.errores:
+        formulario.add_error(None, str(error))
+
+
+def _recargar_estaciones(request: HttpRequest) -> None:
+    lista = [e for e in cliente_api.estaciones(request) if e["activo"]]
+    request.session["estaciones"] = [{"id": e["id"], "codigo": e["codigo"], "nombre": e["nombre"]} for e in lista]
+    if request.session.get("estacion_id") not in [e["id"] for e in lista]:
+        request.session["estacion_id"] = lista[0]["id"] if lista else None
+
+
+@require_POST
+@requiere_rol("ADMIN", "DUENO")
+def elegir_estacion(request: HttpRequest) -> HttpResponse:
+    try:
+        elegida = int(request.POST.get("estacion", ""))
+    except ValueError:
+        elegida = None
+    if elegida in [e["id"] for e in request.session.get("estaciones", [])]:
+        request.session["estacion_id"] = elegida
+    siguiente = request.POST.get("siguiente", "")
+    if not url_has_allowed_host_and_scheme(siguiente, allowed_hosts={request.get_host()}):
+        siguiente = "/"
+    return redirect(siguiente)
+
+
+# ---------- estaciones ----------
+
+@requiere_rol("ADMIN", "DUENO")
+def estaciones(request: HttpRequest) -> HttpResponse:
+    _recargar_estaciones(request)
+    return render(request, "configuracion/estaciones.html", {
+        "lista": cliente_api.estaciones(request), "empresa": cliente_api.empresa(request), "seccion": "estaciones"})
+
+
+@requiere_rol("ADMIN")
+def estacion(request: HttpRequest, id_: int | None = None) -> HttpResponse:
+    actual = cliente_api.estacion(request, id_) if id_ else None
+    formulario = EstacionForm(request.POST or None, initial=actual or {"activo": True}, edicion=bool(actual))
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            guardada = (cliente_api.editar_estacion(request, id_, _limpio(formulario.cleaned_data)) if actual
+                        else cliente_api.crear_estacion(request, _limpio(formulario.cleaned_data)))
+        except ErrorApi as error:
+            _pasar_errores(formulario, error)
+        else:
+            _recargar_estaciones(request)
+            messages.success(request, f"Estación {guardada['codigo']} guardada."
+                             + ("" if actual else " Ya tiene sus series de boletas, facturas y notas de crédito."))
+            return redirect("configuracion:estaciones")
+    return render(request, "configuracion/formulario.html", {
+        "formulario": formulario, "seccion": "estaciones", "volver": "configuracion:estaciones",
+        "titulo": f"Editar {actual['nombre']}" if actual else "Nueva estación"})
+
+
+@require_POST
+@requiere_rol("ADMIN", "DUENO")
+def bloqueo(request: HttpRequest, id_: int) -> HttpResponse:
+    bloquear = request.POST.get("bloquear") == "1"
+    try:
+        e = cliente_api.bloqueo(request, id_, bloquear, request.POST.get("motivo", "").strip() or None)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"{e['nombre']}: " + ("bloqueada, no se puede vender." if bloquear
+                                                        else "desbloqueada, ya se puede vender."))
+    return redirect("configuracion:estaciones")
+
+
+@requiere_rol("ADMIN")
+def empresa(request: HttpRequest) -> HttpResponse:
+    actual = cliente_api.empresa(request)
+    formulario = EmpresaForm(request.POST or None, initial=actual)
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            cliente_api.guardar_empresa(request, _limpio(formulario.cleaned_data))
+        except ErrorApi as error:
+            _pasar_errores(formulario, error)
+        else:
+            messages.success(request, "Datos de la empresa guardados.")
+            return redirect("configuracion:estaciones")
+    return render(request, "configuracion/formulario.html", {
+        "formulario": formulario, "seccion": "estaciones", "volver": "configuracion:estaciones",
+        "titulo": "Empresa emisora",
+        "ayuda": "Estos datos salen en cada comprobante. Sin ellos no se puede enviar nada a SUNAT."})
+
+
+# ---------- terminales ----------
+
+@requiere_rol("ADMIN", "DUENO")
+def terminales(request: HttpRequest) -> HttpResponse:
+    estacion_id = request.session.get("estacion_id")
+    islas = [(i["id"], f"Isla {i['codigo']} · {i['nombre']}") for i in cliente_api.islas(request, estacion_id)]
+    formulario = TerminalForm(request.POST or None, islas=islas)
+    codigo = None
+    if request.method == "POST" and request.session.get("rol") == "ADMIN":
+        accion = request.POST.get("accion")
+        try:
+            if accion == "crear" and formulario.is_valid():
+                datos = dict(_limpio(formulario.cleaned_data), estacionId=estacion_id)
+                t = cliente_api.crear_terminal(request, datos)
+                messages.success(request, f"Terminal {t['codigo']} registrada. Genera su código para activarla.")
+                return redirect("configuracion:terminales")
+            if accion == "codigo":
+                codigo = cliente_api.generar_activacion(request, int(request.POST["terminal"]))
+            if accion == "estado":
+                t = request.POST
+                cliente_api.editar_terminal(request, int(t["terminal"]), {
+                    "nombre": t["nombre"], "islaId": int(t["islaId"]) if t.get("islaId") else None,
+                    "activo": t.get("activo") == "1"})
+                messages.success(request, "Terminal actualizada.")
+                return redirect("configuracion:terminales")
+            if accion == "sacar":
+                cliente_api.cerrar_sesion(request, int(request.POST["sesion"]))
+                messages.success(request, "Se cerró la sesión del operador en esa terminal.")
+                return redirect("configuracion:terminales")
+        except ErrorApi as error:
+            messages.error(request, str(error))
+    return render(request, "configuracion/terminales.html", {
+        "terminales": cliente_api.terminales(request, estacion_id), "formulario": formulario, "codigo": codigo,
+        "seccion": "terminales"})
+
+
+# ---------- clientes ----------
+
+@requiere_rol("ADMIN", "DUENO")
+def clientes(request: HttpRequest) -> HttpResponse:
+    q = request.GET.get("q") or None
+    return render(request, "configuracion/clientes.html", {"clientes": cliente_api.clientes(request, q),
+                                                           "q": q or "", "seccion": "clientes"})
+
+
+@requiere_rol("ADMIN")
+def cliente(request: HttpRequest, id_: int | None = None) -> HttpResponse:
+    actual = cliente_api.cliente(request, id_) if id_ else None
+    formulario = ClienteForm(request.POST or None, initial=actual or {"activo": True, "limiteCredito": 0},
+                             edicion=bool(actual))
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            guardado = (cliente_api.editar_cliente(request, id_, _limpio(formulario.cleaned_data)) if actual
+                        else cliente_api.crear_cliente(request, _limpio(formulario.cleaned_data)))
+        except ErrorApi as error:
+            _pasar_errores(formulario, error)
+        else:
+            messages.success(request, f"{guardado['razonSocial']} guardado.")
+            return redirect("configuracion:clientes")
+    return render(request, "configuracion/formulario.html", {
+        "formulario": formulario, "seccion": "clientes", "volver": "configuracion:clientes",
+        "titulo": actual["razonSocial"] if actual else "Nuevo cliente con crédito"})

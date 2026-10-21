@@ -6,3 +6,21 @@ class InicioSesionForm(forms.Form):
                                widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "username"}))
     password = forms.CharField(label="Contraseña", max_length=72,
                                widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+
+
+class ActivarTerminalForm(forms.Form):
+    codigo = forms.CharField(label="Código de activación", max_length=9,
+                             widget=forms.TextInput(attrs={"placeholder": "XXXX-XXXX", "autocomplete": "off",
+                                                           "autofocus": True}))
+
+
+class CambiarClaveForm(forms.Form):
+    actual = forms.CharField(label="Contraseña actual", widget=forms.PasswordInput)
+    nueva = forms.CharField(label="Contraseña nueva", min_length=8, max_length=72, widget=forms.PasswordInput)
+    repetir = forms.CharField(label="Repite la contraseña nueva", widget=forms.PasswordInput)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("nueva") and datos.get("nueva") != datos.get("repetir"):
+            self.add_error("repetir", "Las contraseñas no coinciden.")
+        return datos

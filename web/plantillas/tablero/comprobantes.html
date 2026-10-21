@@ -1,0 +1,42 @@
+{% extends "panel_base.html" %}
+{% block titulo %}Comprobantes{% endblock %}
+{% block miga %}Comprobantes{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Comprobantes electrónicos</h1><p class="suave" style="margin:.25rem 0 0">Boletas, facturas y notas de crédito con su estado ante SUNAT.</p></div>
+  <form class="acciones" method="get">
+    <input type="date" name="fecha" value="{{ fecha }}" style="width:auto">
+    <select name="tipo" style="width:auto"><option value="">Todos los tipos</option><option value="03" {% if tipo == "03" %}selected{% endif %}>Boletas</option><option value="01" {% if tipo == "01" %}selected{% endif %}>Facturas</option><option value="07" {% if tipo == "07" %}selected{% endif %}>Notas de crédito</option></select>
+    <select name="estado" style="width:auto"><option value="">Todos los estados</option>{% for e in estados %}<option value="{{ e }}" {% if e == estado %}selected{% endif %}>{{ e|title }}</option>{% endfor %}</select>
+    <button class="boton secundario" type="submit">Filtrar</button>
+  </form></div>
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Número</th><th>Hora</th><th>Cliente</th><th class="numero">Total</th><th>Estado</th><th>Respuesta</th><th></th></tr></thead>
+  <tbody>
+  {% for c in comprobantes %}
+  <tr><td><strong class="cifra">{{ c.numeroCompleto }}</strong><br><span class="suave">{{ c.tipoDescripcion|title|cut:"_" }}{% if c.referenciaNumero %} de {{ c.referenciaNumero }}{% endif %}</span></td>
+    <td class="cifra">{{ c.fechaEmision|slice:"11:16" }}</td>
+    <td>{% if c.clienteNumeroDocumento %}{{ c.clienteNombre }}<br><span class="suave">{{ c.clienteTipoDocumento }} {{ c.clienteNumeroDocumento }}</span>{% else %}<span class="suave">Sin documento</span>{% endif %}</td>
+    <td class="numero"><strong>S/ {{ c.total|floatformat:2 }}</strong></td>
+    <td>{% if c.estado == "ACEPTADO" %}<span class="pastilla verde">Aceptado</span>{% elif c.estado == "OBSERVADO" %}<span class="pastilla ambar">Observado</span>{% elif c.estado == "RECHAZADO" %}<span class="pastilla roja">Rechazado</span>{% elif c.estado == "ANULADO" %}<span class="pastilla oscura">Anulado</span>{% else %}<span class="pastilla ambar">En cola · {{ c.intentos }} intento{{ c.intentos|pluralize }}</span>{% endif %}</td>
+    <td class="suave" style="font-size:.82rem;max-width:260px">{{ c.mensajeRespuesta|default:"" }}</td>
+    <td class="acciones" style="flex-wrap:nowrap">
+      <a class="boton pequeno secundario" href="{% url 'playa:ticket' c.ventaId %}" target="_blank" rel="noopener">Ticket</a>
+      {% if es_admin %}
+        {% if c.estado == "PENDIENTE" or c.estado == "ENVIADO" %}
+        <form method="post" action="{% url 'tablero:reintentar' c.id %}">{% csrf_token %}<input type="hidden" name="siguiente" value="{{ request.get_full_path }}"><button class="boton pequeno" type="submit">Reintentar</button></form>
+        {% elif c.tipo != "07" and c.estado == "ACEPTADO" or c.tipo != "07" and c.estado == "OBSERVADO" %}
+        <details><summary class="boton pequeno peligro">Anular</summary>
+          <form method="post" action="{% url 'tablero:anular' c.id %}" class="tarjeta blanca" style="position:absolute;z-index:5;width:280px">
+            {% csrf_token %}<input type="hidden" name="siguiente" value="{{ request.get_full_path }}">
+            <div class="campo"><label>Motivo</label><select name="motivo"><option value="01">Anulación de la operación</option>{% if c.tipo == "01" %}<option value="02">Error en el RUC</option>{% endif %}</select></div>
+            <div class="campo"><label>Descripción</label><input name="descripcion" maxlength="200" required></div>
+            <button class="boton peligro" type="submit">Emitir nota de crédito</button>
+          </form></details>
+        {% endif %}
+      {% endif %}
+    </td></tr>
+  {% empty %}
+  <tr><td colspan="7" class="suave">No hay comprobantes con este filtro.</td></tr>
+  {% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

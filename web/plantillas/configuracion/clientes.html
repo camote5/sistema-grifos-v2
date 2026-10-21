@@ -1,0 +1,17 @@
+{% extends "panel_base.html" %}
+{% block titulo %}Clientes{% endblock %}
+{% block miga %}Clientes{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Clientes con crédito</h1><p class="suave" style="margin:.25rem 0 0">Empresas que pagan a crédito. En la terminal aparecen al escribir su RUC.</p></div>
+  <div class="acciones"><form method="get"><input name="q" value="{{ q }}" placeholder="Buscar por RUC o razón social" style="width:18rem"></form>
+  {% if es_admin %}<a class="boton" href="{% url 'configuracion:nuevo_cliente' %}">Nuevo cliente</a>{% endif %}</div></div>
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Cliente</th><th>RUC</th><th class="numero">Límite</th><th class="numero">Deuda</th><th class="numero">Disponible</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for c in clientes %}
+  <tr><td><strong>{{ c.razonSocial }}</strong><br><span class="suave">{{ c.direccion|default:"" }}</span></td><td class="cifra">{{ c.ruc }}</td>
+    <td class="numero">S/ {{ c.limiteCredito|floatformat:2 }}</td><td class="numero">S/ {{ c.saldoPendiente|floatformat:2 }}</td>
+    <td class="numero"><strong>S/ {{ c.disponible|floatformat:2 }}</strong></td>
+    <td>{% if c.activo %}<span class="pastilla verde">Activo</span>{% else %}<span class="pastilla">Inactivo</span>{% endif %}</td>
+    {% if es_admin %}<td><a class="boton pequeno secundario" href="{% url 'configuracion:cliente' c.id %}">Editar</a></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="7" class="suave">No hay clientes con crédito.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

@@ -32,6 +32,8 @@ def requiere_sesion(vista):
         try:
             return vista(request, *args, **kwargs)
         except ErrorApi as error:
+            if error.estado == 403:
+                return render(request, "acceso/sin_permiso.html", {"motivo": str(error)}, status=403)
             if error.estado != 401:
                 raise
             request.session.flush()

@@ -1,0 +1,31 @@
+{% extends "panel_base.html" %}
+{% block titulo %}Activar terminal{% endblock %}
+{% block miga %}Activar esta terminal{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Activar este equipo como terminal</h1>
+  <p class="suave">Genera el código en <a href="{% url 'configuracion:terminales' %}">Terminales</a> y escríbelo aquí, en el navegador del equipo de la playa.</p></div></div>
+<div class="rejilla dos">
+  <div class="tarjeta blanca">
+    {% if terminal %}
+    <h2>Este equipo es la terminal {{ terminal.codigo }}</h2>
+    <p>{{ terminal.nombre }} · estación {{ terminal.estacion }}{% if terminal.isla %} · isla {{ terminal.isla }}{% endif %}</p>
+    <p class="ayuda">Los operadores ya pueden iniciar sesión aquí. Activarlo de nuevo con otro código lo reemplaza.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="accion" value="desvincular">
+      <button class="boton peligro" type="submit">Quitar la activación de este equipo</button></form>
+    {% else %}
+    <h2>Este equipo no es una terminal</h2>
+    <p class="ayuda">Mientras no se active, los operadores no pueden entrar desde aquí.</p>
+    {% endif %}
+  </div>
+  <form class="tarjeta blanca" method="post" novalidate>
+    {% csrf_token %}
+    <div class="campo">
+      <label for="id_codigo">Código de activación</label>
+      {{ formulario.codigo }}
+      {{ formulario.codigo.errors }}
+      <p class="ayuda">Vence a los 15 minutos y sirve una sola vez.</p>
+    </div>
+    <button class="boton" type="submit">Activar este equipo</button>
+  </form>
+</div>
+{% endblock %}

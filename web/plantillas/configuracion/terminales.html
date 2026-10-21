@@ -1,0 +1,33 @@
+{% extends "panel_base.html" %}
+{% block titulo %}Terminales{% endblock %}
+{% block miga %}Terminales{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Terminales</h1><p class="suave" style="margin:.25rem 0 0">Los equipos desde donde se vende. Un operador solo entra desde una terminal activada.</p></div>
+  {% if es_admin %}<a class="boton secundario" href="{% url 'acceso:activar_terminal' %}">Activar este equipo</a>{% endif %}</div>
+{% if codigo %}
+<div class="tarjeta" style="background:var(--azul-suave);border-color:#bfdbfe">
+  <h2 style="color:var(--azul)">Código de activación: <span class="cifra" style="font-size:1.6rem;letter-spacing:.08em">{{ codigo.codigo }}</span></h2>
+  <p style="margin:0">En el equipo de la terminal, entra como administrador, ve a <strong>Activar este equipo</strong> y escribe este código. Vence a las {{ codigo.venceEn|slice:"11:16" }} y sirve una sola vez. Generarlo desactivó la credencial anterior de esa terminal.</p>
+</div>
+{% endif %}
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Terminal</th><th>Isla</th><th>Estado</th><th>Ahora trabajando</th>{% if es_admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for t in terminales %}
+  <tr><td><strong>{{ t.codigo }}</strong> · {{ t.nombre }}</td><td>{{ t.islaCodigo|default:"Oficina" }}</td>
+    <td>{% if not t.activo %}<span class="pastilla">Inactiva</span>{% elif t.activada %}<span class="pastilla verde">Activada</span>{% else %}<span class="pastilla ambar">Sin activar</span>{% endif %}</td>
+    <td>{% if t.ocupante %}{{ t.ocupante.nombre }} <span class="suave">desde {{ t.ocupante.desde|slice:"11:16" }}</span>{% else %}—{% endif %}</td>
+    {% if es_admin %}<td class="acciones" style="flex-wrap:nowrap">
+      {% if t.activo %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="codigo"><input type="hidden" name="terminal" value="{{ t.id }}"><button class="boton pequeno" type="submit">{% if t.activada %}Nuevo código{% else %}Generar código{% endif %}</button></form>{% endif %}
+      {% if t.ocupante %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="sesion" value="{{ t.ocupante.sesionId }}"><button class="boton pequeno secundario" type="submit">Sacar al operador</button></form>{% endif %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="accion" value="estado"><input type="hidden" name="terminal" value="{{ t.id }}"><input type="hidden" name="nombre" value="{{ t.nombre }}"><input type="hidden" name="islaId" value="{{ t.islaId|default_if_none:'' }}"><input type="hidden" name="activo" value="{% if t.activo %}0{% else %}1{% endif %}"><button class="boton pequeno {% if t.activo %}peligro{% else %}secundario{% endif %}" type="submit">{% if t.activo %}Desactivar{% else %}Activar{% endif %}</button></form>
+    </td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5" class="suave">Esta estación aún no tiene terminales.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if es_admin %}
+<form class="tarjeta blanca" method="post" novalidate style="max-width:640px">
+  {% csrf_token %}<input type="hidden" name="accion" value="crear">
+  <h2>Registrar terminal</h2>
+  {% for campo in formulario %}<div class="campo">{{ campo.label_tag }}{{ campo }}{% if campo.help_text %}<p class="ayuda">{{ campo.help_text }}</p>{% endif %}{{ campo.errors }}</div>{% endfor %}
+  <button class="boton" type="submit">Registrar</button>
+</form>
+{% endif %}
+{% endblock %}

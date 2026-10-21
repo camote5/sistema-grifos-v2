@@ -9,7 +9,7 @@ La API se simula. Los decimales viajan como texto ("16.50") para no pasar por fl
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import SimpleTestCase
 
 from acceso.simulacion import ApiSimulada, con_sesion, respuesta_api
 
@@ -47,10 +47,10 @@ def api_de_tanques(extra: dict | None = None) -> ApiSimulada:
     })
 
 
-class ListadoDeProductosTests(TestCase):
+class ListadoDeProductosTests(SimpleTestCase):
 
     def test_el_cajero_ve_los_productos_con_su_precio_vigente(self):
-        con_sesion(self.client, "CAJERO")
+        con_sesion(self.client, "DUENO")
         with patch(API, api_de_productos()):
             respuesta = self.client.get("/inventario/productos/")
         self.assertContains(respuesta, "Gasohol 90")
@@ -73,7 +73,7 @@ class ListadoDeProductosTests(TestCase):
         self.assertEqual(api.parametros("GET", "/api/v1/productos"), {"soloActivos": "false"})
 
 
-class AltaYEdicionDeProductosTests(TestCase):
+class AltaYEdicionDeProductosTests(SimpleTestCase):
 
     def setUp(self):
         con_sesion(self.client, "ADMIN")
@@ -135,7 +135,7 @@ class AltaYEdicionDeProductosTests(TestCase):
             self.assertEqual(self.client.get("/inventario/productos/99/").status_code, 404)
 
     def test_el_cajero_no_cambia_precios(self):
-        con_sesion(self.client, "CAJERO")
+        con_sesion(self.client, "DUENO")
         api = api_de_productos()
         with patch(API, api):
             respuesta = self.client.post("/inventario/productos/3/precio/", {"precio": "1.00"})
@@ -143,7 +143,7 @@ class AltaYEdicionDeProductosTests(TestCase):
         self.assertEqual(api.enviado("PUT", "/api/v1/productos/3/precio"), "no se llamó")
 
 
-class TanquesTests(TestCase):
+class TanquesTests(SimpleTestCase):
 
     def setUp(self):
         con_sesion(self.client, "ADMIN")
@@ -168,8 +168,9 @@ class TanquesTests(TestCase):
                 "codigo": "TQ-01", "producto": "3", "capacidad": "10000", "nivel_minimo": "2000.5",
                 "nivel_critico": "1000"})
         self.assertRedirects(respuesta, "/inventario/tanques/", fetch_redirect_response=False)
+        # El tanque se registra en la estación elegida en el panel (v2).
         self.assertEqual(api.enviado("POST", "/api/v1/tanques"), {
-            "codigo": "TQ-01", "productoId": 3, "capacidadGal": "10000", "nivelMinimoGal": "2000.5",
+            "estacionId": 1, "codigo": "TQ-01", "productoId": 3, "capacidadGal": "10000", "nivelMinimoGal": "2000.5",
             "nivelCriticoGal": "1000"})
 
     def test_la_regla_de_niveles_de_la_api_se_muestra_en_pantalla(self):
@@ -201,7 +202,7 @@ class TanquesTests(TestCase):
                          {"nivelMinimoGal": "2500", "nivelCriticoGal": "1200", "activo": True})
 
     def test_el_cajero_ve_los_tanques_pero_no_los_edita(self):
-        con_sesion(self.client, "CAJERO")
+        con_sesion(self.client, "DUENO")
         with patch(API, api_de_tanques()):
             listado = self.client.get("/inventario/tanques/")
             edicion = self.client.get("/inventario/tanques/7/")
@@ -209,7 +210,7 @@ class TanquesTests(TestCase):
         self.assertEqual(edicion.status_code, 403)
 
 
-class DecimalesDeLaApiTests(TestCase):
+class DecimalesDeLaApiTests(SimpleTestCase):
     """La API manda números JSON; el panel los lee como Decimal, nunca como float."""
 
     def test_los_precios_llegan_como_decimal(self):

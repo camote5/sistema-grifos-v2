@@ -1,5 +1,6 @@
 """
-Pantallas de inventario del panel: islas (GRIFO-34), productos y tanques (GRIFO-28).
+Pantallas de inventario del panel: islas (GRIFO-34), productos y tanques (GRIFO-28), de la
+estación elegida en el panel (v2).
 
 Todo se lee de la API y cada cambio se envía a la API, que valida las reglas (códigos
 únicos, manguera de 1 a 8, tanque activo, crítico < mínimo < capacidad). Si la API
@@ -13,12 +14,11 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from acceso.cliente_api import ErrorApi
-from acceso.decoradores import requiere_rol, requiere_sesion
+from acceso.decoradores import requiere_rol
 
 from . import cliente_api
 from .forms import (IslaForm, MangueraForm, PrecioForm, ProductoEdicionForm, ProductoForm, SurtidorForm,
                     TanqueEdicionForm, TanqueForm)
-from .models import tanques_para_elegir
 
 
 def _pasar_errores_al_formulario(formulario, error: ErrorApi, campo_conflicto: str | None = None,
@@ -45,12 +45,12 @@ def _pantalla(request: HttpRequest, estado: int = 200, **formularios) -> HttpRes
         "error_en": formularios.get("error_en"),
         "form_con_error": formularios.get("form_con_error"),
         "form_surtidor": SurtidorForm(),
-        "form_manguera": MangueraForm(tanques=tanques_para_elegir()) if request.session.get("rol") == "ADMIN" else None,
+        "form_manguera": MangueraForm(tanques=cliente_api.tanques_para_elegir(request)) if request.session.get("rol") == "ADMIN" else None,
     }
     return render(request, "inventario/islas.html", contexto, status=estado)
 
 
-@requiere_sesion
+@requiere_rol("ADMIN", "DUENO")
 def lista_islas(request: HttpRequest) -> HttpResponse:
     return _pantalla(request)
 
@@ -122,7 +122,7 @@ def cambiar_estado_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int
 @require_POST
 @requiere_rol("ADMIN")
 def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int) -> HttpResponse:
-    formulario = MangueraForm(request.POST, tanques=tanques_para_elegir())
+    formulario = MangueraForm(request.POST, tanques=cliente_api.tanques_para_elegir(request))
     if formulario.is_valid():
         try:
             cliente_api.agregar_manguera(request, isla_id, surtidor_id, formulario.cleaned_data["numero"],
@@ -167,7 +167,7 @@ def _con_fechas(precio: dict) -> dict:
     return precio
 
 
-@requiere_sesion
+@requiere_rol("ADMIN", "DUENO")
 def lista_productos(request: HttpRequest) -> HttpResponse:
     tipo = request.GET.get("tipo")
     tipo = tipo if tipo in TIPOS_VALIDOS else None
@@ -211,7 +211,7 @@ def _detalle_producto(request: HttpRequest, producto_id: int, estado: int = 200,
     return render(request, "inventario/producto_detalle.html", contexto, status=estado)
 
 
-@requiere_sesion
+@requiere_rol("ADMIN", "DUENO")
 def detalle_producto(request: HttpRequest, producto_id: int) -> HttpResponse:
     return _detalle_producto(request, producto_id)
 
@@ -263,7 +263,7 @@ def _combustibles(request: HttpRequest) -> list[tuple[int, str]]:
             for p in cliente_api.listar_productos(request, "COMBUSTIBLE", solo_activos=True)]
 
 
-@requiere_sesion
+@requiere_rol("ADMIN", "DUENO")
 def lista_tanques(request: HttpRequest) -> HttpResponse:
     return render(request, "inventario/tanques.html", {"tanques": cliente_api.listar_tanques(request)})
 

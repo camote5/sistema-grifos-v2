@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Caja entregada{% endblock %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso">
+    {% include "comun/marca.html" with subtitulo="Terminal de ventas" %}
+    <h2>Caja entregada</h2>
+    <p>Entregaste <strong class="cifra">S/ {{ caja.efectivoDeclarado|floatformat:2 }}</strong>. El sistema esperaba
+      <strong class="cifra">S/ {{ caja.efectivoEsperado|floatformat:2 }}</strong>. El administrador revisará y cerrará la caja.</p>
+    <form method="post" action="{% url 'acceso:cerrar_sesion' %}">
+      {% csrf_token %}
+      <button class="boton ancho" type="submit">Cerrar sesión</button>
+    </form>
+  </div>
+</main>
+{% endblock %}

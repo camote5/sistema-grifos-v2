@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Sin terminal{% endblock %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso">
+    {% include "comun/marca.html" %}
+    <h2>Este equipo no es una terminal</h2>
+    <p class="suave">Para vender, inicia sesión desde un equipo activado como terminal de playa.</p>
+    <a class="boton secundario" href="{% url 'inicio' %}">Volver</a>
+  </div>
+</main>
+{% endblock %}

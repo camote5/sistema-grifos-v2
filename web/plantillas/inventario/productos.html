@@ -1,8 +1,9 @@
-{% extends "base.html" %}
-{% block titulo %}Productos{% endblock %}
+{% extends "panel_base.html" %}
+{% block titulo %}Combustibles{% endblock %}
+{% block miga %}Combustibles y precios{% endblock %}
 {% block contenido %}
 <div class="cabecera-pagina">
-  <h1>Productos</h1>
+  <h1>Combustibles y precios</h1>
   {% if es_admin %}<a class="boton" href="{% url 'inventario:nuevo_producto' %}">Nuevo producto</a>{% endif %}
 </div>
 <form class="filtros" method="get">

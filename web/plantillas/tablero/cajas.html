@@ -1,0 +1,27 @@
+{% extends "panel_base.html" %}
+{% load formato %}
+{% block titulo %}Turnos y cajas{% endblock %}
+{% block miga %}Turnos y cajas{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Turnos y cajas</h1><p class="suave" style="margin:.25rem 0 0">Cada operador cuadra su propia caja. Las entregadas esperan tu conteo y cierre.</p></div>
+  <div class="acciones">
+    {% for clave, nombre in estados.items %}<a class="boton pequeno {% if clave != estado %}secundario{% endif %}" href="?estado={{ clave }}">{{ nombre }}</a>{% endfor %}
+    {% if estado == "CERRADO" %}<form class="acciones" method="get"><input type="hidden" name="estado" value="CERRADO"><input type="date" name="fecha" value="{{ fecha }}" onchange="this.form.submit()" style="width:auto"></form>{% endif %}
+  </div></div>
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Caja</th><th>Operador</th><th>Turno</th><th>Abierta</th><th class="numero">Ventas</th><th class="numero">Total</th><th class="numero">Efectivo esperado</th><th class="numero">Declarado</th><th class="numero">Contado</th><th class="numero">Diferencia</th><th></th></tr></thead>
+  <tbody>
+  {% for c in cajas %}
+  <tr><td class="cifra">#{{ c.id }}</td><td><strong>{{ c.operadorNombre }}</strong><br><span class="suave">{% for t in c.terminales %}{{ t.codigo }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></td>
+    <td>{{ c.turno }}</td><td class="cifra">{{ c.fecha|fecha|slice:":5" }} {{ c.abiertoEn|hora }}</td>
+    <td class="numero">{{ c.resumen.ventas }}</td><td class="numero">S/ {{ c.resumen.total|floatformat:2 }}</td>
+    <td class="numero">S/ {{ c.efectivoEsperado|floatformat:2 }}</td>
+    <td class="numero">{% if c.efectivoDeclarado != None %}S/ {{ c.efectivoDeclarado|floatformat:2 }}{% else %}—{% endif %}</td>
+    <td class="numero">{% if c.efectivoContado != None %}S/ {{ c.efectivoContado|floatformat:2 }}{% else %}—{% endif %}</td>
+    <td class="numero">{% if c.diferencia != None %}<strong class="{% if c.diferencia < 0 %}baja{% elif c.diferencia > 0 %}sube{% endif %}">{{ c.diferencia|floatformat:2 }}</strong>{% else %}—{% endif %}</td>
+    <td><a class="boton pequeno {% if c.estado == 'ENTREGADO' and es_admin %}{% else %}secundario{% endif %}" href="{% url 'tablero:caja' c.id %}">{% if c.estado == 'ENTREGADO' and es_admin %}Contar y cerrar{% else %}Ver{% endif %}</a></td></tr>
+  {% empty %}
+  <tr><td colspan="11" class="suave">No hay cajas con este filtro.</td></tr>
+  {% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

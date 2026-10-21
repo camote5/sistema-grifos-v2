@@ -1,5 +1,5 @@
 """
-Cliente de la API para todo el panel (GRIFO-20).
+Cliente de la API para todo el panel (GRIFO-20, v2).
 
 Una sola función, llamar(), agrega el token de la sesión, pone timeout y traduce
 las respuestas de error (RFC 9457) a excepciones. Los cliente_api.py de las demás
@@ -53,6 +53,29 @@ def llamar(request: HttpRequest | None, metodo: str, ruta: str, **kwargs) -> dic
     return respuesta.json(parse_float=Decimal) if respuesta.content else {}
 
 
-def iniciar_sesion(username: str, password: str) -> dict:
-    """POST /api/v1/auth/login. Devuelve token, expiraEnSegundos y usuario (con su rol)."""
-    return llamar(None, "POST", "/api/v1/auth/login", json={"username": username, "password": password})
+def iniciar_sesion(username: str, password: str, terminal: str | None = None) -> dict:
+    """
+    POST /api/v1/auth/login. Devuelve token, expiraEnSegundos, usuario (con su rol y nombre) y
+    la terminal si se envió su credencial.
+    """
+    cuerpo = {"username": username, "password": password}
+    if terminal:
+        cuerpo["terminal"] = terminal
+    return llamar(None, "POST", "/api/v1/auth/login", json=cuerpo)
+
+
+def cerrar_sesion(request: HttpRequest) -> None:
+    """POST /api/v1/auth/salir: la API registra la salida de la terminal."""
+    llamar(request, "POST", "/api/v1/auth/salir")
+
+
+def activar_terminal(request: HttpRequest, codigo: str) -> dict:
+    return llamar(request, "POST", "/api/v1/terminales/activar", json={"codigo": codigo})
+
+
+def cambiar_clave(request: HttpRequest, actual: str, nueva: str) -> None:
+    llamar(request, "POST", "/api/v1/auth/clave", json={"actual": actual, "nueva": nueva})
+
+
+def estaciones(request: HttpRequest) -> list:
+    return llamar(request, "GET", "/api/v1/estaciones", params={"soloActivas": "true"})

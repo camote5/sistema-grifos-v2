@@ -1,18 +1,13 @@
 """
 Runner de pruebas del panel.
 
-Django normalmente crea una base de pruebas vacía y aplica sus migraciones.
-Aquí no sirve: el modelo del negocio lo crean las migraciones de
-datos/migraciones (GRIFO-12) y los modelos son managed = False, así que una
-base recién creada por Django no tendría ninguna tabla del negocio.
-
-Este runner usa la base ya configurada (la de datos/docker-compose.yml en local,
-la del servicio de Postgres en CI). Las pruebas del panel son de solo lectura.
+El panel no tiene base de datos (DATABASES = {}): todo lo pide a la API, que en las pruebas se
+simula con acceso/simulacion.py. Este runner evita que Django intente crear una base de pruebas.
 """
 from django.test.runner import DiscoverRunner
 
 
-class BaseCompartidaRunner(DiscoverRunner):
+class SinBaseRunner(DiscoverRunner):
     def setup_databases(self, **kwargs):
         return []
 

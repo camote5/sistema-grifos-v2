@@ -169,6 +169,19 @@ class CajaControllerTest {
     }
 
     @Test
+    void lasCajasSeFiltranPorFechaEstadoYEstacion() throws Exception {
+        int caja = idDe(abrir(operador, "0"));
+        String hoy = java.time.LocalDate.now(pe.edu.tecsup.grifo.comun.Fechas.ZONA).toString();
+        mvc.perform(get(BASE).param("fecha", hoy).param("estado", "ABIERTO")
+                        .param("estacionId", String.valueOf(e.estacion)).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + caja + ")]").exists());
+        mvc.perform(get(BASE).param("fecha", "2020-01-01").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + caja + ")]").isEmpty());
+    }
+
+    @Test
     void elDuenoNoAbreCajasPorqueNoTrabajaEnUnaTerminal() throws Exception {
         abrir(Escenario.entrar(mvc, "v.dueno"), "100.00").andExpect(status().isForbidden());
     }

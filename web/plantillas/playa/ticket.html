@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Ticket {{ comprobante.numeroCompleto }}{% endblock %}
+{% block cuerpo %}
+<div class="ticket">
+  {% if empresa %}
+  <h1>{{ empresa.nombreComercial|default:empresa.razonSocial }}</h1>
+  <div class="centro">{{ empresa.razonSocial }}<br>RUC {{ empresa.ruc }}<br>{{ empresa.direccionFiscal }}</div>
+  {% endif %}
+  <hr>
+  <div class="centro"><strong>{% if comprobante.tipoDescripcion == "FACTURA" %}FACTURA{% else %}BOLETA DE VENTA{% endif %} ELECTRÓNICA</strong><br>{{ comprobante.numeroCompleto }}</div>
+  <hr>
+  Fecha: {{ venta.fechaHora|slice:":10" }} {{ venta.fechaHora|slice:"11:19" }}<br>
+  Estación: {{ venta.estacionCodigo }} · Terminal {{ venta.terminalCodigo }}<br>
+  Atendió: {{ venta.operadorNombre }}<br>
+  {% if comprobante.clienteNumeroDocumento %}{{ comprobante.clienteTipoDocumento }}: {{ comprobante.clienteNumeroDocumento }}<br>{{ comprobante.clienteNombre }}<br>{% endif %}
+  <hr>
+  <table>
+    {% for item in venta.items %}
+    <tr><td colspan="2">{{ item.producto }}</td></tr>
+    <tr><td>{{ item.galones }} gal x S/ {{ item.precioUnitario }}</td><td style="text-align:right">{{ item.importe }}</td></tr>
+    {% endfor %}
+  </table>
+  <hr>
+  <table>
+    <tr><td>Op. gravada</td><td style="text-align:right">S/ {{ venta.gravada }}</td></tr>
+    <tr><td>IGV 18%</td><td style="text-align:right">S/ {{ venta.igv }}</td></tr>
+    <tr><td><strong>TOTAL</strong></td><td style="text-align:right"><strong>S/ {{ venta.total }}</strong></td></tr>
+    {% for pago in venta.pagos %}<tr><td>{{ pago.medio|title }}</td><td style="text-align:right">S/ {{ pago.monto }}</td></tr>{% endfor %}
+  </table>
+  <hr>
+  {% if qr %}
+  <div class="qr">{{ qr|safe }}</div>
+  <div class="centro">Hash: {{ comprobante.hash }}</div>
+  <div class="centro">Representación impresa del comprobante electrónico.</div>
+  {% else %}
+  <div class="centro"><strong>Comprobante en envío a SUNAT ({{ comprobante.estado|lower }}).</strong><br>Se podrá reimprimir con su código QR cuando sea aceptado.</div>
+  {% endif %}
+  {% if venta.estado == "ANULADA" %}<hr><div class="centro"><strong>VENTA ANULADA</strong></div>{% endif %}
+  <hr>
+  <div class="centro">¡Gracias por su compra!</div>
+  <div class="acciones no-imprimir" style="justify-content:center;margin-top:1rem">
+    <button class="boton" onclick="window.print()">Imprimir</button>
+  </div>
+</div>
+<script>window.addEventListener("load", function () { if (location.search.indexOf("imprimir") >= 0) window.print(); });</script>
+{% endblock %}

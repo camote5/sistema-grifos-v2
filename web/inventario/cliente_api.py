@@ -6,12 +6,19 @@ from django.http import HttpRequest
 from acceso.cliente_api import llamar
 
 
+def _estacion(request: HttpRequest) -> int | None:
+    """La estación elegida en el panel (v2): las islas y los tanques son de una estación."""
+    return request.session.get("estacion_id")
+
+
 def listar_islas(request: HttpRequest) -> list[dict]:
-    return llamar(request, "GET", "/api/v1/islas")
+    estacion = _estacion(request)
+    return llamar(request, "GET", "/api/v1/islas", params={"estacionId": estacion} if estacion else None)
 
 
 def crear_isla(request: HttpRequest, codigo: str, nombre: str) -> dict:
-    return llamar(request, "POST", "/api/v1/islas", json={"codigo": codigo, "nombre": nombre})
+    return llamar(request, "POST", "/api/v1/islas",
+                  json={"estacionId": _estacion(request), "codigo": codigo, "nombre": nombre})
 
 
 def actualizar_isla(request: HttpRequest, isla_id: int, nombre: str, activo: bool) -> dict:
@@ -74,7 +81,13 @@ def cambiar_precio(request: HttpRequest, producto_id: int, precio: Decimal) -> d
 
 
 def listar_tanques(request: HttpRequest) -> list[dict]:
-    return llamar(request, "GET", "/api/v1/tanques")
+    estacion = _estacion(request)
+    return llamar(request, "GET", "/api/v1/tanques", params={"estacionId": estacion} if estacion else None)
+
+
+def tanques_para_elegir(request: HttpRequest) -> list[tuple[int, str]]:
+    """Tanques activos de la estación como opciones: [(id, "TQ-01 · Gasohol 90"), ...]."""
+    return [(t["id"], f"{t['codigo']} · {t['productoNombre']}") for t in listar_tanques(request) if t["activo"]]
 
 
 def buscar_tanque(request: HttpRequest, tanque_id: int) -> dict:
@@ -84,7 +97,7 @@ def buscar_tanque(request: HttpRequest, tanque_id: int) -> dict:
 def crear_tanque(request: HttpRequest, codigo: str, producto_id: int, capacidad: Decimal, minimo: Decimal,
                  critico: Decimal) -> dict:
     return llamar(request, "POST", "/api/v1/tanques", json={
-        "codigo": codigo, "productoId": producto_id, "capacidadGal": _numero(capacidad),
+        "estacionId": _estacion(request), "codigo": codigo, "productoId": producto_id, "capacidadGal": _numero(capacidad),
         "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico)})
 
 

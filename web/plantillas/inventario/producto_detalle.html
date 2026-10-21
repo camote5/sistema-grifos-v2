@@ -1,5 +1,6 @@
-{% extends "base.html" %}
+{% extends "panel_base.html" %}
 {% block titulo %}{{ producto.nombre }}{% endblock %}
+{% block miga %}{{ producto.nombre }}{% endblock %}
 {% block contenido %}
 <p class="miga"><a href="{% url 'inventario:lista_productos' %}">Productos</a> › {{ producto.codigo }}</p>
 <div class="cabecera-pagina">

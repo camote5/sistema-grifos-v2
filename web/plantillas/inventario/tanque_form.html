@@ -1,5 +1,6 @@
-{% extends "base.html" %}
+{% extends "panel_base.html" %}
 {% block titulo %}{% if tanque %}Tanque {{ tanque.codigo }}{% else %}Nuevo tanque{% endif %}{% endblock %}
+{% block miga %}{% if tanque %}Tanque {{ tanque.codigo }}{% else %}Nuevo tanque{% endif %}{% endblock %}
 {% block contenido %}
 <p class="miga"><a href="{% url 'inventario:lista_tanques' %}">Tanques</a> › {% if tanque %}{{ tanque.codigo }}{% else %}Nuevo{% endif %}</p>
 <div class="tarjeta">

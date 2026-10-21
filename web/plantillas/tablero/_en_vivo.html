@@ -1,0 +1,80 @@
+{% load l10n %}
+{% if vivo.alertas %}
+<div class="tarjeta" style="background:var(--rojo-suave);border-color:#fecaca">
+  <h3 style="color:var(--rojo);margin-bottom:.4rem">{{ vivo.alertas|length }} alerta{{ vivo.alertas|length|pluralize }}</h3>
+  <ul style="margin:0;padding-left:1.1rem">{% for alerta in vivo.alertas %}<li>{{ alerta }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<div class="rejilla cuatro">
+  <div class="kpi"><span class="titulo-seccion">Ingresos de hoy</span>
+    <div class="valor cifra">S/ {{ vivo.hoy.total|floatformat:"2g" }}</div>
+    <span class="detalle">{% if vivo.hoy.variacion != None %}<span class="{% if vivo.hoy.variacion >= 0 %}sube{% else %}baja{% endif %}">{% if vivo.hoy.variacion >= 0 %}↑{% else %}↓{% endif %} {{ vivo.hoy.variacion|floatformat:1 }} %</span> vs. ayer a esta hora{% else %}Sin ventas ayer a esta hora{% endif %}</span></div>
+  <div class="kpi"><span class="titulo-seccion">Volumen despachado</span>
+    <div class="valor cifra">{{ vivo.hoy.galones|floatformat:"2g" }} gal</div>
+    <span class="detalle">{{ vivo.hoy.ventas }} venta{{ vivo.hoy.ventas|pluralize }} hoy</span></div>
+  <div class="kpi"><span class="titulo-seccion">Islas activas</span>
+    <div class="valor cifra">{{ islas_operativas }} / {{ vivo.islas|length }}</div>
+    <span class="detalle">{% for isla in vivo.islas %}{{ isla.codigo }}: {{ isla.surtidoresOperativos }}/{{ isla.surtidores }} surtidores{% if not forloop.last %} · {% endif %}{% endfor %}</span></div>
+  <div class="kpi"><span class="titulo-seccion">Personal en turno</span>
+    <div class="valor cifra">{{ vivo.cajasAbiertas|length }}</div>
+    <span class="detalle">{{ vivo.cajasPorCerrar }} caja{{ vivo.cajasPorCerrar|pluralize }} por cerrar</span></div>
+</div>
+
+<div class="rejilla" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="tarjeta blanca">
+    <div class="encabezado"><h2>Niveles de combustible</h2><span class="suave cifra">{{ stock|floatformat:"0g" }} / {{ capacidad|floatformat:"0g" }} gal</span></div>
+    <div class="rejilla" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">
+      {% for tanque in tanques %}
+      <div class="nivel tarjeta" style="{% if tanque.nivel == 'CRITICO' %}border-color:#fca5a5{% endif %}">
+        <div class="encabezado"><span><span class="punto color-{{ tanque.color }}"></span> <strong>{{ tanque.tanque }}</strong></span>
+          <span class="porcentaje cifra {% if tanque.nivel == 'CRITICO' %}baja{% endif %}">{{ tanque.porcentaje|floatformat:0 }}%</span></div>
+        <p class="suave" style="margin:.2rem 0 .5rem">{{ tanque.producto }}</p>
+        <div class="barra"><span class="fondo-{{ tanque.color }}" style="width:{{ tanque.porcentaje_barra|unlocalize }}%"></span></div>
+        <p class="suave cifra" style="font-size:.82rem">{{ tanque.stockGal|floatformat:"0g" }} / {{ tanque.capacidadGal|floatformat:"0g" }} gal</p>
+        {% if tanque.precio %}
+        <form method="post" action="{% url 'tablero:cambiar_precio' tanque.precio.id %}" class="acciones" style="flex-wrap:nowrap">
+          {% csrf_token %}
+          <input name="precio" value="{{ tanque.precio.precioVigente|unlocalize }}" inputmode="decimal" aria-label="Precio por galón de {{ tanque.producto }}" style="font-weight:600">
+          <button class="boton pequeno secundario" type="submit" title="Guardar precio">✓</button>
+        </form>
+        <p class="titulo-seccion" style="margin:.35rem 0 0;font-size:.62rem">Precio por galón</p>
+        {% endif %}
+      </div>
+      {% empty %}
+      <p class="suave">Esta estación aún no tiene tanques.</p>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="tarjeta blanca">
+    <h2>Ventas por medio de pago</h2>
+    <div class="cifra" style="font-size:1.9rem;font-weight:500">S/ {{ vivo.hoy.total|floatformat:"2g" }}</div>
+    <p class="suave" style="margin:.1rem 0 1rem">{{ vivo.hoy.ventas }} transaccion{{ vivo.hoy.ventas|pluralize:"es" }} hoy</p>
+    <div style="display:flex;gap:4px;height:12px;margin-bottom:1rem">
+      {% for r in reparto %}{% if r.porcentaje %}<span class="fondo-{{ r.color }}" style="flex:{{ r.porcentaje|unlocalize }};border-radius:3px"></span>{% endif %}{% endfor %}
+    </div>
+    {% for r in reparto %}
+    <div class="encabezado" style="font-size:.9rem;margin-bottom:.35rem"><span><span class="punto color-{{ r.color }}"></span> {{ r.medio }}</span>
+      <span class="cifra"><strong>S/ {{ r.monto|floatformat:"2g" }}</strong> <span class="suave">{{ r.porcentaje }}%</span></span></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="tabla">
+  <div class="encabezado" style="padding:1rem 1.25rem"><h2 style="margin:0">Auditoría de transacciones <span class="pastilla verde" style="margin-left:.5rem"><span class="punto"></span> En tiempo real</span></h2>
+    <a class="boton secundario pequeno" href="{% url 'tablero:comprobantes' %}">Ver todas</a></div>
+  <div class="tabla-desplazable"><table>
+    <thead><tr><th>Hora</th><th>Isla</th><th>Despachador</th><th>Combustible</th><th class="numero">Monto S/</th><th>Medio de pago</th><th>Comprobante</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for v in vivo.ultimasVentas %}
+      <tr><td class="cifra">{{ v.fechaHora|slice:"11:19" }}</td><td>{{ v.isla }}</td><td>{{ v.operador }}</td>
+        <td><span class="punto color-{% for nombre, color in colores.items %}{% if nombre == v.productos %}{{ color }}{% endif %}{% endfor %}"></span> <strong>{{ v.productos }}</strong></td>
+        <td class="numero"><strong>{{ v.total|floatformat:2 }}</strong></td>
+        <td>{% if v.medioPago == "EFECTIVO" %}Efectivo{% elif v.medioPago == "TARJETA" %}Tarjeta{% elif v.medioPago == "BILLETERA" %}Billetera digital{% elif v.medioPago == "CREDITO" %}Crédito{% else %}Mixto{% endif %}</td>
+        <td class="cifra">{{ v.comprobante|default:"—" }}</td>
+        <td>{% if v.estado == "ANULADA" %}<span class="pastilla roja">Anulada</span>{% elif v.estadoComprobante == "ACEPTADO" or v.estadoComprobante == "OBSERVADO" %}<span class="pastilla oscura">Completada</span>{% else %}<span class="pastilla ambar">En envío</span>{% endif %}</td></tr>
+    {% empty %}
+      <tr><td colspan="8" class="suave">Aún no hay ventas en esta estación.</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+<div class="pie-actualizacion"><span>Última actualización: {{ vivo.actualizadoEn|slice:"11:19" }} · Se actualiza cada 10 s</span><span>Hora local · Lima (GMT-5)</span></div>

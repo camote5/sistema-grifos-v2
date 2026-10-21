@@ -1,26 +1,37 @@
 {% extends "base.html" %}
 {% block titulo %}Iniciar sesión{% endblock %}
-{% block contenido %}
-<div class="acceso">
-  <div class="marca-grande">Grifo<span>·</span>Panel</div>
-  <div class="tarjeta">
-    <h1>Iniciar sesión</h1>
-    {% for error in formulario.non_field_errors %}
-    <div class="mensaje error" role="alert">{{ error }}</div>
-    {% endfor %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso">
+    {% include "comun/marca.html" with subtitulo="Sistema de grifos" %}
+    {% include "comun/mensajes.html" %}
+    {% if terminal %}
+    <div class="terminal-detectada">
+      <span class="punto"></span>
+      Terminal {{ terminal.codigo }} · {{ terminal.nombre }}{% if terminal.isla %} · isla {{ terminal.isla }}{% endif %}
+    </div>
+    {% endif %}
     <form method="post" novalidate>
       {% csrf_token %}
       <input type="hidden" name="siguiente" value="{{ siguiente }}">
-      {% for campo in formulario %}
+      {% if formulario.non_field_errors %}
+      <div class="mensaje error" role="alert">{{ formulario.non_field_errors.0 }}</div>
+      {% endif %}
       <div class="campo">
-        <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-        {{ campo }}
-        {% for error in campo.errors %}<p class="error">{{ error }}</p>{% endfor %}
+        <label for="id_username">Usuario</label>
+        {{ formulario.username }}
+        {{ formulario.username.errors }}
       </div>
-      {% endfor %}
-      <button class="boton" type="submit">Entrar</button>
+      <div class="campo">
+        <label for="id_password">Contraseña</label>
+        {{ formulario.password }}
+        {{ formulario.password.errors }}
+      </div>
+      <button class="boton ancho" type="submit">Ingresar</button>
     </form>
+    {% if not terminal %}
+    <p class="ayuda" style="margin-bottom:0">Los operadores entran desde una terminal de playa activada.</p>
+    {% endif %}
   </div>
-  <p class="ayuda">Para administradores y cajeros. Los playeros usan la app móvil.</p>
-</div>
+</main>
 {% endblock %}

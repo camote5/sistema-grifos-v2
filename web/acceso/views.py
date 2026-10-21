@@ -1,4 +1,10 @@
-"""Inicio y cierre de sesión del panel (GRIFO-20). La API valida las credenciales."""
+"""
+Inicio y cierre de sesión del panel (GRIFO-20, v2). La API valida las credenciales.
+
+Si el navegador es una terminal activada, su credencial viaja con el inicio de sesión: así el
+operador puede entrar y la API registra en qué terminal trabaja. El operador va a la terminal de
+playa; el administrador y el dueño, al panel.
+"""
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
@@ -6,12 +12,12 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import cliente_api
+from . import cliente_api, terminal_local
 from .cliente_api import ApiNoDisponible, ErrorApi
-from .forms import InicioSesionForm
+from .decoradores import requiere_rol, requiere_sesion
+from .forms import ActivarTerminalForm, CambiarClaveForm, InicioSesionForm
 
-# El playero trabaja en la isla con la app móvil; el panel es del administrador y del cajero.
-ROLES_DEL_PANEL = {"ADMIN", "CAJERO"}
+ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
 
 
 def _destino_seguro(request: HttpRequest) -> str:
@@ -26,14 +32,26 @@ def _destino_seguro(request: HttpRequest) -> str:
 def iniciar_sesion(request: HttpRequest) -> HttpResponse:
     if request.session.get("token"):
         return redirect("inicio")
+    terminal = terminal_local.leer(request)
     formulario = InicioSesionForm(request.POST or None)
+    quitar_terminal = False
     if request.method == "POST" and formulario.is_valid():
         try:
             respuesta = cliente_api.iniciar_sesion(formulario.cleaned_data["username"],
-                                                   formulario.cleaned_data["password"])
+                                                   formulario.cleaned_data["password"],
+                                                   terminal["credencial"] if terminal else None)
         except ErrorApi as error:
             if error.estado == 401:
                 formulario.add_error(None, "Usuario o contraseña incorrectos.")
+            elif error.estado == 403 and terminal and "terminal activa" in str(error):
+                # La credencial ya no vale (terminal desactivada o reactivada en otro equipo).
+                quitar_terminal = True
+                terminal = None
+                formulario.add_error(None, "La activación de este equipo ya no es válida. Pide al "
+                                           "administrador que lo vuelva a activar.")
+            elif error.estado == 403:
+                formulario.add_error(None, "Los operadores entran desde una terminal activada. Este "
+                                           "equipo no lo está: pide al administrador que lo active.")
             else:
                 formulario.add_error(None, str(error))
         except ApiNoDisponible:
@@ -41,22 +59,83 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
         else:
             usuario = respuesta["usuario"]
             if usuario["rol"] not in ROLES_DEL_PANEL:
-                formulario.add_error(None, "El panel es para administradores y cajeros. "
-                                           "Los playeros usan la app móvil.")
+                formulario.add_error(None, "Esta cuenta no usa el panel.")
             else:
                 request.session.cycle_key()
                 request.session["token"] = respuesta["token"]
                 request.session["username"] = usuario["username"]
+                request.session["nombre"] = usuario.get("nombre") or usuario["username"]
                 request.session["rol"] = usuario["rol"]
+                request.session["terminal"] = respuesta.get("terminal")
+                if usuario["rol"] in {"ADMIN", "DUENO"}:
+                    _cargar_estaciones(request)
                 # La sesión del panel vence junto con el token de la API (8 horas).
                 request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
                 return redirect(_destino_seguro(request))
-    return render(request, "acceso/inicio_sesion.html",
-                  {"formulario": formulario, "siguiente": request.GET.get("siguiente", "")})
+    pagina = render(request, "acceso/inicio_sesion.html",
+                    {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal})
+    if quitar_terminal:
+        terminal_local.borrar(pagina)
+    return pagina
+
+
+def _cargar_estaciones(request: HttpRequest) -> None:
+    """Las estaciones para el selector del panel; por defecto, la primera."""
+    try:
+        lista = cliente_api.estaciones(request)
+    except (ErrorApi, ApiNoDisponible):
+        lista = []
+    request.session["estaciones"] = [{"id": e["id"], "codigo": e["codigo"], "nombre": e["nombre"]} for e in lista]
+    ids = [e["id"] for e in lista]
+    if request.session.get("estacion_id") not in ids:
+        request.session["estacion_id"] = ids[0] if ids else None
 
 
 @require_POST
 def cerrar_sesion(request: HttpRequest) -> HttpResponse:
+    if request.session.get("token"):
+        try:
+            cliente_api.cerrar_sesion(request)
+        except (ErrorApi, ApiNoDisponible):
+            pass  # igual se cierra la sesión del panel; el token vence solo
     request.session.flush()
     messages.success(request, "Cerraste sesión.")
     return redirect("acceso:iniciar_sesion")
+
+
+@requiere_rol("ADMIN")
+def activar_terminal(request: HttpRequest) -> HttpResponse:
+    """El administrador activa este navegador como terminal con el código que generó."""
+    formulario = ActivarTerminalForm(request.POST or None)
+    if request.method == "POST" and request.POST.get("accion") == "desvincular":
+        respuesta = redirect("acceso:activar_terminal")
+        terminal_local.borrar(respuesta)
+        messages.success(request, "Este equipo ya no es una terminal.")
+        return respuesta
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            activacion = cliente_api.activar_terminal(request, formulario.cleaned_data["codigo"])
+        except ErrorApi as error:
+            formulario.add_error("codigo", str(error))
+        else:
+            respuesta = redirect("acceso:activar_terminal")
+            terminal_local.guardar(respuesta, activacion)
+            messages.success(request, f"Este equipo quedó activado como la terminal "
+                                      f"{activacion['terminal']['codigo']}. Cierra sesión para que entre el operador.")
+            return respuesta
+    return render(request, "acceso/terminal.html",
+                  {"formulario": formulario, "terminal": terminal_local.leer(request)})
+
+
+@requiere_sesion
+def cambiar_clave(request: HttpRequest) -> HttpResponse:
+    formulario = CambiarClaveForm(request.POST or None)
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            cliente_api.cambiar_clave(request, formulario.cleaned_data["actual"], formulario.cleaned_data["nueva"])
+        except ErrorApi as error:
+            formulario.add_error("actual" if "actual" in str(error) else "nueva", str(error))
+        else:
+            messages.success(request, "Tu contraseña se cambió.")
+            return redirect("inicio")
+    return render(request, "acceso/clave.html", {"formulario": formulario})

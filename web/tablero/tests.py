@@ -1,41 +1,193 @@
-"""Pruebas del proyecto base (GRIFO-14). Necesitan la base de datos de datos/."""
-from django.test import TestCase
+"""
+Pruebas del panel del administrador y del dueño (prototipo "Panel de control central"). Criterios:
+1. El resumen muestra la estación elegida en vivo: ingresos con su variación, galones, islas,
+   niveles con su precio, medios de pago, auditoría y alertas.
+2. El administrador y el dueño cambian precios; el dueño no cierra cajas ni anula.
+3. El administrador cuenta y cierra una caja entregada; ve la diferencia.
+4. El administrador anula con nota de crédito o reintenta el envío de un comprobante.
+5. Los reportes se exportan en CSV.
+"""
+from decimal import Decimal
+from unittest.mock import patch
 
-from acceso.simulacion import con_sesion
+from django.test import SimpleTestCase
 
-from .models import Rol, Turno
+from acceso.simulacion import ApiSimulada, con_sesion, respuesta_api
 
-
-class ModeloCompartidoTests(TestCase):
-    """El panel lee el modelo de GRIFO-12; no lo crea."""
-
-    databases = {"default"}
-
-    def test_los_roles_del_negocio_existen(self):
-        codigos = set(Rol.objects.values_list("codigo", flat=True))
-        # Roles de la v2 (migración V2): OPERADOR reemplaza a CAJERO y PLAYERO.
-        self.assertEqual(codigos, {"ADMIN", "OPERADOR", "DUENO", "REPORTES"})
-
-    def test_los_turnos_del_negocio_existen(self):
-        self.assertEqual(Turno.objects.count(), 3)
-
-    def test_los_modelos_no_son_gestionados_por_django(self):
-        self.assertFalse(Rol._meta.managed)
-        self.assertFalse(Turno._meta.managed)
+API = "acceso.cliente_api.requests.request"
 
 
-class SaludTests(TestCase):
-    def test_salud_responde_ok_con_las_tablas_del_modelo(self):
-        respuesta = self.client.get("/salud/")
-        self.assertEqual(respuesta.status_code, 200)
-        cuerpo = respuesta.json()
-        self.assertEqual(cuerpo["estado"], "OK")
-        # 28 de la V1, más empresa, estacion, terminal y sesion_terminal (V2), serie_comprobante (V3)
-        # y analisis_ia (V4).
-        self.assertEqual(cuerpo["tablas"], 34)
+def numeros(dato):
+    """Los montos de la API son números JSON: "18450.00" en los datos de prueba pasa a 18450.00."""
+    import re
+    if isinstance(dato, dict):
+        return {k: numeros(v) for k, v in dato.items()}
+    if isinstance(dato, list):
+        return [numeros(v) for v in dato]
+    if isinstance(dato, str) and re.fullmatch(r"-?\d+\.\d+", dato):
+        return Decimal(dato)
+    return dato
 
-    def test_inicio_muestra_los_roles(self):
-        con_sesion(self.client)  # el inicio pide sesión desde GRIFO-20
-        respuesta = self.client.get("/")
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "Administrador")
+EN_VIVO = {
+    "estacionId": 1, "codigo": "E01", "nombre": "Los Olivos", "bloqueada": False, "bloqueoMotivo": None,
+    "hoy": {"ventas": 3, "total": "18450.00", "galones": "1024.800",
+            "porMedioDePago": {"EFECTIVO": "8302.50", "TARJETA": "6457.50", "BILLETERA": "3690.00", "CREDITO": "0.00"},
+            "ayerMismaHora": "16400.00", "variacion": "12.5", "ultimaVenta": "2026-10-20T10:42:08-05:00"},
+    "islas": [{"islaId": 1, "codigo": "I1", "nombre": "Isla 1", "activa": True, "surtidores": 2,
+               "surtidoresOperativos": 2, "operadores": ["Carlos Mendoza"], "total": "4820.50", "galones": "300.000"}],
+    "cajasAbiertas": [{"cajaId": 5, "operador": "c.mendoza", "operadorNombre": "Carlos Mendoza",
+                       "desde": "2026-10-20T06:00:00-05:00", "turno": "Mañana", "terminalActual": "P1", "ventas": 42,
+                       "total": "4820.50", "efectivoEsperado": "2380.00"}],
+    "cajasPorCerrar": 1, "terminales": [],
+    "tanques": [{"tanqueId": 1, "tanque": "TQ-90", "producto": "Gasohol 90", "stockGal": "3600.000",
+                 "capacidadGal": "5000.000", "porcentaje": "72.0", "nivel": "NORMAL"},
+                {"tanqueId": 2, "tanque": "TQ-98", "producto": "Premium 98", "stockGal": "700.000",
+                 "capacidadGal": "5000.000", "porcentaje": "14.0", "nivel": "CRITICO"}],
+    "ultimasVentas": [{"ventaId": 9, "fechaHora": "2026-10-20T10:42:08-05:00", "isla": "I2",
+                       "operador": "Carlos Mendoza", "productos": "Gasohol 90", "galones": "6.486", "total": "120.00",
+                       "medioPago": "TARJETA", "comprobante": "B001-00000843", "estadoComprobante": "ACEPTADO",
+                       "estado": "EMITIDA"}],
+    "comprobantes": {"enCola": 0, "rechazadosHoy": 0, "colaDesde": None},
+    "alertas": ["Premium 98 (TQ-98) al 14.0 %: nivel crítico"], "actualizadoEn": "2026-10-20T10:42:08-05:00"}
+EN_VIVO = numeros(EN_VIVO)
+PRODUCTOS = [{"id": 1, "codigo": "G90", "nombre": "Gasohol 90", "precioVigente": "16.90", "tipo": "COMBUSTIBLE"}]
+
+
+def api_del_resumen(**extra) -> ApiSimulada:
+    return ApiSimulada(dict({("GET", "/api/v1/monitoreo/estaciones/1"): respuesta_api(200, EN_VIVO),
+                             ("GET", "/api/v1/productos"): respuesta_api(200, PRODUCTOS)}, **extra))
+
+
+class ResumenTests(SimpleTestCase):
+
+    def test_el_resumen_muestra_la_estacion_en_vivo(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, api_del_resumen()):
+            respuesta = self.client.get("/panel/")
+        self.assertContains(respuesta, "Resumen de operaciones")
+        self.assertContains(respuesta, "18,450.00")
+        self.assertContains(respuesta, "12.5 %")
+        self.assertContains(respuesta, "1 / 1")
+        self.assertContains(respuesta, "Carlos Mendoza")
+        self.assertContains(respuesta, "Premium 98 (TQ-98) al 14.0 %: nivel crítico")
+        self.assertContains(respuesta, 'value="16.90"')
+        self.assertContains(respuesta, "Completada")
+
+    def test_el_bloque_en_vivo_se_refresca_solo(self):
+        con_sesion(self.client, "DUENO")
+        with patch(API, api_del_resumen()):
+            respuesta = self.client.get("/panel/en-vivo/")
+        self.assertContains(respuesta, "Auditoría de transacciones")
+        self.assertNotContains(respuesta, "<html")
+
+    def test_el_dueno_cambia_un_precio(self):
+        con_sesion(self.client, "DUENO")
+        api = ApiSimulada({("PUT", "/api/v1/productos/1/precio"): respuesta_api(200, dict(PRODUCTOS[0], precioVigente="17.10"))})
+        with patch(API, api):
+            respuesta = self.client.post("/panel/precios/1/", {"precio": "17.10"})
+        self.assertRedirects(respuesta, "/panel/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("PUT", "/api/v1/productos/1/precio"), {"precio": "17.10"})
+
+
+CAJA = {"id": 5, "estacionId": 1, "estacionCodigo": "E01", "operadorId": 3, "operador": "c.mendoza",
+        "operadorNombre": "Carlos Mendoza", "turno": "Mañana", "fecha": "2026-10-20",
+        "abiertoEn": "2026-10-20T06:00:00-05:00", "cerradoEn": None, "estado": "ENTREGADO", "montoInicial": "200.00",
+        "efectivoEsperado": "2380.00", "efectivoDeclarado": "2375.00", "entregadoEn": "2026-10-20T14:01:00-05:00",
+        "efectivoContado": None, "diferencia": None, "cerradoPor": None, "observacion": "Fin de turno",
+        "resumen": {"ventas": 42, "anuladas": 0, "total": "4820.50", "galones": "300.000",
+                    "porMedioDePago": {"EFECTIVO": "2180.00", "TARJETA": "2000.00", "BILLETERA": "640.50",
+                                       "CREDITO": "0.00"}, "ingresos": "0.00", "egresos": "0.00",
+                    "efectivoEsperado": "2380.00"},
+        "terminales": [{"terminalId": 7, "codigo": "P1", "nombre": "Playa 1", "desde": "2026-10-20T06:00:00-05:00",
+                        "hasta": None}], "movimientos": []}
+CAJA = numeros(CAJA)
+
+
+class CajasTests(SimpleTestCase):
+
+    def test_la_lista_muestra_las_cajas_por_cerrar(self):
+        con_sesion(self.client, "ADMIN")
+        api = ApiSimulada({("GET", "/api/v1/cajas"): respuesta_api(200, [CAJA])})
+        with patch(API, api):
+            respuesta = self.client.get("/panel/cajas/")
+        self.assertEqual(api.parametros("GET", "/api/v1/cajas"), {"estado": "ENTREGADO", "estacionId": 1})
+        self.assertContains(respuesta, "Contar y cerrar")
+        self.assertContains(respuesta, "S/ 2375.00")
+
+    def test_el_administrador_cierra_la_caja_y_ve_la_diferencia(self):
+        con_sesion(self.client, "ADMIN")
+        cerrada = dict(CAJA, estado="CERRADO", efectivoContado=Decimal("2370.00"), diferencia=Decimal("-10.00"))
+        api = ApiSimulada({("POST", "/api/v1/cajas/5/cierre"): respuesta_api(200, cerrada),
+                           ("GET", "/api/v1/cajas/5"): respuesta_api(200, cerrada)})
+        with patch(API, api):
+            respuesta = self.client.post("/panel/cajas/5/", {"efectivoContado": "2370.00", "observacion": ""}, follow=True)
+        self.assertEqual(api.enviado("POST", "/api/v1/cajas/5/cierre"), {"efectivoContado": "2370.00", "observacion": ""})
+        self.assertContains(respuesta, "faltan S/ 10.00")
+
+    def test_el_dueno_ve_la_caja_pero_no_la_cierra(self):
+        con_sesion(self.client, "DUENO")
+        with patch(API, ApiSimulada({("GET", "/api/v1/cajas/5"): respuesta_api(200, CAJA)})):
+            respuesta = self.client.get("/panel/cajas/5/")
+            self.assertNotContains(respuesta, "Cerrar caja")
+            self.assertEqual(self.client.post("/panel/cajas/5/", {"efectivoContado": "1"}).status_code, 403)
+
+
+COMPROBANTE = {"id": 11, "ventaId": 9, "tipo": "03", "tipoDescripcion": "BOLETA", "serie": "B001", "numero": 843,
+               "numeroCompleto": "B001-00000843", "fechaEmision": "2026-10-20T10:42:08-05:00",
+               "clienteTipoDocumento": None, "clienteNumeroDocumento": None, "clienteNombre": None, "total": "120.00",
+               "estado": "ACEPTADO", "intentos": 1, "mensajeRespuesta": "Aceptada", "referenciaNumero": None}
+
+
+class ComprobantesTests(SimpleTestCase):
+
+    def test_el_administrador_anula_con_nota_de_credito(self):
+        con_sesion(self.client, "ADMIN")
+        nota = dict(COMPROBANTE, id=12, tipo="07", numeroCompleto="BC01-00000001", estado="ACEPTADO")
+        api = ApiSimulada({("POST", "/api/v1/comprobantes/11/nota-credito"): respuesta_api(201, nota)})
+        with patch(API, api):
+            respuesta = self.client.post("/panel/comprobantes/11/anular/", {"motivo": "01", "descripcion": "Error"},
+                                         follow=True)
+        self.assertEqual(api.enviado("POST", "/api/v1/comprobantes/11/nota-credito"),
+                         {"motivo": "01", "descripcion": "Error"})
+        self.assertContains(respuesta, "Se emitió la nota de crédito BC01-00000001")
+
+    def test_la_lista_ofrece_anular_lo_aceptado_y_reintentar_lo_que_esta_en_cola(self):
+        con_sesion(self.client, "ADMIN")
+        en_cola = dict(COMPROBANTE, id=13, estado="ENVIADO", numeroCompleto="B001-00000844")
+        with patch(API, ApiSimulada(por_defecto=[COMPROBANTE, en_cola])):
+            respuesta = self.client.get("/panel/comprobantes/")
+        self.assertContains(respuesta, "Emitir nota de crédito")
+        self.assertContains(respuesta, "Reintentar")
+
+    def test_el_dueno_no_anula(self):
+        con_sesion(self.client, "DUENO")
+        self.assertEqual(self.client.post("/panel/comprobantes/11/anular/", {"descripcion": "x"}).status_code, 403)
+
+
+class ReportesTests(SimpleTestCase):
+
+    REPORTE = {"periodo": {"tipo": "DIARIO", "clave": "2026-10-20", "desde": "2026-10-20", "hasta": "2026-10-20",
+                           "estacionId": 1, "estacionCodigo": "E01"},
+               "ventas": {"cantidad": 3, "anuladas": 1, "total": "264.00", "gravada": "223.73", "igv": "40.27",
+                          "porMedioDePago": {"EFECTIVO": "231.00"}, "porComprobante": {"BOLETA": "198.00"}},
+               "comparacion": {"periodoAnterior": "2026-10-19", "ventasAnterior": 0, "totalAnterior": "0",
+                               "galonesAnterior": "0", "variacionTotal": None, "variacionGalones": None},
+               "combustible": {"galones": "16.000", "porProducto": [{"codigo": "G90", "nombre": "Gasohol 90",
+                                                                     "galones": "16.000", "importe": "264.00"}],
+                               "porManguera": []},
+               "operadores": [{"operadorId": 1, "operador": "rosa", "nombre": "Rosa Quispe", "ventas": 3,
+                               "total": "264.00", "galones": "16.000", "terminales": ["P1"]}],
+               "cajas": {"cerradas": 0, "abiertas": 1, "diferenciaTotal": "0.00", "cierres": []},
+               "inventario": [], "comprobantes": {"porEstado": {"ACEPTADO": 3}, "notasDeCredito": 0,
+                                                  "totalAnulado": "0", "rechazados": []}}
+
+    def test_el_reporte_se_ve_y_se_exporta_en_csv(self):
+        con_sesion(self.client, "DUENO")
+        api = ApiSimulada({("GET", "/api/v1/reportes/diario"): respuesta_api(200, self.REPORTE)})
+        with patch(API, api):
+            self.assertContains(self.client.get("/panel/reportes/"), "Rosa Quispe")
+            csv = self.client.get("/panel/reportes/?tipo=diario&formato=csv")
+        self.assertEqual(csv["Content-Type"], "text/csv; charset=utf-8")
+        contenido = csv.content.decode("utf-8")
+        self.assertIn("Gasohol 90,16.000,264.00", contenido)
+        self.assertIn("Rosa Quispe,3,264.00,16.000,P1", contenido)
