@@ -18,14 +18,15 @@ class CuentaViewModelTest {
     @get:Rule
     val dispatcher = ReglaDispatcherPrincipal()
 
-    private val almacen = AlmacenEnMemoria(Sesion("t", "juan.isla", "PLAYERO", expiraEnMillis = 10))
+    private val almacen = AlmacenEnMemoria(Sesion("t", "juan.isla", "DUENO", expiraEnMillis = 10, nombre = "Juan Isla"))
 
     @Test
     fun muestraElUsuarioYElRolDeLaSesion() {
         val viewModel = CuentaViewModel(AuthRepository(AuthApiFalsa(), almacen) { 0L })
 
         assertEquals("juan.isla", viewModel.estado.value.username)
-        assertEquals("PLAYERO", viewModel.estado.value.rol)
+        assertEquals("DUENO", viewModel.estado.value.rol)
+        assertEquals("Juan Isla", viewModel.estado.value.nombre)
         assertFalse(viewModel.estado.value.sesionCerrada)
     }
 

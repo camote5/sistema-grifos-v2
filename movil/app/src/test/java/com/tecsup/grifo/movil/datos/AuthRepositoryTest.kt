@@ -8,6 +8,7 @@ import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -28,7 +29,8 @@ class AuthRepositoryTest {
         val resultado = repositorio.iniciarSesion("  juan.isla ", "clave-segura-123")
 
         assertEquals(ResultadoAcceso.Exito(almacen.sesion!!), resultado)
-        assertEquals("token-de-juan.isla", almacen.sesion!!.token)
+        assertEquals("token-de-maria.vargas", almacen.sesion!!.token)
+        assertEquals("María Vargas", almacen.sesion!!.nombre)
         assertEquals(ahora + 28_800_000, almacen.sesion!!.expiraEnMillis)
         assertEquals("juan.isla", api.recibidas.single().username)
     }
@@ -58,22 +60,24 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun soloElPlayeroEntraALaApp() = runTest {
-        for (rol in listOf("CAJERO", "ADMIN")) {
+    fun soloElDuenoYElAdministradorEntranALaApp() = runTest {
+        for (rol in listOf("OPERADOR", "REPORTES")) {
             api.responder = { token(rol) }
 
             assertEquals(ResultadoAcceso.Fallo(ErrorAcceso.ROL_NO_PERMITIDO), repositorio.iniciarSesion("u", "x"))
             assertNull(almacen.sesion)
         }
+        api.responder = { token("ADMIN") }
+        assertTrue(repositorio.iniciarSesion("u", "x") is ResultadoAcceso.Exito)
     }
 
     /** Valores límite del vencimiento: un milisegundo antes sigue vigente; justo al vencer, no. */
     @Test
     fun laSesionGuardadaSoloSirveMientrasEsteVigente() = runTest {
-        almacen.sesion = Sesion("t", "juan.isla", "PLAYERO", expiraEnMillis = ahora + 1)
+        almacen.sesion = Sesion("t", "juan.isla", "DUENO", expiraEnMillis = ahora + 1)
         assertEquals("juan.isla", repositorio.sesionVigente()?.username)
 
-        almacen.sesion = Sesion("t", "juan.isla", "PLAYERO", expiraEnMillis = ahora)
+        almacen.sesion = Sesion("t", "juan.isla", "DUENO", expiraEnMillis = ahora)
         assertNull(repositorio.sesionVigente())
         assertNull("la sesión vencida se borra", almacen.sesion)
     }

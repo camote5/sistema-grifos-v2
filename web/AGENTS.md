@@ -1,34 +1,37 @@
 # AGENTS.md — web/ (Django)
 
 Reglas comunes en [`../AGENTS.md`](../AGENTS.md). Detalle en la sección 6 de
-[`../docs/estandar-codigo.md`](../docs/estandar-codigo.md).
+[`../docs/estandar-codigo.md`](../docs/estandar-codigo.md). Diseño de la v2 en
+[`../docs/v2/backend.md`](../docs/v2/backend.md).
 
 **Dueño:** Fabian Quispe · Python 3.14 · Django 6.1
 
-## El panel es un cliente de la API
+## El panel es un cliente de la API (v2)
 
-- Las operaciones del negocio (registrar, cobrar, cerrar turno) se hacen **llamando a la API**,
-  nunca escribiendo en la base desde Django.
-- Leer la base directamente solo para catálogos y reportes, con modelos **`managed = False`**.
-- No generes migraciones de Django para tablas del negocio: el modelo es de `../datos/`.
+- **No hay base de datos** (`DATABASES = {}`): ni modelos, ni `django.contrib.auth`, ni admin.
+  Todo se lee y se escribe **llamando a la API**.
+- La sesión (token, nombre, rol, terminal) va en una cookie firmada; la credencial de la terminal,
+  en otra cookie firmada y HttpOnly (`acceso/terminal_local.py`). El navegador nunca ve el token.
+- Los montos llegan como `Decimal` (`parse_float=Decimal`) y se envían como texto.
 
 ## Estructura y reglas
 
-- Una app por módulo del negocio (`inventario`, `caja`, `reportes`); `tablero` tiene inicio,
-  salud y los modelos compartidos.
-- Llamadas a la API en `cliente_api.py` de cada app, **siempre con timeout**.
-- Plantillas en `plantillas/<app>/`; URLs con espacio de nombres: `{% url 'caja:cerrar_turno' %}`.
+- Apps: `acceso` (sesión y terminal), `playa` (terminal de ventas), `tablero` (resumen, cajas,
+  comprobantes, reportes), `inventario`, `personal`, `configuracion`.
+- Llamadas a la API en `cliente_api.py` de cada app, **siempre con timeout** (la función común es
+  `acceso.cliente_api.llamar`).
+- Plantillas en `plantillas/<app>/`; estilos en `estaticos/grifo.css` y JavaScript sin
+  dependencias en `estaticos/js/`. Todo el texto en español.
 - PEP 8, anotaciones de tipo en funciones nuevas, `Decimal` para dinero.
 - Configuración por variables de entorno; `.env.example` como referencia. Nunca desactives CSRF.
 
 ## Probar
 
-Las pruebas usan un runner propio (`panel/runner_pruebas.py`) que trabaja contra la base
-compartida: no crea una base vacía, porque no tendría las tablas del negocio.
+Las pruebas no necesitan la API ni una base: usan `SimpleTestCase` y simulan la API con
+`acceso/simulacion.py`.
 
 ```bash
-cd ../datos && docker compose up -d
-cd ../web && source .venv/bin/activate
+cd web && source .venv/bin/activate
 python manage.py check && python manage.py test
-python manage.py runserver && curl -s localhost:8000/salud/
+python manage.py runserver 8001 && curl -s localhost:8001/salud/
 ```

@@ -1,4 +1,4 @@
-# movil/ — App de playeros (Kotlin)
+# movil/ — App del dueño (Kotlin, v2)
 
 Responsable: **Mia Castillo** (Móvil)
 
@@ -23,11 +23,11 @@ Para compilar desde la terminal: `./gradlew assembleDebug testDebugUnitTest`
 
 ## Conectarse a la API
 
-La URL sale de `BuildConfig.API_BASE_URL`. Por defecto es `http://10.0.2.2:8080/`, que en el
+La URL sale de `BuildConfig.API_BASE_URL`. Por defecto es `http://10.0.2.2:8081/`, que en el
 emulador es tu PC. Para cambiarla, agrega a `local.properties` (no se sube):
 
 ```properties
-api.base.url=http://192.168.1.50:8080/
+api.base.url=http://192.168.1.50:8081/
 ```
 
 **Android 17 (API 37) y la red local:** desde esta versión, una app necesita el permiso
@@ -38,31 +38,28 @@ tocar **Permitir**. Si se negó, se concede con
 login responde "No se pudo conectar con el servidor". La versión final no lo pide porque la API
 desplegada estará en internet.
 
-Usuario de prueba: un usuario con rol **PLAYERO** creado con `POST /api/v1/auth/registro`. Para
-registrar despachos debe estar vinculado a un trabajador (`usuario.trabajador_id`); hasta que llegue
-GRIFO-58, el vínculo se hace por SQL en la base local.
+Usuario de prueba: una cuenta con rol **DUENO** (o **ADMIN**) creada en el panel, en *Personal*.
+Los operadores no usan la app: venden desde la terminal web.
 
-## Estado
+## Qué hace
 
-- GRIFO-15 (proyecto base): hecho. Compose, Material 3, Retrofit, OkHttp y corrutinas.
-- GRIFO-21 (inicio de sesión): el playero entra con su usuario de la API; la sesión se guarda en
-  el dispositivo (DataStore) y vence con el token. Solo entra el rol PLAYERO. Navegación con
-  rutas tipadas (`navegacion/`), MVVM e inyección manual (`di/Contenedor.kt`).
-- GRIFO-35 (navegación): tras el acceso, tres secciones con barra inferior: **Turno**,
-  **Despachos** y **Cuenta** (usuario, rol y cierre de sesión). Cada sección conserva su estado al
-  cambiar de pestaña; Atrás desde cualquier sección vuelve a Turno y desde Turno sale de la app.
-- GRIFO-36 (isla y surtidor): desde Turno, el playero elige dónde trabaja entre las islas y
-  surtidores **activos** de la API, cada uno con los combustibles de sus mangueras activas. La
-  elección queda guardada como su puesto y se borra al cerrar sesión. Las llamadas a la API
-  llevan el token (`TokenInterceptor`); si responde 401, la sesión se cierra y se pide entrar.
-- GRIFO-38 (despachos): en Despachos, el playero elige la manguera de su surtidor y escribe los
-  galones; la API pone el precio vigente, calcula el monto y la app muestra la confirmación y los
-  despachos de hoy en ese surtidor. Cada despacho lleva un `uuidDispositivo`: si la red falla,
-  **Reintentar reusa el mismo uuid** y la API no lo duplica. Si la API lo rechaza (por ejemplo,
-  usuario sin trabajador vinculado), se muestra su motivo. Guardar sin señal y sincronizar
-  después es GRIFO-39 y GRIFO-40.
+La app del dueño sigue el prototipo **Sistema-grifos**, en español. Se actualiza sola cada
+10 segundos.
+
+- **Resumen:** ingresos consolidados de todas las estaciones contra ayer a la misma hora, su
+  reparto por medio de pago y la lista "Mis estaciones" con su alerta principal.
+- **Estaciones:** al tocar una se abre su monitor: niveles de combustible con su precio
+  (**Cambiar** precio), islas con quién atiende, ventas en vivo y el **bloqueo de emergencia**,
+  que detiene las ventas de la estación con un motivo.
+- **Tanques:** todos los tanques, los críticos primero.
+- **Auditoría:** las últimas ventas de cada estación.
+- **Ajustes:** cuenta, servidor y cierre de sesión.
+
+Arquitectura: una sola `MainActivity`, Compose, MVVM con `StateFlow`, rutas tipadas
+(`navegacion/`) e inyección manual (`di/Contenedor.kt`). Las pestañas comparten un solo
+`ResumenViewModel`, guardado en el grafo de la sesión: al salir se descarta.
 
 ## Pruebas
 
-`./gradlew testDebugUnitTest`: las pruebas de repositorios y ViewModels usan dobles en memoria
-(`prueba/Dobles.kt`, `prueba/Islas.kt`) en vez de la API y DataStore, así que no necesitan emulador.
+`./gradlew testDebugUnitTest`: 29 pruebas de repositorios y ViewModels con dobles en memoria
+(`prueba/Dobles.kt`, `prueba/Monitoreo.kt`), sin emulador.

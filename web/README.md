@@ -1,131 +1,64 @@
-# web/ — Panel administrativo (Django)
+# web/ — Terminal de playa y panel administrativo (Django, v2)
 
 Responsable: **Fabian Quispe** (Web)
 
-Python 3.14 · Django 6.1 · PostgreSQL
+Python 3.14 · Django 6.1 · sin base de datos propia
 
-Pantallas del **administrador** y del **cajero**. Es un cliente de la API de `api/`:
-las reglas del negocio viven allá, aquí solo se muestran y se capturan datos.
+Dos interfaces en un mismo proyecto, en español y siguiendo el prototipo **Sistema-grifos**:
+
+- **Terminal de playa** (`/playa/`): el operador abre su caja, vende (combustible, monto en soles
+  o galones, pago, boleta o factura), imprime el ticket con QR y al final entrega su caja.
+- **Panel** (`/panel/`): el administrador y el dueño ven la estación en vivo, cambian precios,
+  cierran cajas, anulan comprobantes, ven reportes y gestionan personal, clientes, terminales y
+  estaciones.
+
+Es un cliente de la API de `api/`: las reglas del negocio viven allá.
 
 ## Levantarlo
 
-Primero la base de datos, que vive en `datos/`:
-
-```bash
-cd ../datos && docker compose up -d
-```
-
-Después el panel:
+La API debe estar corriendo (por defecto en `http://localhost:8081`).
 
 ```bash
 cd web
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python manage.py runserver                            # http://localhost:8000
+cp .env.example .env
+python manage.py runserver 8001                       # http://localhost:8001
 ```
 
-No hace falta `.env` para trabajar en local: los valores por defecto ya apuntan al
-contenedor de `datos/`. Para cambiarlos, copia `.env.example` como `.env`.
+`/salud/` responde `{"estado": "OK", "api": "OK"}` si el panel alcanza a la API.
 
-## Comprobar que está vivo
+## Cómo entra cada uno
 
-| Ruta | Qué devuelve |
-|---|---|
-| `GET /` | Inicio del panel (pide sesión): tablas del modelo, roles y turnos leídos de la base |
-| `GET /salud/` | JSON con el estado, las tablas visibles y la URL de la API (público) |
-| `GET /acceso/` · `POST /acceso/` | Inicio de sesión contra la API (GRIFO-20) |
-| `POST /acceso/salir/` | Cierre de sesión |
-| `GET /inventario/islas/` | Árbol isla → surtidores → mangueras con su producto (GRIFO-34) |
-| `GET /inventario/productos/?tipo=` · `…/productos/<id>/` | Productos con precio vigente; detalle con historial (GRIFO-28) |
-| `GET /inventario/tanques/` · `…/tanques/nuevo/` · `…/tanques/<id>/` | Tanques: listado, alta y edición de niveles (GRIFO-28) |
+| Quién | Dónde | Cómo |
+|---|---|---|
+| Administrador | Cualquier navegador | Usuario y contraseña → Panel |
+| Dueño | Cualquier navegador (o la app) | Usuario y contraseña → Panel (sin cierres ni anulaciones) |
+| Operador | Solo una **terminal activada** | Usuario y contraseña → Terminal de playa |
 
-```bash
-curl -s localhost:8000/salud/
-```
-
-## Inicio de sesión (GRIFO-20)
-
-El panel no valida contraseñas: llama a `POST /api/v1/auth/login` y guarda en la sesión el
-token, el usuario y el rol. Solo entran **ADMIN** y **CAJERO**; al playero se le indica que use
-la app móvil. La sesión vence junto con el token (8 horas).
-
-- `acceso/cliente_api.py` tiene `llamar()`, que usan todas las apps: pone el token y un timeout
-  de 5 s, y convierte los errores RFC 9457 en `ErrorApi` y la API caída en `ApiNoDisponible`.
-- `@requiere_sesion` protege una vista: sin sesión redirige a `/acceso/?siguiente=…`; si la API
-  responde 401 (token vencido) cierra la sesión; si la API no responde, muestra un aviso en vez
-  de un error 500. Las páginas protegidas salen con `Cache-Control: no-store`, así el botón Atrás
-  no muestra datos tras cerrar sesión.
-- `@requiere_rol("ADMIN")` además restringe por rol (403 con una página propia).
-- La sesión va en una **cookie firmada** (`signed_cookies`), porque la base es de `datos/` y no
-  tiene la tabla `django_session`. El admin de Django (`/admin/`) no se usa por lo mismo.
-
-Usuario local: `admin` / `admin12345` (lo crea la API al arrancar).
-
-## Islas y surtidores (GRIFO-34)
-
-`/inventario/islas/` muestra la estructura física del grifo leída de `GET /api/v1/islas`. El
-**ADMIN** registra islas, les agrega surtidores y mangueras (número de 1 a 8 y tanque), y las
-activa o desactiva; el **CAJERO** ve el árbol en solo lectura. Todo cambio va a la API: si la
-API rechaza un dato (código repetido 409, validación 400, regla 422), el error aparece en el
-campo o en el formulario que lo causó.
-
-El tanque de una manguera se elige de la tabla `tanque`, leída con un modelo `managed = False`
-(`inventario/models.py`): leer catálogos está permitido; crear o editar, no.
-
-## Productos y tanques (GRIFO-28)
-
-- **Productos:** listado con precio vigente y filtro por tipo, alta (con precio inicial
-  opcional), edición del nombre y del estado, cambio de precio e historial. El código, el tipo y
-  la unidad no se editan.
-- **Tanques:** listado con capacidad y niveles, alta (solo con combustibles activos) y edición de
-  los niveles de alerta y del estado. La capacidad y el combustible no se editan. La regla
-  crítico < mínimo < capacidad la valida la API y su mensaje aparece en pantalla.
-- **Decimales exactos:** `llamar()` lee los números de la API como `Decimal`
-  (`parse_float=Decimal`) y el panel los envía como texto (`"16.50"`), así nunca pasan por
-  `float`. Se muestran con formato peruano (`panel/formatos/es_PE`: S/ 16.50, 10,000 gal).
-
-## El modelo de datos no se define aquí
-
-Las tablas las crea `datos/migraciones/` (GRIFO-12), que es la fuente única. Los modelos
-de `tablero/models.py` las leen con **`managed = False`**: Django no las crea, no las
-altera y no genera migraciones para ellas. Si hace falta un cambio de modelo, es una
-migración nueva en `datos/`, revisada por Anders.
-
-Por eso las pruebas usan un runner propio (`panel/runner_pruebas.py`) que trabaja contra
-la base compartida en vez de crear una vacía.
+**Activar una terminal:** en *Terminales* el administrador registra el equipo y genera su código
+(vence en 15 minutos). En el navegador de ese equipo entra como administrador, va a *Activar
+este equipo* y escribe el código. El navegador guarda la credencial en una cookie firmada y
+HttpOnly; desde entonces los operadores pueden entrar ahí.
 
 ## Estructura
 
 ```
-panel/        configuración del proyecto (settings, urls, runner de pruebas)
-tablero/      inicio, salud y modelos compartidos
-acceso/       inicio y cierre de sesión, cliente de la API y decoradores (GRIFO-20)
-inventario/   islas (GRIFO-34); productos y tanques (GRIFO-28)
-plantillas/   base.html con el menú, y una carpeta por app
-estaticos/    panel.css
+acceso/         inicio y cierre de sesión, terminal del navegador, cambio de contraseña
+playa/          terminal de ventas: pantalla, venta, ticket con QR, apertura y entrega de caja
+tablero/        resumen en vivo, cajas, comprobantes, reportes (con CSV)
+inventario/     islas, tanques y combustibles de la estación elegida
+personal/       trabajadores y cuentas de acceso
+configuracion/  estaciones (con bloqueo), terminales, clientes y empresa emisora
+plantillas/     panel_base.html (menú lateral), base.html y una carpeta por app
+estaticos/      grifo.css y js/ (terminal.js, panel.js)
 ```
 
 ## Pruebas
 
 ```bash
-python manage.py test
+python manage.py check && python manage.py test
 ```
 
-- `tablero`: los 3 roles y los 3 turnos del negocio existen, los modelos no son gestionados, y
-  `/` y `/salud/` responden con las 28 tablas. Necesitan la base levantada; en CI, GitHub
-  Actions arranca un PostgreSQL 17 y le aplica la migración.
-- `acceso`: login correcto e incorrecto, playero rechazado, API caída, páginas protegidas,
-  `no-store`, redirección segura y cierre de sesión. **Simulan la API** con `unittest.mock`
-  (`acceso/simulacion.py`), así que no necesitan la API corriendo.
-- `inventario/tests_islas.py`: árbol de solo lectura para el cajero, registro de islas,
-  surtidores y mangueras, errores 400/409/422 en su campo, valores límite del número de
-  manguera y permisos.
-- `inventario/tests_catalogo.py`: productos (listado, filtro, alta, precio con valores límite,
-  historial, edición, 404) y tanques (alta, regla de niveles, errores de campo traducidos,
-  edición, permisos), y que los decimales lleguen como `Decimal`.
-
-## Lo que viene
-
-Las pantallas reales llegan en sus propias historias: acceso (GRIFO-20), mantenimiento de
-tanques y productos (GRIFO-28), islas (GRIFO-34), punto de venta (GRIFO-46), cierre de
-turno (GRIFO-52), clientes (GRIFO-60), indicadores (GRIFO-65) y exportaciones (GRIFO-66).
+88 pruebas con `SimpleTestCase`: la API se simula (`acceso/simulacion.py`), así que no hace falta
+ni la API ni una base de datos.

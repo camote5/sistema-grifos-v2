@@ -12,7 +12,7 @@ paquete `com.tecsup.grifo.movil`
   y rutas tipadas. **No uses Fragments.**
 - **MVVM con flujo unidireccional:** el ViewModel expone `StateFlow<XxxUiState>`, la pantalla lo
   dibuja y le envía eventos llamando funciones del ViewModel.
-- **El Repository es la única puerta a los datos** (Retrofit para la API, Room para lo local).
+- **El Repository es la única puerta a los datos** (Retrofit para la API, DataStore para la sesión).
 - Casos de uso solo cuando una lógica se repite entre ViewModels.
 
 ## Estructura y nombres
@@ -21,7 +21,7 @@ paquete `com.tecsup.grifo.movil`
 navegacion/     ui/<pantalla>/XxxScreen.kt · XxxViewModel.kt · XxxUiState.kt
 ui/theme/       ui/componentes/
 datos/remoto/   XxxApi (Retrofit) y DTOs
-datos/local/    XxxEntity y DAOs (Room)
+datos/local/    sesión en DataStore
 datos/          XxxRepository
 di/
 ```
@@ -37,8 +37,8 @@ di/
 - **No subas `local.properties`.**
 - **`gradlew` necesita permiso de ejecución.** Desde Windows:
   `git update-index --chmod=+x movil/gradlew`.
-- GRIFO-40: cada despacho lleva un `uuid_dispositivo` generado en la app; reenviarlo es seguro
-  porque la base rechaza los repetidos.
+- v2: la app es del **dueño** (roles DUENO y ADMIN). Solo consulta y hace dos cambios remotos:
+  precio y bloqueo de emergencia. No vende ni guarda datos sin conexión.
 
 ## Probar
 

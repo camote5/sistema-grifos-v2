@@ -8,16 +8,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Decide la primera pantalla: con una sesión vigente guardada, el playero entra directo (GRIFO-21). */
+/** Decide la primera pantalla: con una sesión vigente guardada, el dueño entra directo. */
 class ArranqueViewModel(repositorio: AuthRepository) : ViewModel() {
 
-    /** null mientras se lee la sesión guardada; luego RutaTurno o RutaLogin. */
+    /** null mientras se lee la sesión guardada; luego RutaPanel o RutaLogin. */
     private val _destino = MutableStateFlow<Any?>(null)
     val destino: StateFlow<Any?> = _destino.asStateFlow()
 
     init {
         viewModelScope.launch {
-            _destino.value = if (repositorio.sesionVigente() != null) RutaTurno else RutaLogin
+            _destino.value = if (repositorio.sesionVigente() != null) RutaPanel else RutaLogin
         }
     }
 }

@@ -3,32 +3,46 @@ package com.tecsup.grifo.movil.navegacion
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tecsup.grifo.movil.R
 import kotlinx.serialization.Serializable
 
-/** Destinos de la app, con rutas tipadas de Navigation Compose. */
+/** Destinos de la app del dueño, con rutas tipadas de Navigation Compose. */
 @Serializable
 object RutaLogin
 
+/** El grafo de las pestañas: comparte el resumen y se descarta al cerrar sesión. */
 @Serializable
-object RutaTurno
+object RutaPanel
 
 @Serializable
-object RutaDespachos
+object RutaResumen
 
 @Serializable
-object RutaCuenta
+object RutaEstaciones
 
-/** Fuera de la barra inferior: se abre desde Turno (GRIFO-36). */
 @Serializable
-object RutaSeleccionIsla
+object RutaTanques
 
-/** Las secciones principales, en la barra inferior (GRIFO-35). */
+@Serializable
+object RutaAuditoria
+
+@Serializable
+object RutaAjustes
+
+/** El monitor de una estación: se abre desde Resumen o Estaciones, fuera de la barra inferior. */
+@Serializable
+data class RutaEstacion(val id: Int)
+
+/** Las pestañas de la barra inferior, como en el prototipo. */
 enum class Seccion(val ruta: Any, @param:StringRes val titulo: Int, val icono: ImageVector) {
-    TURNO(RutaTurno, R.string.seccion_turno, Icons.Filled.Home),
-    DESPACHOS(RutaDespachos, R.string.seccion_despachos, Icons.AutoMirrored.Filled.List),
-    CUENTA(RutaCuenta, R.string.seccion_cuenta, Icons.Filled.AccountCircle),
+    RESUMEN(RutaResumen, R.string.seccion_resumen, Icons.Filled.Home),
+    ESTACIONES(RutaEstaciones, R.string.seccion_estaciones, Icons.Filled.LocationOn),
+    TANQUES(RutaTanques, R.string.seccion_tanques, Icons.Filled.Info),
+    AUDITORIA(RutaAuditoria, R.string.seccion_auditoria, Icons.AutoMirrored.Filled.List),
+    AJUSTES(RutaAjustes, R.string.seccion_ajustes, Icons.Filled.Settings),
 }

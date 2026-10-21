@@ -63,6 +63,7 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.username").value("ana.torres"))
                 .andExpect(jsonPath("$.rol").value("OPERADOR"))
                 .andExpect(jsonPath("$.trabajador").value("Ana Torres"))
+                .andExpect(jsonPath("$.creadoEn").isNotEmpty())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         mvc.perform(get("/api/v1/trabajadores/" + trabajadorLibre).header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.username").value("ana.torres"));

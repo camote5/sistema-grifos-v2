@@ -9,9 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class CuentaUiState(val username: String = "", val rol: String = "", val sesionCerrada: Boolean = false)
+data class CuentaUiState(
+    val username: String = "",
+    val nombre: String = "",
+    val rol: String = "",
+    val sesionCerrada: Boolean = false,
+)
 
-/** Sección Cuenta: quién inició sesión y el cierre de sesión (GRIFO-21 y GRIFO-35). */
+/** Pestaña Ajustes: quién inició sesión y el cierre de sesión. */
 class CuentaViewModel(private val repositorio: AuthRepository) : ViewModel() {
 
     private val _estado = MutableStateFlow(CuentaUiState())
@@ -21,7 +26,8 @@ class CuentaViewModel(private val repositorio: AuthRepository) : ViewModel() {
         viewModelScope.launch {
             val sesion = repositorio.sesionVigente()
             _estado.update {
-                it.copy(username = sesion?.username.orEmpty(), rol = sesion?.rol.orEmpty(), sesionCerrada = sesion == null)
+                it.copy(username = sesion?.username.orEmpty(), nombre = sesion?.nombre.orEmpty(),
+                    rol = sesion?.rol.orEmpty(), sesionCerrada = sesion == null)
             }
         }
     }

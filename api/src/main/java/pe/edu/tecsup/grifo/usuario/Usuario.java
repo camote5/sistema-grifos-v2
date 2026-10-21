@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.trabajador.Trabajador;
 
 /**
@@ -49,8 +50,8 @@ public class Usuario {
     @Column(nullable = false)
     private boolean activo = true;
 
-    @Column(name = "creado_en", nullable = false, insertable = false, updatable = false)
-    private OffsetDateTime creadoEn;
+    @Column(name = "creado_en", nullable = false, updatable = false)
+    private OffsetDateTime creadoEn = Fechas.ahora();
 
     protected Usuario() {
     }

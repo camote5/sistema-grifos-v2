@@ -200,11 +200,11 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 - Adaptador del PSE real (por ejemplo Nubefact) cuando se contrate; hoy está el simulador.
 - Reemitir un comprobante rechazado y cambiar una boleta por factura después de la venta.
 
-**De las interfaces (esperan el prototipo):**
-- Panel web: activar la terminal en el navegador (cookie HttpOnly con la credencial), terminal
-  de playa, cierre de cajas, anulaciones y reportes. Quitar el acceso directo del panel a la base.
-- App Kotlin del dueño: monitoreo, reportes y análisis.
-- `web/ia/`: el cron que pide el reporte, llama a Claude y registra el análisis.
+**De las interfaces:**
+- Hechas siguiendo el prototipo *Sistema-grifos*, en español: la terminal de playa y el panel
+  administrativo en `web/`, y la app del dueño en `movil/`.
+- Falta `web/ia/`: el proceso programado que pide el reporte, llama a Claude y registra el
+  análisis con `POST /analisis-ia`.
 
 ## 8. Pendiente de confirmar fuera del código
 

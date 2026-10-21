@@ -15,7 +15,7 @@ sealed interface ResultadoAcceso {
 }
 
 /**
- * Inicio y cierre de sesión del playero (GRIFO-21). La API valida las credenciales; aquí se
+ * Inicio y cierre de sesión de la app del dueño (v2). La API valida las credenciales; aquí se
  * guarda la sesión en el dispositivo para no pedirlas cada vez que se abre la app.
  */
 class AuthRepository(
@@ -36,7 +36,7 @@ class AuthRepository(
             return ResultadoAcceso.Fallo(ErrorAcceso.ROL_NO_PERMITIDO)
         }
         val sesion = Sesion(respuesta.token, respuesta.usuario.username, respuesta.usuario.rol,
-            reloj() + respuesta.expiraEnSegundos * 1000)
+            reloj() + respuesta.expiraEnSegundos * 1000, respuesta.usuario.nombre ?: respuesta.usuario.username)
         almacen.guardar(sesion)
         return ResultadoAcceso.Exito(sesion)
     }
@@ -54,7 +54,7 @@ class AuthRepository(
     suspend fun cerrarSesion() = almacen.borrar()
 
     companion object {
-        /** La app es del playero; el administrador y el cajero usan el panel web. */
-        val ROLES_DE_LA_APP = setOf("PLAYERO")
+        /** La app es del dueño; el administrador también puede usarla. El operador vende en la web. */
+        val ROLES_DE_LA_APP = setOf("DUENO", "ADMIN")
     }
 }
