@@ -6,7 +6,7 @@
     {% include "comun/marca.html" %}
     <h2>No hay conexión con el servidor</h2>
     <p class="suave">No se pudo conectar con el servidor. Revisa la conexión a internet e intenta de nuevo.</p>
-    <a class="boton" href="">Reintentar</a>
+    <a class="boton" href="{% url 'inicio' %}">Volver a intentar</a>
   </div>
 </main>
 {% endblock %}
