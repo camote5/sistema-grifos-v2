@@ -67,6 +67,17 @@ Cada carpeta tiene su propio README con los pasos. Resumen:
 - **web/** — Python 3.14 + Postgres → `python manage.py runserver` (puerto 8000)
 - **movil/** — Android Studio: abrir la carpeta `movil/`, **no** la raíz del repo
 
+## Demo en línea
+
+La demo corre en el servidor del equipo y **se actualiza sola desde GitHub**: lo que se fusiona en
+`develop` queda publicado en 1 a 3 minutos (el servidor revisa GitHub cada minuto, construye y
+reinicia; si un commit no compila o no arranca sano, la demo sigue con la versión anterior).
+
+- Qué versión está publicada: `/version.json` en la URL de la demo (commit, mensaje y hora).
+- El flujo de trabajo no cambia: rama → PR a `develop` → CI en verde → merge. Con el merge, a la demo.
+- Antes de fusionar, el CI debe estar en verde: un commit que rompe la compilación no se publica,
+  pero bloquea los siguientes hasta que se corrija.
+
 ## Equipo
 
 | Integrante | Rol | GitHub |
