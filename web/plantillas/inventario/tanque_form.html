@@ -7,7 +7,8 @@
   {% if tanque %}
   <h1>Tanque {{ tanque.codigo }}</h1>
   <p>{{ tanque.productoNombre }} · capacidad {{ tanque.capacidadGal|floatformat:"-3g" }} gal
-    <span class="ayuda">(la capacidad y el combustible no se editan)</span></p>
+    {% if corregible %}<span class="ayuda">(registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el combustible y la capacidad, o eliminarlo)</span>
+    {% else %}<span class="ayuda">(la capacidad y el combustible no se editan)</span>{% endif %}</p>
   {% else %}
   <h1>Nuevo tanque</h1>
   {% endif %}
@@ -17,5 +18,9 @@
     <p class="ayuda">El nivel crítico debe ser menor que el mínimo, y el mínimo menor que la capacidad.</p>
     <button class="boton" type="submit">{% if tanque %}Guardar{% else %}Registrar tanque{% endif %}</button>
   </form>
+  {% if tanque and corregible %}
+  {% url 'inventario:eliminar_tanque' tanque.id as url_eliminar %}
+  {% include "inventario/_eliminar.html" with url=url_eliminar que="el tanque "|add:tanque.codigo %}
+  {% endif %}
 </div>
 {% endblock %}

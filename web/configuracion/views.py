@@ -151,6 +151,24 @@ def terminales(request: HttpRequest) -> HttpResponse:
 
 # ---------- clientes ----------
 
+ENTIDADES = {"ISLA": "Islas", "SURTIDOR": "Surtidores", "MANGUERA": "Mangueras", "TANQUE": "Tanques",
+             "PRODUCTO": "Combustibles"}
+
+
+@requiere_rol("ADMIN", "DUENO")
+def historial(request: HttpRequest) -> HttpResponse:
+    """Quién registró, corrigió o eliminó la configuración, con los datos antes y después (4.11)."""
+    entidad = request.GET.get("entidad")
+    entidad = entidad if entidad in ENTIDADES else None
+    cambios = cliente_api.historial_configuracion(request, entidad)
+    for cambio in cambios:
+        claves = list(dict.fromkeys([*(cambio.get("antes") or {}), *(cambio.get("despues") or {})]))
+        cambio["campos"] = [{"campo": c, "antes": (cambio.get("antes") or {}).get(c),
+                             "despues": (cambio.get("despues") or {}).get(c)} for c in claves]
+    return render(request, "configuracion/historial.html", {"cambios": cambios, "entidad": entidad,
+                                                            "entidades": ENTIDADES, "seccion": "historial"})
+
+
 @requiere_rol("ADMIN", "DUENO")
 def clientes(request: HttpRequest) -> HttpResponse:
     q = request.GET.get("q") or None

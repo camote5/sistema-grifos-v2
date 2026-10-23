@@ -10,6 +10,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import org.hibernate.annotations.Generated;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.producto.Producto;
 
@@ -51,6 +53,11 @@ public class Tanque {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
+    @Generated
+    @Column(name = "creado_en", insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
 
     protected Tanque() {
     }
@@ -106,5 +113,16 @@ public class Tanque {
 
     public boolean estaActivo() {
         return activo;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    /** Corrige código, combustible y capacidad de un tanque recién registrado (Correcciones). */
+    public void corregir(String codigo, Producto producto, BigDecimal capacidadGal) {
+        this.codigo = codigo;
+        this.producto = producto;
+        this.capacidadGal = capacidadGal;
     }
 }

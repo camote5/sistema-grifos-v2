@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 
 /** Peticiones y respuesta de GRIFO-23. Volúmenes en galones con hasta 3 decimales. */
@@ -43,7 +45,21 @@ public final class TanqueDtos {
             BigDecimal nivelCriticoGal) {
     }
 
+    /**
+     * Niveles y estado se editan siempre. codigo, productoId y capacidadGal son opcionales y solo
+     * se envían para corregir un tanque recién registrado (docs/v2/backend.md, 4.11).
+     */
     public record TanqueActualizacion(
+            @Size(max = 20, message = "El código admite hasta 20 caracteres")
+            @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")
+            String codigo,
+
+            Integer productoId,
+
+            @DecimalMin(value = "0.001", message = "La capacidad debe ser mayor que cero")
+            @Digits(integer = 9, fraction = 3, message = "La capacidad admite hasta 9 enteros y 3 decimales")
+            BigDecimal capacidadGal,
+
             @NotNull(message = "El nivel mínimo es obligatorio")
             @DecimalMin(value = "0", message = "El nivel mínimo no puede ser negativo")
             @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
@@ -60,12 +76,13 @@ public final class TanqueDtos {
 
     public record TanqueResponse(Integer id, Short estacionId, String estacionCodigo, String codigo, Integer productoId, String productoCodigo,
             String productoNombre, BigDecimal capacidadGal, BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal,
-            boolean activo) {
+            boolean activo, OffsetDateTime creadoEn) {
 
         public static TanqueResponse de(Tanque t) {
             var p = t.getProducto();
             return new TanqueResponse(t.getId(), t.getEstacion().getId(), t.getEstacion().getCodigo(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
-                    t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo());
+                    t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo(),
+                    Fechas.enPeru(t.getCreadoEn()));
         }
     }
 }

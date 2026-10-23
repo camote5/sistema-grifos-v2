@@ -74,3 +74,8 @@ def empresa(request) -> dict | None:
 
 def guardar_empresa(request, datos: dict) -> dict:
     return llamar(request, "PUT", "/api/v1/empresa", json=datos)
+
+
+def historial_configuracion(request, entidad: str | None = None) -> list:
+    """Altas, cambios y bajas de islas, surtidores, mangueras, tanques y combustibles (docs/v2/backend.md, 4.11)."""
+    return llamar(request, "GET", "/api/v1/historial-configuracion", params={"entidad": entidad} if entidad else None)

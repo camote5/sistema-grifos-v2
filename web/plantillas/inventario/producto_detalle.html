@@ -31,9 +31,17 @@
     <form method="post" action="{% url 'inventario:editar_producto' producto.id %}" novalidate>
       {% csrf_token %}
       {% include "inventario/_campos.html" with formulario=form_edicion %}
+      {% if corregible %}
+      <p class="ayuda">Tipo: {{ producto.tipo|title }}. Registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el nombre y la unidad, o eliminarlo.</p>
+      {% else %}
       <p class="ayuda">Tipo: {{ producto.tipo|title }} · Unidad: {{ producto.unidad }} (no editables).</p>
+      {% endif %}
       <button class="boton" type="submit">Guardar</button>
     </form>
+    {% if corregible %}
+    {% url 'inventario:eliminar_producto' producto.id as url_eliminar %}
+    {% include "inventario/_eliminar.html" with url=url_eliminar que="el producto "|add:producto.codigo %}
+    {% endif %}
   </div>
   {% endif %}
 </div>

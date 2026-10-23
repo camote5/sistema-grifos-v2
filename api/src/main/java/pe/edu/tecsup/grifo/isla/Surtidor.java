@@ -11,8 +11,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.Generated;
 
 /** Surtidor (dispensador) de una isla: tiene una o más mangueras. */
 @Entity
@@ -32,6 +34,11 @@ public class Surtidor {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
+    @Generated
+    @Column(name = "creado_en", insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
 
     @OneToMany(mappedBy = "surtidor")
     @OrderBy("numero")
@@ -72,5 +79,14 @@ public class Surtidor {
 
     public List<Manguera> getMangueras() {
         return mangueras;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    /** Corrige el código de un surtidor recién registrado (Correcciones). */
+    public void corregir(String codigo) {
+        this.codigo = codigo;
     }
 }
