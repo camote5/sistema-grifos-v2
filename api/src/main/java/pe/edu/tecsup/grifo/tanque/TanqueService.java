@@ -2,12 +2,16 @@ package pe.edu.tecsup.grifo.tanque;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.correccion.Correcciones;
+import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.producto.Producto;
@@ -23,9 +27,14 @@ public class TanqueService {
     private final TanqueRepository tanques;
     private final ProductoRepository productos;
     private final EstacionService estaciones;
+    private final Correcciones correcciones;
+    private final HistorialConfiguracion historial;
 
-    public TanqueService(TanqueRepository tanques, ProductoRepository productos, EstacionService estaciones) {
+    public TanqueService(TanqueRepository tanques, ProductoRepository productos, EstacionService estaciones,
+            Correcciones correcciones, HistorialConfiguracion historial) {
         this.estaciones = estaciones;
+        this.correcciones = correcciones;
+        this.historial = historial;
         this.tanques = tanques;
         this.productos = productos;
     }
@@ -46,30 +55,79 @@ public class TanqueService {
     }
 
     @Transactional
-    public TanqueResponse crear(TanqueRequest solicitud) {
+    public TanqueResponse crear(TanqueRequest solicitud, Integer usuarioId) {
         Estacion estacion = estaciones.activa(solicitud.estacionId());
         String codigo = solicitud.codigo().trim().toUpperCase();
         if (tanques.existsByEstacionIdAndCodigo(estacion.getId(), codigo)) {
             throw new DatoDuplicadoException("La estación " + estacion.getCodigo() + " ya tiene un tanque con el código "
                     + codigo);
         }
-        Producto producto = productos.findById(solicitud.productoId())
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el producto " + solicitud.productoId()));
+        Producto producto = combustible(solicitud.productoId());
+        validarNiveles(solicitud.capacidadGal(), solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal());
+        Tanque tanque = tanques.save(new Tanque(estacion, codigo, producto, solicitud.capacidadGal(),
+                solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal()));
+        historial.registrar(usuarioId, TANQUE, tanque.getId(), HistorialConfiguracion.CREAR,
+                "Tanque " + codigo + " registrado", null, datos(tanque));
+        return TanqueResponse.de(tanque);
+    }
+
+    /** Niveles y estado, siempre. Código, combustible y capacidad solo al corregir (4.11). */
+    @Transactional
+    public TanqueResponse actualizar(Integer id, TanqueActualizacion cambios, Integer usuarioId) {
+        Tanque tanque = obtener(id);
+        Map<String, Object> antes = datos(tanque);
+        String codigo = cambios.codigo() == null ? tanque.getCodigo() : cambios.codigo().trim().toUpperCase();
+        Producto producto = cambios.productoId() == null || cambios.productoId().equals(tanque.getProducto().getId())
+                ? tanque.getProducto() : combustible(cambios.productoId());
+        BigDecimal capacidad = cambios.capacidadGal() == null ? tanque.getCapacidadGal() : cambios.capacidadGal();
+        if (!codigo.equals(tanque.getCodigo()) || producto != tanque.getProducto()
+                || capacidad.compareTo(tanque.getCapacidadGal()) != 0) {
+            correcciones.puedeModificarTanque(id, "El tanque " + tanque.getCodigo(), tanque.getCreadoEn());
+            if (!codigo.equals(tanque.getCodigo())
+                    && tanques.existsByEstacionIdAndCodigo(tanque.getEstacion().getId(), codigo)) {
+                throw new DatoDuplicadoException("La estación " + tanque.getEstacion().getCodigo()
+                        + " ya tiene un tanque con el código " + codigo);
+            }
+            tanque.corregir(codigo, producto, capacidad);
+        }
+        validarNiveles(tanque.getCapacidadGal(), cambios.nivelMinimoGal(), cambios.nivelCriticoGal());
+        tanque.actualizar(cambios.nivelMinimoGal(), cambios.nivelCriticoGal(), cambios.activo());
+        historial.registrarSiCambio(usuarioId, TANQUE, id, "Tanque " + codigo + " modificado", antes, datos(tanque));
+        return TanqueResponse.de(tanque);
+    }
+
+    /** Solo un tanque recién registrado, sin movimientos ni mangueras conectadas (4.11). */
+    @Transactional
+    public void eliminar(Integer id, Integer usuarioId) {
+        Tanque tanque = obtener(id);
+        correcciones.puedeEliminarTanque(id, "El tanque " + tanque.getCodigo(), tanque.getCreadoEn());
+        historial.registrar(usuarioId, TANQUE, id, HistorialConfiguracion.ELIMINAR,
+                "Tanque " + tanque.getCodigo() + " eliminado", datos(tanque), null);
+        tanques.delete(tanque);
+    }
+
+    private static final String TANQUE = "TANQUE";
+
+    private static Map<String, Object> datos(Tanque t) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("estacion", t.getEstacion().getCodigo());
+        d.put("codigo", t.getCodigo());
+        d.put("producto", t.getProducto().getCodigo());
+        d.put("capacidadGal", t.getCapacidadGal().toPlainString());
+        d.put("nivelMinimoGal", t.getNivelMinimoGal().toPlainString());
+        d.put("nivelCriticoGal", t.getNivelCriticoGal().toPlainString());
+        d.put("activo", t.estaActivo());
+        return d;
+    }
+
+    private Producto combustible(Integer productoId) {
+        Producto producto = productos.findById(productoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el producto " + productoId));
         if (!"COMBUSTIBLE".equals(producto.getTipo())) {
             throw new ReglaDeNegocioException("Un tanque solo puede guardar combustible; "
                     + producto.getNombre() + " es un producto de tienda");
         }
-        validarNiveles(solicitud.capacidadGal(), solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal());
-        return TanqueResponse.de(tanques.save(new Tanque(estacion, codigo, producto, solicitud.capacidadGal(),
-                solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal())));
-    }
-
-    @Transactional
-    public TanqueResponse actualizar(Integer id, TanqueActualizacion cambios) {
-        Tanque tanque = obtener(id);
-        validarNiveles(tanque.getCapacidadGal(), cambios.nivelMinimoGal(), cambios.nivelCriticoGal());
-        tanque.actualizar(cambios.nivelMinimoGal(), cambios.nivelCriticoGal(), cambios.activo());
-        return TanqueResponse.de(tanque);
+        return producto;
     }
 
     /** La misma regla que el CHECK de la base: crítico < mínimo < capacidad, con un mensaje claro. */

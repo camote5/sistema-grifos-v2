@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,8 +56,15 @@ public class ProductoController {
 
     @PutMapping("/{id}")
     public ProductoResponse actualizar(@PathVariable Integer id,
-            @Valid @RequestBody ProductoActualizacion cambios) {
-        return servicio.actualizar(id, cambios);
+            @Valid @RequestBody ProductoActualizacion cambios, @AuthenticationPrincipal Jwt token) {
+        return servicio.actualizar(id, cambios, usuarioId(token));
+    }
+
+    /** Corregir un error de registro: plazo de 1 hora y sin movimientos (docs/v2/backend.md, 4.11). */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable Integer id, @AuthenticationPrincipal Jwt token) {
+        servicio.eliminar(id, usuarioId(token));
     }
 
     /** Cierra el precio vigente y registra el nuevo. */

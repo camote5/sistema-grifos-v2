@@ -3,6 +3,9 @@ package pe.edu.tecsup.grifo.tanque;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,13 +46,28 @@ public class TanqueController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TanqueResponse crear(@Valid @RequestBody TanqueRequest solicitud) {
-        return servicio.crear(solicitud);
+    public TanqueResponse crear(@Valid @RequestBody TanqueRequest solicitud, @AuthenticationPrincipal Jwt token) {
+        return servicio.crear(solicitud, usuarioId(token));
     }
 
-    /** Edita los niveles de alerta y el estado; la capacidad y el producto no cambian. */
+    /**
+     * Edita los niveles de alerta y el estado. Código, producto y capacidad solo se corrigen en la
+     * primera hora y sin movimientos (docs/v2/backend.md, 4.11).
+     */
     @PutMapping("/{id}")
-    public TanqueResponse actualizar(@PathVariable Integer id, @Valid @RequestBody TanqueActualizacion cambios) {
-        return servicio.actualizar(id, cambios);
+    public TanqueResponse actualizar(@PathVariable Integer id, @Valid @RequestBody TanqueActualizacion cambios,
+            @AuthenticationPrincipal Jwt token) {
+        return servicio.actualizar(id, cambios, usuarioId(token));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable Integer id, @AuthenticationPrincipal Jwt token) {
+        servicio.eliminar(id, usuarioId(token));
+    }
+
+    /** Id del usuario que hace la petición, tomado del claim "uid" del token. */
+    private static Integer usuarioId(Jwt token) {
+        return ((Number) token.getClaim("uid")).intValue();
     }
 }

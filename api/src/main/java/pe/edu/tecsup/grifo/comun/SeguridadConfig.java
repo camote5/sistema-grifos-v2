@@ -94,6 +94,9 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/estaciones/*/bloqueo").hasAnyRole(ADMIN, DUENO)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/productos/*/precio").hasAnyRole(ADMIN, DUENO)
 
+                        // Historial de cambios de la configuración (4.11): el administrador y el dueño.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/historial-configuracion").hasAnyRole(ADMIN, DUENO)
+
                         // Configuración e inventario: todos consultan, solo el administrador cambia.
                         .requestMatchers(HttpMethod.GET, CONFIGURACION).hasAnyRole(PERSONAS)
                         .requestMatchers(CONFIGURACION).hasRole(ADMIN)

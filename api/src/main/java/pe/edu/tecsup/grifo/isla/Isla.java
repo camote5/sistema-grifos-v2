@@ -11,8 +11,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.Generated;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 
 /** Isla del grifo: agrupa surtidores. Tabla creada por datos/migraciones (GRIFO-12). */
@@ -37,6 +39,11 @@ public class Isla {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
+    @Generated
+    @Column(name = "creado_en", insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
 
     @OneToMany(mappedBy = "isla")
     @OrderBy("codigo")
@@ -83,5 +90,14 @@ public class Isla {
 
     public List<Surtidor> getSurtidores() {
         return surtidores;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    /** Corrige el código de una isla recién registrada (Correcciones). */
+    public void corregir(String codigo) {
+        this.codigo = codigo;
     }
 }

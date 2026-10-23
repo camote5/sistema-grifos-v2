@@ -6,6 +6,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import org.hibernate.annotations.Generated;
 
 /**
  * Producto que vende el grifo: combustible (por galón) o artículo de tienda (por unidad).
@@ -36,6 +38,11 @@ public class Producto {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
+    @Generated
+    @Column(name = "creado_en", insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
 
     protected Producto() {
     }
@@ -77,5 +84,15 @@ public class Producto {
 
     public boolean estaActivo() {
         return activo;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    /** Corrige código y unidad de un producto recién registrado (Correcciones). */
+    public void corregir(String codigo, String unidad) {
+        this.codigo = codigo;
+        this.unidad = unidad;
     }
 }

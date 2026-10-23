@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import org.hibernate.annotations.Generated;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 
 /**
@@ -37,6 +39,11 @@ public class Manguera {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
+    @Generated
+    @Column(name = "creado_en", insertable = false, updatable = false)
+    private OffsetDateTime creadoEn;
 
     protected Manguera() {
     }
@@ -70,5 +77,14 @@ public class Manguera {
 
     public boolean estaActiva() {
         return activo;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    /** Corrige el número de una manguera recién registrada (Correcciones). */
+    public void corregir(Short numero) {
+        this.numero = numero;
     }
 }

@@ -1,12 +1,16 @@
 package pe.edu.tecsup.grifo.isla;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.correccion.Correcciones;
+import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.isla.dto.IslaResponse;
@@ -14,6 +18,7 @@ import pe.edu.tecsup.grifo.isla.dto.Solicitudes.IslaActualizacion;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.IslaRequest;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.MangueraActualizacion;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.MangueraRequest;
+import pe.edu.tecsup.grifo.isla.dto.Solicitudes.SurtidorActualizacion;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.SurtidorRequest;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
@@ -31,10 +36,15 @@ public class IslaService {
     private final MangueraRepository mangueras;
     private final TanqueRepository tanques;
     private final EstacionService estaciones;
+    private final Correcciones correcciones;
+    private final HistorialConfiguracion historial;
 
     public IslaService(IslaRepository islas, SurtidorRepository surtidores, MangueraRepository mangueras,
-            TanqueRepository tanques, EstacionService estaciones) {
+            TanqueRepository tanques, EstacionService estaciones, Correcciones correcciones,
+            HistorialConfiguracion historial) {
         this.estaciones = estaciones;
+        this.correcciones = correcciones;
+        this.historial = historial;
         this.islas = islas;
         this.surtidores = surtidores;
         this.mangueras = mangueras;
@@ -57,66 +67,196 @@ public class IslaService {
     }
 
     @Transactional
-    public IslaResponse crearIsla(IslaRequest solicitud) {
+    public IslaResponse crearIsla(IslaRequest solicitud, Integer usuarioId) {
         Estacion estacion = estaciones.activa(solicitud.estacionId());
         String codigo = normalizar(solicitud.codigo());
         if (islas.existsByEstacionIdAndCodigo(estacion.getId(), codigo)) {
             throw new DatoDuplicadoException("La estación " + estacion.getCodigo() + " ya tiene una isla con el código "
                     + codigo);
         }
-        return IslaResponse.de(islas.save(new Isla(estacion, codigo, solicitud.nombre().trim())));
-    }
-
-    @Transactional
-    public IslaResponse actualizarIsla(Short id, IslaActualizacion cambios) {
-        Isla isla = isla(id);
-        isla.actualizar(cambios.nombre().trim(), cambios.activo());
+        Isla isla = islas.save(new Isla(estacion, codigo, solicitud.nombre().trim()));
+        historial.registrar(usuarioId, ISLA, isla.getId(), HistorialConfiguracion.CREAR, "Isla " + codigo + " registrada",
+                null, datos(isla));
         return IslaResponse.de(isla);
     }
 
+    /** Activar o desactivar, siempre. Código y nombre solo al corregir un error de registro (4.11). */
     @Transactional
-    public IslaResponse crearSurtidor(Short islaId, SurtidorRequest solicitud) {
+    public IslaResponse actualizarIsla(Short id, IslaActualizacion cambios, Integer usuarioId) {
+        Isla isla = isla(id);
+        Map<String, Object> antes = datos(isla);
+        String codigo = cambios.codigo() == null ? isla.getCodigo() : normalizar(cambios.codigo());
+        String nombre = cambios.nombre().trim();
+        if (!codigo.equals(isla.getCodigo()) || !nombre.equals(isla.getNombre())) {
+            correcciones.puedeModificarIsla(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
+            if (!codigo.equals(isla.getCodigo())
+                    && islas.existsByEstacionIdAndCodigo(isla.getEstacion().getId(), codigo)) {
+                throw new DatoDuplicadoException("La estación " + isla.getEstacion().getCodigo()
+                        + " ya tiene una isla con el código " + codigo);
+            }
+            isla.corregir(codigo);
+        }
+        isla.actualizar(nombre, cambios.activo());
+        historial.registrarSiCambio(usuarioId, ISLA, id, "Isla " + codigo + " modificada", antes, datos(isla));
+        return IslaResponse.de(isla);
+    }
+
+    /** Solo una isla recién registrada, sin movimientos, sin surtidores ni terminales (4.11). */
+    @Transactional
+    public void eliminarIsla(Short id, Integer usuarioId) {
+        Isla isla = isla(id);
+        correcciones.puedeEliminarIsla(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
+        historial.registrar(usuarioId, ISLA, id, HistorialConfiguracion.ELIMINAR,
+                "Isla " + isla.getCodigo() + " eliminada", datos(isla), null);
+        islas.delete(isla);
+    }
+
+    @Transactional
+    public IslaResponse crearSurtidor(Short islaId, SurtidorRequest solicitud, Integer usuarioId) {
         Isla isla = isla(islaId);
         String codigo = normalizar(solicitud.codigo());
         if (surtidores.existsByIslaEstacionIdAndCodigo(isla.getEstacion().getId(), codigo)) {
             throw new DatoDuplicadoException("La estación " + isla.getEstacion().getCodigo()
                     + " ya tiene un surtidor con el código " + codigo);
         }
-        isla.agregar(surtidores.save(new Surtidor(isla, codigo)));
+        Surtidor surtidor = surtidores.save(new Surtidor(isla, codigo));
+        isla.agregar(surtidor);
+        historial.registrar(usuarioId, SURTIDOR, surtidor.getId(), HistorialConfiguracion.CREAR,
+                "Surtidor " + codigo + " registrado en la isla " + isla.getCodigo(), null, datos(surtidor));
         return IslaResponse.de(isla);
     }
 
+    /** Activar o desactivar, siempre. El código solo al corregir un error de registro (4.11). */
     @Transactional
-    public IslaResponse cambiarActivoSurtidor(Short islaId, Integer surtidorId, boolean activo) {
-        surtidorDe(islaId, surtidorId).cambiarActivo(activo);
+    public IslaResponse actualizarSurtidor(Short islaId, Integer surtidorId, SurtidorActualizacion cambios,
+            Integer usuarioId) {
+        Surtidor surtidor = surtidorDe(islaId, surtidorId);
+        Map<String, Object> antes = datos(surtidor);
+        String codigo = cambios.codigo() == null ? surtidor.getCodigo() : normalizar(cambios.codigo());
+        if (!codigo.equals(surtidor.getCodigo())) {
+            correcciones.puedeModificarSurtidor(surtidorId, "El surtidor " + surtidor.getCodigo(),
+                    surtidor.getCreadoEn());
+            if (surtidores.existsByIslaEstacionIdAndCodigo(surtidor.getIsla().getEstacion().getId(), codigo)) {
+                throw new DatoDuplicadoException("La estación " + surtidor.getIsla().getEstacion().getCodigo()
+                        + " ya tiene un surtidor con el código " + codigo);
+            }
+            surtidor.corregir(codigo);
+        }
+        surtidor.cambiarActivo(cambios.activo());
+        historial.registrarSiCambio(usuarioId, SURTIDOR, surtidorId, "Surtidor " + codigo + " modificado", antes,
+                datos(surtidor));
+        return IslaResponse.de(isla(islaId));
+    }
+
+    /** Solo un surtidor recién registrado, sin movimientos y sin mangueras (4.11). */
+    @Transactional
+    public IslaResponse eliminarSurtidor(Short islaId, Integer surtidorId, Integer usuarioId) {
+        Surtidor surtidor = surtidorDe(islaId, surtidorId);
+        correcciones.puedeEliminarSurtidor(surtidorId, "El surtidor " + surtidor.getCodigo(), surtidor.getCreadoEn());
+        historial.registrar(usuarioId, SURTIDOR, surtidorId, HistorialConfiguracion.ELIMINAR,
+                "Surtidor " + surtidor.getCodigo() + " eliminado", datos(surtidor), null);
+        surtidor.getIsla().getSurtidores().remove(surtidor);
+        surtidores.delete(surtidor);
         return IslaResponse.de(isla(islaId));
     }
 
     @Transactional
-    public IslaResponse crearManguera(Short islaId, Integer surtidorId, MangueraRequest solicitud) {
+    public IslaResponse crearManguera(Short islaId, Integer surtidorId, MangueraRequest solicitud, Integer usuarioId) {
         Surtidor surtidor = surtidorDe(islaId, surtidorId);
         if (mangueras.existsBySurtidorIdAndNumero(surtidorId, solicitud.numero())) {
             throw new DatoDuplicadoException("El surtidor " + surtidor.getCodigo()
                     + " ya tiene la manguera " + solicitud.numero());
         }
-        surtidor.agregar(mangueras.save(new Manguera(surtidor, tanqueDe(surtidor, solicitud.tanqueId()),
-                solicitud.numero())));
+        Manguera manguera = mangueras.save(new Manguera(surtidor, tanqueDe(surtidor, solicitud.tanqueId()),
+                solicitud.numero()));
+        surtidor.agregar(manguera);
+        historial.registrar(usuarioId, MANGUERA, manguera.getId(), HistorialConfiguracion.CREAR,
+                "Manguera " + solicitud.numero() + " registrada en el surtidor " + surtidor.getCodigo(), null,
+                datos(manguera));
         return IslaResponse.de(surtidor.getIsla());
     }
 
+    /**
+     * Activar o desactivar, siempre. El número y el tanque solo al corregir un error de registro
+     * (4.11): el stock de cada tanque sale de los despachos de sus mangueras.
+     */
     @Transactional
     public IslaResponse actualizarManguera(Short islaId, Integer surtidorId, Integer mangueraId,
-            MangueraActualizacion cambios) {
+            MangueraActualizacion cambios, Integer usuarioId) {
         Surtidor surtidor = surtidorDe(islaId, surtidorId);
-        Manguera manguera = mangueras.findById(mangueraId)
-                .filter(m -> m.getSurtidor().getId().equals(surtidor.getId()))
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "El surtidor " + surtidor.getCodigo() + " no tiene la manguera " + mangueraId));
-        manguera.actualizar(tanqueDe(surtidor, cambios.tanqueId()), cambios.activo());
+        Manguera manguera = mangueraDe(surtidor, mangueraId);
+        Map<String, Object> antes = datos(manguera);
+        Short numero = cambios.numero() == null ? manguera.getNumero() : cambios.numero();
+        Tanque tanque = manguera.getTanque().getId().equals(cambios.tanqueId()) ? manguera.getTanque()
+                : tanqueDe(surtidor, cambios.tanqueId());
+        if (!numero.equals(manguera.getNumero()) || tanque != manguera.getTanque()) {
+            correcciones.puedeModificarManguera(mangueraId, "La manguera " + manguera.getNumero(),
+                    manguera.getCreadoEn());
+            if (!numero.equals(manguera.getNumero()) && mangueras.existsBySurtidorIdAndNumero(surtidorId, numero)) {
+                throw new DatoDuplicadoException("El surtidor " + surtidor.getCodigo() + " ya tiene la manguera "
+                        + numero);
+            }
+            manguera.corregir(numero);
+        }
+        manguera.actualizar(tanque, cambios.activo());
+        historial.registrarSiCambio(usuarioId, MANGUERA, mangueraId, "Manguera " + numero + " del surtidor "
+                + surtidor.getCodigo() + " modificada", antes, datos(manguera));
         return IslaResponse.de(surtidor.getIsla());
+    }
+
+    /** Solo una manguera recién registrada y sin despachos ni lecturas (4.11). */
+    @Transactional
+    public IslaResponse eliminarManguera(Short islaId, Integer surtidorId, Integer mangueraId, Integer usuarioId) {
+        Surtidor surtidor = surtidorDe(islaId, surtidorId);
+        Manguera manguera = mangueraDe(surtidor, mangueraId);
+        correcciones.puedeEliminarManguera(mangueraId, "La manguera " + manguera.getNumero(), manguera.getCreadoEn());
+        historial.registrar(usuarioId, MANGUERA, mangueraId, HistorialConfiguracion.ELIMINAR, "Manguera "
+                + manguera.getNumero() + " del surtidor " + surtidor.getCodigo() + " eliminada", datos(manguera), null);
+        surtidor.getMangueras().remove(manguera);
+        mangueras.delete(manguera);
+        return IslaResponse.de(surtidor.getIsla());
+    }
+
+    // ---------- datos para el historial (4.11) ----------
+
+    private static final String ISLA = "ISLA";
+    private static final String SURTIDOR = "SURTIDOR";
+    private static final String MANGUERA = "MANGUERA";
+
+    private static Map<String, Object> datos(Isla i) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("estacion", i.getEstacion().getCodigo());
+        d.put("codigo", i.getCodigo());
+        d.put("nombre", i.getNombre());
+        d.put("activo", i.estaActiva());
+        return d;
+    }
+
+    private static Map<String, Object> datos(Surtidor s) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("isla", s.getIsla().getCodigo());
+        d.put("codigo", s.getCodigo());
+        d.put("activo", s.estaActivo());
+        return d;
+    }
+
+    private static Map<String, Object> datos(Manguera m) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("surtidor", m.getSurtidor().getCodigo());
+        d.put("numero", m.getNumero());
+        d.put("tanque", m.getTanque().getCodigo());
+        d.put("activo", m.estaActiva());
+        return d;
     }
 
     // ---------- búsquedas con su error ----------
+
+    private Manguera mangueraDe(Surtidor surtidor, Integer mangueraId) {
+        return mangueras.findById(mangueraId)
+                .filter(m -> m.getSurtidor().getId().equals(surtidor.getId()))
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "El surtidor " + surtidor.getCodigo() + " no tiene la manguera " + mangueraId));
+    }
 
     private Isla isla(Short id) {
         return islas.findById(id).orElseThrow(() -> new RecursoNoEncontradoException("No existe la isla " + id));
