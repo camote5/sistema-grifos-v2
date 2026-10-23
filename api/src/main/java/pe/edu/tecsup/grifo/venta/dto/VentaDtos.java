@@ -102,7 +102,7 @@ public final class VentaDtos {
 
     public record ItemResponse(Long despachoId, Integer mangueraId, Short mangueraNumero, String surtidor,
             String isla, String productoCodigo, String producto, BigDecimal galones, BigDecimal precioUnitario,
-            BigDecimal importe) {
+            BigDecimal importe, String unidad) {
 
         public static ItemResponse de(VentaDetalle d) {
             var despacho = d.getDespacho();
@@ -110,7 +110,7 @@ public final class VentaDtos {
             return new ItemResponse(despacho.getId(), manguera.getId(), manguera.getNumero(),
                     manguera.getSurtidor().getCodigo(), manguera.getSurtidor().getIsla().getCodigo(),
                     d.getProducto().getCodigo(), d.getProducto().getNombre(), d.getCantidad(), d.getPrecioUnitario(),
-                    d.getImporte());
+                    d.getImporte(), d.getProducto().getUnidad());
         }
     }
 

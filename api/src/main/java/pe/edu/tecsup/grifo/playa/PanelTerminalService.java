@@ -102,7 +102,7 @@ public class PanelTerminalService {
                             operativa));
                     if (operativa) {
                         combustibles.computeIfAbsent(producto.getId(), id -> new Combustible(id, producto.getCodigo(),
-                                producto.getNombre(), precio, new ArrayList<>()))
+                                producto.getNombre(), producto.getUnidad(), precio, new ArrayList<>()))
                                 .mangueras().add(new MangueraDeCombustible(m.getId(), m.getNumero(),
                                         surtidor.getCodigo()));
                     }

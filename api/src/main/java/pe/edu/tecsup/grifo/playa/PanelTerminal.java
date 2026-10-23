@@ -22,7 +22,7 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
     }
 
     /** Un combustible que se vende en la isla, con su precio vigente y las mangueras que lo despachan. */
-    public record Combustible(Integer productoId, String codigo, String nombre, BigDecimal precio,
+    public record Combustible(Integer productoId, String codigo, String nombre, String unidad, BigDecimal precio,
             List<MangueraDeCombustible> mangueras) {
     }
 
