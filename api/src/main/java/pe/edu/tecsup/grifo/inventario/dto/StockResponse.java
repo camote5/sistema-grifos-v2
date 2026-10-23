@@ -8,5 +8,5 @@ import java.math.BigDecimal;
  */
 public record StockResponse(Integer tanqueId, Short estacionId, String tanque, String producto, boolean activo,
         BigDecimal capacidadGal, BigDecimal recibidoGal, BigDecimal despachadoGal, BigDecimal stockGal,
-        BigDecimal espacioLibreGal, BigDecimal porcentaje, String nivel) {
+        BigDecimal espacioLibreGal, BigDecimal porcentaje, String nivel, String unidad) {
 }

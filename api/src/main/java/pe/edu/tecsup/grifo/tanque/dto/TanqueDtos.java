@@ -76,13 +76,13 @@ public final class TanqueDtos {
 
     public record TanqueResponse(Integer id, Short estacionId, String estacionCodigo, String codigo, Integer productoId, String productoCodigo,
             String productoNombre, BigDecimal capacidadGal, BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal,
-            boolean activo, OffsetDateTime creadoEn) {
+            boolean activo, OffsetDateTime creadoEn, String unidad) {
 
         public static TanqueResponse de(Tanque t) {
             var p = t.getProducto();
             return new TanqueResponse(t.getId(), t.getEstacion().getId(), t.getEstacion().getCodigo(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
                     t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo(),
-                    Fechas.enPeru(t.getCreadoEn()));
+                    Fechas.enPeru(t.getCreadoEn()), p.getUnidad());
         }
     }
 }

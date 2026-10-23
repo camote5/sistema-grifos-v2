@@ -62,8 +62,8 @@
   function pedido() {
     return venta.pedido && venta.entrada === venta.pedido.convertida ? venta.pedido : venta;
   }
-  /** El GNV se vende por m³; los demás combustibles, por galón. */
-  function medida(unidad) { return unidad === "M3" ? "m³" : "gal"; }
+  /** Unidad de venta del combustible: galón, litro o m³ (GNV). */
+  function medida(unidad) { return { L: "L", M3: "m³" }[unidad] || "gal"; }
 
   /** Total y galones de la venta, en céntimos y milésimas, redondeando como la API (HALF_UP). */
   function calcular() {
@@ -140,7 +140,7 @@
     }
     document.querySelectorAll("[data-modo]").forEach(function (b) {
       b.classList.toggle("activo", b.dataset.modo === venta.modo);
-      if (b.dataset.modo === "G") { b.textContent = u === "m³" ? "m³" : "Gal"; }
+      if (b.dataset.modo === "G") { b.textContent = u === "gal" ? "Gal" : u; }
     });
     $("total-boton").firstChild.textContent = soles(r.centimos / 100) + " ";
     var listo = r.valido && venta.mangueraId && !venta.enviando && !estado.panel.estacionBloqueada &&

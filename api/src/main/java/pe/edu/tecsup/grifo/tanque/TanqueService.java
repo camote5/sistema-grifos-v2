@@ -63,7 +63,8 @@ public class TanqueService {
                     + codigo);
         }
         Producto producto = combustible(solicitud.productoId());
-        validarNiveles(solicitud.capacidadGal(), solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal());
+        validarNiveles(solicitud.capacidadGal(), solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal(),
+                producto.getUnidad());
         Tanque tanque = tanques.save(new Tanque(estacion, codigo, producto, solicitud.capacidadGal(),
                 solicitud.nivelMinimoGal(), solicitud.nivelCriticoGal()));
         historial.registrar(usuarioId, TANQUE, tanque.getId(), HistorialConfiguracion.CREAR,
@@ -90,7 +91,8 @@ public class TanqueService {
             }
             tanque.corregir(codigo, producto, capacidad);
         }
-        validarNiveles(tanque.getCapacidadGal(), cambios.nivelMinimoGal(), cambios.nivelCriticoGal());
+        validarNiveles(tanque.getCapacidadGal(), cambios.nivelMinimoGal(), cambios.nivelCriticoGal(),
+                tanque.getProducto().getUnidad());
         tanque.actualizar(cambios.nivelMinimoGal(), cambios.nivelCriticoGal(), cambios.activo());
         historial.registrarSiCambio(usuarioId, TANQUE, id, "Tanque " + codigo + " modificado", antes, datos(tanque));
         return TanqueResponse.de(tanque);
@@ -131,14 +133,15 @@ public class TanqueService {
     }
 
     /** La misma regla que el CHECK de la base: crítico < mínimo < capacidad, con un mensaje claro. */
-    private static void validarNiveles(BigDecimal capacidad, BigDecimal minimo, BigDecimal critico) {
+    private static void validarNiveles(BigDecimal capacidad, BigDecimal minimo, BigDecimal critico, String unidad) {
+        String u = " " + Producto.simbolo(unidad);  // el tanque mide en la unidad de su combustible
         if (critico.compareTo(minimo) >= 0) {
             throw new ReglaDeNegocioException("El nivel crítico (" + texto(critico)
-                    + " gal) debe ser menor que el nivel mínimo (" + texto(minimo) + " gal)");
+                    + u + ") debe ser menor que el nivel mínimo (" + texto(minimo) + u + ")");
         }
         if (minimo.compareTo(capacidad) >= 0) {
             throw new ReglaDeNegocioException("El nivel mínimo (" + texto(minimo)
-                    + " gal) debe ser menor que la capacidad (" + texto(capacidad) + " gal)");
+                    + u + ") debe ser menor que la capacidad (" + texto(capacidad) + u + ")");
         }
     }
 

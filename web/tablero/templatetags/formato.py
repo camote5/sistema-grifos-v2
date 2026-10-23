@@ -30,3 +30,12 @@ def hora(valor) -> str:
     """"2026-10-20T10:42:08-05:00" → "10:42"."""
     texto = str(valor or "")
     return texto[11:16] if len(texto) >= 16 else ""
+
+
+SIMBOLOS = {"GAL": "gal", "L": "L", "M3": "m³", "UND": "und"}
+
+
+@register.filter
+def unidad(codigo) -> str:
+    """Código de la API → símbolo: "GAL" → "gal", "L" → "L", "M3" → "m³". Sin código, galón."""
+    return SIMBOLOS.get(codigo or "GAL", codigo)

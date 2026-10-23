@@ -175,6 +175,17 @@ class TanqueControllerTest {
                 .andExpect(jsonPath("$.detail").value("El nivel crítico (1000 gal) debe ser menor que el nivel mínimo (1000 gal)"));
     }
 
+    @Test
+    void elTanqueMideEnLaUnidadDeSuCombustible() throws Exception {
+        int gnv = productos.save(new Producto("T-GNV", "GNV", "COMBUSTIBLE", "M3")).getId();
+        int id = idDe(crear("T-TQ-GNV", gnv, "3000", "600", "200"));
+        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.unidad").value("M3"));
+        mvc.perform(editar(admin, id, "3000", "200", true))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("El nivel mínimo (3000 m³) debe ser menor que la capacidad (3000 m³)"));
+    }
+
     // ---------- 3. solo ADMIN modifica ----------
 
     @Test

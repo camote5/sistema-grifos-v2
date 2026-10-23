@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}Combustibles{% endblock %}
 {% block miga %}Combustibles y precios{% endblock %}
 {% block contenido %}
@@ -26,7 +27,7 @@
       <td><a href="{% url 'inventario:detalle_producto' p.id %}">{{ p.codigo }}</a></td>
       <td>{{ p.nombre }}</td>
       <td>{{ p.tipo|title }}</td>
-      <td>{{ p.unidad }}</td>
+      <td>{{ p.unidad|unidad }}</td>
       <td class="numero">{% if p.precioVigente is not None %}S/ {{ p.precioVigente|floatformat:"2g" }}{% else %}<span class="ayuda">Sin precio</span>{% endif %}</td>
       <td><span class="etiqueta {{ p.activo|yesno:'activo,inactivo' }}">{{ p.activo|yesno:"Activo,Inactivo" }}</span></td>
     </tr>

@@ -37,7 +37,7 @@ public record EstacionEnVivo(Short estacionId, String codigo, String nombre, boo
     }
 
     public record TanqueEnVivo(Integer tanqueId, String tanque, String producto, BigDecimal stockGal,
-            BigDecimal capacidadGal, BigDecimal porcentaje, String nivel) {
+            BigDecimal capacidadGal, BigDecimal porcentaje, String nivel, String unidad) {
     }
 
     /** medioPago es MIXTO si se pagó con más de un medio. */

@@ -19,7 +19,7 @@ from acceso.decoradores import requiere_rol
 
 from . import cliente_api
 from .forms import (IslaForm, MangueraForm, PrecioForm, ProductoCorreccionForm, ProductoEdicionForm, ProductoForm,
-                    SurtidorForm, TanqueCorreccionForm, TanqueEdicionForm, TanqueForm)
+                    SurtidorForm, TanqueCorreccionForm, TanqueEdicionForm, TanqueForm, con_unidad)
 
 
 def _pasar_errores_al_formulario(formulario, error: ErrorApi, campo_conflicto: str | None = None,
@@ -381,8 +381,9 @@ CAMPOS_TANQUE = {"productoId": "producto", "capacidadGal": "capacidad", "nivelMi
                  "nivelCriticoGal": "nivel_critico"}
 
 
-def _combustibles(request: HttpRequest) -> list[tuple[int, str]]:
-    return [(p["id"], f"{p['codigo']} · {p['nombre']}")
+def _combustibles(request: HttpRequest) -> list[tuple[int, str, str]]:
+    """(id, etiqueta, unidad): el tanque mide en la unidad de su combustible."""
+    return [(p["id"], f"{p['codigo']} · {p['nombre']}", p.get("unidad") or "GAL")
             for p in cliente_api.listar_productos(request, "COMBUSTIBLE", solo_activos=True)]
 
 
@@ -406,7 +407,8 @@ def nuevo_tanque(request: HttpRequest) -> HttpResponse:
         else:
             messages.success(request, f"Tanque {tanque['codigo']} registrado.")
             return redirect("inventario:lista_tanques")
-    return render(request, "inventario/tanque_form.html", {"formulario": formulario, "tanque": None},
+    return render(request, "inventario/tanque_form.html",
+                  {"formulario": formulario, "tanque": None, "unidades": formulario.unidades},
                   status=400 if formulario.errors else 200)
 
 
@@ -420,11 +422,12 @@ def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
         raise
     inicial = {"nivel_minimo": tanque["nivelMinimoGal"], "nivel_critico": tanque["nivelCriticoGal"],
                "activo": tanque["activo"], "codigo": tanque["codigo"], "producto": tanque["productoId"],
-               "capacidad": tanque["capacidadGal"]}
+               "capacidad": tanque["capacidadGal"], "unidad": tanque.get("unidad") or "GAL"}
     if corregible(tanque):
         formulario = TanqueCorreccionForm(request.POST or None, initial=inicial, combustibles=_combustibles(request))
     else:
         formulario = TanqueEdicionForm(request.POST or None, initial=inicial)
+        con_unidad(formulario, inicial["unidad"])
     if request.method == "POST" and formulario.is_valid():
         datos = formulario.cleaned_data
         try:
@@ -439,7 +442,8 @@ def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
             messages.success(request, f"Tanque {tanque['codigo']} actualizado.")
             return redirect("inventario:lista_tanques")
     return render(request, "inventario/tanque_form.html",
-                  {"formulario": formulario, "tanque": tanque, "corregible": corregible(tanque)},
+                  {"formulario": formulario, "tanque": tanque, "corregible": corregible(tanque),
+                   "unidades": getattr(formulario, "unidades", None)},
                   status=400 if formulario.errors else 200)
 
 

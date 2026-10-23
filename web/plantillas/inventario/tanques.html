@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}Tanques{% endblock %}
 {% block miga %}Tanques{% endblock %}
 {% block contenido %}
@@ -14,9 +15,9 @@
     <tr>
       <td>{{ t.codigo }}</td>
       <td>{{ t.productoNombre }}</td>
-      <td class="numero">{{ t.capacidadGal|floatformat:"-3g" }} gal</td>
-      <td class="numero">{{ t.nivelMinimoGal|floatformat:"-3g" }} gal</td>
-      <td class="numero">{{ t.nivelCriticoGal|floatformat:"-3g" }} gal</td>
+      <td class="numero">{{ t.capacidadGal|floatformat:"-3g" }} {{ t.unidad|unidad }}</td>
+      <td class="numero">{{ t.nivelMinimoGal|floatformat:"-3g" }} {{ t.unidad|unidad }}</td>
+      <td class="numero">{{ t.nivelCriticoGal|floatformat:"-3g" }} {{ t.unidad|unidad }}</td>
       <td><span class="etiqueta {{ t.activo|yesno:'activo,inactivo' }}">{{ t.activo|yesno:"Activo,Inactivo" }}</span></td>
       {% if es_admin %}<td><a class="boton pequeno secundario" href="{% url 'inventario:editar_tanque' t.id %}">Editar</a></td>{% endif %}
     </tr>
