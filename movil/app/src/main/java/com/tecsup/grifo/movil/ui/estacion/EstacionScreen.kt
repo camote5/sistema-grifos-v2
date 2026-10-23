@@ -234,10 +234,11 @@ private fun NivelConPrecio(
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(Formato.galonesEnteros(tanque.stockGal), fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            Text(" gal", color = Suave, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
+            Text(" " + Formato.unidad(tanque.unidad), color = Suave, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
         }
         BarraDeNivel(tanque.porcentaje.toFloat() / 100f, color)
-        Text(if (critico) "Stock crítico · reabastecer" else "Capacidad: ${Formato.galonesEnteros(tanque.capacidadGal)}",
+        Text(if (critico) "Stock crítico · reabastecer"
+            else "Capacidad: ${Formato.galonesEnteros(tanque.capacidadGal)} ${Formato.unidad(tanque.unidad)}",
             color = if (critico) Rojo else Suave, fontSize = 11.sp)
         if (producto != null) {
             Tarjeta(Modifier.fillMaxWidth(), fondo = Color.White, alTocar = { alEditarPrecio(producto) }) {

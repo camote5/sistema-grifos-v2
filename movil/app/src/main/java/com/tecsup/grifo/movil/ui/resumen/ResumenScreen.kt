@@ -109,7 +109,7 @@ private fun IngresosConsolidados(resumen: ResumenEjecutivoDto) {
         Text("Ingresos consolidados de hoy", color = Color.White.copy(alpha = .75f), fontSize = 14.sp)
         Text(Formato.soles(resumen.total), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 38.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${Formato.galones(resumen.galones)} vendidos", color = Color.White, fontWeight = FontWeight.SemiBold,
+            Text("${Formato.volumenes(resumen.volumenes, resumen.galones)} vendidos", color = Color.White, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f))
             val variacion = resumen.variacion
             if (variacion != null) {

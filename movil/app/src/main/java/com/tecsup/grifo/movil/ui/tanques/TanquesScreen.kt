@@ -64,9 +64,9 @@ fun TarjetaTanque(tanque: TanqueEnVivoDto, indiceColor: Int) {
             Text(Formato.porcentaje(tanque.porcentaje), fontWeight = FontWeight.SemiBold,
                 color = when (tanque.nivel) { "CRITICO" -> Rojo; "BAJO" -> Ambar; else -> Suave })
         }
-        Text("${Formato.galonesEnteros(tanque.stockGal)} gal", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text("${Formato.galonesEnteros(tanque.stockGal)} ${Formato.unidad(tanque.unidad)}", fontWeight = FontWeight.Bold, fontSize = 22.sp)
         BarraDeNivel(tanque.porcentaje.toFloat() / 100f, color)
-        Text("${tanque.tanque} · capacidad ${Formato.galonesEnteros(tanque.capacidadGal)} gal" +
+        Text("${tanque.tanque} · capacidad ${Formato.galonesEnteros(tanque.capacidadGal)} ${Formato.unidad(tanque.unidad)}" +
             when (tanque.nivel) { "CRITICO" -> " · stock crítico, reabastecer"; "BAJO" -> " · stock bajo"; else -> "" },
             color = if (critico) Rojo else Suave, fontSize = 12.sp)
     }
