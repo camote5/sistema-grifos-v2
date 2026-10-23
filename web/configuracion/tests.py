@@ -1,6 +1,7 @@
 """
 Pruebas de configuración. Criterios: elegir la estación del panel; registrar terminales en la
-estación elegida y generar su código; bloquear una estación con motivo (también el dueño).
+estación elegida y generar su código; bloquear una estación con motivo (también el dueño);
+registrar un cliente de crédito solo con su RUC (la razón social la pone SUNAT).
 """
 from unittest.mock import patch
 
@@ -46,3 +47,16 @@ class ConfiguracionTests(SimpleTestCase):
         with patch(API, api):
             self.client.post("/configuracion/estaciones/1/bloqueo/", {"bloquear": "1", "motivo": "Fuga"})
         self.assertEqual(api.enviado("POST", "/api/v1/estaciones/1/bloqueo"), {"bloquear": True, "motivo": "Fuga"})
+
+    def test_el_cliente_de_credito_se_registra_solo_con_su_ruc(self):
+        con_sesion(self.client, "ADMIN")
+        formulario = self.client.get("/configuracion/clientes/nuevo/")
+        self.assertContains(formulario, "La razón social y la dirección fiscal se toman de SUNAT")
+        self.assertNotContains(formulario, 'name="razonSocial"')
+        api = ApiSimulada({("POST", "/api/v1/clientes"): respuesta_api(201, {
+            "id": 3, "ruc": "20100070970", "razonSocial": "SUPERMERCADOS PERUANOS SOCIEDAD ANONIMA"})})
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/nuevo/", {"ruc": "20100070970",
+                                                                            "limiteCredito": "500"}, follow=True)
+        self.assertEqual(api.enviado("POST", "/api/v1/clientes"), {"ruc": "20100070970", "limiteCredito": "500"})
+        self.assertContains(respuesta, "SUPERMERCADOS PERUANOS SOCIEDAD ANONIMA guardado.")

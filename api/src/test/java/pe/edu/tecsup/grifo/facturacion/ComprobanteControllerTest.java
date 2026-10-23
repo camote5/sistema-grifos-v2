@@ -128,7 +128,9 @@ class ComprobanteControllerTest {
                 + "VALUES ('20600000005', 'Transportes del Norte SAC', 500) RETURNING id", Integer.class);
         String venta = vender(VentaJson.factura("20600000005", "x").galones(e.manguera, "10").pago("CREDITO", "165.00")
                 .aCreditoDe(cliente));
-        assertThat(((String) JsonPath.read(venta, "$.comprobante.clienteNombre"))).isEqualTo("Transportes del Norte SAC");
+        // La razón social del comprobante es la de SUNAT (aquí, la del proveedor simulado), no la registrada.
+        assertThat(((String) JsonPath.read(venta, "$.comprobante.clienteNombre")))
+                .isEqualTo("EMPRESA DE PRUEBA 20600000005 S.A.C.");
         mvc.perform(get("/api/v1/clientes/" + cliente).header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.saldoPendiente").value(165.00))
                 .andExpect(jsonPath("$.disponible").value(335.00));

@@ -46,7 +46,10 @@ class ClienteForm(forms.Form):
         if edicion:
             del self.fields["ruc"]
         else:
-            del self.fields["activo"]
+            # Al registrarlo, la API toma la razón social y la dirección fiscal de SUNAT.
+            del self.fields["activo"], self.fields["razonSocial"], self.fields["direccion"]
+            self.fields["ruc"].help_text = ("La razón social y la dirección fiscal se toman de SUNAT. "
+                                            "El RUC debe existir y estar ACTIVO.")
 
 
 class EmpresaForm(forms.Form):

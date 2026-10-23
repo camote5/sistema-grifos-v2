@@ -3,7 +3,6 @@ package pe.edu.tecsup.grifo.cliente;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
@@ -14,6 +13,9 @@ import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Ruc;
+import pe.edu.tecsup.grifo.documento.VerificacionDocumentos;
+import pe.edu.tecsup.grifo.documento.VerificacionDocumentos.Estado;
+import pe.edu.tecsup.grifo.documento.VerificacionDocumentos.Verificacion;
 import pe.edu.tecsup.grifo.facturacion.DocumentoCliente;
 
 /** Clientes con crédito: el administrador los gestiona; el operador los busca al vender. */
@@ -21,11 +23,11 @@ import pe.edu.tecsup.grifo.facturacion.DocumentoCliente;
 public class ClienteService {
 
     private final ClienteRepository clientes;
-    private final JdbcTemplate jdbc;
+    private final VerificacionDocumentos verificacion;
 
-    public ClienteService(ClienteRepository clientes, JdbcTemplate jdbc) {
+    public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion) {
         this.clientes = clientes;
-        this.jdbc = jdbc;
+        this.verificacion = verificacion;
     }
 
     /** Busca por RUC o razón social (q opcional). */
@@ -41,10 +43,11 @@ public class ClienteService {
     }
 
     /**
-     * Autocompletar del cliente en la terminal. 11 dígitos es RUC; 8, DNI. Primero se busca un
-     * cliente registrado y luego el último comprobante emitido a ese documento.
+     * Autocompletar del cliente en la terminal. 11 dígitos es RUC; 8, DNI. El DNI y el RUC se
+     * verifican con RENIEC y SUNAT (docs/v2/backend.md 4.10): nombre y dirección son los oficiales.
+     * Un RUC de un cliente registrado trae además su crédito disponible.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public DocumentoConsultado porDocumento(String numero) {
         String limpio = numero == null ? "" : numero.trim();
         DocumentoCliente tipo = limpio.length() == 11 ? DocumentoCliente.RUC
@@ -57,24 +60,28 @@ public class ClienteService {
             valido = false;
         }
         if (!valido) {
-            return new DocumentoConsultado(tipo.name(), limpio, false, null, null, null, null, null);
+            return new DocumentoConsultado(tipo.name(), limpio, false, null, null, null, null, null, null, null, null,
+                    null);
         }
-        if (tipo == DocumentoCliente.RUC) {
-            var cliente = clientes.findByRuc(limpio).filter(Cliente::estaActivo);
-            if (cliente.isPresent()) {
-                Cliente c = cliente.get();
-                return new DocumentoConsultado(tipo.name(), limpio, true, c.getRazonSocial(), c.getDireccion(),
-                        "CLIENTE", c.getId(), c.disponible());
-            }
-        }
-        return jdbc.query("""
-                        SELECT cliente_nombre, cliente_direccion FROM comprobante
-                        WHERE cliente_num_doc = ? AND cliente_nombre IS NOT NULL
-                        ORDER BY fecha_emision DESC LIMIT 1""",
-                        (rs, i) -> new DocumentoConsultado(tipo.name(), limpio, true, rs.getString("cliente_nombre"),
-                                rs.getString("cliente_direccion"), "COMPROBANTE", null, null), limpio)
-                .stream().findFirst()
-                .orElse(new DocumentoConsultado(tipo.name(), limpio, true, null, null, null, null, null));
+        boolean esRuc = tipo == DocumentoCliente.RUC;
+        String entidad = esRuc ? "SUNAT" : "RENIEC";
+        Verificacion v = verificacion.verificar(tipo, limpio);
+        Cliente credito = esRuc ? clientes.findByRuc(limpio).filter(Cliente::estaActivo).orElse(null) : null;
+        boolean inactivo = v.estado() == Estado.VERIFICADO && esRuc && !v.rucActivo();
+        String mensaje = switch (v.estado()) {
+            case NO_EXISTE -> "No existe en " + entidad;
+            case SIN_SERVICIO -> "Sin conexión con " + entidad + (esRuc ? ": la factura espera la verificación"
+                    : ": la boleta saldrá sin verificar");
+            case VERIFICADO -> inactivo ? "SUNAT: " + v.estadoSunat() + "; no se le puede emitir comprobantes"
+                    : v.rucNoHabido() ? "SUNAT: condición " + v.condicionSunat() : null;
+            case NO_APLICA -> null;
+        };
+        String fuente = credito != null ? "CLIENTE" : v.estado() == Estado.VERIFICADO ? entidad : null;
+        String nombre = v.nombre() != null ? v.nombre() : credito != null ? credito.getRazonSocial() : null;
+        String direccion = v.direccion() != null ? v.direccion() : credito != null ? credito.getDireccion() : null;
+        return new DocumentoConsultado(tipo.name(), limpio, v.estado() != Estado.NO_EXISTE && !inactivo, nombre,
+                direccion, fuente, credito == null ? null : credito.getId(), credito == null ? null : credito.disponible(),
+                v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje);
     }
 
     @Transactional(readOnly = true)
@@ -82,6 +89,7 @@ public class ClienteService {
         return ClienteResponse.de(obtener(id));
     }
 
+    /** La razón social y la dirección fiscal salen de SUNAT: el RUC debe existir y estar ACTIVO. */
     @Transactional
     public ClienteResponse crear(ClienteRequest datos) {
         if (!Ruc.esValido(datos.ruc())) {
@@ -90,9 +98,20 @@ public class ClienteService {
         if (clientes.existsByRuc(datos.ruc())) {
             throw new DatoDuplicadoException("Ya existe un cliente con el RUC " + datos.ruc());
         }
-        return ClienteResponse.de(clientes.save(new Cliente(datos.ruc(), datos.razonSocial().trim(),
-                vacioANulo(datos.direccion()), vacioANulo(datos.telefono()), vacioANulo(datos.email()),
-                datos.limiteCredito())));
+        Verificacion v = verificacion.verificar(DocumentoCliente.RUC, datos.ruc());
+        if (v.estado() == Estado.NO_EXISTE) {
+            throw new ReglaDeNegocioException("El RUC " + datos.ruc() + " no existe en SUNAT");
+        }
+        if (v.estado() == Estado.SIN_SERVICIO) {
+            throw new ReglaDeNegocioException("No se pudo verificar el RUC con SUNAT; intenta en unos minutos");
+        }
+        if (!v.rucActivo()) {
+            throw new ReglaDeNegocioException("El RUC " + datos.ruc() + " figura en SUNAT como " + v.estadoSunat()
+                    + "; no se le puede dar crédito");
+        }
+        return ClienteResponse.de(clientes.save(new Cliente(datos.ruc(), v.nombre(),
+                v.direccion() != null ? v.direccion() : vacioANulo(datos.direccion()), vacioANulo(datos.telefono()),
+                vacioANulo(datos.email()), datos.limiteCredito())));
     }
 
     @Transactional

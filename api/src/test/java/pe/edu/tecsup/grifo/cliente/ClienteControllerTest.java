@@ -20,14 +20,14 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.prueba.Escenario;
-import pe.edu.tecsup.grifo.prueba.VentaJson;
 
 /**
  * Pruebas de clientes (v2). Criterios:
- * 1. El administrador registra clientes con crédito; el RUC debe ser válido y único.
+ * 1. El administrador registra clientes con crédito; el RUC debe ser válido y único, y la razón
+ *    social sale de SUNAT.
  * 2. El límite no puede quedar por debajo de la deuda.
- * 3. Autocompletar en la terminal: valida el documento y trae el nombre de un cliente registrado o
- *    de la última factura emitida a ese documento.
+ * 3. Autocompletar en la terminal: valida el documento, lo verifica con RENIEC o SUNAT y trae el
+ *    crédito de un cliente registrado. Las reglas de la verificación están en VerificacionDocumentosTest.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -62,6 +62,7 @@ class ClienteControllerTest {
     @Test
     void elAdministradorRegistraUnClienteConRucValidoYUnico() throws Exception {
         crear("20555555556", "500").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.razonSocial").value("EMPRESA DE PRUEBA 20555555556 S.A.C."))
                 .andExpect(jsonPath("$.disponible").value(500.00));
         crear("20555555556", "500").andExpect(status().isConflict());
         crear("20555555557", "500").andExpect(status().isUnprocessableContent());
@@ -70,34 +71,31 @@ class ClienteControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    /** Autocompletar: formato del documento y de dónde sale el nombre. */
+    /** Autocompletar: formato del documento; uno bien escrito se verifica, uno mal escrito no. */
     @ParameterizedTest(name = "{0} → válido {1}")
-    @CsvSource({"20555555556, RUC, true", "20555555557, RUC, false", "12345678, DNI, true", "1234, CE, false"})
-    void validaElDocumentoAlEscribirlo(String numero, String tipo, boolean valido) throws Exception {
-        mvc.perform(get(BASE + "/documento/" + numero).header("Authorization", "Bearer " + operador))
+    @CsvSource({"20555555556, RUC, true, SUNAT", "20555555557, RUC, false, ", "12345678, DNI, true, RENIEC",
+            "1234, CE, false, "})
+    void validaElDocumentoAlEscribirlo(String numero, String tipo, boolean valido, String fuente) throws Exception {
+        ResultActions respuesta = mvc.perform(get(BASE + "/documento/" + numero)
+                        .header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tipoDocumento").value(tipo))
-                .andExpect(jsonPath("$.valido").value(valido))
-                .andExpect(jsonPath("$.fuente").isEmpty());
+                .andExpect(jsonPath("$.valido").value(valido));
+        respuesta.andExpect(fuente == null ? jsonPath("$.fuente").isEmpty() : jsonPath("$.fuente").value(fuente));
     }
 
     @Test
-    void traeElNombreDeUnClienteRegistradoODeUnaFacturaAnterior() throws Exception {
+    void traeElNombreOficialYElCreditoDeUnClienteRegistrado() throws Exception {
         crear("20555555556", "500");
         mvc.perform(get(BASE + "/documento/20555555556").header("Authorization", "Bearer " + operador))
                 .andExpect(jsonPath("$.fuente").value("CLIENTE"))
-                .andExpect(jsonPath("$.nombre").value("Transportes Andinos SAC"))
+                .andExpect(jsonPath("$.nombre").value("EMPRESA DE PRUEBA 20555555556 S.A.C."))
                 .andExpect(jsonPath("$.creditoDisponible").value(500.00));
 
-        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":0}"));
-        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(VentaJson.factura("20131312955", "Transportes del Sur SAC").galones(e.manguera, "1")
-                        .pago("EFECTIVO", "16.50").json()));
         mvc.perform(get(BASE + "/documento/20131312955").header("Authorization", "Bearer " + operador))
-                .andExpect(jsonPath("$.fuente").value("COMPROBANTE"))
-                .andExpect(jsonPath("$.nombre").value("Transportes del Sur SAC"))
+                .andExpect(jsonPath("$.fuente").value("SUNAT"))
+                .andExpect(jsonPath("$.nombre").value("EMPRESA DE PRUEBA 20131312955 S.A.C."))
+                .andExpect(jsonPath("$.direccion").value("AV. DE PRUEBA 123, LIMA"))
                 .andExpect(jsonPath("$.clienteCreditoId").isEmpty());
     }
 

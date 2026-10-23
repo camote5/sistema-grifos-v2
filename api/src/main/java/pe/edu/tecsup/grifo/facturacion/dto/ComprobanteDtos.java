@@ -36,7 +36,7 @@ public final class ComprobanteDtos {
             BigDecimal igv, BigDecimal total, String estado, int intentos, OffsetDateTime proximoIntento,
             String codigoRespuesta, String mensajeRespuesta, String hash, String qr, String enlacePdf,
             String enlaceXml, String enlaceCdr, Long referenciaId, String referenciaNumero, String motivoCodigo,
-            String motivoDescripcion) {
+            String motivoDescripcion, String clienteVerificacion) {
 
         public static ComprobanteResponse de(Comprobante c) {
             Comprobante ref = c.getReferencia();
@@ -47,7 +47,8 @@ public final class ComprobanteDtos {
                     c.getTotal(), c.getEstado(), c.getIntentos(), c.enCola() ? Fechas.enPeru(c.getProximoIntento()) : null,
                     c.getCodigoRespuesta(), c.getMensajeRespuesta(), c.getHash(), c.getQr(), c.getEnlacePdf(),
                     c.getEnlaceXml(), c.getEnlaceCdr(), ref == null ? null : ref.getId(),
-                    ref == null ? null : ref.numeroCompleto(), c.getMotivoCodigo(), c.getMotivoDescripcion());
+                    ref == null ? null : ref.numeroCompleto(), c.getMotivoCodigo(), c.getMotivoDescripcion(),
+                    c.cliente().verificacion());
         }
 
         private static String descripcion(String tipo) {

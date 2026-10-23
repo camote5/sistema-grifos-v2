@@ -151,6 +151,14 @@ public class MonitoreoService {
         if (porCerrar > 0) {
             alertas.add(porCerrar + " caja(s) entregada(s) esperan el cierre del administrador");
         }
+        long documentosInexistentes = jdbc.queryForObject("""
+                SELECT count(*) FROM comprobante k JOIN serie_comprobante s ON s.id = k.serie_id
+                WHERE s.estacion_id = ? AND k.cliente_verificacion = 'NO_EXISTE' AND k.fecha_emision >= ?""",
+                Long.class, id, inicioDelDia.minusDays(7));
+        if (documentosInexistentes > 0) {
+            alertas.add(documentosInexistentes + " comprobante(s) de la última semana se emitieron a un documento "
+                    + "que RENIEC o SUNAT no reconoce");
+        }
 
         return new EstacionEnVivo(id, estacion.codigo(), estacion.nombre(), estacion.bloqueada(),
                 estacion.bloqueoMotivo(), hoy, islas(id, inicioDelDia, operadoresPorIsla), abiertas, porCerrar,

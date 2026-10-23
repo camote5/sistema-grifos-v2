@@ -21,7 +21,7 @@ public final class ClienteDtos {
             @Pattern(regexp = "^\\d{11}$", message = "El RUC tiene 11 dígitos")
             String ruc,
 
-            @NotBlank(message = "La razón social es obligatoria")
+            /** Se ignora: la razón social sale de SUNAT. Se acepta para no romper a quien aún la envía. */
             @Size(max = 150, message = "La razón social admite hasta 150 caracteres")
             String razonSocial,
 
@@ -66,12 +66,14 @@ public final class ClienteDtos {
     }
 
     /**
-     * Lo que se sabe de un documento al escribirlo en la terminal. valido: formato y dígito
-     * verificador. fuente: CLIENTE (registrado, con crédito), COMPROBANTE (ya se le emitió uno) o
-     * null si es la primera vez.
+     * Lo que se sabe de un documento al escribirlo en la terminal. valido: formato correcto, existe
+     * y, si es RUC, está ACTIVO. fuente: CLIENTE (registrado, con crédito), RENIEC o SUNAT (verificado)
+     * o null. verificacion: VERIFICADO, NO_EXISTE, SIN_SERVICIO o NO_APLICA (carné, pasaporte).
+     * mensaje: aviso para el operador (inexistente, de baja, NO HABIDO, sin conexión).
      */
     public record DocumentoConsultado(String tipoDocumento, String numero, boolean valido, String nombre,
-            String direccion, String fuente, Integer clienteCreditoId, BigDecimal creditoDisponible) {
+            String direccion, String fuente, Integer clienteCreditoId, BigDecimal creditoDisponible,
+            String verificacion, String estadoSunat, String condicionSunat, String mensaje) {
     }
 
     public record ClienteResponse(Integer id, String ruc, String razonSocial, String direccion, String telefono,

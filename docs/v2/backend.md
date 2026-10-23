@@ -32,7 +32,8 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 ## 3. Modelo de datos nuevo
 
 Las migraciones siguen la secuencia de la v1: `V2__estaciones_y_terminales.sql`,
-`V3__ventas_y_facturacion.sql`, `V4__analisis_ia.sql`. Ninguna edita la V1.
+`V3__ventas_y_facturacion.sql`, `V4__analisis_ia.sql` … `V8__documento_verificado.sql`. Ninguna
+edita la V1.
 
 ```
 empresa (1 fila) ─── RUC, razón social, dirección fiscal
@@ -44,6 +45,7 @@ estacion ─┬─ isla ── surtidor ── manguera ── tanque ─┐
                                                     ├─ pago_venta
                                                     └─ comprobante ── (nota de crédito)
 analisis_ia ─── resultado de la IA por periodo
+documento_verificado ─── DNI y RUC ya verificados con RENIEC y SUNAT (caché)
 ```
 
 - **estacion**: código, nombre, dirección, `codigo_sunat` (anexo del establecimiento, `0000` el
@@ -57,7 +59,10 @@ analisis_ia ─── resultado de la IA por periodo
 - **serie_comprobante**: una serie activa por estación y tipo; el correlativo se toma con
   `UPDATE … RETURNING` dentro de la transacción de la venta.
 - **comprobante**: tipos SUNAT `01` factura, `03` boleta, `07` nota de crédito; estado del envío,
-  intentos, hash, QR y enlaces. Nunca se borra ni se edita su contenido.
+  intentos, hash, QR y enlaces. Nunca se borra ni se edita su contenido. `cliente_verificacion`
+  dice cómo se verificó el documento del cliente (4.10).
+- **documento_verificado**: lo que respondió el proveedor de consultas por cada DNI o RUC: nombre,
+  dirección, estado y condición del RUC, fecha y fuente. Solo lo necesario para el comprobante.
 
 ## 4. Flujos
 
@@ -158,6 +163,29 @@ ven en su panel. El dueño también puede cambiar precios desde la app.
 3. Hace `POST /api/v1/analisis-ia`. Spring **recalcula el reporte** y rechaza el análisis si alguna
    evidencia no coincide con el dato real: así una cifra inventada nunca llega al dueño.
 
+### 4.10 Verificación de DNI y RUC
+El número bien escrito no basta: SUNAT rechaza la factura a un RUC inexistente o de baja.
+1. El operador escribe el documento; `GET /clientes/documento/{numero}` valida el formato y lo
+   **verifica**: DNI con RENIEC, RUC con SUNAT, a través de un proveedor de consultas (interfaz
+   `ConsultaDocumento`; adaptadores `ConsultaDecolecta` y `ConsultaSimulada`).
+2. **Caché**: lo verificado se guarda en `documento_verificado` y no se vuelve a consultar hasta
+   que vence (DNI 365 días, RUC 30 días: estado, condición y dirección del RUC cambian). Solo
+   cuenta lo verificado por el proveedor activo. Si el proveedor no responde, se usa lo guardado
+   aunque haya vencido.
+3. Al vender, el comprobante lleva el **nombre y la dirección oficiales**, no lo que escribió el
+   operador. No se emite a un documento inexistente ni a un RUC que no esté `ACTIVO`; un RUC
+   `NO HABIDO` solo se avisa.
+4. **Proveedor caído y documento nunca verificado**: la factura espera (el operador reintenta o
+   emite boleta); la boleta sale con el nombre escrito y `cliente_verificacion = PENDIENTE`. Una
+   tarea (`grifo.documentos.reintento`, cada 5 min) la verifica después; si el documento no
+   existe queda `NO_EXISTE` y el monitoreo lo alerta.
+5. Un cliente de crédito solo se registra con un RUC verificado y `ACTIVO`; su razón social y
+   dirección fiscal salen de SUNAT.
+
+Configuración: `GRIFO_DOCUMENTOS` (`simulado` o `decolecta`) y `GRIFO_DOCUMENTOS_TOKEN` (solo como
+variable de entorno). Datos personales (Ley 29733): del DNI solo se guarda el nombre, y no hay forma
+de listar la tabla: solo se consulta un número exacto.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -198,6 +226,8 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 **Del backend:**
 - Adaptador del PSE real (por ejemplo Nubefact) cuando se contrate; hoy está el simulador.
+- Confirmar con una consulta real de Decolecta cómo responde a un documento inexistente (hoy 404,
+  400 y 422 se toman como inexistente) y los valores de estado y condición del RUC.
 - Reemitir un comprobante rechazado y cambiar una boleta por factura después de la venta.
 
 **De las interfaces:**

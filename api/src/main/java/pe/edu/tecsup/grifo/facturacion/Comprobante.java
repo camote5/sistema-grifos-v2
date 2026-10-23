@@ -65,6 +65,9 @@ public class Comprobante {
     @Column(name = "cliente_direccion", length = 200)
     private String clienteDireccion;
 
+    @Column(name = "cliente_verificacion", length = 10)
+    private String clienteVerificacion;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal gravada;
 
@@ -139,6 +142,7 @@ public class Comprobante {
         this.clienteNumDoc = cliente.numero();
         this.clienteNombre = cliente.nombre();
         this.clienteDireccion = cliente.direccion();
+        this.clienteVerificacion = cliente.verificacion();
         this.gravada = gravada;
         this.igv = igv;
         this.total = total;
@@ -208,7 +212,7 @@ public class Comprobante {
 
     public DatosCliente cliente() {
         return new DatosCliente(DocumentoCliente.deCodigoSunat(clienteTipoDoc), clienteNumDoc, clienteNombre,
-                clienteDireccion);
+                clienteDireccion, clienteVerificacion);
     }
 
     public Long getId() {

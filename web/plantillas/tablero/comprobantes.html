@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}Comprobantes{% endblock %}
 {% block miga %}Comprobantes{% endblock %}
 {% block contenido %}
@@ -10,12 +11,12 @@
     <button class="boton secundario" type="submit">Filtrar</button>
   </form></div>
 <div class="tabla"><div class="tabla-desplazable"><table>
-  <thead><tr><th>Número</th><th>Hora</th><th>Cliente</th><th class="numero">Total</th><th>Estado</th><th>Respuesta</th><th></th></tr></thead>
+  <thead><tr><th>Número</th><th>Emisión</th><th>Cliente</th><th class="numero">Total</th><th>Estado</th><th>Respuesta</th><th></th></tr></thead>
   <tbody>
   {% for c in comprobantes %}
   <tr><td><strong class="cifra">{{ c.numeroCompleto }}</strong><br><span class="suave">{{ c.tipoDescripcion|title|cut:"_" }}{% if c.referenciaNumero %} de {{ c.referenciaNumero }}{% endif %}</span></td>
-    <td class="cifra">{{ c.fechaEmision|slice:"11:16" }}</td>
-    <td>{% if c.clienteNumeroDocumento %}{{ c.clienteNombre }}<br><span class="suave">{{ c.clienteTipoDocumento }} {{ c.clienteNumeroDocumento }}</span>{% else %}<span class="suave">Sin documento</span>{% endif %}</td>
+    <td class="cifra">{{ c.fechaEmision|fecha_hora }}</td>
+    <td>{% if c.clienteNumeroDocumento %}{{ c.clienteNombre }}<br><span class="suave">{{ c.clienteTipoDocumento }} {{ c.clienteNumeroDocumento }}</span>{% if c.clienteVerificacion == "PENDIENTE" %} <span class="pastilla ambar" title="El proveedor no respondía al emitir; se verifica automáticamente">Sin verificar</span>{% elif c.clienteVerificacion == "NO_EXISTE" %} <span class="pastilla roja" title="RENIEC o SUNAT no reconoce este documento">Documento inexistente</span>{% endif %}{% else %}<span class="suave">Sin documento</span>{% endif %}</td>
     <td class="numero"><strong>S/ {{ c.total|floatformat:2 }}</strong></td>
     <td>{% if c.estado == "ACEPTADO" %}<span class="pastilla verde">Aceptado</span>{% elif c.estado == "OBSERVADO" %}<span class="pastilla ambar">Observado</span>{% elif c.estado == "RECHAZADO" %}<span class="pastilla roja">Rechazado</span>{% elif c.estado == "ANULADO" %}<span class="pastilla oscura">Anulado</span>{% else %}<span class="pastilla ambar">En cola · {{ c.intentos }} intento{{ c.intentos|pluralize }}</span>{% endif %}</td>
     <td class="suave" style="font-size:.82rem;max-width:260px">{{ c.mensajeRespuesta|default:"" }}</td>

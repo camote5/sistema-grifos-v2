@@ -43,7 +43,10 @@
 
   function $(id) { return document.getElementById(id); }
   function soles(x) { return "S/ " + Number(x).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function hora(iso) { return iso ? iso.substring(11, 16) : ""; }
+  // "2026-10-20T10:42:08-05:00" → "20/10/2026 10:42"; la API ya envía la hora de Lima.
+  function fechaHora(iso) {
+    return iso ? iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4) + " " + iso.substring(11, 16) : "";
+  }
   function texto(t) { var d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
   function medioNombre(m) {
     return { EFECTIVO: "Efectivo", TARJETA: "Tarjeta", BILLETERA: "Billetera", CREDITO: "Crédito", MIXTO: "Mixto" }[m] || m;
@@ -128,7 +131,8 @@
     });
     $("total-boton").firstChild.textContent = soles(r.centimos / 100) + " ";
     var listo = r.valido && venta.mangueraId && !venta.enviando && !estado.panel.estacionBloqueada &&
-      (venta.comprobante !== "FACTURA" || (venta.documento && venta.documento.valido && venta.documento.tipoDocumento === "RUC"));
+      (venta.comprobante !== "FACTURA" || (venta.documento && venta.documento.valido && venta.documento.tipoDocumento === "RUC" &&
+        venta.documento.verificacion !== "SIN_SERVICIO"));
     $("generar").disabled = !listo;
   }
 
@@ -148,10 +152,18 @@
     $("documento").placeholder = venta.comprobante === "FACTURA" ? "RUC del cliente" : "DNI o RUC (opcional)";
     var marca = $("estado-documento");
     if (!doc) { marca.textContent = ""; marca.className = "estado-doc"; }
-    else if (!doc.valido) { marca.textContent = "✗ inválido"; marca.className = "estado-doc pastilla roja"; }
+    else if (!doc.valido) {
+      // Mal escrito, inexistente en RENIEC o SUNAT, o un RUC que no está ACTIVO.
+      marca.textContent = "✗ " + (doc.verificacion === "NO_EXISTE" ? "no existe" : doc.verificacion ? "no habilitado" : "inválido");
+      marca.className = "estado-doc pastilla roja";
+    }
+    else if (doc.verificacion === "SIN_SERVICIO") { marca.textContent = "⚠ sin verificar"; marca.className = "estado-doc pastilla ambar"; }
     else { marca.textContent = "✓ " + (doc.nombre ? doc.nombre.substring(0, 24) : "válido"); marca.className = "estado-doc pastilla verde"; }
+    // El nombre verificado no se escribe: solo se pide si no se pudo verificar.
     var pideNombre = doc && doc.valido && !doc.nombre;
     $("nombre-cliente").classList.toggle("oculto", !pideNombre);
+    $("aviso-documento").textContent = doc && doc.mensaje ? doc.mensaje : "";
+    $("aviso-documento").classList.toggle("oculto", !(doc && doc.mensaje));
   }
 
   function pintarActividad() {
@@ -169,13 +181,13 @@
         (disponible ? "Disponible" : "Fuera de servicio") + "</span></div>" +
         '<div class="cifra-grande cifra">' + (u ? soles(u.monto) : "Listo para vender") + "</div>" +
         '<div class="encabezado" style="font-size:.85rem"><span>' + texto(u ? u.producto : s.mangueras.map(function (m) { return m.producto; }).join(" · ")) + "</span>" +
-        '<span class="suave">' + (u ? u.galones + " gal · " + hora(u.fechaHora) : "Sin operación") + "</span></div></div>";
+        '<span class="suave">' + (u ? u.galones + " gal · " + fechaHora(u.fechaHora) : "Sin operación") + "</span></div></div>";
     }).join("");
 
     $("ventas").innerHTML = (estado.ventas || []).map(function (v) {
       var pago = v.pagos.length > 1 ? "Mixto" : medioNombre(v.pagos[0].medio);
       var anulada = v.estado === "ANULADA";
-      return "<tr" + (anulada ? ' class="suave"' : "") + "><td>" + hora(v.fechaHora) + "</td><td>" +
+      return "<tr" + (anulada ? ' class="suave"' : "") + "><td>" + fechaHora(v.fechaHora) + "</td><td>" +
         texto(v.items.map(function (i) { return i.producto; }).join(", ")) + "</td><td>" + pago + "</td>" +
         '<td class="numero"><strong>' + (anulada ? "Anulada" : soles(v.total)) + "</strong></td>" +
         '<td><a href="' + G.ticketUrl + v.id + '/" target="_blank" rel="noopener" title="Ver ticket" aria-label="Ver ticket">' +
@@ -184,7 +196,7 @@
 
     var caja = p.caja;
     if (caja) {
-      $("caja-desde").textContent = "Desde las " + hora(caja.abiertoEn);
+      $("caja-desde").textContent = "Desde el " + fechaHora(caja.abiertoEn);
       $("caja-total").textContent = soles(caja.resumen.total);
       $("caja-ventas").textContent = caja.resumen.ventas;
       $("caja-fondo").textContent = "Efectivo esperado · incluye fondo de " + soles(caja.montoInicial);

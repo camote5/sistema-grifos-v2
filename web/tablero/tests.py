@@ -78,6 +78,8 @@ class ResumenTests(SimpleTestCase):
         with patch(API, api_del_resumen()):
             respuesta = self.client.get("/panel/en-vivo/")
         self.assertContains(respuesta, "Auditoría de transacciones")
+        # Las ventas de días anteriores se mezclan con las de hoy: cada una muestra su fecha.
+        self.assertContains(respuesta, "20/10/2026 10:42:08")
         self.assertNotContains(respuesta, "<html")
 
     def test_el_dueno_cambia_un_precio(self):
@@ -138,6 +140,15 @@ COMPROBANTE = {"id": 11, "ventaId": 9, "tipo": "03", "tipoDescripcion": "BOLETA"
                "estado": "ACEPTADO", "intentos": 1, "mensajeRespuesta": "Aceptada", "referenciaNumero": None}
 
 
+class FormatoTests(SimpleTestCase):
+
+    def test_la_fecha_y_hora_se_muestran_juntas(self):
+        from tablero.templatetags.formato import fecha_hora
+        self.assertEqual(fecha_hora("2026-10-20T22:12:54-05:00"), "20/10/2026 22:12")
+        self.assertEqual(fecha_hora("2026-10-20T22:12:54-05:00", True), "20/10/2026 22:12:54")
+        self.assertEqual(fecha_hora(None), "")
+
+
 class ComprobantesTests(SimpleTestCase):
 
     def test_el_administrador_anula_con_nota_de_credito(self):
@@ -158,6 +169,16 @@ class ComprobantesTests(SimpleTestCase):
             respuesta = self.client.get("/panel/comprobantes/")
         self.assertContains(respuesta, "Emitir nota de crédito")
         self.assertContains(respuesta, "Reintentar")
+
+    def test_la_lista_marca_los_documentos_sin_verificar(self):
+        con_sesion(self.client, "ADMIN")
+        pendiente = dict(COMPROBANTE, id=14, clienteTipoDocumento="DNI", clienteNumeroDocumento="41234567",
+                         clienteNombre="Ana Torres", clienteVerificacion="PENDIENTE")
+        inexistente = dict(pendiente, id=15, clienteVerificacion="NO_EXISTE")
+        with patch(API, ApiSimulada(por_defecto=[pendiente, inexistente])):
+            respuesta = self.client.get("/panel/comprobantes/")
+        self.assertContains(respuesta, "Sin verificar")
+        self.assertContains(respuesta, "Documento inexistente")
 
     def test_el_dueno_no_anula(self):
         con_sesion(self.client, "DUENO")

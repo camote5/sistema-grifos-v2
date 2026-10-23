@@ -23,6 +23,8 @@ import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.despacho.Despacho;
 import pe.edu.tecsup.grifo.despacho.DespachoRepository;
+import pe.edu.tecsup.grifo.documento.VerificacionDocumentos;
+import pe.edu.tecsup.grifo.documento.VerificacionDocumentos.Verificacion;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteService;
@@ -67,11 +69,13 @@ public class VentaService {
     private final ComprobanteService emision;
     private final ComprobanteRepository comprobantes;
     private final ConfiguracionFacturacion config;
+    private final VerificacionDocumentos verificacion;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
-            ComprobanteRepository comprobantes, ConfiguracionFacturacion config) {
+            ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
+            VerificacionDocumentos verificacion) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -83,6 +87,7 @@ public class VentaService {
         this.emision = emision;
         this.comprobantes = comprobantes;
         this.config = config;
+        this.verificacion = verificacion;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -147,8 +152,9 @@ public class VentaService {
             datos = datosDe(solicitud.cliente());
         }
 
-        // 3. Reglas del comprobante.
+        // 3. Documento verificado con RENIEC o SUNAT y reglas del comprobante.
         TipoComprobante tipo = TipoComprobante.valueOf(solicitud.comprobante());
+        datos = verificar(tipo, datos);
         validarComprobante(tipo, datos, total);
 
         // 4. Venta, detalle, pagos y comprobante con su número.
@@ -249,6 +255,41 @@ public class VentaService {
                     + " y la venta es de S/ " + total.toPlainString());
         }
         return aCredito;
+    }
+
+    /**
+     * DNI y RUC se verifican (docs/v2/backend.md 4.10): el nombre y la dirección del comprobante
+     * son los oficiales, no los que escribió el operador. Si el proveedor no responde y el documento
+     * nunca se verificó, la factura espera y la boleta sale con el nombre escrito, PENDIENTE.
+     */
+    private DatosCliente verificar(TipoComprobante tipo, DatosCliente datos) {
+        if (datos.tipo() != DocumentoCliente.DNI && datos.tipo() != DocumentoCliente.RUC) {
+            return datos;
+        }
+        datos.tipo().validar(datos.numero());
+        boolean esRuc = datos.tipo() == DocumentoCliente.RUC;
+        String documento = (esRuc ? "El RUC " : "El DNI ") + datos.numero();
+        Verificacion v = verificacion.verificar(datos.tipo(), datos.numero());
+        return switch (v.estado()) {
+            case VERIFICADO -> {
+                if (esRuc && !v.rucActivo()) {
+                    throw new ReglaDeNegocioException(documento + " figura en SUNAT como " + v.estadoSunat()
+                            + "; no se le puede emitir comprobantes");
+                }
+                yield new DatosCliente(datos.tipo(), datos.numero(), v.nombre(),
+                        v.direccion() != null ? v.direccion() : datos.direccion(), "VERIFICADO");
+            }
+            case NO_EXISTE -> throw new ReglaDeNegocioException(documento + " no existe en "
+                    + (esRuc ? "SUNAT" : "RENIEC"));
+            case SIN_SERVICIO -> {
+                if (tipo == TipoComprobante.FACTURA) {
+                    throw new ReglaDeNegocioException("No se pudo verificar el RUC con SUNAT; intenta de nuevo en "
+                            + "un momento o emite una boleta");
+                }
+                yield new DatosCliente(datos.tipo(), datos.numero(), datos.nombre(), datos.direccion(), "PENDIENTE");
+            }
+            case NO_APLICA -> datos;
+        };
     }
 
     /** Reglas del comprobante (a confirmar con el contador; el monto es configurable). */

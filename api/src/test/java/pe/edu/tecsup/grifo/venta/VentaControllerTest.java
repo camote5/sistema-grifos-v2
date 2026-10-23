@@ -219,7 +219,8 @@ class VentaControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.comprobante.serie").value(e.serieFactura))
                 .andExpect(jsonPath("$.comprobante.clienteNumeroDocumento").value("20131312955"))
-                .andExpect(jsonPath("$.comprobante.clienteNombre").value("Transportes del Sur SAC"));
+                // La razón social sale de SUNAT (proveedor simulado), no de lo que envió la terminal.
+                .andExpect(jsonPath("$.comprobante.clienteNombre").value("EMPRESA DE PRUEBA 20131312955 S.A.C."));
     }
 
     /** Valores límite del monto desde el que la boleta debe identificar al cliente (S/ 700.00). */
