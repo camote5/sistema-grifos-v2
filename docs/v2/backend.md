@@ -17,6 +17,7 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 | Productos | Solo combustible por ahora (sin tienda) |
 | Unidades | Cada combustible se vende por **galón (`GAL`), litro (`L`) o metro cúbico (`M3`, el GNV)** (V9, V11); la tienda, por unidad (`UND`). En pantalla se muestran sus símbolos: gal, L, m³. Las columnas de volumen guardan la cantidad en la unidad del producto; ante SUNAT, `GLL`, `LTR` o `MTQ` |
 | Unidad del tanque | **La de su combustible**: capacidad, niveles, recepciones y stock se miden en ella. El panel pide la unidad y solo ofrece los combustibles que se venden en ella, así no se mezclan |
+| Totales de volumen | **Por unidad**: galones y m³ no se suman. Monitoreo (`hoy`, resumen), reportes (combustible y operadores) y caja traen `volumenes: [{unidad, cantidad}]`; `galones` se mantiene por compatibilidad con la app móvil. El panel muestra "1,024.80 gal · 35.20 m³" |
 | Pedido en la terminal | Se respeta lo que pide el cliente: si pide soles, se cobra ese monto y se ajusta el volumen; si pide galones o m³, se ajusta el monto. Cambiar de modo solo muestra la equivalencia |
 | SUNAT | Obligatorio. Flujo estándar: se guarda la venta, luego se emite; nunca se duplica |
 | Sin conexión | No hay modo offline. Si cae internet se aplica la contingencia estándar de SUNAT |

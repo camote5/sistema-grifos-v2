@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.monitoreo.dto;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import pe.edu.tecsup.grifo.comun.Volumen;
 import java.util.Map;
 
 /**
@@ -16,10 +17,10 @@ public record EstacionEnVivo(Short estacionId, String codigo, String nombre, boo
 
     /**
      * Lo vendido hoy. ayerMismaHora es lo vendido ayer hasta esta misma hora; variacion, el cambio
-     * en porcentaje (null si ayer no hubo ventas).
+     * en porcentaje (null si ayer no hubo ventas). galones suma todo; volumenes lo separa por unidad.
      */
     public record Hoy(long ventas, BigDecimal total, BigDecimal galones, Map<String, BigDecimal> porMedioDePago,
-            BigDecimal ayerMismaHora, BigDecimal variacion, OffsetDateTime ultimaVenta) {
+            BigDecimal ayerMismaHora, BigDecimal variacion, OffsetDateTime ultimaVenta, List<Volumen> volumenes) {
     }
 
     /** operadores: quiénes están ahora en una terminal de la isla. */

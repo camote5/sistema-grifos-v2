@@ -19,6 +19,7 @@ import pe.edu.tecsup.grifo.caja.CajaService;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.comun.Volumen;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EstacionResponse;
 import pe.edu.tecsup.grifo.inventario.StockService;
@@ -97,7 +98,7 @@ public class MonitoreoService {
                 detalle.stream().mapToLong(e -> e.hoy().ventas()).sum(), total,
                 detalle.stream().map(e -> e.hoy().galones()).reduce(BigDecimal.ZERO.setScale(3), BigDecimal::add),
                 porMedio, ayer, variacion(total, ayer), detalle.stream().mapToLong(e -> e.alertas().size()).sum(),
-                detalle, Fechas.ahora());
+                detalle, Fechas.ahora(), Volumen.sumar(detalle.stream().flatMap(e -> e.hoy().volumenes().stream())));
     }
 
     private EstacionEnVivo enVivo(EstacionResponse estacion, Sesion sesion) {
@@ -189,8 +190,13 @@ public class MonitoreoService {
                 WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND v.fecha_hora < ? AND c.estacion_id = ?""",
                 BigDecimal.class, inicioDelDia.minusDays(1), ahora.minusDays(1), id);
         BigDecimal total = (BigDecimal) fila.get("total");
+        List<Volumen> volumenes = jdbc.query("""
+                SELECT p.unidad, sum(d.cantidad) AS cantidad FROM venta_detalle d JOIN venta v ON v.id = d.venta_id
+                JOIN turno_caja c ON c.id = v.turno_caja_id JOIN producto p ON p.id = d.producto_id
+                WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND c.estacion_id = ? GROUP BY p.unidad""",
+                (rs, i) -> new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")), inicioDelDia, id);
         return new Hoy(((Number) fila.get("ventas")).longValue(), total, (BigDecimal) fila.get("galones"), porMedio,
-                ayer, variacion(total, ayer), enPeru(fila.get("ultima")));
+                ayer, variacion(total, ayer), enPeru(fila.get("ultima")), Volumen.sumar(volumenes.stream()));
     }
 
     private List<IslaEnVivo> islas(Short id, OffsetDateTime inicioDelDia, Map<String, List<String>> operadores) {

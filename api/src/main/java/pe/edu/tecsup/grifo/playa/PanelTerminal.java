@@ -41,6 +41,7 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
             boolean activa) {
     }
 
-    public record UltimoDespacho(OffsetDateTime fechaHora, String producto, BigDecimal galones, BigDecimal monto) {
+    public record UltimoDespacho(OffsetDateTime fechaHora, String producto, BigDecimal galones, BigDecimal monto,
+            String unidad) {
     }
 }

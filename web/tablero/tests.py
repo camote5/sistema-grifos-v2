@@ -210,5 +210,5 @@ class ReportesTests(SimpleTestCase):
             csv = self.client.get("/panel/reportes/?tipo=diario&formato=csv")
         self.assertEqual(csv["Content-Type"], "text/csv; charset=utf-8")
         contenido = csv.content.decode("utf-8")
-        self.assertIn("Gasohol 90,16.000,264.00", contenido)
-        self.assertIn("Rosa Quispe,3,264.00,16.000,P1", contenido)
+        self.assertIn("Gasohol 90,16.000,gal,264.00", contenido)
+        self.assertIn("Rosa Quispe,3,264.00,16.000,,,P1", contenido)
