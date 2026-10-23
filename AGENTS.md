@@ -28,6 +28,9 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 5. **Dinero y volúmenes con decimales exactos** (`BigDecimal`, `Decimal`, `numeric`), nunca `float`.
 6. **No cambies estados en Jira ni cierres sprints.**
 7. **No escribas `#done`, `#close` ni `#resolve` en commits**: Jira movería estados solo.
+8. **Cambia solo los puntos exactos que se indican.** Agrega o modifica esas líneas; no reescribas
+   archivos completos ni toques archivos que el pedido no menciona. Si el cambio obliga a tocar
+   otro punto, avisa antes de hacerlo.
 
 ## Idioma
 
