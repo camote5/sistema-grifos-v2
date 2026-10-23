@@ -16,6 +16,7 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 | `movil/` | App del playero — Kotlin 2.2, Jetpack Compose | Mia Castillo |
 | `datos/` | Modelo y migraciones — PostgreSQL 17, Flyway | Anders Diaz |
 | `qa/` | Pruebas de integración | Lee Chau |
+| `ia/` | Asistente de IA del dueño — Python, Ollama local (4.12) | Manuel Vega |
 | `docs/` | Arquitectura, estándar, manual | Equipo |
 
 ## Reglas que nunca se rompen

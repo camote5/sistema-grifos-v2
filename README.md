@@ -9,6 +9,7 @@ Monorepo del proyecto GRIFO. Tres aplicaciones que comparten una sola API y un s
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
+| `ia/` | Asistente de IA del dueño — Python + Ollama local | Manuel Vega (Backend) |
 | `docs/` | Arquitectura, estándar de código, manual | Equipo |
 
 ## Cómo trabajamos
