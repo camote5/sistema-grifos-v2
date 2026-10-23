@@ -4,9 +4,9 @@
 {% block miga %}Caja #{{ caja.id }}{% endblock %}
 {% block contenido %}
 <div class="encabezado"><div><h1>Caja de {{ caja.operadorNombre }}</h1>
-  <p class="suave" style="margin:.25rem 0 0">Turno {{ caja.turno|lower }} · {{ caja.fecha|fecha }} · abierta a las {{ caja.abiertoEn|slice:"11:16" }}
-  {% if caja.entregadoEn %}· entregada a las {{ caja.entregadoEn|slice:"11:16" }}{% endif %}
-  {% if caja.cerradoEn %}· cerrada por {{ caja.cerradoPor }} a las {{ caja.cerradoEn|slice:"11:16" }}{% endif %}</p></div>
+  <p class="suave" style="margin:.25rem 0 0">Turno {{ caja.turno|lower }} · {{ caja.fecha|fecha }} · abierta el {{ caja.abiertoEn|fecha_hora }}
+  {% if caja.entregadoEn %}· entregada el {{ caja.entregadoEn|fecha_hora }}{% endif %}
+  {% if caja.cerradoEn %}· cerrada por {{ caja.cerradoPor }} el {{ caja.cerradoEn|fecha_hora }}{% endif %}</p></div>
   <span class="pastilla {% if caja.estado == 'CERRADO' %}oscura{% elif caja.estado == 'ENTREGADO' %}ambar{% else %}verde{% endif %}">{% if caja.estado == 'CERRADO' %}Cerrada{% elif caja.estado == 'ENTREGADO' %}Entregada, por cerrar{% else %}Abierta{% endif %}</span></div>
 <div class="rejilla cuatro">
   <div class="kpi"><span class="titulo-seccion">Ventas</span><div class="valor cifra">S/ {{ caja.resumen.total|floatformat:2 }}</div><span class="detalle">{{ caja.resumen.ventas }} ventas · {{ caja.resumen.anuladas }} anuladas</span></div>
@@ -26,7 +26,7 @@
     </tbody></table></div>
   <div class="tabla"><table>
     <thead><tr><th>Terminal donde trabajó</th><th>Desde</th><th>Hasta</th></tr></thead>
-    <tbody>{% for t in caja.terminales %}<tr><td><strong>{{ t.codigo }}</strong> · {{ t.nombre }}</td><td class="cifra">{{ t.desde|slice:"11:16" }}</td><td class="cifra">{{ t.hasta|slice:"11:16"|default:"en curso" }}</td></tr>
+    <tbody>{% for t in caja.terminales %}<tr><td><strong>{{ t.codigo }}</strong> · {{ t.nombre }}</td><td class="cifra">{{ t.desde|fecha_hora }}</td><td class="cifra">{{ t.hasta|fecha_hora|default:"en curso" }}</td></tr>
     {% empty %}<tr><td colspan="3" class="suave">Sin sesiones registradas.</td></tr>{% endfor %}</tbody></table></div>
 </div>
 {% if caja.estado != "CERRADO" and es_admin %}

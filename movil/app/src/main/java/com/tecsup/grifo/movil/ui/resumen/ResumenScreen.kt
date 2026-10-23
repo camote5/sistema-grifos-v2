@@ -80,7 +80,7 @@ fun ResumenScreen(viewModel: ResumenViewModel, alAbrirEstacion: (Int) -> Unit, a
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Punto(Verde, 6)
-                    Text("Sincronizado ${Formato.hora(resumen.actualizadoEn)} · se actualiza cada 10 s · Lima (GMT-5)",
+                    Text("Sincronizado ${Formato.fechaHora(resumen.actualizadoEn)} · se actualiza cada 10 s · Lima (GMT-5)",
                         color = Suave, fontSize = 12.sp)
                 }
             }

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load formato %}
 {% block titulo %}Arqueo de caja{% endblock %}
 {% block cuerpo %}
 <div class="terminal">
@@ -9,7 +10,7 @@
     {% if caja %}
     <div class="rejilla tres">
       <div class="kpi"><span class="titulo-seccion">Total del turno</span><div class="valor cifra">S/ {{ caja.resumen.total|floatformat:2 }}</div><span class="detalle">{{ caja.resumen.ventas }} ventas · {{ caja.resumen.galones|floatformat:3 }} gal</span></div>
-      <div class="kpi"><span class="titulo-seccion">Fondo inicial</span><div class="valor cifra">S/ {{ caja.montoInicial|floatformat:2 }}</div><span class="detalle">Desde {{ caja.abiertoEn|slice:"11:16" }}</span></div>
+      <div class="kpi"><span class="titulo-seccion">Fondo inicial</span><div class="valor cifra">S/ {{ caja.montoInicial|floatformat:2 }}</div><span class="detalle">Desde el {{ caja.abiertoEn|fecha_hora }}</span></div>
       <div class="kpi"><span class="titulo-seccion">Efectivo esperado</span><div class="valor cifra">S/ {{ caja.efectivoEsperado|floatformat:2 }}</div><span class="detalle">Incluye el fondo</span></div>
     </div>
     <div class="tabla"><table>

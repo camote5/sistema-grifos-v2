@@ -23,7 +23,7 @@
   <tr><td><strong>{{ u.username }}</strong><br><span class="suave">{{ u.email|default:"" }}</span></td>
     <td>{% if u.rol == "OPERADOR" %}Operador{% elif u.rol == "ADMIN" %}Administrador{% elif u.rol == "DUENO" %}Dueño{% else %}Servicio IA{% endif %}</td>
     <td>{{ u.trabajador|default:"—" }}</td>
-    <td>{% if u.sesion %}<span class="pastilla azul">Terminal {{ u.sesion.terminalCodigo }} desde {{ u.sesion.desde|slice:"11:16" }}</span>{% else %}—{% endif %}</td>
+    <td>{% if u.sesion %}<span class="pastilla azul">Terminal {{ u.sesion.terminalCodigo }} desde {{ u.sesion.desde|fecha_hora }}</span>{% else %}—{% endif %}</td>
     <td>{% if u.activo %}<span class="pastilla verde">Activa</span>{% else %}<span class="pastilla roja">Desactivada</span>{% endif %}</td>
     <td><a class="boton pequeno secundario" href="{% url 'personal:usuario' u.id %}">Editar</a></td></tr>
   {% endfor %}</tbody></table></div></div>

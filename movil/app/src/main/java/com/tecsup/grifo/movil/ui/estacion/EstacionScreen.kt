@@ -202,14 +202,14 @@ private fun Monitor(
         }
         item {
             Tarjeta(Modifier.fillMaxWidth(), fondo = Color.White) {
-                if (e.ultimasVentas.isEmpty()) Text("Aún no hay ventas hoy.", color = Suave)
+                if (e.ultimasVentas.isEmpty()) Text("Aún no hay ventas.", color = Suave)
                 val nombres = e.ultimasVentas.mapNotNull { it.productos }.distinct().sorted()
                 e.ultimasVentas.forEachIndexed { i, venta ->
                     if (i > 0) HorizontalDivider()
                     FilaVenta(null, venta, nombres.indexOf(venta.productos))
                 }
             }
-            Text("Última sincronización: ${Formato.hora(e.actualizadoEn)} · se actualiza cada 10 s", color = Suave,
+            Text("Última sincronización: ${Formato.fechaHora(e.actualizadoEn)} · cada 10 s", color = Suave,
                 fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }

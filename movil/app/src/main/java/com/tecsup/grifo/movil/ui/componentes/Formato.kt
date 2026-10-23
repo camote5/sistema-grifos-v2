@@ -6,7 +6,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
-/** Montos y fechas como en el prototipo: S/ 48,520.00 · 2,693.30 gal · 10:42:08. */
+/** Montos y fechas como en el prototipo: S/ 48,520.00 · 2,693.30 gal · 20/10/2026 10:42:08. */
 object Formato {
 
     private val simbolos = DecimalFormatSymbols(Locale.US)
@@ -21,10 +21,10 @@ object Formato {
 
     fun porcentaje(valor: BigDecimal?): String = (valor ?: BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP).toPlainString() + "%"
 
-    /** "2026-10-20T10:42:08-05:00" → "10:42:08". */
-    fun hora(iso: String?): String = if (iso != null && iso.length >= 19) iso.substring(11, 19) else ""
-
-    fun horaCorta(iso: String?): String = if (iso != null && iso.length >= 16) iso.substring(11, 16) else ""
+    /** "2026-10-20T10:42:08-05:00" → "20/10/2026 10:42:08". La API ya lo envía en hora de Lima. */
+    fun fechaHora(iso: String?): String =
+        if (iso != null && iso.length >= 19) "${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)} ${iso.substring(11, 19)}"
+        else ""
 
     fun medioDePago(medio: String?): String = when (medio) {
         "EFECTIVO" -> "Efectivo"

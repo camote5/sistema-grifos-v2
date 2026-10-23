@@ -13,7 +13,7 @@
   <tbody>
   {% for c in cajas %}
   <tr><td class="cifra">#{{ c.id }}</td><td><strong>{{ c.operadorNombre }}</strong><br><span class="suave">{% for t in c.terminales %}{{ t.codigo }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></td>
-    <td>{{ c.turno }}</td><td class="cifra">{{ c.fecha|fecha|slice:":5" }} {{ c.abiertoEn|hora }}</td>
+    <td>{{ c.turno }}</td><td class="cifra">{{ c.abiertoEn|fecha_hora }}</td>
     <td class="numero">{{ c.resumen.ventas }}</td><td class="numero">S/ {{ c.resumen.total|floatformat:2 }}</td>
     <td class="numero">S/ {{ c.efectivoEsperado|floatformat:2 }}</td>
     <td class="numero">{% if c.efectivoDeclarado != None %}S/ {{ c.efectivoDeclarado|floatformat:2 }}{% else %}—{% endif %}</td>

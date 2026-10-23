@@ -1,4 +1,4 @@
-{% load l10n %}
+{% load l10n formato %}
 {% if vivo.alertas %}
 <div class="tarjeta" style="background:var(--rojo-suave);border-color:#fecaca">
   <h3 style="color:var(--rojo);margin-bottom:.4rem">{{ vivo.alertas|length }} alerta{{ vivo.alertas|length|pluralize }}</h3>
@@ -63,10 +63,10 @@
   <div class="encabezado" style="padding:1rem 1.25rem"><h2 style="margin:0">Auditoría de transacciones <span class="pastilla verde" style="margin-left:.5rem"><span class="punto"></span> En tiempo real</span></h2>
     <a class="boton secundario pequeno" href="{% url 'tablero:comprobantes' %}">Ver todas</a></div>
   <div class="tabla-desplazable"><table>
-    <thead><tr><th>Hora</th><th>Isla</th><th>Despachador</th><th>Combustible</th><th class="numero">Monto S/</th><th>Medio de pago</th><th>Comprobante</th><th>Estado</th></tr></thead>
+    <thead><tr><th>Fecha y hora</th><th>Isla</th><th>Despachador</th><th>Combustible</th><th class="numero">Monto S/</th><th>Medio de pago</th><th>Comprobante</th><th>Estado</th></tr></thead>
     <tbody>
     {% for v in vivo.ultimasVentas %}
-      <tr><td class="cifra">{{ v.fechaHora|slice:"11:19" }}</td><td>{{ v.isla }}</td><td>{{ v.operador }}</td>
+      <tr><td class="cifra">{{ v.fechaHora|fecha_hora:True }}</td><td>{{ v.isla }}</td><td>{{ v.operador }}</td>
         <td><span class="punto color-{% for nombre, color in colores.items %}{% if nombre == v.productos %}{{ color }}{% endif %}{% endfor %}"></span> <strong>{{ v.productos }}</strong></td>
         <td class="numero"><strong>{{ v.total|floatformat:2 }}</strong></td>
         <td>{% if v.medioPago == "EFECTIVO" %}Efectivo{% elif v.medioPago == "TARJETA" %}Tarjeta{% elif v.medioPago == "BILLETERA" %}Billetera digital{% elif v.medioPago == "CREDITO" %}Crédito{% else %}Mixto{% endif %}</td>
@@ -77,4 +77,4 @@
     {% endfor %}
     </tbody></table></div>
 </div>
-<div class="pie-actualizacion"><span>Última actualización: {{ vivo.actualizadoEn|slice:"11:19" }} · Se actualiza cada 10 s</span><span>Hora local · Lima (GMT-5)</span></div>
+<div class="pie-actualizacion"><span>Última actualización: {{ vivo.actualizadoEn|fecha_hora:True }} · Se actualiza cada 10 s</span><span>Hora local · Lima (GMT-5)</span></div>

@@ -49,7 +49,7 @@ fun AuditoriaScreen(viewModel: ResumenViewModel) {
             }
             item {
                 Tarjeta(Modifier.fillMaxWidth(), fondo = androidx.compose.ui.graphics.Color.White) {
-                    if (ventas.isEmpty()) Text("Aún no hay ventas hoy.", color = Suave)
+                    if (ventas.isEmpty()) Text("Aún no hay ventas.", color = Suave)
                     ventas.forEachIndexed { i, (estacion, venta) ->
                         if (i > 0) HorizontalDivider()
                         FilaVenta(estacion, venta, productos.indexOf(venta.productos))
@@ -67,7 +67,8 @@ fun FilaVenta(estacion: String?, venta: VentaRecienteDto, indiceColor: Int) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(venta.productos ?: "Venta", fontWeight = FontWeight.SemiBold)
-            Text(listOfNotNull(Formato.hora(venta.fechaHora), estacion, venta.isla?.let { "Isla $it" }, venta.operador)
+            Text(Formato.fechaHora(venta.fechaHora), color = Suave, fontSize = 12.sp)
+            Text(listOfNotNull(estacion, venta.isla?.let { "Isla $it" }, venta.operador)
                 .joinToString(" · "), color = Suave, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.End) {

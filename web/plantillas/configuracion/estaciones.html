@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}Estaciones{% endblock %}
 {% block miga %}Estaciones{% endblock %}
 {% block contenido %}
@@ -12,7 +13,7 @@
     <div class="encabezado"><div><h2 style="margin:0">{{ e.nombre }} <span class="suave" style="font-size:.8rem">{{ e.codigo }}</span></h2>
       <p class="suave" style="margin:.2rem 0 0">{{ e.direccion }} · anexo SUNAT {{ e.codigoSunat }}</p></div>
       {% if not e.activo %}<span class="pastilla">Inactiva</span>{% elif e.bloqueada %}<span class="pastilla roja">Bloqueada</span>{% else %}<span class="pastilla verde"><span class="punto"></span> En operación</span>{% endif %}</div>
-    {% if e.bloqueada %}<p class="baja" style="margin:.6rem 0">Bloqueada desde {{ e.bloqueadaEn|slice:"11:16" }}: {{ e.bloqueoMotivo }}</p>{% endif %}
+    {% if e.bloqueada %}<p class="baja" style="margin:.6rem 0">Bloqueada desde {{ e.bloqueadaEn|fecha_hora }}: {{ e.bloqueoMotivo }}</p>{% endif %}
     <div class="acciones" style="margin-top:.75rem">
       {% if e.bloqueada %}
       <form method="post" action="{% url 'configuracion:bloqueo' e.id %}">{% csrf_token %}<input type="hidden" name="bloquear" value="0"><button class="boton verde pequeno" type="submit">Desbloquear</button></form>

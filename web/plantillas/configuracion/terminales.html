@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}Terminales{% endblock %}
 {% block miga %}Terminales{% endblock %}
 {% block contenido %}
@@ -15,7 +16,7 @@
   <tbody>{% for t in terminales %}
   <tr><td><strong>{{ t.codigo }}</strong> · {{ t.nombre }}</td><td>{{ t.islaCodigo|default:"Oficina" }}</td>
     <td>{% if not t.activo %}<span class="pastilla">Inactiva</span>{% elif t.activada %}<span class="pastilla verde">Activada</span>{% else %}<span class="pastilla ambar">Sin activar</span>{% endif %}</td>
-    <td>{% if t.ocupante %}{{ t.ocupante.nombre }} <span class="suave">desde {{ t.ocupante.desde|slice:"11:16" }}</span>{% else %}—{% endif %}</td>
+    <td>{% if t.ocupante %}{{ t.ocupante.nombre }} <span class="suave">desde {{ t.ocupante.desde|fecha_hora }}</span>{% else %}—{% endif %}</td>
     {% if es_admin %}<td class="acciones" style="flex-wrap:nowrap">
       {% if t.activo %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="codigo"><input type="hidden" name="terminal" value="{{ t.id }}"><button class="boton pequeno" type="submit">{% if t.activada %}Nuevo código{% else %}Generar código{% endif %}</button></form>{% endif %}
       {% if t.ocupante %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="sesion" value="{{ t.ocupante.sesionId }}"><button class="boton pequeno secundario" type="submit">Sacar al operador</button></form>{% endif %}

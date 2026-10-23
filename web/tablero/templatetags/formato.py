@@ -17,6 +17,15 @@ def fecha(valor) -> str:
 
 
 @register.filter
+def fecha_hora(valor, segundos=False) -> str:
+    """"2026-10-20T10:42:08-05:00" → "20/10/2026 10:42" ("20/10/2026 10:42:08" con segundos)."""
+    texto = str(valor or "")
+    if len(texto) < 16:
+        return ""
+    return f"{fecha(texto)} {texto[11:19] if segundos and len(texto) >= 19 else texto[11:16]}"
+
+
+@register.filter
 def hora(valor) -> str:
     """"2026-10-20T10:42:08-05:00" → "10:42"."""
     texto = str(valor or "")
