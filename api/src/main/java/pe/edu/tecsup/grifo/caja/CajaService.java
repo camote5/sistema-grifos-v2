@@ -23,6 +23,7 @@ import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.comun.Volumen;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.terminal.SesionTerminalRepository;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
@@ -183,9 +184,14 @@ public class CajaService {
         BigDecimal ingresos = (BigDecimal) fila.get("ingresos");
         BigDecimal egresos = (BigDecimal) fila.get("egresos");
         BigDecimal esperado = caja.getMontoInicial().add(porMedio.get("EFECTIVO")).add(ingresos).subtract(egresos);
+        List<Volumen> volumenes = jdbc.query("""
+                SELECT p.unidad, sum(d.cantidad) AS cantidad FROM venta_detalle d JOIN venta v ON v.id = d.venta_id
+                JOIN producto p ON p.id = d.producto_id
+                WHERE v.turno_caja_id = ? AND v.estado = 'EMITIDA' GROUP BY p.unidad""",
+                (rs, i) -> new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")), id);
         return new ResumenCaja(((Number) fila.get("ventas")).longValue(), ((Number) fila.get("anuladas")).longValue(),
                 (BigDecimal) fila.get("total"), (BigDecimal) fila.get("galones"), porMedio, ingresos, egresos,
-                esperado);
+                esperado, Volumen.sumar(volumenes.stream()));
     }
 
     private CajaResponse respuesta(TurnoCaja caja) {

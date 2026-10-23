@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import pe.edu.tecsup.grifo.comun.Volumen;
 
 /**
  * Reporte agregado de un periodo (docs/v2/backend.md 4.7). Spring lo calcula; el panel, la app
- * del dueño y la IA solo reciben esto, nunca filas crudas. Montos en soles y volúmenes en galones.
+ * del dueño y la IA solo reciben esto, nunca filas crudas. Montos en soles; cada volumen va en la
+ * unidad de su combustible (gal, L o m³) y los totales, separados por unidad en volumenes.
  */
 public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacion, Combustible combustible,
         List<Operador> operadores, Cajas cajas, List<Tanque> inventario, Comprobantes comprobantes) {
@@ -25,19 +27,22 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacio
             Map<String, BigDecimal> porMedioDePago, Map<String, BigDecimal> porComprobante) {
     }
 
-    public record Combustible(BigDecimal galones, List<Producto> porProducto, List<Manguera> porManguera) {
+    /** galones suma todo, como antes; volumenes lo separa por unidad (gal y m³ no se suman). */
+    public record Combustible(BigDecimal galones, List<Producto> porProducto, List<Manguera> porManguera,
+            List<Volumen> volumenes) {
     }
 
-    public record Producto(String codigo, String nombre, BigDecimal galones, BigDecimal importe) {
+    /** galones: la cantidad vendida, en la unidad del producto. */
+    public record Producto(String codigo, String nombre, BigDecimal galones, BigDecimal importe, String unidad) {
     }
 
     public record Manguera(Integer mangueraId, String estacion, String isla, String surtidor, Short numero,
-            String producto, BigDecimal galones, BigDecimal importe) {
+            String producto, BigDecimal galones, BigDecimal importe, String unidad) {
     }
 
     /** Resultado de cada operador; terminales son los códigos de las terminales donde vendió. */
     public record Operador(Integer operadorId, String operador, String nombre, long ventas, BigDecimal total, BigDecimal galones,
-            List<String> terminales) {
+            List<String> terminales, List<Volumen> volumenes) {
     }
 
     public record Cajas(long cerradas, long abiertas, BigDecimal diferenciaTotal, List<Cierre> cierres) {

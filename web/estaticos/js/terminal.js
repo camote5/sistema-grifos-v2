@@ -194,7 +194,7 @@
         (disponible ? "Disponible" : "Fuera de servicio") + "</span></div>" +
         '<div class="cifra-grande cifra">' + (u ? soles(u.monto) : "Listo para vender") + "</div>" +
         '<div class="encabezado" style="font-size:.85rem"><span>' + texto(u ? u.producto : s.mangueras.map(function (m) { return m.producto; }).join(" · ")) + "</span>" +
-        '<span class="suave">' + (u ? u.galones + " gal · " + fechaHora(u.fechaHora) : "Sin operación") + "</span></div></div>";
+        '<span class="suave">' + (u ? u.galones + " " + medida(u.unidad) + " · " + fechaHora(u.fechaHora) : "Sin operación") + "</span></div></div>";
     }).join("");
 
     $("ventas").innerHTML = (estado.ventas || []).map(function (v) {

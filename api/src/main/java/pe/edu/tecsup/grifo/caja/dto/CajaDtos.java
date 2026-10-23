@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import pe.edu.tecsup.grifo.caja.MovimientoCaja;
+import pe.edu.tecsup.grifo.comun.Volumen;
 import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.comun.Fechas;
 
@@ -65,11 +66,11 @@ public final class CajaDtos {
 
     /**
      * Lo que pasó en la caja. efectivoEsperado = fondo inicial + ventas en efectivo + ingresos -
-     * egresos; las ventas anuladas no cuentan.
+     * egresos; las ventas anuladas no cuentan. galones suma todo; volumenes lo separa por unidad.
      */
     public record ResumenCaja(long ventas, long anuladas, BigDecimal total, BigDecimal galones,
             Map<String, BigDecimal> porMedioDePago, BigDecimal ingresos, BigDecimal egresos,
-            BigDecimal efectivoEsperado) {
+            BigDecimal efectivoEsperado, List<Volumen> volumenes) {
     }
 
     /** Una terminal donde trabajó el operador mientras su caja estuvo abierta. */
