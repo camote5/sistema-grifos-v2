@@ -1,5 +1,7 @@
 package com.tecsup.grifo.movil.ui.componentes
 
+import com.tecsup.grifo.movil.datos.remoto.VolumenDto
+import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -9,6 +11,20 @@ class FormatoTest {
     @Test
     fun laFechaHoraMuestraElDiaYLaHoraDeLima() {
         assertEquals("20/10/2026 22:12:54", Formato.fechaHora("2026-10-20T22:12:54-05:00"))
+    }
+
+    @Test
+    fun losVolumenesSeMuestranPorUnidadSinSumarse() {
+        val lista = listOf(VolumenDto("GAL", BigDecimal("1024.8")), VolumenDto("M3", BigDecimal("35.2")))
+        assertEquals("1,024.80 gal · 35.20 m³", Formato.volumenes(lista, BigDecimal("1060.0")))
+    }
+
+    @Test
+    fun sinDesgloseMuestraLosGalonesComoAntes() {
+        assertEquals("300.00 gal", Formato.volumenes(null, BigDecimal("300")))
+        assertEquals("m³", Formato.unidad("M3"))
+        assertEquals("gal", Formato.unidad(null))
+        assertEquals("litro", Formato.nombreDeUnidad("L"))
     }
 
     @Test

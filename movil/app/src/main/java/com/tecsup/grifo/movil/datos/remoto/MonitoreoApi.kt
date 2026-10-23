@@ -45,7 +45,12 @@ data class ResumenEjecutivoDto(
     val alertas: Long,
     val detalle: List<EstacionEnVivoDto>,
     val actualizadoEn: String,
+    /** Lo vendido por unidad: galones y m³ no se suman. Null si la API es anterior al desglose. */
+    val volumenes: List<VolumenDto>? = null,
 )
+
+/** Cantidad en una unidad de venta: GAL, L o M3. */
+data class VolumenDto(val unidad: String, val cantidad: BigDecimal)
 
 data class EstacionEnVivoDto(
     val estacionId: Int,
@@ -72,6 +77,7 @@ data class HoyDto(
     val ayerMismaHora: BigDecimal?,
     val variacion: BigDecimal?,
     val ultimaVenta: String?,
+    val volumenes: List<VolumenDto>? = null,
 )
 
 data class IslaEnVivoDto(
@@ -105,6 +111,8 @@ data class TanqueEnVivoDto(
     val capacidadGal: BigDecimal,
     val porcentaje: BigDecimal,
     val nivel: String,
+    /** Unidad del combustible del tanque (GAL, L o M3); stock y capacidad van en ella. */
+    val unidad: String? = null,
 )
 
 data class VentaRecienteDto(
@@ -123,7 +131,8 @@ data class VentaRecienteDto(
 
 data class ComprobantesEnVivoDto(val enCola: Long, val rechazadosHoy: Long)
 
-data class ProductoDto(val id: Int, val codigo: String, val nombre: String, val precioVigente: BigDecimal?)
+data class ProductoDto(val id: Int, val codigo: String, val nombre: String, val precioVigente: BigDecimal?,
+    val unidad: String? = null)
 
 data class PrecioRequest(val precio: BigDecimal)
 

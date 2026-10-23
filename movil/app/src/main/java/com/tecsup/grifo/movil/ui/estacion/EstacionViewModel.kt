@@ -7,6 +7,7 @@ import com.tecsup.grifo.movil.datos.EstacionConPrecios
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.Resultado
 import com.tecsup.grifo.movil.datos.remoto.ProductoDto
+import com.tecsup.grifo.movil.ui.componentes.Formato
 import java.math.BigDecimal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +56,7 @@ class EstacionViewModel(
             _estado.update { it.copy(mensaje = "Escribe un precio válido, por ejemplo 16.90.") }
             return
         }
-        ejecutar("${producto.nombre}: nuevo precio S/ ${precio.setScale(2)} por galón.") {
+        ejecutar("${producto.nombre}: nuevo precio S/ ${precio.setScale(2)} por ${Formato.nombreDeUnidad(producto.unidad)}.") {
             monitoreo.cambiarPrecio(producto.id, precio)
         }
     }

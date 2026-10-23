@@ -1,5 +1,6 @@
 package com.tecsup.grifo.movil.ui.componentes
 
+import com.tecsup.grifo.movil.datos.remoto.VolumenDto
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -18,6 +19,28 @@ object Formato {
 
     fun galonesEnteros(galones: BigDecimal?): String =
         DecimalFormat("#,##0", simbolos).format(galones ?: BigDecimal.ZERO)
+
+    /** Símbolo de la unidad de venta: "GAL" → gal, "L" → L, "M3" → m³. Sin unidad, galón. */
+    fun unidad(codigo: String?): String = when (codigo) {
+        "L" -> "L"
+        "M3" -> "m³"
+        else -> "gal"
+    }
+
+    /** Nombre de la unidad para un mensaje: "por galón", "por litro", "por m³". */
+    fun nombreDeUnidad(codigo: String?): String = when (codigo) {
+        "L" -> "litro"
+        "M3" -> "m³"
+        else -> "galón"
+    }
+
+    /**
+     * Totales por unidad, que no se suman entre sí: "1,024.80 gal · 35.20 m³". Si la API no trae el
+     * desglose (versión anterior), muestra los galones como antes.
+     */
+    fun volumenes(lista: List<VolumenDto>?, galones: BigDecimal?): String =
+        if (lista.isNullOrEmpty()) galones(galones)
+        else lista.joinToString(" · ") { dosDecimales.format(it.cantidad) + " " + unidad(it.unidad) }
 
     fun porcentaje(valor: BigDecimal?): String = (valor ?: BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP).toPlainString() + "%"
 
