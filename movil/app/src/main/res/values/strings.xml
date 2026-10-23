@@ -19,7 +19,19 @@
     <!-- Pestañas -->
     <string name="seccion_resumen">Resumen</string>
     <string name="seccion_estaciones">Estaciones</string>
-    <string name="seccion_tanques">Tanques</string>
+    <string name="seccion_asistente">Asistente</string>
+    <string name="asistente_subtitulo">IA local: responde con los números reales del sistema.</string>
+    <string name="asistente_bienvenida">Hola. Puedo decirte cuánto se vendió, cómo están los tanques y si la merma de combustible es tolerable, una anomalía operativa o una posible fuga.</string>
+    <string name="asistente_pista">Escribe tu pregunta</string>
+    <string name="asistente_enviar">Enviar</string>
+    <string name="asistente_pensando">Consultando el sistema…</string>
+    <string name="asistente_verificado">✓ Cifras del sistema</string>
+    <string name="asistente_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
+    <string name="asistente_fallo">El asistente no pudo responder. Intenta de nuevo en un momento.</string>
+    <string name="asistente_sugerencia_ventas">¿Cuánto se vendió hoy?</string>
+    <string name="asistente_sugerencia_tanques">¿Cómo están los tanques?</string>
+    <string name="asistente_sugerencia_merma">¿Hay merma anormal hoy?</string>
+    <string name="asistente_sugerencia_semana">Ventas de esta semana</string>
     <string name="seccion_auditoria">Auditoría</string>
     <string name="seccion_ajustes">Ajustes</string>
 

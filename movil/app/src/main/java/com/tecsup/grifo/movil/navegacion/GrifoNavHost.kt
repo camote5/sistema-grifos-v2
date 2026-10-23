@@ -30,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.ui.acceso.LoginScreen
 import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
 import com.tecsup.grifo.movil.ui.auditoria.AuditoriaScreen
@@ -40,7 +41,8 @@ import com.tecsup.grifo.movil.ui.estacion.EstacionViewModel
 import com.tecsup.grifo.movil.ui.resumen.EstacionesScreen
 import com.tecsup.grifo.movil.ui.resumen.ResumenScreen
 import com.tecsup.grifo.movil.ui.resumen.ResumenViewModel
-import com.tecsup.grifo.movil.ui.tanques.TanquesScreen
+import com.tecsup.grifo.movil.ui.asistente.AsistenteScreen
+import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.theme.AzulSuave
 
 /**
@@ -78,7 +80,14 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
                 composable<RutaEstaciones> { pantalla ->
                     EstacionesScreen(resumenCompartido(nav, pantalla)) { nav.navigate(RutaEstacion(it)) }
                 }
-                composable<RutaTanques> { pantalla -> TanquesScreen(resumenCompartido(nav, pantalla)) }
+                composable<RutaAsistente> {
+                    val sinConexion = stringResource(R.string.asistente_sin_conexion)
+                    val fallo = stringResource(R.string.asistente_fallo)
+                    AsistenteScreen(
+                        viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, sinConexion, fallo) }),
+                        alVencerSesion = alSalir,
+                    )
+                }
                 composable<RutaAuditoria> { pantalla -> AuditoriaScreen(resumenCompartido(nav, pantalla)) }
                 composable<RutaAjustes> {
                     CuentaScreen(viewModel = viewModel(factory = fabrica { CuentaViewModel(it.authRepository) }),

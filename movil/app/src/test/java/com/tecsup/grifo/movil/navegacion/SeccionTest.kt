@@ -3,12 +3,12 @@ package com.tecsup.grifo.movil.navegacion
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** La barra inferior tiene las cinco pestañas del prototipo y Resumen, la base de la pila, va primero. */
+/** La barra inferior tiene cinco pestañas y Resumen, la base de la pila, va primero. Los tanques van en cada estación. */
 class SeccionTest {
 
     @Test
-    fun lasPestanasSonResumenEstacionesTanquesAuditoriaYAjustes() {
-        assertEquals(listOf(RutaResumen, RutaEstaciones, RutaTanques, RutaAuditoria, RutaAjustes),
+    fun lasPestanasSonResumenEstacionesAsistenteAuditoriaYAjustes() {
+        assertEquals(listOf(RutaResumen, RutaEstaciones, RutaAsistente, RutaAuditoria, RutaAjustes),
             Seccion.entries.map { it.ruta })
     }
 }
