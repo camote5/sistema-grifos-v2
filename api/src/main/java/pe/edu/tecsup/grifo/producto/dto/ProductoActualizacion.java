@@ -15,7 +15,7 @@ public record ProductoActualizacion(
         @Size(max = 20, message = "El código admite hasta 20 caracteres")
         String codigo,
 
-        @Pattern(regexp = "GAL|M3|UND", message = "La unidad debe ser GAL, M3 o UND")
+        @Pattern(regexp = "GAL|L|M3|UND", message = "La unidad debe ser GAL, L, M3 o UND")
         String unidad,
 
         @NotBlank(message = "El nombre es obligatorio")

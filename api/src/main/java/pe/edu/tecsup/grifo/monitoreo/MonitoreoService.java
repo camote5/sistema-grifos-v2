@@ -122,7 +122,7 @@ public class MonitoreoService {
                 Long.class, id);
         List<TanqueEnVivo> tanques = stock.listar(true, id).stream()
                 .map(t -> new TanqueEnVivo(t.tanqueId(), t.tanque(), t.producto(), t.stockGal(), t.capacidadGal(),
-                        t.porcentaje(), t.nivel()))
+                        t.porcentaje(), t.nivel(), t.unidad()))
                 .toList();
         Map<String, Object> cola = jdbc.queryForMap("""
                 SELECT count(*) FILTER (WHERE k.estado IN ('PENDIENTE', 'ENVIADO')) AS en_cola,

@@ -86,6 +86,16 @@ public class Producto {
         return activo;
     }
 
+    /** Símbolo para mostrar la unidad: gal, L, m³ o und. */
+    public static String simbolo(String unidad) {
+        return switch (unidad) {
+            case "L" -> "L";
+            case "M3" -> "m³";
+            case "UND" -> "und";
+            default -> "gal";
+        };
+    }
+
     public OffsetDateTime getCreadoEn() {
         return creadoEn;
     }

@@ -166,7 +166,7 @@ class MermaServiceTest {
             BigDecimal despachado = new BigDecimal(valores[1]);
             BigDecimal saldo = recibido.subtract(despachado);
             return new StockResponse(1, (short) 1, "TQ-01", "Gasohol 90", true, new BigDecimal("10000"), recibido, despachado,
-                    saldo, new BigDecimal("10000").subtract(saldo), BigDecimal.ZERO, "NORMAL");
+                    saldo, new BigDecimal("10000").subtract(saldo), BigDecimal.ZERO, "NORMAL", "GAL");
         });
     }
 

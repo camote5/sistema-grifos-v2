@@ -22,7 +22,7 @@ import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 public class StockService {
 
     private static final String CONSULTA = """
-            SELECT t.id, t.estacion_id, t.codigo, p.nombre AS producto, t.activo, t.capacidad_gal,
+            SELECT t.id, t.estacion_id, t.codigo, p.nombre AS producto, p.unidad, t.activo, t.capacidad_gal,
                    t.nivel_minimo_gal, t.nivel_critico_gal,
                    COALESCE((SELECT SUM(r.volumen_gal) FROM recepcion_cisterna r
                              WHERE r.tanque_id = t.id AND r.fecha_hora <= ?), 0) AS recibido,
@@ -70,6 +70,6 @@ public class StockService {
         BigDecimal porcentaje = stock.multiply(BigDecimal.valueOf(100)).divide(capacidad, 1, RoundingMode.HALF_UP);
         return new StockResponse(rs.getInt("id"), rs.getShort("estacion_id"), rs.getString("codigo"), rs.getString("producto"),
                 rs.getBoolean("activo"), capacidad, recibido, despachado, stock, capacidad.subtract(stock),
-                porcentaje, nivel);
+                porcentaje, nivel, rs.getString("unidad"));
     }
 }

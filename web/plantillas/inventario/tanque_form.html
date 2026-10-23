@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load static formato %}
 {% block titulo %}{% if tanque %}Tanque {{ tanque.codigo }}{% else %}Nuevo tanque{% endif %}{% endblock %}
 {% block miga %}{% if tanque %}Tanque {{ tanque.codigo }}{% else %}Nuevo tanque{% endif %}{% endblock %}
 {% block contenido %}
@@ -6,7 +7,7 @@
 <div class="tarjeta">
   {% if tanque %}
   <h1>Tanque {{ tanque.codigo }}</h1>
-  <p>{{ tanque.productoNombre }} · capacidad {{ tanque.capacidadGal|floatformat:"-3g" }} gal
+  <p>{{ tanque.productoNombre }} · capacidad {{ tanque.capacidadGal|floatformat:"-3g" }} {{ tanque.unidad|unidad }}
     {% if corregible %}<span class="ayuda">(registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el combustible y la capacidad, o eliminarlo)</span>
     {% else %}<span class="ayuda">(la capacidad y el combustible no se editan)</span>{% endif %}</p>
   {% else %}
@@ -23,4 +24,7 @@
   {% include "inventario/_eliminar.html" with url=url_eliminar que="el tanque "|add:tanque.codigo %}
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+{% if unidades %}{{ unidades|json_script:"unidades-combustibles" }}<script src="{% static 'js/tanque.js' %}"></script>{% endif %}
 {% endblock %}

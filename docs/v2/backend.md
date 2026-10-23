@@ -15,7 +15,8 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 | Caja | **Se cuadra por operador**. Lo cierra el administrador |
 | Trazabilidad | El sistema muestra en qué terminal trabajó cada operador (dónde inició sesión) |
 | Productos | Solo combustible por ahora (sin tienda) |
-| Unidades | Galón (`GAL`) para los líquidos y **metro cúbico (`M3`) para el GNV** (V9). Las columnas de volumen guardan la cantidad en la unidad del producto; ante SUNAT, `GLL` o `MTQ` |
+| Unidades | Cada combustible se vende por **galón (`GAL`), litro (`L`) o metro cúbico (`M3`, el GNV)** (V9, V11); la tienda, por unidad (`UND`). En pantalla se muestran sus símbolos: gal, L, m³. Las columnas de volumen guardan la cantidad en la unidad del producto; ante SUNAT, `GLL`, `LTR` o `MTQ` |
+| Unidad del tanque | **La de su combustible**: capacidad, niveles, recepciones y stock se miden en ella. El panel pide la unidad y solo ofrece los combustibles que se venden en ella, así no se mezclan |
 | Pedido en la terminal | Se respeta lo que pide el cliente: si pide soles, se cobra ese monto y se ajusta el volumen; si pide galones o m³, se ajusta el monto. Cambiar de modo solo muestra la equivalencia |
 | SUNAT | Obligatorio. Flujo estándar: se guarda la venta, luego se emite; nunca se duplica |
 | Sin conexión | No hay modo offline. Si cae internet se aplica la contingencia estándar de SUNAT |

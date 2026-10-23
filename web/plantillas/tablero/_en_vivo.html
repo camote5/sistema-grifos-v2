@@ -30,14 +30,14 @@
           <span class="porcentaje cifra {% if tanque.nivel == 'CRITICO' %}baja{% endif %}">{{ tanque.porcentaje|floatformat:0 }}%</span></div>
         <p class="suave" style="margin:.2rem 0 .5rem">{{ tanque.producto }}</p>
         <div class="barra"><span class="fondo-{{ tanque.color }}" style="width:{{ tanque.porcentaje_barra|unlocalize }}%"></span></div>
-        <p class="suave cifra" style="font-size:.82rem">{{ tanque.stockGal|floatformat:"0g" }} / {{ tanque.capacidadGal|floatformat:"0g" }} gal</p>
+        <p class="suave cifra" style="font-size:.82rem">{{ tanque.stockGal|floatformat:"0g" }} / {{ tanque.capacidadGal|floatformat:"0g" }} {{ tanque.unidad|unidad }}</p>
         {% if tanque.precio %}
         <form method="post" action="{% url 'tablero:cambiar_precio' tanque.precio.id %}" class="acciones" style="flex-wrap:nowrap">
           {% csrf_token %}
-          <input name="precio" value="{{ tanque.precio.precioVigente|unlocalize }}" inputmode="decimal" aria-label="Precio por galón de {{ tanque.producto }}" style="font-weight:600">
+          <input name="precio" value="{{ tanque.precio.precioVigente|unlocalize }}" inputmode="decimal" aria-label="Precio por {{ tanque.unidad|unidad }} de {{ tanque.producto }}" style="font-weight:600">
           <button class="boton pequeno secundario" type="submit" title="Guardar precio">✓</button>
         </form>
-        <p class="titulo-seccion" style="margin:.35rem 0 0;font-size:.62rem">Precio por galón</p>
+        <p class="titulo-seccion" style="margin:.35rem 0 0;font-size:.62rem">Precio por {{ tanque.unidad|unidad }}</p>
         {% endif %}
       </div>
       {% empty %}

@@ -84,6 +84,13 @@ class ProductoControllerTest {
     }
 
     @Test
+    void unCombustibleSePuedeVenderPorLitro() throws Exception {
+        mvc.perform(crear("T-LTR", "Diésel B5 por litro", "COMBUSTIBLE", "L", "4.60"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.unidad").value("L"));
+    }
+
+    @Test
     void unProductoPuedeCrearseSinPrecio() throws Exception {
         mvc.perform(crear("T-AGUA", "Agua 625 ml", "TIENDA", "UND", null))
                 .andExpect(status().isCreated())
