@@ -38,7 +38,8 @@ jobs:
         env:
           PGPASSWORD: grifo
         run: |
-          for archivo in datos/migraciones/V*.sql; do
+          # Por número de versión (V2 antes que V10), como las aplica Flyway.
+          for archivo in $(ls datos/migraciones/V*.sql | sort -V); do
             echo "aplicando $archivo"
             psql -h localhost -U grifo -d grifo -v ON_ERROR_STOP=1 -q -f "$archivo"
           done
