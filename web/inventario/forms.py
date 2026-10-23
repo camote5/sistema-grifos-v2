@@ -37,7 +37,7 @@ class MangueraForm(forms.Form):
 # ---------- Productos y tanques (GRIFO-28) ----------
 
 TIPOS = [("COMBUSTIBLE", "Combustible"), ("TIENDA", "Tienda")]
-UNIDADES = [("GAL", "Galón"), ("UND", "Unidad")]
+UNIDADES = [("GAL", "Galón"), ("M3", "Metro cúbico (m³, GNV)"), ("UND", "Unidad")]
 
 
 class ProductoForm(forms.Form):
