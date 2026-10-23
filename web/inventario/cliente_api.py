@@ -21,16 +21,28 @@ def crear_isla(request: HttpRequest, codigo: str, nombre: str) -> dict:
                   json={"estacionId": _estacion(request), "codigo": codigo, "nombre": nombre})
 
 
-def actualizar_isla(request: HttpRequest, isla_id: int, nombre: str, activo: bool) -> dict:
-    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}", json={"nombre": nombre, "activo": activo})
+def actualizar_isla(request: HttpRequest, isla_id: int, nombre: str, activo: bool, codigo: str | None = None) -> dict:
+    """codigo solo al corregir una isla recién registrada (docs/v2/backend.md, 4.11)."""
+    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}",
+                  json=_con_correccion({"nombre": nombre, "activo": activo}, codigo=codigo))
+
+
+def eliminar_isla(request: HttpRequest, isla_id: int) -> None:
+    llamar(request, "DELETE", f"/api/v1/islas/{isla_id}")
 
 
 def agregar_surtidor(request: HttpRequest, isla_id: int, codigo: str) -> dict:
     return llamar(request, "POST", f"/api/v1/islas/{isla_id}/surtidores", json={"codigo": codigo})
 
 
-def cambiar_activo_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int, activo: bool) -> dict:
-    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}", json={"activo": activo})
+def cambiar_activo_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int, activo: bool,
+                            codigo: str | None = None) -> dict:
+    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}",
+                  json=_con_correccion({"activo": activo}, codigo=codigo))
+
+
+def eliminar_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int) -> dict:
+    return llamar(request, "DELETE", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}")
 
 
 def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, numero: int, tanque_id: int) -> dict:
@@ -39,9 +51,18 @@ def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, numer
 
 
 def actualizar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int,
-                        tanque_id: int, activo: bool) -> dict:
+                        tanque_id: int, activo: bool, numero: int | None = None) -> dict:
     return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}/mangueras/{manguera_id}",
-                  json={"tanqueId": tanque_id, "activo": activo})
+                  json=_con_correccion({"tanqueId": tanque_id, "activo": activo}, numero=numero))
+
+
+def eliminar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int) -> dict:
+    return llamar(request, "DELETE", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}/mangueras/{manguera_id}")
+
+
+def _con_correccion(cuerpo: dict, **correccion) -> dict:
+    """Agrega solo los datos de corrección que se enviaron: sin ellos la API no aplica la regla de 4.11."""
+    return cuerpo | {campo: valor for campo, valor in correccion.items() if valor is not None}
 
 
 # ---------- Productos y precios (GRIFO-24) y tanques (GRIFO-23) — pantallas de GRIFO-28 ----------
@@ -72,8 +93,15 @@ def crear_producto(request: HttpRequest, codigo: str, nombre: str, tipo: str, un
         "codigo": codigo, "nombre": nombre, "tipo": tipo, "unidad": unidad, "precio": _numero(precio)})
 
 
-def actualizar_producto(request: HttpRequest, producto_id: int, nombre: str, activo: bool) -> dict:
-    return llamar(request, "PUT", f"/api/v1/productos/{producto_id}", json={"nombre": nombre, "activo": activo})
+def actualizar_producto(request: HttpRequest, producto_id: int, nombre: str, activo: bool,
+                        codigo: str | None = None, unidad: str | None = None) -> dict:
+    """codigo y unidad solo al corregir un producto recién registrado (4.11)."""
+    return llamar(request, "PUT", f"/api/v1/productos/{producto_id}",
+                  json=_con_correccion({"nombre": nombre, "activo": activo}, codigo=codigo, unidad=unidad))
+
+
+def eliminar_producto(request: HttpRequest, producto_id: int) -> None:
+    llamar(request, "DELETE", f"/api/v1/productos/{producto_id}")
 
 
 def cambiar_precio(request: HttpRequest, producto_id: int, precio: Decimal) -> dict:
@@ -101,6 +129,14 @@ def crear_tanque(request: HttpRequest, codigo: str, producto_id: int, capacidad:
         "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico)})
 
 
-def actualizar_tanque(request: HttpRequest, tanque_id: int, minimo: Decimal, critico: Decimal, activo: bool) -> dict:
-    return llamar(request, "PUT", f"/api/v1/tanques/{tanque_id}", json={
-        "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico), "activo": activo})
+def actualizar_tanque(request: HttpRequest, tanque_id: int, minimo: Decimal, critico: Decimal, activo: bool,
+                      codigo: str | None = None, producto_id: int | None = None,
+                      capacidad: Decimal | None = None) -> dict:
+    """codigo, producto_id y capacidad solo al corregir un tanque recién registrado (4.11)."""
+    return llamar(request, "PUT", f"/api/v1/tanques/{tanque_id}", json=_con_correccion({
+        "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico), "activo": activo},
+        codigo=codigo, productoId=producto_id, capacidadGal=_numero(capacidad)))
+
+
+def eliminar_tanque(request: HttpRequest, tanque_id: int) -> None:
+    llamar(request, "DELETE", f"/api/v1/tanques/{tanque_id}")
