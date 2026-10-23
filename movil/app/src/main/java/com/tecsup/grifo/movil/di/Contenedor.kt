@@ -2,9 +2,11 @@ package com.tecsup.grifo.movil.di
 
 import android.content.Context
 import com.tecsup.grifo.movil.BuildConfig
+import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.local.DataStoreAlmacenSesion
+import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.AuthApi
 import com.tecsup.grifo.movil.datos.remoto.MonitoreoApi
 import com.tecsup.grifo.movil.datos.remoto.TokenInterceptor
@@ -32,4 +34,11 @@ class Contenedor(contexto: Context) {
 
     val authRepository = AuthRepository(retrofit.create(AuthApi::class.java), almacen)
     val monitoreoRepository = MonitoreoRepository(retrofit.create(MonitoreoApi::class.java), almacen)
+
+    // El asistente consulta varios datos y redacta con la IA: puede tardar más que el resto.
+    val asistenteRepository = AsistenteRepository(
+        retrofit.newBuilder().client(http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()).build()
+            .create(AsistenteApi::class.java),
+        almacen,
+    )
 }

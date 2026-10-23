@@ -15,6 +15,10 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 | Caja | **Se cuadra por operador**. Lo cierra el administrador |
 | Trazabilidad | El sistema muestra en qué terminal trabajó cada operador (dónde inició sesión) |
 | Productos | Solo combustible por ahora (sin tienda) |
+| Unidades | Cada combustible se vende por **galón (`GAL`), litro (`L`) o metro cúbico (`M3`, el GNV)** (V9, V11); la tienda, por unidad (`UND`). En pantalla se muestran sus símbolos: gal, L, m³. Las columnas de volumen guardan la cantidad en la unidad del producto; ante SUNAT, `GLL`, `LTR` o `MTQ` |
+| Unidad del tanque | **La de su combustible**: capacidad, niveles, recepciones y stock se miden en ella. El panel pide la unidad y solo ofrece los combustibles que se venden en ella, así no se mezclan |
+| Totales de volumen | **Por unidad**: galones y m³ no se suman. Monitoreo (`hoy`, resumen), reportes (combustible y operadores) y caja traen `volumenes: [{unidad, cantidad}]`; `galones` se mantiene por compatibilidad con la app móvil. El panel muestra "1,024.80 gal · 35.20 m³" |
+| Pedido en la terminal | Se respeta lo que pide el cliente: si pide soles, se cobra ese monto y se ajusta el volumen; si pide galones o m³, se ajusta el monto. Cambiar de modo solo muestra la equivalencia |
 | SUNAT | Obligatorio. Flujo estándar: se guarda la venta, luego se emite; nunca se duplica |
 | Sin conexión | No hay modo offline. Si cae internet se aplica la contingencia estándar de SUNAT |
 | App móvil | Solo para el **dueño**: estado en vivo de todas las estaciones, reportes y alertas |
@@ -186,6 +190,46 @@ Configuración: `GRIFO_DOCUMENTOS` (`simulado` o `decolecta`) y `GRIFO_DOCUMENTO
 variable de entorno). Datos personales (Ley 29733): del DNI solo se guarda el nombre, y no hay forma
 de listar la tabla: solo se consulta un número exacto.
 
+### 4.11 Corregir errores de configuración e historial de cambios
+Una isla, surtidor, manguera, tanque o combustible mal registrado se corrige o elimina **solo dentro
+de la primera hora** (`creado_en`, plazo `grifo.correccion.plazo`) y **mientras no tenga movimientos**.
+Pasado eso, solo se activa o desactiva: así no cambian los reportes, el stock ni los comprobantes.
+
+| Registro | Datos que se corrigen | Movimientos que lo bloquean | Para eliminar, además, sin |
+|---|---|---|---|
+| Isla | código, nombre | despachos o lecturas de sus mangueras, asignaciones de personal | surtidores, terminales |
+| Surtidor | código | despachos o lecturas de sus mangueras | mangueras |
+| Manguera | número, tanque | despachos, lecturas de contómetro | — |
+| Tanque | código, combustible, capacidad | mediciones, recepciones, alertas, despachos | mangueras conectadas |
+| Combustible | código, nombre, unidad | ventas, órdenes de compra, ofertas, movimientos de sus tanques | tanques |
+
+- Se elimina de abajo hacia arriba: manguera → surtidor → isla, y tanque → combustible. El precio
+  inicial de un combustible se borra con él.
+- Activar o desactivar, el precio y los niveles mínimo y crítico del tanque no tienen límite de tiempo.
+- **Historial** (`historial_configuracion`, V10): cada alta, corrección y eliminación guarda quién,
+  cuándo y los datos antes y después, en la misma transacción que el cambio. No tiene FK a la
+  entidad: el rastro de lo eliminado se conserva. Un cambio sin diferencias no se registra.
+- El panel muestra "Corregir o eliminar" solo en lo registrado hace menos de una hora; si la API
+  lo rechaza por movimientos, se muestra su motivo.
+
+### 4.12 Asistente de IA (app del dueño) y merma en tres niveles
+El dueño pregunta en el chat de la app; responde el servicio `ia/` con un modelo local en Ollama
+(`qwen3.5:9b`, en la GPU del servidor). **El modelo nunca calcula cifras**:
+1. Elige la consulta (`ventas`, `tanques`, `merma` o fuera de alcance) en JSON con esquema fijo.
+2. Los scripts piden los números a la API **con el token del dueño**: ve solo lo que puede ver.
+3. La merma se clasifica con reglas fijas (`ia/asistente/merma.py`), con las lecturas del ATG,
+   las recepciones y los despachos de cada intervalo entre lecturas:
+   - **Pérdida tolerable (verde):** hasta el **0.5 %** del volumen despachado.
+   - **Anomalía operativa (amarilla):** una manguera u operario pierde **0.2 puntos** más que el
+     resto del tanque en al menos 3 intervalos; o la merma pasa el 0.5 % sin un responsable claro.
+   - **Posible fuga o hurto (roja):** el tanque pierde volumen en intervalos **sin ventas ni
+     recepciones** (por ejemplo, de madrugada).
+4. El modelo redacta con esos datos y **cada número de la respuesta se verifica** contra ellos; si
+   uno no coincide, o si el modelo no está disponible, se responde una plantilla armada en código.
+
+Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
+Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -198,6 +242,8 @@ de listar la tabla: solo se consulta un número exacto.
 | `/reportes/**` | ✔ | — | ✔ | ✔ |
 | `/monitoreo/**`, `GET /analisis-ia` | ✔ | — | ✔ | — |
 | `POST /analisis-ia` | — | — | — | ✔ |
+| `GET /historial-configuracion` | ✔ | — | ✔ | — |
+| `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
 
 \* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
 
@@ -211,7 +257,9 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
-| Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`) |
+| Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11) |
+| Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
+| Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |

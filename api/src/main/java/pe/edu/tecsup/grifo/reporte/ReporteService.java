@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.comun.Volumen;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.inventario.MermaService;
@@ -128,27 +130,38 @@ public class ReporteService {
                 JOIN producto p ON p.id = d.producto_id
                 WHERE v.estado = 'EMITIDA' AND """ + FILTRO_VENTA;
         List<Reporte.Producto> porProducto = jdbc.query("""
-                SELECT p.codigo, p.nombre, sum(d.cantidad) AS galones, sum(d.importe) AS importe """ + base
-                + " GROUP BY p.codigo, p.nombre ORDER BY p.codigo",
+                SELECT p.codigo, p.nombre, p.unidad, sum(d.cantidad) AS galones, sum(d.importe) AS importe """ + base
+                + " GROUP BY p.codigo, p.nombre, p.unidad ORDER BY p.codigo",
                 (rs, i) -> new Reporte.Producto(rs.getString("codigo"), rs.getString("nombre"),
-                        rs.getBigDecimal("galones"), rs.getBigDecimal("importe")), filtro);
+                        rs.getBigDecimal("galones"), rs.getBigDecimal("importe"), rs.getString("unidad")), filtro);
         List<Reporte.Manguera> porManguera = jdbc.query("""
-                SELECT m.id, e.codigo AS estacion, i.codigo AS isla, s.codigo AS surtidor, m.numero, p.nombre,
+                SELECT m.id, e.codigo AS estacion, i.codigo AS isla, s.codigo AS surtidor, m.numero, p.nombre, p.unidad,
                        sum(d.cantidad) AS galones, sum(d.importe) AS importe """ + base.replace(
                         "JOIN producto p ON p.id = d.producto_id", """
                         JOIN producto p ON p.id = d.producto_id JOIN despacho de ON de.id = d.despacho_id
                         JOIN manguera m ON m.id = de.manguera_id JOIN surtidor s ON s.id = m.surtidor_id
                         JOIN isla i ON i.id = s.isla_id JOIN estacion e ON e.id = i.estacion_id""")
-                + " GROUP BY m.id, e.codigo, i.codigo, s.codigo, m.numero, p.nombre ORDER BY e.codigo, i.codigo, s.codigo, m.numero",
+                + " GROUP BY m.id, e.codigo, i.codigo, s.codigo, m.numero, p.nombre, p.unidad ORDER BY e.codigo, i.codigo, s.codigo, m.numero",
                 (rs, i) -> new Reporte.Manguera(rs.getInt("id"), rs.getString("estacion"), rs.getString("isla"),
                         rs.getString("surtidor"), rs.getShort("numero"), rs.getString("nombre"),
-                        rs.getBigDecimal("galones"), rs.getBigDecimal("importe")), filtro);
+                        rs.getBigDecimal("galones"), rs.getBigDecimal("importe"), rs.getString("unidad")), filtro);
         BigDecimal galones = porProducto.stream().map(Reporte.Producto::galones)
                 .reduce(BigDecimal.ZERO.setScale(3), BigDecimal::add);
-        return new Reporte.Combustible(galones, porProducto, porManguera);
+        return new Reporte.Combustible(galones, porProducto, porManguera,
+                Volumen.sumar(porProducto.stream().map(p -> new Volumen(p.unidad(), p.galones()))));
     }
 
     private List<Reporte.Operador> operadores(Object[] filtro) {
+        Map<Integer, List<Volumen>> volumenes = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT c.operador_id, p.unidad, sum(d.cantidad) AS cantidad
+                FROM venta_detalle d JOIN venta v ON v.id = d.venta_id JOIN turno_caja c ON c.id = v.turno_caja_id
+                JOIN producto p ON p.id = d.producto_id
+                WHERE v.estado = 'EMITIDA' AND """ + FILTRO_VENTA + " GROUP BY c.operador_id, p.unidad",
+                rs -> {
+                    volumenes.computeIfAbsent(rs.getInt("operador_id"), k -> new ArrayList<>())
+                            .add(new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")));
+                }, filtro);
         return jdbc.query("""
                 SELECT u.id, u.username, COALESCE(tr.nombres || ' ' || tr.apellidos, u.username) AS nombre,
                        count(*) AS ventas, sum(v.total) AS total,
@@ -163,7 +176,8 @@ public class ReporteService {
                 (rs, i) -> new Reporte.Operador(rs.getInt("id"), rs.getString("username"), rs.getString("nombre"),
                         rs.getLong("ventas"),
                         rs.getBigDecimal("total"), rs.getBigDecimal("galones"),
-                        Arrays.asList(rs.getString("terminales").split(","))), filtro);
+                        Arrays.asList(rs.getString("terminales").split(",")),
+                        Volumen.sumar(volumenes.getOrDefault(rs.getInt("id"), List.of()).stream())), filtro);
     }
 
     private Reporte.Cajas cajas(Periodo periodo, Short estacionId) {

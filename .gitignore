@@ -36,3 +36,6 @@ captures/
 
 # --- Docker / datos ---
 pgdata/
+
+# --- Asistente de IA (ia/) ---
+ia/.env

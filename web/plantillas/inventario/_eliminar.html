@@ -1,0 +1,9 @@
+{# Eliminar con confirmación en dos pasos, sin JavaScript. Recibe url y que ("la isla I-01"). #}
+<details class="confirmar-eliminar">
+  <summary class="boton pequeno peligro">Eliminar</summary>
+  <form method="post" action="{{ url }}">
+    {% csrf_token %}
+    <p class="ayuda">¿Eliminar {{ que }}? Queda en el historial de cambios y no se puede deshacer.</p>
+    <button class="boton pequeno peligro" type="submit">Sí, eliminar</button>
+  </form>
+</details>

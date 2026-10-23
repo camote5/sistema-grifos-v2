@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load formato %}
 {% block titulo %}Ticket {{ comprobante.numeroCompleto }}{% endblock %}
 {% block cuerpo %}
 <div class="ticket">
@@ -17,7 +18,7 @@
   <table>
     {% for item in venta.items %}
     <tr><td colspan="2">{{ item.producto }}</td></tr>
-    <tr><td>{{ item.galones }} gal x S/ {{ item.precioUnitario }}</td><td style="text-align:right">{{ item.importe }}</td></tr>
+    <tr><td>{{ item.galones }} {{ item.unidad|unidad }} x S/ {{ item.precioUnitario }}</td><td style="text-align:right">{{ item.importe }}</td></tr>
     {% endfor %}
   </table>
   <hr>

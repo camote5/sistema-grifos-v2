@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import pe.edu.tecsup.grifo.comun.Volumen;
 
 /**
  * Resumen ejecutivo de todas las estaciones (prototipo "Resumen ejecutivo" de la app del dueño):
@@ -13,5 +14,5 @@ import java.util.Map;
 public record ResumenEjecutivo(LocalDate fecha, long estaciones, long estacionesBloqueadas, long islasActivas,
         long islas, long ventas, BigDecimal total, BigDecimal galones, Map<String, BigDecimal> porMedioDePago,
         BigDecimal ayerMismaHora, BigDecimal variacion, long alertas, List<EstacionEnVivo> detalle,
-        OffsetDateTime actualizadoEn) {
+        OffsetDateTime actualizadoEn, List<Volumen> volumenes) {
 }

@@ -16,6 +16,7 @@ from acceso.cliente_api import ApiNoDisponible, ErrorApi
 from acceso.decoradores import requiere_rol, requiere_sesion
 
 from . import cliente_api
+from .templatetags.formato import unidad
 
 PANEL = ("ADMIN", "DUENO")
 ESTADOS_CAJA = {"ENTREGADO": "Por cerrar", "ABIERTO": "Abiertas", "CERRADO": "Cerradas"}
@@ -68,7 +69,19 @@ def _datos_resumen(request: HttpRequest) -> dict:
         "personal": sum(len(i["operadores"]) for i in vivo["islas"]) or len(vivo["cajasAbiertas"]),
         "capacidad": sum(t["capacidadGal"] for t in vivo["tanques"]),
         "stock": sum(max(t["stockGal"], 0) for t in vivo["tanques"]),
+        "niveles_por_unidad": _niveles_por_unidad(vivo["tanques"]),
     }
+
+
+def _niveles_por_unidad(tanques: list[dict]) -> list[dict]:
+    """Stock y capacidad sumados por unidad del combustible: galones y m³ no se suman."""
+    por_unidad: dict[str, dict] = {}
+    for t in tanques:
+        total = por_unidad.setdefault(t.get("unidad") or "GAL", {"unidad": t.get("unidad") or "GAL", "stock": 0,
+                                                                 "capacidad": 0})
+        total["stock"] += max(t["stockGal"], 0)
+        total["capacidad"] += t["capacidadGal"]
+    return list(por_unidad.values())
 
 
 @requiere_rol(*PANEL)
@@ -98,7 +111,8 @@ def cambiar_precio(request: HttpRequest, producto_id: int) -> HttpResponse:
     except ErrorApi as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, f"{producto['nombre']}: nuevo precio S/ {producto['precioVigente']} por galón.")
+        messages.success(request, f"{producto['nombre']}: nuevo precio S/ {producto['precioVigente']} "
+                                  f"por {unidad(producto.get('unidad'))}.")
     return redirect("tablero:resumen")
 
 
@@ -214,13 +228,16 @@ def _csv(reporte: dict) -> HttpResponse:
     for medio, monto in v["porMedioDePago"].items():
         escritor.writerow([medio, monto])
     escritor.writerow([])
-    escritor.writerow(["Combustible", "Galones", "Importe"])
+    escritor.writerow(["Combustible", "Cantidad", "Unidad", "Importe"])
     for prod in reporte["combustible"]["porProducto"]:
-        escritor.writerow([prod["nombre"], prod["galones"], prod["importe"]])
+        escritor.writerow([prod["nombre"], prod["galones"], unidad(prod.get("unidad")), prod["importe"]])
     escritor.writerow([])
-    escritor.writerow(["Operador", "Ventas", "Total", "Galones", "Terminales"])
+    # Una columna numérica por unidad: galones y m³ no se suman, y así la hoja de cálculo sí los suma.
+    escritor.writerow(["Operador", "Ventas", "Total", "gal", "L", "m³", "Terminales"])
     for op in reporte["operadores"]:
-        escritor.writerow([op["nombre"], op["ventas"], op["total"], op["galones"], " ".join(op["terminales"])])
+        por_unidad = {v["unidad"]: v["cantidad"] for v in op.get("volumenes") or [{"unidad": "GAL", "cantidad": op["galones"]}]}
+        escritor.writerow([op["nombre"], op["ventas"], op["total"], *(por_unidad.get(u, "") for u in ("GAL", "L", "M3")),
+                           " ".join(op["terminales"])])
     escritor.writerow([])
     escritor.writerow(["Caja", "Operador", "Turno", "Esperado", "Contado", "Diferencia"])
     for c in reporte["cajas"]["cierres"]:

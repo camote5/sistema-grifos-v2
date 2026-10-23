@@ -123,7 +123,7 @@ erDiagram
         varchar codigo UK
         varchar nombre
         varchar tipo "COMBUSTIBLE | TIENDA"
-        varchar unidad "GAL | UND"
+        varchar unidad "GAL | L | M3 | UND"
     }
     precio_producto {
         int id PK

@@ -102,7 +102,7 @@ public class PanelTerminalService {
                             operativa));
                     if (operativa) {
                         combustibles.computeIfAbsent(producto.getId(), id -> new Combustible(id, producto.getCodigo(),
-                                producto.getNombre(), precio, new ArrayList<>()))
+                                producto.getNombre(), producto.getUnidad(), precio, new ArrayList<>()))
                                 .mangueras().add(new MangueraDeCombustible(m.getId(), m.getNumero(),
                                         surtidor.getCodigo()));
                     }
@@ -146,7 +146,7 @@ public class PanelTerminalService {
         List<Object> argumentos = new ArrayList<>(surtidores);
         argumentos.add(inicioDelDia);
         jdbc.query("""
-                SELECT DISTINCT ON (m.surtidor_id) m.surtidor_id, d.fecha_hora, p.nombre, d.galones, d.monto
+                SELECT DISTINCT ON (m.surtidor_id) m.surtidor_id, d.fecha_hora, p.nombre, p.unidad, d.galones, d.monto
                 FROM despacho d JOIN manguera m ON m.id = d.manguera_id JOIN tanque t ON t.id = m.tanque_id
                 JOIN producto p ON p.id = t.producto_id
                 WHERE m.surtidor_id IN (""" + marcas + ") AND d.fecha_hora >= ? "
@@ -155,7 +155,8 @@ public class PanelTerminalService {
                     ultimos.put(rs.getInt("surtidor_id"), new UltimoDespacho(
                             rs.getObject("fecha_hora", Timestamp.class).toInstant().atZone(Fechas.ZONA)
                                     .toOffsetDateTime(),
-                            rs.getString("nombre"), rs.getBigDecimal("galones"), rs.getBigDecimal("monto")));
+                            rs.getString("nombre"), rs.getBigDecimal("galones"), rs.getBigDecimal("monto"),
+                            rs.getString("unidad")));
                 }, argumentos.toArray());
         return ultimos;
     }

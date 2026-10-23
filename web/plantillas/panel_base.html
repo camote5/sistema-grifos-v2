@@ -32,6 +32,7 @@ selector de estación y el contenido a la derecha. El dueño ve lo mismo, sin bo
       <a href="{% url 'configuracion:clientes' %}" class="{% if seccion == 'clientes' %}activo{% endif %}">{% include "comun/icono.html" with nombre="clientes" %} Clientes</a>
       <a href="{% url 'configuracion:terminales' %}" class="{% if seccion == 'terminales' %}activo{% endif %}">{% include "comun/icono.html" with nombre="terminales" %} Terminales</a>
       <a href="{% url 'configuracion:estaciones' %}" class="{% if seccion == 'estaciones' %}activo{% endif %}">{% include "comun/icono.html" with nombre="estaciones" %} Estaciones</a>
+      <a href="{% url 'configuracion:historial' %}" class="{% if seccion == 'historial' %}activo{% endif %}">{% include "comun/icono.html" with nombre="comprobantes" %} Historial de cambios</a>
       {% endwith %}
     </nav>
     <div class="lateral-pie">

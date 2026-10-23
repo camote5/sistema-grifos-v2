@@ -127,7 +127,12 @@ public class EmisorComprobantes {
                 empresa.getDireccionFiscal(), estacion.getCodigoSunat(), estacion.getDireccion());
         List<Linea> lineas = c.getVenta().getDetalles().stream().map(d -> {
             Montos.Desglose montos = Montos.desglosar(d.getImporte(), config.tasaIgv());
-            return new Linea(d.getProducto().getCodigo(), d.getProducto().getNombre(), "GLL", d.getCantidad(),
+            String unidad = switch (d.getProducto().getUnidad()) {  // catálogo 03 de SUNAT
+                case "M3" -> "MTQ";
+                case "L" -> "LTR";
+                default -> "GLL";
+            };
+            return new Linea(d.getProducto().getCodigo(), d.getProducto().getNombre(), unidad, d.getCantidad(),
                     Montos.sinIgv(d.getPrecioUnitario(), config.tasaIgv()), d.getPrecioUnitario(), montos.gravada(),
                     montos.igv(), montos.total());
         }).toList();

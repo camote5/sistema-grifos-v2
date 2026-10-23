@@ -76,6 +76,21 @@ class ProductoControllerTest {
     }
 
     @Test
+    void elGnvSeRegistraPorMetroCubico() throws Exception {
+        mvc.perform(crear("T-GNV", "GNV", "COMBUSTIBLE", "M3", "1.65"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.unidad").value("M3"))
+                .andExpect(jsonPath("$.precioVigente").value(1.65));
+    }
+
+    @Test
+    void unCombustibleSePuedeVenderPorLitro() throws Exception {
+        mvc.perform(crear("T-LTR", "Diésel B5 por litro", "COMBUSTIBLE", "L", "4.60"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.unidad").value("L"));
+    }
+
+    @Test
     void unProductoPuedeCrearseSinPrecio() throws Exception {
         mvc.perform(crear("T-AGUA", "Agua 625 ml", "TIENDA", "UND", null))
                 .andExpect(status().isCreated())

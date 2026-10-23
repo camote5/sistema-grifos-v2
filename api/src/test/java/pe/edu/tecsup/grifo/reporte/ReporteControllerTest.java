@@ -135,6 +135,34 @@ class ReporteControllerTest {
     }
 
     @Test
+    void losTotalesSeparanGalonesDeMetrosCubicos() throws Exception {
+        int gnv = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad) "
+                + "VALUES ('V-GNV', 'GNV', 'COMBUSTIBLE', 'M3') RETURNING id", Integer.class);
+        jdbc.update("INSERT INTO precio_producto (producto_id, precio, vigente_desde, registrado_por) "
+                + "VALUES (?, 2.00, now() - interval '1 day', ?)", gnv, e.admin);
+        int tanque = jdbc.queryForObject("INSERT INTO tanque (estacion_id, codigo, producto_id, capacidad_gal, "
+                + "nivel_minimo_gal, nivel_critico_gal) VALUES (?, 'V-TQ-GNV', ?, 3000, 600, 200) RETURNING id",
+                Integer.class, e.estacion, gnv);
+        int manguera = jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) "
+                + "SELECT surtidor_id, ?, 2 FROM manguera WHERE id = ? RETURNING id", Integer.class, tanque, e.manguera);
+        String operador = Escenario.entrar(mvc, "v.operador");
+        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":0}"));
+        vender(operador, VentaJson.boleta().galones(manguera, "5").pago("EFECTIVO", "10.00"));
+
+        mvc.perform(get("/api/v1/reportes/diario").param("estacionId", String.valueOf(e.estacion))
+                        .header("Authorization", "Bearer " + dueno))
+                .andExpect(jsonPath("$.combustible.volumenes.length()").value(2))
+                .andExpect(jsonPath("$.combustible.volumenes[0].unidad").value("GAL"))
+                .andExpect(jsonPath("$.combustible.volumenes[0].cantidad").value(16.000))
+                .andExpect(jsonPath("$.combustible.volumenes[1].unidad").value("M3"))
+                .andExpect(jsonPath("$.combustible.volumenes[1].cantidad").value(5.000))
+                .andExpect(jsonPath("$.combustible.porProducto[?(@.codigo == 'V-GNV')].unidad").value("M3"))
+                .andExpect(jsonPath("$.combustible.porManguera[?(@.mangueraId == " + manguera + ")].unidad").value("M3"))
+                .andExpect(jsonPath("$.operadores[?(@.operador == 'v.operador')].volumenes.length()").value(2));
+    }
+
+    @Test
     void elOperadorNoLeeReportes() throws Exception {
         mvc.perform(get("/api/v1/reportes/diario").header("Authorization", "Bearer " + Escenario.entrar(mvc, "v.operador")))
                 .andExpect(status().isForbidden());

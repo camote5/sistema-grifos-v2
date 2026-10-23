@@ -58,14 +58,21 @@
     for (var i = 0; i < lista.length; i++) { if (lista[i].productoId === venta.productoId) { return lista[i]; } }
     return null;
   }
+  /** Lo que pidió el cliente (modo y cifra tecleados). Mientras se ve convertido, manda el pedido. */
+  function pedido() {
+    return venta.pedido && venta.entrada === venta.pedido.convertida ? venta.pedido : venta;
+  }
+  /** Unidad de venta del combustible: galón, litro o m³ (GNV). */
+  function medida(unidad) { return { L: "L", M3: "m³" }[unidad] || "gal"; }
 
   /** Total y galones de la venta, en céntimos y milésimas, redondeando como la API (HALF_UP). */
   function calcular() {
     var c = combustible();
-    var valor = Number(venta.entrada || "0");
+    var p = pedido();
+    var valor = Number(p.entrada || "0");
     if (!c || !valor) { return { centimos: 0, milesimas: 0, valido: false }; }
     var precio = centimos(c.precio);
-    if (venta.modo === "S") {
+    if (p.modo === "S") {
       var cts = Math.round(valor * 100);
       var mil = Math.floor((cts * 1000 * 2 + precio) / (precio * 2));  // galones = soles / precio
       return { centimos: cts, milesimas: mil, valido: cts > 0 && mil > 0 };
@@ -90,7 +97,7 @@
       b.type = "button";
       b.className = "opcion" + (c.productoId === venta.productoId ? " elegida" : "");
       b.innerHTML = '<span class="punto color-' + colores[c.productoId] + '" style="width:12px;height:12px"></span>' +
-        '<span style="flex:1"><strong>' + texto(c.nombre) + "</strong><small>" + soles(c.precio) + " / gal</small></span>";
+        '<span style="flex:1"><strong>' + texto(c.nombre) + "</strong><small>" + soles(c.precio) + " / " + medida(c.unidad) + "</small></span>";
       b.addEventListener("click", function () {
         venta.productoId = c.productoId;
         venta.mangueraId = c.mangueras.length === 1 ? c.mangueras[0].mangueraId : null;
@@ -119,15 +126,21 @@
   function pintarMonto() {
     var r = calcular();
     var entrada = venta.entrada || "0";
+    var u = medida((combustible() || {}).unidad);
+    if (pedido() !== venta) {  // vista convertida: sigue al pedido aunque cambie el combustible
+      entrada = venta.entrada = venta.pedido.convertida =
+        venta.modo === "G" ? (r.milesimas / 1000).toFixed(3) : (r.centimos / 100).toFixed(2);
+    }
     if (venta.modo === "S") {
       $("monto").textContent = "S/ " + (venta.entrada ? entrada : "0.00");
-      $("equivalente").textContent = (r.milesimas / 1000).toFixed(3) + " gal";
+      $("equivalente").textContent = (r.milesimas / 1000).toFixed(3) + " " + u;
     } else {
-      $("monto").textContent = (venta.entrada ? entrada : "0.000") + " gal";
+      $("monto").textContent = (venta.entrada ? entrada : "0.000") + " " + u;
       $("equivalente").textContent = soles(r.centimos / 100);
     }
     document.querySelectorAll("[data-modo]").forEach(function (b) {
       b.classList.toggle("activo", b.dataset.modo === venta.modo);
+      if (b.dataset.modo === "G") { b.textContent = u === "gal" ? "Gal" : u; }
     });
     $("total-boton").firstChild.textContent = soles(r.centimos / 100) + " ";
     var listo = r.valido && venta.mangueraId && !venta.enviando && !estado.panel.estacionBloqueada &&
@@ -181,7 +194,7 @@
         (disponible ? "Disponible" : "Fuera de servicio") + "</span></div>" +
         '<div class="cifra-grande cifra">' + (u ? soles(u.monto) : "Listo para vender") + "</div>" +
         '<div class="encabezado" style="font-size:.85rem"><span>' + texto(u ? u.producto : s.mangueras.map(function (m) { return m.producto; }).join(" · ")) + "</span>" +
-        '<span class="suave">' + (u ? u.galones + " gal · " + fechaHora(u.fechaHora) : "Sin operación") + "</span></div></div>";
+        '<span class="suave">' + (u ? u.galones + " " + medida(u.unidad) + " · " + fechaHora(u.fechaHora) : "Sin operación") + "</span></div></div>";
     }).join("");
 
     $("ventas").innerHTML = (estado.ventas || []).map(function (v) {
@@ -213,6 +226,7 @@
   // ---------- entrada ----------
 
   function teclear(t) {
+    if (pedido() !== venta) { venta.entrada = ""; venta.pedido = null; }  // teclear en la vista convertida es un pedido nuevo
     var e = venta.entrada;
     if (t === "borrar") { venta.entrada = e.slice(0, -1); }
     else if (t === ".") { if (e.indexOf(".") < 0) { venta.entrada = (e || "0") + "."; } }
@@ -238,7 +252,20 @@
     else if (ev.key === "Enter" && !$("generar").disabled) { generar(); }
   });
   document.querySelectorAll("[data-modo]").forEach(function (b) {
-    b.addEventListener("click", function () { venta.modo = b.dataset.modo; venta.entrada = ""; pintarMonto(); });
+    b.addEventListener("click", function () {
+      if (b.dataset.modo === venta.modo) { return; }
+      // El pedido del cliente se respeta: el otro modo muestra su equivalente (S/ 10 → 0.417 gal,
+      // y se cobra S/ 10.00) y al volver aparece el pedido tal como se tecleó.
+      var r = calcular(), p = { modo: pedido().modo, entrada: pedido().entrada };
+      venta.modo = b.dataset.modo;
+      if (!r.valido) { venta.entrada = ""; venta.pedido = null; }
+      else if (venta.modo === p.modo) { venta.entrada = p.entrada; venta.pedido = null; }
+      else {
+        venta.pedido = { modo: p.modo, entrada: p.entrada, convertida: "" };
+        venta.entrada = "";  // pintarMonto la llena con la conversión
+      }
+      pintarMonto();
+    });
   });
   document.querySelectorAll("[data-atajo]").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -290,7 +317,7 @@
   function cuerpoDeVenta() {
     var r = calcular();
     var item = { mangueraId: venta.mangueraId };
-    if (venta.modo === "S") { item.importe = (r.centimos / 100).toFixed(2); }
+    if (pedido().modo === "S") { item.importe = (r.centimos / 100).toFixed(2); }
     else { item.galones = (r.milesimas / 1000).toFixed(3); }
     var cuerpo = {
       uuid: venta.uuid,
@@ -348,7 +375,7 @@
     $("modal-titulo").textContent = "Venta registrada";
     $("modal-cuerpo").innerHTML =
       '<p style="font-size:1.6rem;font-weight:700;margin:.25rem 0" class="cifra">' + soles(v.total) + "</p>" +
-      "<p>" + texto(v.items[0].producto) + " · " + v.items[0].galones + " gal · " + medioNombre(v.pagos[0].medio) + "</p>" +
+      "<p>" + texto(v.items[0].producto) + " · " + v.items[0].galones + " " + medida(v.items[0].unidad) + " · " + medioNombre(v.pagos[0].medio) + "</p>" +
       "<p><strong>" + (c.tipoDescripcion === "FACTURA" ? "Factura " : "Boleta ") + texto(c.numeroCompleto) + "</strong> " +
       '<span class="pastilla ' + (aceptado ? "verde" : "ambar") + '">' + (aceptado ? "Aceptada por SUNAT" : "En envío a SUNAT") + "</span></p>" +
       (aceptado ? "" : '<p class="ayuda">La venta está registrada. El comprobante se enviará solo en cuanto haya respuesta del PSE.</p>');

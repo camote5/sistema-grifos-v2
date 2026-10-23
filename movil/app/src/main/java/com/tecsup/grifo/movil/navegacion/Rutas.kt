@@ -3,8 +3,8 @@ package com.tecsup.grifo.movil.navegacion
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,8 +25,9 @@ object RutaResumen
 @Serializable
 object RutaEstaciones
 
+/** El chat con la IA. Los tanques se ven dentro de cada estación. */
 @Serializable
-object RutaTanques
+object RutaAsistente
 
 @Serializable
 object RutaAuditoria
@@ -42,7 +43,7 @@ data class RutaEstacion(val id: Int)
 enum class Seccion(val ruta: Any, @param:StringRes val titulo: Int, val icono: ImageVector) {
     RESUMEN(RutaResumen, R.string.seccion_resumen, Icons.Filled.Home),
     ESTACIONES(RutaEstaciones, R.string.seccion_estaciones, Icons.Filled.LocationOn),
-    TANQUES(RutaTanques, R.string.seccion_tanques, Icons.Filled.Info),
+    ASISTENTE(RutaAsistente, R.string.seccion_asistente, Icons.Filled.Face),
     AUDITORIA(RutaAuditoria, R.string.seccion_auditoria, Icons.AutoMirrored.Filled.List),
     AJUSTES(RutaAjustes, R.string.seccion_ajustes, Icons.Filled.Settings),
 }

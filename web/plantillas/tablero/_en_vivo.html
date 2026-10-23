@@ -10,7 +10,7 @@
     <div class="valor cifra">S/ {{ vivo.hoy.total|floatformat:"2g" }}</div>
     <span class="detalle">{% if vivo.hoy.variacion != None %}<span class="{% if vivo.hoy.variacion >= 0 %}sube{% else %}baja{% endif %}">{% if vivo.hoy.variacion >= 0 %}↑{% else %}↓{% endif %} {{ vivo.hoy.variacion|floatformat:1 }} %</span> vs. ayer a esta hora{% else %}Sin ventas ayer a esta hora{% endif %}</span></div>
   <div class="kpi"><span class="titulo-seccion">Volumen despachado</span>
-    <div class="valor cifra">{{ vivo.hoy.galones|floatformat:"2g" }} gal</div>
+    <div class="valor cifra">{{ vivo.hoy.volumenes|volumenes:vivo.hoy.galones }}</div>
     <span class="detalle">{{ vivo.hoy.ventas }} venta{{ vivo.hoy.ventas|pluralize }} hoy</span></div>
   <div class="kpi"><span class="titulo-seccion">Islas activas</span>
     <div class="valor cifra">{{ islas_operativas }} / {{ vivo.islas|length }}</div>
@@ -22,7 +22,7 @@
 
 <div class="rejilla" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
   <div class="tarjeta blanca">
-    <div class="encabezado"><h2>Niveles de combustible</h2><span class="suave cifra">{{ stock|floatformat:"0g" }} / {{ capacidad|floatformat:"0g" }} gal</span></div>
+    <div class="encabezado"><h2>Niveles de combustible</h2><span class="suave cifra">{% for n in niveles_por_unidad %}{% if not forloop.first %} · {% endif %}{{ n.stock|floatformat:"0g" }} / {{ n.capacidad|floatformat:"0g" }} {{ n.unidad|unidad }}{% endfor %}</span></div>
     <div class="rejilla" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">
       {% for tanque in tanques %}
       <div class="nivel tarjeta" style="{% if tanque.nivel == 'CRITICO' %}border-color:#fca5a5{% endif %}">
@@ -30,14 +30,14 @@
           <span class="porcentaje cifra {% if tanque.nivel == 'CRITICO' %}baja{% endif %}">{{ tanque.porcentaje|floatformat:0 }}%</span></div>
         <p class="suave" style="margin:.2rem 0 .5rem">{{ tanque.producto }}</p>
         <div class="barra"><span class="fondo-{{ tanque.color }}" style="width:{{ tanque.porcentaje_barra|unlocalize }}%"></span></div>
-        <p class="suave cifra" style="font-size:.82rem">{{ tanque.stockGal|floatformat:"0g" }} / {{ tanque.capacidadGal|floatformat:"0g" }} gal</p>
+        <p class="suave cifra" style="font-size:.82rem">{{ tanque.stockGal|floatformat:"0g" }} / {{ tanque.capacidadGal|floatformat:"0g" }} {{ tanque.unidad|unidad }}</p>
         {% if tanque.precio %}
         <form method="post" action="{% url 'tablero:cambiar_precio' tanque.precio.id %}" class="acciones" style="flex-wrap:nowrap">
           {% csrf_token %}
-          <input name="precio" value="{{ tanque.precio.precioVigente|unlocalize }}" inputmode="decimal" aria-label="Precio por galón de {{ tanque.producto }}" style="font-weight:600">
+          <input name="precio" value="{{ tanque.precio.precioVigente|unlocalize }}" inputmode="decimal" aria-label="Precio por {{ tanque.unidad|unidad }} de {{ tanque.producto }}" style="font-weight:600">
           <button class="boton pequeno secundario" type="submit" title="Guardar precio">✓</button>
         </form>
-        <p class="titulo-seccion" style="margin:.35rem 0 0;font-size:.62rem">Precio por galón</p>
+        <p class="titulo-seccion" style="margin:.35rem 0 0;font-size:.62rem">Precio por {{ tanque.unidad|unidad }}</p>
         {% endif %}
       </div>
       {% empty %}

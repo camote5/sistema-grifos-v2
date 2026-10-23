@@ -9,6 +9,7 @@ Monorepo del proyecto GRIFO. Tres aplicaciones que comparten una sola API y un s
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
+| `ia/` | Asistente de IA del dueño — Python + Ollama local | Manuel Vega (Backend) |
 | `docs/` | Arquitectura, estándar de código, manual | Equipo |
 
 ## Cómo trabajamos
@@ -65,6 +66,17 @@ Cada carpeta tiene su propio README con los pasos. Resumen:
 - **api/** — Java 21 + Maven → `./mvnw spring-boot:run` (puerto 8080)
 - **web/** — Python 3.14 + Postgres → `python manage.py runserver` (puerto 8000)
 - **movil/** — Android Studio: abrir la carpeta `movil/`, **no** la raíz del repo
+
+## Demo en línea
+
+La demo corre en el servidor del equipo y **se actualiza sola desde GitHub**: lo que se fusiona en
+`develop` queda publicado en 1 a 3 minutos (el servidor revisa GitHub cada minuto, construye y
+reinicia; si un commit no compila o no arranca sano, la demo sigue con la versión anterior).
+
+- Qué versión está publicada: `/version.json` en la URL de la demo (commit, mensaje y hora).
+- El flujo de trabajo no cambia: rama → PR a `develop` → CI en verde → merge. Con el merge, a la demo.
+- Antes de fusionar, el CI debe estar en verde: un commit que rompe la compilación no se publica,
+  pero bloquea los siguientes hasta que se corrija.
 
 ## Equipo
 

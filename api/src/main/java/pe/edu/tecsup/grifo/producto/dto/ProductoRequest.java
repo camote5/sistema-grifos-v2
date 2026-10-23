@@ -23,7 +23,7 @@ public record ProductoRequest(
         String tipo,
 
         @NotBlank(message = "La unidad es obligatoria")
-        @Pattern(regexp = "GAL|UND", message = "La unidad debe ser GAL o UND")
+        @Pattern(regexp = "GAL|L|M3|UND", message = "La unidad debe ser GAL, L, M3 o UND")
         String unidad,
 
         @DecimalMin(value = "0.01", message = "El precio debe ser mayor que cero")

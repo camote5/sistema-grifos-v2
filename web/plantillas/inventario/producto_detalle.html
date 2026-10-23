@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load formato %}
 {% block titulo %}{{ producto.nombre }}{% endblock %}
 {% block miga %}{{ producto.nombre }}{% endblock %}
 {% block contenido %}
@@ -12,7 +13,7 @@
   <div class="tarjeta">
     <h2>Precio vigente</h2>
     {% if producto.precioVigente is not None %}
-    <p class="precio">S/ {{ producto.precioVigente|floatformat:"2g" }} <span class="ayuda">por {{ producto.unidad }}</span></p>
+    <p class="precio">S/ {{ producto.precioVigente|floatformat:"2g" }} <span class="ayuda">por {{ producto.unidad|unidad }}</span></p>
     {% else %}
     <p class="ayuda">Todavía no tiene precio.</p>
     {% endif %}
@@ -31,9 +32,17 @@
     <form method="post" action="{% url 'inventario:editar_producto' producto.id %}" novalidate>
       {% csrf_token %}
       {% include "inventario/_campos.html" with formulario=form_edicion %}
-      <p class="ayuda">Tipo: {{ producto.tipo|title }} · Unidad: {{ producto.unidad }} (no editables).</p>
+      {% if corregible %}
+      <p class="ayuda">Tipo: {{ producto.tipo|title }}. Registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el nombre y la unidad, o eliminarlo.</p>
+      {% else %}
+      <p class="ayuda">Tipo: {{ producto.tipo|title }} · Unidad: {{ producto.unidad|unidad }} (no editables).</p>
+      {% endif %}
       <button class="boton" type="submit">Guardar</button>
     </form>
+    {% if corregible %}
+    {% url 'inventario:eliminar_producto' producto.id as url_eliminar %}
+    {% include "inventario/_eliminar.html" with url=url_eliminar que="el producto "|add:producto.codigo %}
+    {% endif %}
   </div>
   {% endif %}
 </div>

@@ -13,6 +13,7 @@ import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.inventario.StockService;
 import pe.edu.tecsup.grifo.recepcion.dto.RecepcionDtos.RecepcionRequest;
 import pe.edu.tecsup.grifo.recepcion.dto.RecepcionDtos.RecepcionResponse;
+import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 
@@ -73,9 +74,10 @@ public class RecepcionService {
         // GRIFO-26: lo que entra no puede superar el espacio libre que deja el stock actual.
         BigDecimal espacioLibre = stock.calcularStock(tanque.getId()).espacioLibreGal();
         if (solicitud.volumenGal().compareTo(espacioLibre) > 0) {
+            String u = " " + Producto.simbolo(tanque.getProducto().getUnidad());  // la unidad del combustible
             throw new ReglaDeNegocioException("La recepción de " + texto(solicitud.volumenGal())
-                    + " gal supera el espacio libre del tanque " + tanque.getCodigo() + " ("
-                    + texto(espacioLibre) + " gal)");
+                    + u + " supera el espacio libre del tanque " + tanque.getCodigo() + " ("
+                    + texto(espacioLibre) + u + ")");
         }
         return RecepcionResponse.de(recepciones.save(
                 new RecepcionCisterna(tanque, guia, solicitud.volumenGal(), fechaHora, usuarioId)));

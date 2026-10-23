@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.producto;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -12,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
+import pe.edu.tecsup.grifo.correccion.Correcciones;
+import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.producto.dto.PrecioResponse;
 import pe.edu.tecsup.grifo.producto.dto.ProductoActualizacion;
 import pe.edu.tecsup.grifo.producto.dto.ProductoRequest;
@@ -23,10 +26,15 @@ public class ProductoService {
 
     private final ProductoRepository productos;
     private final PrecioProductoRepository precios;
+    private final Correcciones correcciones;
+    private final HistorialConfiguracion historial;
 
-    public ProductoService(ProductoRepository productos, PrecioProductoRepository precios) {
+    public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
+            HistorialConfiguracion historial) {
         this.productos = productos;
         this.precios = precios;
+        this.correcciones = correcciones;
+        this.historial = historial;
     }
 
     @Transactional(readOnly = true)
@@ -62,15 +70,54 @@ public class ProductoService {
         if (solicitud.precio() != null) {
             vigente = precios.save(new PrecioProducto(producto, solicitud.precio(), Fechas.ahora(), usuarioId));
         }
+        historial.registrar(usuarioId, PRODUCTO, producto.getId(), HistorialConfiguracion.CREAR,
+                "Producto " + codigo + " registrado", null, datos(producto));
         return ProductoResponse.de(producto, vigente);
     }
 
     @Transactional
-    public ProductoResponse actualizar(Integer id, ProductoActualizacion cambios) {
+    public ProductoResponse actualizar(Integer id, ProductoActualizacion cambios, Integer usuarioId) {
         Producto producto = obtener(id);
-        producto.renombrar(cambios.nombre().trim());
+        Map<String, Object> antes = datos(producto);
+        String codigo = cambios.codigo() == null ? producto.getCodigo() : cambios.codigo().trim().toUpperCase();
+        String unidad = cambios.unidad() == null ? producto.getUnidad() : cambios.unidad();
+        String nombre = cambios.nombre().trim();
+        if (!codigo.equals(producto.getCodigo()) || !unidad.equals(producto.getUnidad())
+                || !nombre.equals(producto.getNombre())) {
+            correcciones.puedeModificarProducto(id, "El producto " + producto.getCodigo(), producto.getCreadoEn());
+            if (!codigo.equals(producto.getCodigo()) && productos.existsByCodigo(codigo)) {
+                throw new DatoDuplicadoException("Ya existe un producto con el código " + codigo);
+            }
+            producto.corregir(codigo, unidad);
+            producto.renombrar(nombre);
+        }
         producto.cambiarActivo(cambios.activo());
+        historial.registrarSiCambio(usuarioId, PRODUCTO, id, "Producto " + codigo + " modificado", antes,
+                datos(producto));
         return ProductoResponse.de(producto, precioVigente(id));
+    }
+
+    /** Solo un producto recién registrado, sin movimientos ni tanques; su historial de precios se va con él (4.11). */
+    @Transactional
+    public void eliminar(Integer id, Integer usuarioId) {
+        Producto producto = obtener(id);
+        correcciones.puedeEliminarProducto(id, "El producto " + producto.getCodigo(), producto.getCreadoEn());
+        historial.registrar(usuarioId, PRODUCTO, id, HistorialConfiguracion.ELIMINAR,
+                "Producto " + producto.getCodigo() + " eliminado", datos(producto), null);
+        precios.deleteAll(precios.findByProductoIdOrderByVigenteDesdeDesc(id));
+        productos.delete(producto);
+    }
+
+    private static final String PRODUCTO = "PRODUCTO";
+
+    private static Map<String, Object> datos(Producto p) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("codigo", p.getCodigo());
+        d.put("nombre", p.getNombre());
+        d.put("tipo", p.getTipo());
+        d.put("unidad", p.getUnidad());
+        d.put("activo", p.estaActivo());
+        return d;
     }
 
     /**
