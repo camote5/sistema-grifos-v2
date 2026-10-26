@@ -27,6 +27,10 @@ from .forms import (CambiarClaveForm, CodigoDeActivacionForm, IngresoPinForm, In
                     RegistroDeTerminalForm)
 
 ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
+# Quién entra por cada enlace (V14); sin canal (desarrollo), todos los del panel.
+ROLES_POR_CANAL = {"admin": {"ADMIN", "DUENO"}, "terminal": {"OPERADOR"}}
+FUERA_DE_SU_CANAL = {"admin": "Los operadores entran por el enlace de terminales.",
+                     "terminal": "El administrador y el dueño entran por su propio enlace, no por el de terminales."}
 
 
 def _destino_seguro(request: HttpRequest) -> str:
@@ -41,11 +45,16 @@ def _destino_seguro(request: HttpRequest) -> str:
 def iniciar_sesion(request: HttpRequest) -> HttpResponse:
     if request.session.get("token"):
         return redirect("inicio")
-    terminal = terminal_local.leer(request)
-    if terminal and "clave" not in (request.GET.get("modo"), request.POST.get("modo")):
+    canal = getattr(request, "canal", None)
+    # En el enlace del administrador este navegador nunca es una terminal.
+    terminal = terminal_local.leer(request) if canal != "admin" else None
+    con_clave = "clave" in (request.GET.get("modo"), request.POST.get("modo"))
+    if terminal and not con_clave:
         return _ingreso_con_pin(request, terminal)
-    if not terminal and solicitud_local.leer(request):
+    if not terminal and canal != "admin" and solicitud_local.leer(request):
         return redirect("acceso:codigo_de_activacion")
+    if not terminal and canal == "terminal" and not con_clave:
+        return redirect("acceso:registro")
     formulario = InicioSesionForm(request.POST or None)
     quitar_terminal = False
     if request.method == "POST" and formulario.is_valid():
@@ -62,6 +71,8 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
                 terminal = None
                 formulario.add_error(None, "La activación de este equipo ya no es válida. Pide al "
                                            "administrador que lo vuelva a activar.")
+            elif error.estado == 403 and canal == "admin":
+                formulario.add_error(None, FUERA_DE_SU_CANAL["admin"])
             elif error.estado == 403:
                 formulario.add_error(None, "Los operadores entran desde una terminal activada. Este "
                                            "equipo no lo está: pide al administrador que lo active.")
@@ -73,11 +84,15 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
             usuario = respuesta["usuario"]
             if usuario["rol"] not in ROLES_DEL_PANEL:
                 formulario.add_error(None, "Esta cuenta no usa el panel.")
+            elif canal and usuario["rol"] not in ROLES_POR_CANAL[canal]:
+                cliente_api.salir_con_token(respuesta["token"])  # cierra la sesión de terminal que abrió
+                formulario.add_error(None, FUERA_DE_SU_CANAL[canal])
             else:
                 _guardar_sesion(request, respuesta)
                 return _tras_ingresar(request)
     pagina = render(request, "acceso/inicio_sesion.html",
-                    {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal})
+                    {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal,
+                     "canal": canal})
     if quitar_terminal:
         terminal_local.borrar(pagina)
     return pagina
@@ -87,6 +102,7 @@ def _guardar_sesion(request: HttpRequest, respuesta: dict) -> None:
     usuario = respuesta["usuario"]
     request.session.cycle_key()
     request.session["token"] = respuesta["token"]
+    request.session["canal"] = getattr(request, "canal", None)
     request.session["username"] = usuario["username"]
     request.session["nombre"] = usuario.get("nombre") or usuario["username"]
     request.session["rol"] = usuario["rol"]
