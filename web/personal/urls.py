@@ -11,4 +11,5 @@ urlpatterns = [
     path("cuentas/nueva/", views.usuario, name="nuevo_usuario"),
     path("cuentas/<int:id_>/", views.usuario, name="usuario"),
     path("cuentas/<int:id_>/clave/", views.restablecer_clave, name="restablecer_clave"),
+    path("cuentas/<int:id_>/pin/", views.asignar_pin, name="asignar_pin"),
 ]

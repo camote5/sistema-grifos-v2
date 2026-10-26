@@ -65,6 +65,7 @@ uno de estos prefijos**; si no, solo exigirá sesión iniciada, sin control de r
 | `/api/v1/clientes` | ADMIN, CAJERO | ADMIN |
 | `/api/v1/reportes`, `/api/v1/usuarios`, `POST /api/v1/auth/registro` | ADMIN | ADMIN |
 | `/api/salud`, `POST /api/v1/auth/login` | Público | Público |
+| `POST /api/v1/auth/terminal/operadores`, `POST /api/v1/auth/login-pin` (v2) | Público con credencial de terminal | — |
 | Cualquier otra ruta, por ejemplo `/api/v1/auth/yo` | Con sesión | Con sesión |
 
 Sin token, o con un token alterado o vencido, la respuesta es **401**; con un rol sin permiso,
@@ -80,6 +81,9 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | Método y ruta | Quién | Historia |
 |---|---|---|
 | `POST /api/v1/auth/login` | Público | GRIFO-18 |
+| `POST /api/v1/auth/terminal/operadores` (operadores con PIN) | Terminal activa | v2, 4.2 |
+| `POST /api/v1/auth/login-pin` | Terminal activa | v2, 4.2 |
+| `POST /api/v1/usuarios/{id}/pin` | ADMIN | v2, 4.2 |
 | `GET /api/v1/auth/yo` | Con sesión | GRIFO-18 |
 | `POST /api/v1/auth/registro` | ADMIN | GRIFO-18 |
 | `GET /api/v1/productos?tipo=COMBUSTIBLE&soloActivos=true` | Todos | GRIFO-24 |

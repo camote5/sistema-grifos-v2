@@ -8,6 +8,12 @@ class InicioSesionForm(forms.Form):
                                widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
 
 
+class IngresoPinForm(forms.Form):
+    """El operador toca su nombre en la terminal y escribe su PIN (docs/v2/backend.md, 4.2)."""
+    usuario = forms.IntegerField(min_value=1)
+    pin = forms.RegexField(regex=r"^\d{4,6}$", max_length=6)
+
+
 class ActivarTerminalForm(forms.Form):
     codigo = forms.CharField(label="Código de activación", max_length=9,
                              widget=forms.TextInput(attrs={"placeholder": "XXXX-XXXX", "autocomplete": "off",

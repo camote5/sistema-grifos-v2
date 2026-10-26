@@ -65,6 +65,9 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
+                        .permitAll()
 
                         // ---- Permisos por rol (GRIFO-19, matriz de la v2: docs/v2/backend.md, sección 5) ----
                         // Cada endpoint de negocio nuevo debe caer bajo uno de estos prefijos.

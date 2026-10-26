@@ -60,6 +60,13 @@ public final class UsuarioDtos {
             String password) {
     }
 
+    /** El PIN con que el operador entra a una terminal activada (v2, 4.2). */
+    public record PinRequest(
+            @NotBlank(message = "El PIN es obligatorio")
+            @Pattern(regexp = "\\d{4,6}", message = "El PIN tiene de 4 a 6 dígitos")
+            String pin) {
+    }
+
     public record CambioDeClaveRequest(
             @NotBlank(message = "La contraseña actual es obligatoria")
             String actual,
@@ -74,6 +81,6 @@ public final class UsuarioDtos {
     }
 
     public record UsuarioDetalle(Integer id, String username, String email, String rol, boolean activo,
-            Integer trabajadorId, String trabajador, OffsetDateTime creadoEn, SesionActual sesion) {
+            Integer trabajadorId, String trabajador, OffsetDateTime creadoEn, SesionActual sesion, boolean tienePin) {
     }
 }

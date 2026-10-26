@@ -26,6 +26,7 @@ import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioRequest;
  * - La cuenta de servicio REPORTES no se vincula a ninguna persona.
  * - El administrador no se desactiva ni se quita el rol a sí mismo, y siempre queda uno activo.
  * - Desactivar una cuenta la saca de la terminal donde esté; su token deja de valer.
+ * - Solo un OPERADOR tiene PIN, y no puede ser obvio (todos iguales o seguidos).
  */
 @Service
 public class UsuarioService {
@@ -112,6 +113,19 @@ public class UsuarioService {
         obtener(id).cambiarClave(passwordEncoder.encode(password));
     }
 
+    /** El administrador asigna el PIN con que el operador entra a una terminal activada. */
+    @Transactional
+    public void asignarPin(Integer id, String pin) {
+        Usuario usuario = obtener(id);
+        if (!"OPERADOR".equals(usuario.getRol().getCodigo())) {
+            throw new ReglaDeNegocioException("Solo los operadores entran con PIN");
+        }
+        if (esObvio(pin)) {
+            throw new ReglaDeNegocioException("El PIN no puede tener todos los dígitos iguales ni seguidos");
+        }
+        usuario.cambiarPin(passwordEncoder.encode(pin));
+    }
+
     /** Cada uno cambia su propia contraseña, sabiendo la actual. */
     @Transactional
     public void cambiarMiClave(Sesion quien, String actual, String nueva) {
@@ -155,6 +169,20 @@ public class UsuarioService {
         return trabajadorId;
     }
 
+    /** 1111, 1234 o 4321: lo primero que probaría alguien en la terminal. */
+    private static boolean esObvio(String pin) {
+        boolean iguales = true;
+        boolean suben = true;
+        boolean bajan = true;
+        for (int i = 1; i < pin.length(); i++) {
+            int paso = pin.charAt(i) - pin.charAt(i - 1);
+            iguales &= paso == 0;
+            suben &= paso == 1;
+            bajan &= paso == -1;
+        }
+        return iguales || suben || bajan;
+    }
+
     private UsuarioDetalle detalle(Usuario u) {
         String trabajador = u.getTrabajadorId() == null ? null
                 : trabajadores.findById(u.getTrabajadorId()).map(Trabajador::nombreCompleto).orElse(null);
@@ -163,7 +191,7 @@ public class UsuarioService {
                         Fechas.enPeru(s.getInicio())))
                 .orElse(null);
         return new UsuarioDetalle(u.getId(), u.getUsername(), u.getEmail(), u.getRol().getCodigo(), u.estaActivo(),
-                u.getTrabajadorId(), trabajador, Fechas.enPeru(u.getCreadoEn()), sesion);
+                u.getTrabajadorId(), trabajador, Fechas.enPeru(u.getCreadoEn()), sesion, u.tienePin());
     }
 
     private Rol rol(String codigo) {

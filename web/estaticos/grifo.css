@@ -106,6 +106,18 @@ td.numero, th.numero { text-align: right; font-variant-numeric: tabular-nums; }
 .terminal-detectada { display: flex; gap: .5rem; align-items: center; background: var(--azul-suave);
                       color: var(--azul); border-radius: 10px; padding: .6rem .8rem; font-size: .85rem;
                       margin-bottom: 1rem; }
+/* Ingreso con PIN en la terminal: el operador toca su nombre y marca su PIN. */
+.caja-acceso.ancha { max-width: 560px; }
+.operadores { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.operador input { position: absolute; opacity: 0; pointer-events: none; }
+.operador span { display: flex; align-items: center; gap: .6rem; padding: .7rem .8rem; border: 1px solid var(--borde);
+                 border-radius: 10px; cursor: pointer; font-weight: 600; }
+.operador span b { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+                   background: var(--gris); font-size: .85rem; flex: none; }
+.operador input:checked + span { border-color: var(--azul); background: var(--azul-suave); color: var(--azul); }
+.operador input:focus-visible + span { outline: 2px solid var(--azul); outline-offset: 2px; }
+.pin { text-align: center; font-size: 1.6rem; letter-spacing: .5rem; }
+.teclado.pin-teclado { margin: .75rem 0 1rem; }
 
 /* ---------- panel administrativo ---------- */
 .panel { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }

@@ -45,3 +45,9 @@ class UsuarioForm(forms.Form):
 
 class ClaveForm(forms.Form):
     password = forms.CharField(label="Contraseña nueva", min_length=8, max_length=72, widget=forms.PasswordInput)
+
+
+class PinForm(forms.Form):
+    """PIN del operador para entrar a la terminal (docs/v2/backend.md, 4.2)."""
+    pin = forms.RegexField(label="PIN nuevo (4 a 6 dígitos)", regex=r"^\d{4,6}$", max_length=6,
+                           widget=forms.PasswordInput(attrs={"inputmode": "numeric", "autocomplete": "off"}))

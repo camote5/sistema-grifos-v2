@@ -4,6 +4,10 @@ Inicio y cierre de sesión del panel (GRIFO-20, v2). La API valida las credencia
 Si el navegador es una terminal activada, su credencial viaja con el inicio de sesión: así el
 operador puede entrar y la API registra en qué terminal trabaja. El operador va a la terminal de
 playa; el administrador y el dueño, al panel.
+
+En una terminal activada, la pantalla de ingreso muestra a los operadores: cada uno toca su nombre
+y escribe su PIN. Usuario y contraseña siguen disponibles con ?modo=clave (el administrador al
+activar el equipo, o el operador sin PIN).
 """
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
@@ -15,7 +19,7 @@ from django.views.decorators.http import require_POST
 from . import cliente_api, terminal_local
 from .cliente_api import ApiNoDisponible, ErrorApi
 from .decoradores import requiere_rol, requiere_sesion
-from .forms import ActivarTerminalForm, CambiarClaveForm, InicioSesionForm
+from .forms import ActivarTerminalForm, CambiarClaveForm, IngresoPinForm, InicioSesionForm
 
 ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
 
@@ -33,6 +37,8 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
     if request.session.get("token"):
         return redirect("inicio")
     terminal = terminal_local.leer(request)
+    if terminal and "clave" not in (request.GET.get("modo"), request.POST.get("modo")):
+        return _ingreso_con_pin(request, terminal)
     formulario = InicioSesionForm(request.POST or None)
     quitar_terminal = False
     if request.method == "POST" and formulario.is_valid():
@@ -61,22 +67,72 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
             if usuario["rol"] not in ROLES_DEL_PANEL:
                 formulario.add_error(None, "Esta cuenta no usa el panel.")
             else:
-                request.session.cycle_key()
-                request.session["token"] = respuesta["token"]
-                request.session["username"] = usuario["username"]
-                request.session["nombre"] = usuario.get("nombre") or usuario["username"]
-                request.session["rol"] = usuario["rol"]
-                request.session["terminal"] = respuesta.get("terminal")
-                if usuario["rol"] in {"ADMIN", "DUENO"}:
-                    _cargar_estaciones(request)
-                # La sesión del panel vence junto con el token de la API (8 horas).
-                request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
+                _guardar_sesion(request, respuesta)
                 return redirect(_destino_seguro(request))
     pagina = render(request, "acceso/inicio_sesion.html",
                     {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal})
     if quitar_terminal:
         terminal_local.borrar(pagina)
     return pagina
+
+
+def _guardar_sesion(request: HttpRequest, respuesta: dict) -> None:
+    usuario = respuesta["usuario"]
+    request.session.cycle_key()
+    request.session["token"] = respuesta["token"]
+    request.session["username"] = usuario["username"]
+    request.session["nombre"] = usuario.get("nombre") or usuario["username"]
+    request.session["rol"] = usuario["rol"]
+    request.session["terminal"] = respuesta.get("terminal")
+    if usuario["rol"] in {"ADMIN", "DUENO"}:
+        _cargar_estaciones(request)
+    # La sesión del panel vence junto con el token de la API (8 horas).
+    request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
+
+
+def _terminal_invalida() -> HttpResponse:
+    """La credencial ya no vale (terminal desactivada o reactivada en otro equipo)."""
+    respuesta = redirect("acceso:iniciar_sesion")
+    terminal_local.borrar(respuesta)
+    return respuesta
+
+
+def _ingreso_con_pin(request: HttpRequest, terminal: dict) -> HttpResponse:
+    """Pantalla de la terminal: el operador toca su nombre y escribe su PIN."""
+    formulario = IngresoPinForm(request.POST or None)
+    error = None
+    if request.method == "POST":
+        if formulario.is_valid():
+            try:
+                respuesta = cliente_api.iniciar_sesion_pin(formulario.cleaned_data["usuario"],
+                                                           formulario.cleaned_data["pin"], terminal["credencial"])
+            except ErrorApi as e:
+                if e.estado == 403 and "terminal activa" in str(e):
+                    messages.error(request, "La activación de este equipo ya no es válida. Pide al administrador "
+                                            "que lo vuelva a activar.")
+                    return _terminal_invalida()
+                error = str(e)  # PIN incorrecto (con los intentos que quedan) o bloqueado
+            except ApiNoDisponible:
+                error = "No se pudo conectar con el servidor. Intenta en unos minutos."
+            else:
+                _guardar_sesion(request, respuesta)
+                return redirect(_destino_seguro(request))
+        else:
+            error = "Toca tu nombre y escribe tu PIN de 4 a 6 dígitos."
+    try:
+        operadores = cliente_api.operadores_de_terminal(terminal["credencial"])
+    except ErrorApi as e:
+        if e.estado == 403:
+            messages.error(request, "La activación de este equipo ya no es válida. Pide al administrador "
+                                    "que lo vuelva a activar.")
+            return _terminal_invalida()
+        operadores, error = [], error or str(e)
+    except ApiNoDisponible:
+        operadores, error = [], error or "No se pudo conectar con el servidor. Intenta en unos minutos."
+    elegido = formulario.cleaned_data.get("usuario") if formulario.is_bound and formulario.is_valid() else None
+    return render(request, "acceso/ingreso_pin.html", {
+        "terminal": terminal, "operadores": operadores, "elegido": elegido, "error": error,
+        "siguiente": request.POST.get("siguiente") or request.GET.get("siguiente", "")})
 
 
 def _cargar_estaciones(request: HttpRequest) -> None:

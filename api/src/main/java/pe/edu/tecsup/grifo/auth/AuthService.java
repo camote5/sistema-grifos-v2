@@ -1,12 +1,19 @@
 package pe.edu.tecsup.grifo.auth;
 
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.List;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.auth.dto.LoginPinRequest;
 import pe.edu.tecsup.grifo.auth.dto.LoginRequest;
+import pe.edu.tecsup.grifo.auth.dto.OperadorDeTerminal;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.terminal.Terminal;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
@@ -21,6 +28,10 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
  */
 @Service
 public class AuthService {
+
+    /** Intentos fallidos seguidos de PIN antes de bloquearlo, y por cuánto tiempo. */
+    static final int INTENTOS_DE_PIN = 5;
+    static final Duration BLOQUEO_DE_PIN = Duration.ofMinutes(15);
 
     private final UsuarioRepository usuarios;
     private final RolRepository roles;
@@ -67,6 +78,60 @@ public class AuthService {
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
         return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
                 UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
+    }
+
+    /** Los operadores que pueden entrar con PIN, para la pantalla de ingreso de la terminal. */
+    @Transactional(readOnly = true)
+    public List<OperadorDeTerminal> operadoresDeTerminal(String credencial) {
+        terminalActiva(credencial);
+        return usuarios.operadoresConPin().stream().map(OperadorDeTerminal::de)
+                .sorted(Comparator.comparing(OperadorDeTerminal::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    /**
+     * Ingreso con PIN en una terminal activada (docs/v2/backend.md, 4.2). Abre la sesión de
+     * terminal igual que el ingreso con contraseña. Los intentos fallidos se guardan aunque la
+     * petición termine en error: por eso no se deshace la transacción con esas excepciones.
+     */
+    @Transactional(noRollbackFor = {CredencialesInvalidasException.class, AccesoDenegadoException.class})
+    public TokenResponse iniciarSesionConPin(LoginPinRequest solicitud) {
+        Terminal terminal = terminalActiva(solicitud.terminal());
+        Usuario usuario = usuarios.findById(solicitud.usuarioId())
+                .filter(u -> u.estaActivo() && u.tienePin() && "OPERADOR".equals(u.getRol().getCodigo()))
+                .orElse(null);
+        OffsetDateTime ahora = Fechas.ahora();
+        if (usuario != null && usuario.pinBloqueado(ahora)) {
+            throw pinBloqueado();
+        }
+        String hash = usuario != null ? usuario.getPinHash() : hashDeRelleno;
+        boolean coincide = passwordEncoder.matches(solicitud.pin(), hash);
+        if (usuario == null) {
+            throw new CredencialesInvalidasException("PIN incorrecto");
+        }
+        if (!coincide) {
+            int quedan = usuario.fallarPin(INTENTOS_DE_PIN, BLOQUEO_DE_PIN, ahora);
+            if (quedan == 0) {
+                throw pinBloqueado();
+            }
+            throw new CredencialesInvalidasException("PIN incorrecto. Te quedan " + quedan
+                    + (quedan == 1 ? " intento" : " intentos"));
+        }
+        usuario.acertarPin();
+        SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
+        return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
+                UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
+    }
+
+    private Terminal terminalActiva(String credencial) {
+        return terminales.porCredencial(credencial.trim())
+                .orElseThrow(() -> new AccesoDenegadoException(
+                        "Este equipo no es una terminal activa; pide al administrador que lo active"));
+    }
+
+    private static AccesoDenegadoException pinBloqueado() {
+        return new AccesoDenegadoException("PIN bloqueado por " + BLOQUEO_DE_PIN.toMinutes()
+                + " minutos tras varios intentos fallidos. Entra con tu usuario y contraseña o espera");
     }
 
     @Transactional(readOnly = true)

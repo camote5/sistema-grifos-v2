@@ -78,6 +78,9 @@ erDiagram
         varchar username UK
         varchar email UK
         varchar password_hash
+        varchar pin_hash "solo operadores, V12"
+        smallint pin_intentos
+        timestamptz pin_bloqueado_hasta
         smallint rol_id FK
         int trabajador_id FK,UK "nulo si no es personal"
         boolean activo

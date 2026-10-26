@@ -26,5 +26,15 @@
     <button class="boton secundario" type="submit">Restablecer</button>
   </form>
   {% endif %}
+  {% if pin %}
+  <form class="tarjeta blanca" method="post" action="{% url 'personal:asignar_pin' usuario.id %}">
+    {% csrf_token %}
+    <h2>PIN de la terminal</h2>
+    <p class="ayuda">{% if usuario.tienePin %}Tiene PIN. Asignar uno nuevo reemplaza el anterior y quita el bloqueo.{% else %}Sin PIN: solo puede entrar con usuario y contraseña.{% endif %}
+      En la terminal toca su nombre y escribe el PIN. No se aceptan PIN obvios (1111, 1234).</p>
+    <div class="campo">{{ pin.pin.label_tag }}{{ pin.pin }}</div>
+    <button class="boton secundario" type="submit">Asignar PIN</button>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}
