@@ -39,3 +39,6 @@ pgdata/
 
 # --- Asistente de IA (ia/) ---
 ia/.env
+
+# Credenciales que genera datos/semillas/banco_de_pruebas.py
+credenciales-de-prueba.txt

@@ -1,0 +1,43 @@
+# Semillas: banco de datos de prueba
+
+`banco_de_pruebas.py` carga datos ficticios para probar la v2 de punta a punta. Lo hace **por la
+API** (no con SQL): así pasan por las mismas reglas que el uso real y, de paso, prueba el ingreso
+a terminal con PIN y la aprobación del administrador (docs/v2/backend.md, 4.2).
+
+## Qué carga
+
+| Dato | Detalle |
+|---|---|
+| Catálogo | GLP, Regular y Premium (gal) y GNV (m³), un tanque cada uno. Los tanques que crea los llena al 80 %. Si ya existen, los reutiliza |
+| Isla de pruebas `I-PR` | Solo si falta una manguera activa para algún combustible |
+| Personal | 5 trabajadores (DNI 7199000x) con su cuenta de operador: 4 con PIN y 1 solo con contraseña |
+| Clientes de crédito | 2, con RUC ficticio válido |
+| Terminal `PRUEBAS` | La registra y la activa (una activación nueva invalida la anterior de esa terminal) |
+| Ventas | 3 operadores venden en `PRUEBAS` (`--ventas` por cada uno): por monto y por galones, boletas, facturas, crédito, efectivo, tarjeta y billetera |
+| Cajas | Una cerrada cuadrada, una cerrada con faltante de S/ 2.00 y una abierta |
+| Ingresos a terminal | Aprobados (los que venden), uno rechazado con motivo y uno que queda **pendiente** en «Solicitudes de ingreso» |
+
+Es idempotente: busca por código, DNI, usuario o RUC antes de crear. Volver a ejecutarlo solo
+agrega ventas y solicitudes nuevas, y cambia los PIN y la contraseña de los operadores de prueba.
+
+## Credenciales
+
+No hay ninguna en el código. La clave del administrador se pide al ejecutar (o
+`GRIFO_SEMILLA_ADMIN_CLAVE`). Los PIN y la contraseña de los operadores se generan al azar,
+salvo que definas `GRIFO_SEMILLA_CLAVE_OPERADORES` y `GRIFO_SEMILLA_PINES` (4 PIN separados por
+comas). Al final se muestran y se guardan en `--salida` (por defecto `credenciales-de-prueba.txt`
+en la carpeta actual, permiso 600). **No subas ese archivo.**
+
+## Uso
+
+```bash
+# Contra la API local (datos/docker-compose.yml + ./mvnw spring-boot:run)
+python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario admin
+
+# Contra el despliegue de la demo, desde el servidor (nginx en 127.0.0.1:8088)
+python3 datos/semillas/banco_de_pruebas.py --api http://127.0.0.1:8088 --usuario <administrador> --ventas 6
+```
+
+Solo usa la biblioteca estándar de Python 3.10 o superior. Con `--ventas 0` carga todo menos
+las ventas. Si la API tiene `GRIFO_APROBAR_INGRESOS=false`, los ingresos entran aprobados y no
+quedan solicitudes rechazadas ni pendientes.
