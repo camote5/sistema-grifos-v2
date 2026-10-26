@@ -77,23 +77,11 @@ public class Terminal {
         this.activo = activo;
     }
 
-    /** Un código nuevo reemplaza al anterior y deja sin efecto la credencial del equipo actual. */
-    void prepararActivacion(String codigoHash, OffsetDateTime vence) {
-        this.activacionHash = codigoHash;
-        this.activacionVence = vence;
-        this.credencialHash = null;
-        this.activadaEn = null;
-    }
-
     void activar(String credencialHash, OffsetDateTime ahora) {
         this.credencialHash = credencialHash;
         this.activadaEn = ahora;
         this.activacionHash = null;
         this.activacionVence = null;
-    }
-
-    public boolean activacionVencida(OffsetDateTime ahora) {
-        return activacionVence == null || ahora.isAfter(activacionVence);
     }
 
     public Integer getId() {

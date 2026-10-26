@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.comun.Sesion;
-import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.ActivacionResponse;
-import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.ActivarRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.RechazoRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
@@ -52,19 +50,6 @@ public class TerminalController {
     @PutMapping("/{id}")
     public TerminalResponse actualizar(@PathVariable Integer id, @Valid @RequestBody TerminalActualizacion cambios) {
         return servicio.actualizar(id, cambios);
-    }
-
-    /** Genera el código de activación del equipo (vence en 15 minutos). */
-    @PostMapping("/{id}/activacion")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ActivacionResponse generarActivacion(@PathVariable Integer id) {
-        return servicio.generarActivacion(id);
-    }
-
-    /** Lo llama el panel desde el navegador del equipo: entrega la credencial una sola vez. */
-    @PostMapping("/activar")
-    public CredencialResponse activar(@Valid @RequestBody ActivarRequest solicitud) {
-        return servicio.activar(solicitud.codigo());
     }
 
     /** En qué terminal trabajó cada usuario un día dado (hoy si no se indica). */

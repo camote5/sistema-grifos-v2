@@ -9,5 +9,4 @@ public interface TerminalRepository extends JpaRepository<Terminal, Integer> {
 
     Optional<Terminal> findByCredencialHash(String credencialHash);
 
-    Optional<Terminal> findByActivacionHash(String activacionHash);
 }

@@ -26,11 +26,6 @@ public final class TerminalDtos {
             Boolean activo) {
     }
 
-    public record ActivarRequest(
-            @NotBlank(message = "El código de activación es obligatorio")
-            String codigo) {
-    }
-
     /** Quién está trabajando ahora en la terminal, si alguien. */
     public record OcupanteResponse(Long sesionId, Integer usuarioId, String username, String nombre,
             OffsetDateTime desde) {
@@ -52,10 +47,6 @@ public final class TerminalDtos {
                     t.getNombre(), t.estaActivada(), Fechas.enPeru(t.getActivadaEn()), t.estaActiva(), ocupante,
                     t.getNumero());
         }
-    }
-
-    /** Código para escribir en el equipo. Se muestra una sola vez y vence. */
-    public record ActivacionResponse(Integer terminalId, String codigo, OffsetDateTime venceEn) {
     }
 
     /** Lo que el equipo guarda tras activarse. La credencial no se puede volver a consultar. */

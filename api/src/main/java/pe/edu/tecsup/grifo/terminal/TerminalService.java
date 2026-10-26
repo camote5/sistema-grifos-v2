@@ -20,7 +20,6 @@ import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
-import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.ActivacionResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.OcupanteResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
@@ -33,8 +32,6 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 @Service
 public class TerminalService {
 
-    /** Cuánto dura un código de activación sin usar. */
-    static final Duration VIGENCIA_ACTIVACION = Duration.ofMinutes(15);
 
     private final TerminalRepository terminales;
     private final SesionTerminalRepository sesiones;
@@ -93,36 +90,13 @@ public class TerminalService {
     }
 
     /**
-     * Genera el código para activar el equipo. Un código nuevo invalida la credencial anterior:
-     * así se reemplaza un equipo perdido o se reinstala el navegador.
+     * El equipo canjeó el código de una solicitud aprobada (ActivacionDeEquipos): la terminal recibe
+     * una credencial nueva, la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
      */
     @Transactional
-    public ActivacionResponse generarActivacion(Integer id) {
-        Terminal terminal = obtener(id);
-        if (!terminal.estaActiva()) {
-            throw new ReglaDeNegocioException("La terminal " + terminal.getCodigo() + " está inactiva");
-        }
-        String codigo = Secretos.codigoDeActivacion();
-        OffsetDateTime vence = Fechas.ahora().plus(VIGENCIA_ACTIVACION);
-        terminal.prepararActivacion(Secretos.sha256(codigo), vence);
+    public CredencialResponse activarEquipo(Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
-        sesiones.abiertasEn(id).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
-        return new ActivacionResponse(terminal.getId(), codigo, vence);
-    }
-
-    /** Canjea el código de activación por la credencial del equipo. El código sirve una sola vez. */
-    @Transactional
-    public CredencialResponse activar(String codigo) {
-        String normalizado = codigo.trim().toUpperCase();
-        Terminal terminal = terminales.findByActivacionHash(Secretos.sha256(normalizado))
-                .orElseThrow(() -> new ReglaDeNegocioException("El código de activación no es válido"));
-        OffsetDateTime ahora = Fechas.ahora();
-        if (terminal.activacionVencida(ahora)) {
-            throw new ReglaDeNegocioException("El código de activación venció; genera uno nuevo");
-        }
-        if (!terminal.estaActiva() || !terminal.getEstacion().estaActiva()) {
-            throw new ReglaDeNegocioException("La terminal " + terminal.getCodigo() + " o su estación están inactivas");
-        }
+        sesiones.abiertasEn(terminal.getId()).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
         String credencial = Secretos.credencial();
         terminal.activar(Secretos.sha256(credencial), ahora);
         return new CredencialResponse(respuesta(terminal), credencial);

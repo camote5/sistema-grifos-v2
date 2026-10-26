@@ -17,25 +17,28 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.terminal.ActivacionDeEquipos;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
 
 /**
  * Avisos en vivo (docs/v2/backend.md, 4.2). El panel pide un ticket con su token y el navegador
- * abre GET /api/v1/eventos?ticket=... El administrador recibe "pendientes", "solicitud" y
- * "resuelta"; el operador que espera, "aprobada" o "rechazada".
+ * abre GET /api/v1/eventos?ticket=... El administrador recibe "pendientes", "solicitud",
+ * "resuelta", "activacion" y "activacion-resuelta"; el operador que espera, "aprobada" o "rechazada".
  */
 @RestController
 public class AvisoController {
 
     private final AvisosEnVivo avisos;
     private final TerminalService terminales;
+    private final ActivacionDeEquipos activaciones;
     private final List<String> origenes;
 
-    public AvisoController(AvisosEnVivo avisos, TerminalService terminales,
+    public AvisoController(AvisosEnVivo avisos, TerminalService terminales, ActivacionDeEquipos activaciones,
             @Value("${grifo.avisos.origenes:}") String origenes) {
         this.avisos = avisos;
         this.terminales = terminales;
+        this.activaciones = activaciones;
         this.origenes = Arrays.stream(origenes.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList();
     }
 
@@ -61,7 +64,8 @@ public class AvisoController {
         }
         if ("ADMIN".equals(suscriptor.rol())) {
             SseEmitter conexion = avisos.suscribirAdministrador();
-            avisos.enviar(conexion, "pendientes", Map.of("total", terminales.pendientes(null).size()));
+            avisos.enviar(conexion, "pendientes", Map.of("total", terminales.pendientes(null).size(),
+                    "equipos", activaciones.pendientes().size()));
             return ResponseEntity.ok(conexion);
         }
         if (suscriptor.sesionId() == null) {

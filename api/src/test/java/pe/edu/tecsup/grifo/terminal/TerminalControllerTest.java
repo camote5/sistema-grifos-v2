@@ -31,11 +31,11 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 /**
  * Pruebas de terminales y sesiones (v2, docs/v2/backend.md 4.1 y 4.2). Criterios:
  * 1. Las terminales son las numeradas de cada isla (V14): nacen sin activar y no cambian de estación.
- * 2. El equipo se activa con un código de un solo uso que vence; recibe una credencial.
+ * 2. El equipo se activa con el código que aprueba el administrador (detalle en ActivacionDeEquiposTest).
  * 3. Un operador solo inicia sesión desde una terminal activa; el token lleva la terminal.
  * 4. Un usuario tiene una sola sesión abierta: entrar en otra terminal cierra la anterior.
  * 5. El historial muestra en qué terminal trabajó cada operador y cuándo salió.
- * 6. Desactivar la terminal o generar un código nuevo deja sin efecto la credencial anterior.
+ * 6. Desactivar la terminal deja sin efecto su credencial.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -103,48 +103,20 @@ class TerminalControllerTest {
     }
 
     @Test
-    void elDuenoConsultaPeroNoRegistraTerminales() throws Exception {
+    void elDuenoConsultaPeroNoModificaTerminales() throws Exception {
         mvc.perform(get(BASE).header("Authorization", "Bearer " + dueno)).andExpect(status().isOk());
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + dueno).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estacionId\":1,\"codigo\":\"T-X\",\"nombre\":\"X\"}"))
+        mvc.perform(put(BASE + "/" + terminal(1)).header("Authorization", "Bearer " + dueno)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"X\",\"islaId\":" + isla + ",\"activo\":true}"))
                 .andExpect(status().isForbidden());
     }
 
     // ---------- 2. activación ----------
 
     @Test
-    void elCodigoDeActivacionEntregaLaCredencialUnaSolaVez() throws Exception {
+    void laBaseSoloGuardaElHashDeLaCredencial() throws Exception {
         int id = terminal(1);
-        String codigo = generarCodigo(id);
-        assertThat(codigo).matches("[A-Z2-9]{4}-[A-Z2-9]{4}");
-
-        activar(codigo.toLowerCase())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.terminal.activada").value(true))
-                .andExpect(jsonPath("$.credencial").isNotEmpty());
-        activar(codigo).andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El código de activación no es válido"));
-    }
-
-    @Test
-    void unCodigoVencidoNoActiva() throws Exception {
-        int id = terminal(1);
-        String codigo = generarCodigo(id);
-        em.flush();
-        jdbc.update("UPDATE terminal SET activacion_vence = now() - interval '1 minute' WHERE id = ?", id);
-        em.clear();
-        activar(codigo).andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El código de activación venció; genera uno nuevo"));
-    }
-
-    @Test
-    void laBaseSoloGuardaHashesDeLaCredencialYDelCodigo() throws Exception {
-        int id = terminal(1);
-        String codigo = generarCodigo(id);
-        em.flush();
-        assertThat(jdbc.queryForObject("SELECT activacion_hash FROM terminal WHERE id = ?", String.class, id))
-                .hasSize(64).doesNotContain(codigo);
-        String credencial = credencialDe(activar(codigo));
+        String credencial = activarEquipo(id);
         em.flush();
         assertThat(jdbc.queryForObject("SELECT credencial_hash FROM terminal WHERE id = ?", String.class, id))
                 .hasSize(64).isNotEqualTo(credencial);
@@ -164,7 +136,7 @@ class TerminalControllerTest {
     @Test
     void elOperadorEntraDesdeLaTerminalYElTokenLaLleva() throws Exception {
         int id = terminal(1);
-        String credencial = credencialDe(activar(generarCodigo(id)));
+        String credencial = activarEquipo(id);
 
         String respuesta = mvc.perform(login("prueba.operador", credencial))
                 .andExpect(status().isOk())
@@ -187,8 +159,8 @@ class TerminalControllerTest {
 
     @Test
     void entrarEnOtraTerminalCierraLaAnteriorYQuedaElHistorial() throws Exception {
-        String credencial1 = credencialDe(activar(generarCodigo(terminal(1))));
-        String credencial2 = credencialDe(activar(generarCodigo(terminal(2))));
+        String credencial1 = activarEquipo(terminal(1));
+        String credencial2 = activarEquipo(terminal(2));
         String token1 = tokenDe(mvc.perform(login("prueba.operador", credencial1)));
         String token2 = tokenDe(mvc.perform(login("prueba.operador", credencial2)));
 
@@ -211,7 +183,7 @@ class TerminalControllerTest {
 
     @Test
     void elAdministradorPuedeCerrarLaSesionDeUnOperador() throws Exception {
-        String credencial = credencialDe(activar(generarCodigo(terminal(1))));
+        String credencial = activarEquipo(terminal(1));
         String respuesta = mvc.perform(login("prueba.operador", credencial)).andReturn().getResponse()
                 .getContentAsString();
         long sesion = ((Number) JsonPath.read(respuesta, "$.terminal.sesionId")).longValue();
@@ -227,7 +199,7 @@ class TerminalControllerTest {
     @Test
     void desactivarLaTerminalCierraSusSesionesYRechazaSuCredencial() throws Exception {
         int id = terminal(1);
-        String credencial = credencialDe(activar(generarCodigo(id)));
+        String credencial = activarEquipo(id);
         mvc.perform(login("prueba.operador", credencial)).andExpect(status().isOk());
 
         mvc.perform(put(BASE + "/" + id).header("Authorization", "Bearer " + admin)
@@ -238,16 +210,6 @@ class TerminalControllerTest {
         mvc.perform(login("prueba.operador", credencial)).andExpect(status().isForbidden());
     }
 
-    @Test
-    void unCodigoNuevoInvalidaLaCredencialDelEquipoAnterior() throws Exception {
-        int id = terminal(1);
-        String anterior = credencialDe(activar(generarCodigo(id)));
-        String nueva = credencialDe(activar(generarCodigo(id)));
-
-        mvc.perform(login("prueba.operador", anterior)).andExpect(status().isForbidden());
-        mvc.perform(login("prueba.operador", nueva)).andExpect(status().isOk());
-    }
-
     // ---------- utilidades ----------
 
     /** Id de la terminal numerada de la estación principal (V14). */
@@ -256,21 +218,20 @@ class TerminalControllerTest {
                 Acceso.E01, numero);
     }
 
-    private String generarCodigo(int terminalId) throws Exception {
-        String respuesta = mvc.perform(post(BASE + "/" + terminalId + "/activacion")
-                        .header("Authorization", "Bearer " + admin))
-                .andExpect(status().isCreated())
+    /** Activa un equipo como la terminal: solicitud, aprobación del administrador y canje (V14). */
+    private String activarEquipo(int terminalId) throws Exception {
+        String solicitud = mvc.perform(post("/api/v1/activacion/solicitudes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"referencia\":\"PC de prueba\"}"))
                 .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(respuesta, "$.codigo");
-    }
-
-    private ResultActions activar(String codigo) throws Exception {
-        return mvc.perform(post(BASE + "/activar").header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"" + codigo + "\"}"));
-    }
-
-    private static String credencialDe(ResultActions activacion) throws Exception {
-        return JsonPath.read(activacion.andReturn().getResponse().getContentAsString(), "$.credencial");
+        Number id = JsonPath.read(solicitud, "$.solicitudId");
+        String codigo = JsonPath.read(mvc.perform(post(BASE + "/activaciones/" + id + "/aprobar")
+                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"terminalId\":" + terminalId + "}"))
+                .andReturn().getResponse().getContentAsString(), "$.codigo");
+        return JsonPath.read(mvc.perform(post("/api/v1/activacion/canje").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"solicitudId\":" + id + ",\"secreto\":\"" + JsonPath.read(solicitud, "$.secreto")
+                                + "\",\"codigo\":\"" + codigo + "\"}"))
+                .andReturn().getResponse().getContentAsString(), "$.credencial");
     }
 
     private org.springframework.test.web.servlet.RequestBuilder login(String username, String credencial) {
