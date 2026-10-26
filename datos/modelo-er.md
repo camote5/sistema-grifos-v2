@@ -220,6 +220,7 @@ erDiagram
         smallint id PK
         varchar codigo UK
         varchar nombre
+        smallint numero "V14: fijo por estación"
     }
     surtidor {
         int id PK

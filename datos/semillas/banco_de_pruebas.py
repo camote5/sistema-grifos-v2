@@ -8,10 +8,12 @@ del token (docs/v2/backend.md, 4.2). Solo usa la biblioteca estándar de Python.
 Qué carga (y qué reutiliza si ya existe, buscando por código, DNI, usuario o RUC):
   - Catálogo: GLP, Regular y Premium (gal) y GNV (m³), con un tanque cada uno. Los tanques que
     crea los llena al 80 % con una recepción.
-  - Una isla de pruebas (I-PR) con las mangueras que falten para que cada combustible se venda.
+  - En la isla de la terminal 12 (I-06), las mangueras que falten para que cada combustible se venda
+    (una terminal solo vende con las mangueras de su isla).
   - Personal: 5 trabajadores y sus cuentas de operador; 4 con PIN y 1 solo con contraseña.
-  - 2 clientes de crédito y la terminal PRUEBAS, activada por este script.
-  - Ventas en la terminal PRUEBAS de 3 operadores (montos y galones, boletas, facturas, crédito,
+  - 2 clientes de crédito y la terminal 12 activada con el flujo del equipo (V14): solicitud,
+    aprobación del administrador y canje del código.
+  - Ventas en la terminal 12 de 3 operadores (montos y galones, boletas, facturas, crédito,
     efectivo, tarjeta y billetera). Dos entregan su caja y el administrador la cierra (una con
     faltante); la tercera queda abierta.
   - Solicitudes de ingreso: aprobadas (las de los que vendieron), una rechazada con motivo y una
@@ -64,8 +66,7 @@ CLIENTES = [  # RUC ficticio con dígito verificador válido, razón social, lí
     ("20601234565", "Transportes Andinos de Prueba S.A.C.", Decimal("5000.00")),
     ("20607654329", "Agrícola del Sur de Prueba E.I.R.L.", Decimal("2500.00")),
 ]
-TERMINAL = "PRUEBAS"
-ISLA = "I-PR"
+TERMINAL = 12  # número de la terminal de pruebas; su isla es la I-06
 
 
 class ErrorApi(Exception):
@@ -163,11 +164,13 @@ class Banco:
             por_producto[codigo] = tanque
         return por_producto
 
-    def mangueras(self, estacion_id: int, tanques: dict) -> dict:
-        """Devuelve {código de producto: id de manguera activa}, agregando la isla de pruebas si falta alguna."""
+    def mangueras(self, estacion_id: int, tanques: dict, isla_codigo: str) -> dict:
+        """Devuelve {código de producto: id de manguera activa} de la isla, agregando las que falten."""
         def activas():
             resultado = {}
             for isla in self.get(f"/api/v1/islas?estacionId={estacion_id}"):
+                if isla["codigo"] != isla_codigo:
+                    continue
                 for s in isla["surtidores"] if isla["activo"] else []:
                     for m in s["mangueras"] if s["activo"] else []:
                         if m["activo"]:
@@ -177,19 +180,18 @@ class Banco:
         actuales = activas()
         faltan = [c for c in tanques if c not in actuales]
         if faltan:
-            islas = self.get(f"/api/v1/islas?estacionId={estacion_id}")
-            isla = next((i for i in islas if i["codigo"] == ISLA), None) or self.post(
-                "/api/v1/islas", {"estacionId": estacion_id, "codigo": ISLA, "nombre": "Isla de pruebas"})
+            isla = next(i for i in self.get(f"/api/v1/islas?estacionId={estacion_id}") if i["codigo"] == isla_codigo)
             for codigo in faltan:
                 # Si una carga anterior se cortó, el surtidor ya existe: se reutiliza. La API responde
                 # con la isla completa, así que el surtidor nuevo se busca por su código.
-                surtidor = next((s for s in isla["surtidores"] if s["codigo"] == f"PR{codigo}"), None)
+                nombre = f"{isla_codigo}-{codigo}"
+                surtidor = next((s for s in isla["surtidores"] if s["codigo"] == nombre), None)
                 if surtidor is None:
-                    isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores", {"codigo": f"PR{codigo}"})
-                    surtidor = next(s for s in isla["surtidores"] if s["codigo"] == f"PR{codigo}")
+                    isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores", {"codigo": nombre})
+                    surtidor = next(s for s in isla["surtidores"] if s["codigo"] == nombre)
                 self.post(f"/api/v1/islas/{isla['id']}/surtidores/{surtidor['id']}/mangueras",
                           {"numero": 1, "tanqueId": tanques[codigo]["id"]})
-                self.anotar(f"Manguera de {codigo} agregada en la isla {ISLA}, surtidor PR{codigo}")
+                self.anotar(f"Manguera de {codigo} agregada en la isla {isla_codigo}, surtidor {nombre}")
             actuales = activas()
         return actuales
 
@@ -225,15 +227,21 @@ class Banco:
         self.anotar(f"{len(resultado)} clientes de crédito listos")
         return resultado
 
-    def terminal(self, estacion_id: int) -> str:
-        """Registra (si falta) y activa la terminal de pruebas; devuelve su credencial nueva."""
-        terminales = self.get(f"/api/v1/terminales?estacionId={estacion_id}")
-        terminal = next((t for t in terminales if t["codigo"] == TERMINAL), None) or self.post(
-            "/api/v1/terminales", {"estacionId": estacion_id, "codigo": TERMINAL, "nombre": "Terminal de pruebas"})
-        codigo = self.post(f"/api/v1/terminales/{terminal['id']}/activacion")["codigo"]
-        credencial = self.post("/api/v1/terminales/activar", {"codigo": codigo})["credencial"]
-        self.anotar(f"Terminal {TERMINAL} activada (una activación nueva invalida la anterior)")
-        return credencial
+    def terminal(self, estacion_id: int) -> tuple[str, str]:
+        """
+        Activa la terminal de pruebas como lo haría un equipo (V14): pide la activación, el
+        administrador la aprueba asignándole la terminal y el equipo canjea el código. Devuelve la
+        credencial nueva y el código de su isla.
+        """
+        terminal = next(t for t in self.get(f"/api/v1/terminales?estacionId={estacion_id}")
+                        if t.get("numero") == TERMINAL)
+        solicitud = self.api.llamar("POST", "/api/v1/activacion/solicitudes", {"referencia": "Banco de datos de prueba"})
+        codigo = self.post(f"/api/v1/terminales/activaciones/{solicitud['solicitudId']}/aprobar",
+                           {"terminalId": terminal["id"]})["codigo"]
+        activacion = self.api.llamar("POST", "/api/v1/activacion/canje", {
+            "solicitudId": solicitud["solicitudId"], "secreto": solicitud["secreto"], "codigo": codigo})
+        self.anotar(f"Terminal {terminal['codigo']} ({terminal['islaCodigo']}) activada: el equipo anterior deja de servir")
+        return activacion["credencial"], terminal["islaCodigo"]
 
     # ---------- ingreso a terminal (4.2) ----------
 
@@ -352,10 +360,10 @@ def main() -> int:
     try:
         estacion = banco.estacion()
         tanques = banco.catalogo(estacion["id"])
-        mangueras = banco.mangueras(estacion["id"], tanques)
+        credencial, isla = banco.terminal(estacion["id"])
+        mangueras = banco.mangueras(estacion["id"], tanques, isla)
         operadores = banco.personal(clave_operadores, pines)
         clientes = banco.clientes()
-        credencial = banco.terminal(estacion["id"])
         con_pin = [o for o in operadores if o["pin"]]
         if args.ventas > 0:
             for operador, cierre in zip(con_pin[:3], ["cuadrada", "faltante", None]):
