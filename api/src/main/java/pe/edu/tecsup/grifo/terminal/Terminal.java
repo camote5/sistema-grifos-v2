@@ -57,6 +57,10 @@ public class Terminal {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Número fijo de la terminal en su estación (V14): la isla n tiene la 2n−1 y la 2n. */
+    @Column(insertable = false, updatable = false)
+    private Short numero;
+
     protected Terminal() {
     }
 
@@ -122,5 +126,9 @@ public class Terminal {
 
     public boolean estaActiva() {
         return activo;
+    }
+
+    public Short getNumero() {
+        return numero;
     }
 }

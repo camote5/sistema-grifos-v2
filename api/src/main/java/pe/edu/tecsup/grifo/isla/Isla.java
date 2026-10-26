@@ -40,6 +40,10 @@ public class Isla {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Número fijo de la isla en su estación (V14); lo asigna la base con asegurar_islas. */
+    @Column(insertable = false, updatable = false)
+    private Short numero;
+
     /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
     @Generated
     @Column(name = "creado_en", insertable = false, updatable = false)
@@ -86,6 +90,10 @@ public class Isla {
 
     public boolean estaActiva() {
         return activo;
+    }
+
+    public Short getNumero() {
+        return numero;
     }
 
     public List<Surtidor> getSurtidores() {
