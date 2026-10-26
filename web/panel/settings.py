@@ -18,6 +18,10 @@ ALLOWED_HOSTS = os.getenv("GRIFO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",
 
 # URL de la API de Spring Boot (api/). El panel pide los datos ahí, no calcula reglas.
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8081")
+# Dónde abre el navegador los avisos en vivo de la API (docs/v2/backend.md 4.2). Vacío: el mismo
+# dominio del panel (nginx los lleva a la API). En desarrollo: http://localhost:8081, y en la API
+# GRIFO_AVISOS_ORIGENES=http://localhost:8000.
+API_EVENTOS_URL = os.getenv("GRIFO_API_EVENTOS_URL", "")
 
 # El panel no tiene base de datos propia ni lee la del negocio: todo pasa por la API
 # (docs/v2/backend.md, decisión "solo la API escribe y lee el dominio"). Por eso no hay

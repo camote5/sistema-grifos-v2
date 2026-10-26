@@ -14,7 +14,8 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 
 /**
  * Un inicio de sesión en una terminal: quién, dónde, desde y hasta cuándo (v2). Con esto el
- * sistema muestra en qué terminal trabajó cada operador.
+ * sistema muestra en qué terminal trabajó cada operador. El ingreso de un operador empieza
+ * PENDIENTE hasta que el administrador lo aprueba o lo rechaza (4.2).
  */
 @Entity
 @Table(name = "sesion_terminal")
@@ -23,6 +24,11 @@ public class SesionTerminal {
     public static final String SALIDA = "SALIDA";
     public static final String REEMPLAZADA = "REEMPLAZADA";
     public static final String CERRADA_ADMIN = "CERRADA_ADMIN";
+    public static final String RECHAZADA = "RECHAZADA";
+
+    // Estado del ingreso.
+    public static final String PENDIENTE = "PENDIENTE";
+    public static final String APROBADA = "APROBADA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,13 +50,45 @@ public class SesionTerminal {
     @Column(name = "motivo_fin", length = 13)
     private String motivoFin;
 
+    @Column(nullable = false, length = 9)
+    private String estado;
+
+    @Column(name = "resuelta_por")
+    private Integer resueltaPor;
+
+    @Column(name = "resuelta_en")
+    private OffsetDateTime resueltaEn;
+
+    @Column(name = "motivo_rechazo", length = 200)
+    private String motivoRechazo;
+
     protected SesionTerminal() {
     }
 
     public SesionTerminal(Usuario usuario, Terminal terminal, OffsetDateTime inicio) {
+        this(usuario, terminal, inicio, APROBADA);
+    }
+
+    public SesionTerminal(Usuario usuario, Terminal terminal, OffsetDateTime inicio, String estado) {
         this.usuario = usuario;
         this.terminal = terminal;
         this.inicio = inicio;
+        this.estado = estado;
+    }
+
+    void aprobar(Integer administrador, OffsetDateTime ahora) {
+        this.estado = APROBADA;
+        this.resueltaPor = administrador;
+        this.resueltaEn = ahora;
+    }
+
+    /** Rechazar también cierra la sesión: el operador vuelve a la pantalla de ingreso. */
+    void rechazar(Integer administrador, OffsetDateTime ahora, String motivo) {
+        this.estado = RECHAZADA;
+        this.resueltaPor = administrador;
+        this.resueltaEn = ahora;
+        this.motivoRechazo = motivo;
+        cerrar(ahora, RECHAZADA);
     }
 
     void cerrar(OffsetDateTime ahora, String motivo) {
@@ -84,5 +122,21 @@ public class SesionTerminal {
 
     public boolean estaAbierta() {
         return fin == null;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public boolean estaPendiente() {
+        return PENDIENTE.equals(estado);
+    }
+
+    public boolean estaAprobada() {
+        return APROBADA.equals(estado);
+    }
+
+    public String getMotivoRechazo() {
+        return motivoRechazo;
     }
 }

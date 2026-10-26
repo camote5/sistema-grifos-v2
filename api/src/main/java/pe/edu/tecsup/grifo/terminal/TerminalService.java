@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
@@ -24,6 +25,7 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.ActivacionResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.OcupanteResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
+import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalActualizacion;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
@@ -41,14 +43,20 @@ public class TerminalService {
     private final EstacionService estaciones;
     private final IslaRepository islas;
     private final Duration duracionToken;
+    private final boolean aprobarIngresos;
+    private final ApplicationEventPublisher eventos;
 
     public TerminalService(TerminalRepository terminales, SesionTerminalRepository sesiones,
-            EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken) {
+            EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken,
+            @Value("${grifo.terminales.aprobar-ingresos}") boolean aprobarIngresos,
+            ApplicationEventPublisher eventos) {
         this.terminales = terminales;
         this.sesiones = sesiones;
         this.estaciones = estaciones;
         this.islas = islas;
         this.duracionToken = duracionToken;
+        this.aprobarIngresos = aprobarIngresos;
+        this.eventos = eventos;
     }
 
     // ---------- administración ----------
@@ -140,7 +148,8 @@ public class TerminalService {
 
     /**
      * Abre la sesión del usuario en la terminal. Si tenía otra abierta, aquí o en otra terminal,
-     * se cierra antes: un usuario trabaja en un solo lugar a la vez.
+     * se cierra antes: un usuario trabaja en un solo lugar a la vez. El ingreso de un operador
+     * queda PENDIENTE hasta que el administrador lo resuelve, y se le avisa en vivo.
      */
     @Transactional
     public SesionTerminal abrirSesion(Usuario usuario, Terminal terminal) {
@@ -150,7 +159,57 @@ public class TerminalService {
             // Se escribe ya: el índice único de sesiones abiertas no admite dos a la vez.
             sesiones.saveAndFlush(anterior);
         });
-        return sesiones.save(new SesionTerminal(usuario, terminal, ahora));
+        boolean pendiente = aprobarIngresos && "OPERADOR".equals(usuario.getRol().getCodigo());
+        SesionTerminal sesion = sesiones.save(new SesionTerminal(usuario, terminal, ahora,
+                pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA));
+        if (pendiente) {
+            eventos.publishEvent(new EventosDeIngreso.Solicitado(SolicitudResponse.de(sesion)));
+        }
+        return sesion;
+    }
+
+    /** Los ingresos que esperan la aprobación del administrador, de una estación o de todas. */
+    @Transactional(readOnly = true)
+    public List<SolicitudResponse> pendientes(Short estacionId) {
+        return sesiones.pendientes(estacionId).stream().map(SolicitudResponse::de).toList();
+    }
+
+    /** El administrador aprueba el ingreso: el operador entra solo, sin volver a escribir su PIN. */
+    @Transactional
+    public SesionResponse aprobar(Long sesionId, Sesion administrador) {
+        SesionTerminal sesion = pendiente(sesionId);
+        sesion.aprobar(administrador.usuarioId(), Fechas.ahora());
+        eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
+                SesionTerminal.APROBADA, null));
+        return SesionResponse.de(sesion, vigente(sesion));
+    }
+
+    /** El administrador rechaza el ingreso: la sesión se cierra y el operador ve el motivo. */
+    @Transactional
+    public SesionResponse rechazar(Long sesionId, String motivo, Sesion administrador) {
+        SesionTerminal sesion = pendiente(sesionId);
+        String texto = motivo == null || motivo.isBlank() ? null : motivo.trim();
+        sesion.rechazar(administrador.usuarioId(), Fechas.ahora(), texto);
+        eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
+                SesionTerminal.RECHAZADA, texto));
+        return SesionResponse.de(sesion, false);
+    }
+
+    /** La sesión del token, para renovarlo o para avisar al operador que espera. */
+    @Transactional(readOnly = true)
+    public SesionTerminal sesionDe(Sesion sesion) {
+        return sesiones.findById(sesion.sesionId())
+                .filter(s -> s.getUsuario().getId().equals(sesion.usuarioId()))
+                .orElseThrow(() -> new AccesoDenegadoException("Tu sesión en esta terminal ya no existe"));
+    }
+
+    private SesionTerminal pendiente(Long sesionId) {
+        SesionTerminal sesion = sesiones.findById(sesionId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sesión " + sesionId));
+        if (!sesion.estaPendiente() || !sesion.estaAbierta()) {
+            throw new ReglaDeNegocioException("Este ingreso ya fue resuelto o el operador salió");
+        }
+        return sesion;
     }
 
     /** Cierra la sesión al salir. Si ya estaba cerrada no hace nada. */
@@ -191,6 +250,9 @@ public class TerminalService {
                 .filter(s -> s.estaAbierta() && s.getUsuario().getId().equals(sesion.usuarioId()))
                 .orElseThrow(() -> new AccesoDenegadoException(
                         "Tu sesión en esta terminal ya se cerró; vuelve a iniciar sesión"));
+        if (!abierta.estaAprobada()) {
+            throw new AccesoDenegadoException("Tu ingreso a esta terminal aún espera la aprobación del administrador");
+        }
         if (!abierta.getTerminal().estaActiva()) {
             throw new AccesoDenegadoException("La terminal " + abierta.getTerminal().getCodigo() + " está inactiva");
         }

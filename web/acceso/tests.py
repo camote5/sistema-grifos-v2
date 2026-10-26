@@ -7,6 +7,8 @@ Pruebas del acceso al panel (GRIFO-20, v2). Criterios:
 5. El administrador activa el equipo con un código; queda una cookie firmada y HttpOnly.
 6. En una terminal activada el operador toca su nombre y escribe su PIN; usuario y contraseña
    siguen disponibles con ?modo=clave.
+7. Si su ingreso espera aprobación, el operador ve la pantalla de espera (y nada más) hasta que el
+   aviso en vivo lo lleva a la terminal o al inicio con el motivo del rechazo.
 
 La API se simula con unittest.mock: las pruebas no la necesitan corriendo.
 """
@@ -247,3 +249,56 @@ class IngresoConPinTests(SimpleTestCase):
         self.assertContains(respuesta, 'name="password"')
         self.assertContains(respuesta, 'name="modo" value="clave"')
         self.assertContains(respuesta, "Entrar con PIN")
+
+
+TERMINAL_PENDIENTE = dict(TERMINAL, estado="PENDIENTE")
+
+
+class EsperaDeAprobacionTests(SimpleTestCase):
+
+    def setUp(self):
+        con_terminal_activada(self.client)
+        api = ApiSimulada({("POST", "/api/v1/auth/login-pin"): login_correcto("OPERADOR", "rosa", TERMINAL_PENDIENTE)})
+        with patch(API, api):
+            self.ingreso = self.client.post("/acceso/", {"usuario": "4", "pin": "2580"})
+
+    def continuar(self, respuesta):
+        with patch(API, ApiSimulada({("POST", "/api/v1/auth/renovar"): respuesta})):
+            return self.client.post("/acceso/espera/continuar/")
+
+    def test_un_ingreso_pendiente_va_a_la_pantalla_de_espera(self):
+        self.assertRedirects(self.ingreso, "/acceso/espera/", fetch_redirect_response=False)
+        respuesta = self.client.get("/acceso/espera/")
+        self.assertContains(respuesta, "Tu ingreso está en proceso de aprobación")
+        self.assertContains(respuesta, "js/espera.js")
+
+    def test_mientras_espera_no_entra_a_la_terminal(self):
+        self.assertRedirects(self.client.get("/playa/"), "/acceso/espera/", fetch_redirect_response=False)
+
+    def test_al_aprobarse_cambia_el_token_y_entra_a_vender(self):
+        respuesta = self.continuar(login_correcto("OPERADOR", "rosa", dict(TERMINAL, estado="APROBADA")))
+        self.assertRedirects(respuesta, "/", fetch_redirect_response=False)
+        self.assertFalse(self.client.session["pendiente"])
+        self.assertRedirects(self.client.get("/"), "/playa/", fetch_redirect_response=False)
+
+    def test_al_rechazarse_vuelve_al_inicio_con_el_motivo(self):
+        problema = {"status": 403, "detail": "El administrador rechazó tu ingreso: No te toca turno hoy"}
+        respuesta = self.continuar(respuesta_api(403, problema))
+        self.assertRedirects(respuesta, "/acceso/", fetch_redirect_response=False)
+        self.assertNotIn("token", self.client.session)
+        with patch(API, ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, [])})):
+            self.assertContains(self.client.get("/acceso/"), "No te toca turno hoy")
+
+    def test_si_aun_espera_se_queda_en_la_pantalla(self):
+        problema = {"status": 422, "detail": "Tu ingreso aún espera la aprobación del administrador"}
+        self.assertRedirects(self.continuar(respuesta_api(422, problema)), "/acceso/espera/",
+                             fetch_redirect_response=False)
+        self.assertTrue(self.client.session["pendiente"])
+
+    def test_el_ticket_de_avisos_lleva_a_la_api_sin_exponer_el_token(self):
+        with patch(API, ApiSimulada({("POST", "/api/v1/auth/eventos/ticket"): respuesta_api(200, {"ticket": "t-1"})})):
+            datos = self.client.get("/acceso/avisos/ticket/").json()
+        self.assertEqual(datos, {"url": "/api/v1/eventos?ticket=t-1"})
+        self.client.session.flush()
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get("/acceso/avisos/ticket/").status_code, 401)

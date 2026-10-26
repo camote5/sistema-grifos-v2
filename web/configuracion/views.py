@@ -155,6 +155,26 @@ ENTIDADES = {"ISLA": "Islas", "SURTIDOR": "Surtidores", "MANGUERA": "Mangueras",
              "PRODUCTO": "Combustibles"}
 
 
+@requiere_rol("ADMIN")
+def solicitudes(request: HttpRequest) -> HttpResponse:
+    """Ingresos de operadores a las terminales que esperan aprobación (docs/v2/backend.md, 4.2)."""
+    if request.method == "POST":
+        sesion = int(request.POST["sesion"])
+        try:
+            if request.POST.get("accion") == "aprobar":
+                s = cliente_api.aprobar_ingreso(request, sesion)
+                messages.success(request, f"{s['nombre']} ya puede trabajar en la terminal {s['terminalCodigo']}.")
+            else:
+                s = cliente_api.rechazar_ingreso(request, sesion, request.POST.get("motivo", "")[:200])
+                messages.success(request, f"Se rechazó el ingreso de {s['nombre']}.")
+        except ErrorApi as error:
+            messages.error(request, str(error))
+        return redirect("configuracion:solicitudes")
+    return render(request, "configuracion/solicitudes.html", {
+        "solicitudes": cliente_api.solicitudes(request, request.session.get("estacion_id")),
+        "seccion": "solicitudes"})
+
+
 @requiere_rol("ADMIN", "DUENO")
 def historial(request: HttpRequest) -> HttpResponse:
     """Quién registró, corrigió o eliminó la configuración, con los datos antes y después (4.11)."""

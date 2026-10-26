@@ -46,6 +46,9 @@ public class TokenService {
             claims.claim(Sesion.CLAIM_TERMINAL, sesion.getTerminal().getId())
                     .claim(Sesion.CLAIM_SESION, sesion.getId())
                     .claim(Sesion.CLAIM_ESTACION, sesion.getTerminal().getEstacion().getId());
+            if (sesion.estaPendiente()) {
+                claims.claim(Sesion.CLAIM_PENDIENTE, true);
+            }
         }
         JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(cabecera, claims.build())).getTokenValue();

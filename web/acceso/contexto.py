@@ -1,5 +1,6 @@
 """Datos de la sesión disponibles en todas las plantillas (menú, cabecera y permisos)."""
 from django.http import HttpRequest
+from django.urls import reverse
 
 
 def sesion(request: HttpRequest) -> dict:
@@ -18,6 +19,8 @@ def sesion(request: HttpRequest) -> dict:
         "estaciones": request.session.get("estaciones", []),
         "estacion_id": request.session.get("estacion_id"),
         "seccion": _seccion(request),
+        # Los avisos en vivo del administrador (ingresos por aprobar) se abren con esta URL.
+        "url_ticket_avisos": reverse("acceso:ticket_avisos"),
     }
 
 

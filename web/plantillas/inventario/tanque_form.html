@@ -25,6 +25,6 @@
   {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}
+{% block scripts %}{{ block.super }}
 {% if unidades %}{{ unidades|json_script:"unidades-combustibles" }}<script src="{% static 'js/tanque.js' %}"></script>{% endif %}
 {% endblock %}
