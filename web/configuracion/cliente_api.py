@@ -38,6 +38,19 @@ def generar_activacion(request, id_: int) -> dict:
     return llamar(request, "POST", f"/api/v1/terminales/{id_}/activacion")
 
 
+def solicitudes(request, estacion_id: int | None) -> list:
+    return llamar(request, "GET", "/api/v1/terminales/solicitudes",
+                  params={"estacionId": estacion_id} if estacion_id else None)
+
+
+def aprobar_ingreso(request, sesion_id: int) -> dict:
+    return llamar(request, "POST", f"/api/v1/terminales/sesiones/{sesion_id}/aprobar")
+
+
+def rechazar_ingreso(request, sesion_id: int, motivo: str) -> dict:
+    return llamar(request, "POST", f"/api/v1/terminales/sesiones/{sesion_id}/rechazar", json={"motivo": motivo})
+
+
 def cerrar_sesion(request, sesion_id: int) -> dict:
     return llamar(request, "POST", f"/api/v1/terminales/sesiones/{sesion_id}/cerrar")
 

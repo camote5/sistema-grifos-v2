@@ -8,9 +8,13 @@ playa; el administrador y el dueño, al panel.
 En una terminal activada, la pantalla de ingreso muestra a los operadores: cada uno toca su nombre
 y escribe su PIN. Usuario y contraseña siguen disponibles con ?modo=clave (el administrador al
 activar el equipo, o el operador sin PIN).
+
+El ingreso del operador espera la aprobación del administrador: la terminal muestra una pantalla
+de espera y, con el aviso en vivo de la API, entra sola o vuelve al inicio con el motivo del rechazo.
 """
+from django.conf import settings
 from django.contrib import messages
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
@@ -68,7 +72,7 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
                 formulario.add_error(None, "Esta cuenta no usa el panel.")
             else:
                 _guardar_sesion(request, respuesta)
-                return redirect(_destino_seguro(request))
+                return _tras_ingresar(request)
     pagina = render(request, "acceso/inicio_sesion.html",
                     {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal})
     if quitar_terminal:
@@ -84,10 +88,63 @@ def _guardar_sesion(request: HttpRequest, respuesta: dict) -> None:
     request.session["nombre"] = usuario.get("nombre") or usuario["username"]
     request.session["rol"] = usuario["rol"]
     request.session["terminal"] = respuesta.get("terminal")
+    request.session["pendiente"] = (respuesta.get("terminal") or {}).get("estado") == "PENDIENTE"
     if usuario["rol"] in {"ADMIN", "DUENO"}:
         _cargar_estaciones(request)
     # La sesión del panel vence junto con el token de la API (8 horas).
     request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
+
+
+def _tras_ingresar(request: HttpRequest) -> HttpResponse:
+    if request.session.get("pendiente"):
+        return redirect("acceso:espera")
+    return redirect(_destino_seguro(request))
+
+
+@never_cache
+def espera(request: HttpRequest) -> HttpResponse:
+    """Pantalla de espera mientras el administrador aprueba el ingreso a la terminal."""
+    if not request.session.get("token"):
+        return redirect("acceso:iniciar_sesion")
+    if not request.session.get("pendiente"):
+        return redirect("inicio")
+    return render(request, "acceso/espera.html", {"terminal": request.session.get("terminal")})
+
+
+@require_POST
+def continuar(request: HttpRequest) -> HttpResponse:
+    """
+    Tras el aviso de la API (o el botón de la pantalla): si el ingreso fue aprobado, cambia el
+    token pendiente por uno de trabajo y entra; si fue rechazado, cierra la sesión con el motivo.
+    """
+    if not request.session.get("token"):
+        return redirect("acceso:iniciar_sesion")
+    try:
+        respuesta = cliente_api.renovar(request)
+    except ErrorApi as error:
+        if error.estado == 422:
+            messages.info(request, "Tu ingreso aún espera la aprobación del administrador.")
+            return redirect("acceso:espera")
+        request.session.flush()
+        messages.error(request, str(error))
+        return redirect("acceso:iniciar_sesion")
+    except ApiNoDisponible:
+        messages.error(request, "No se pudo conectar con el servidor. Intenta en unos minutos.")
+        return redirect("acceso:espera")
+    _guardar_sesion(request, respuesta)
+    return redirect("inicio")
+
+
+@never_cache
+def ticket_avisos(request: HttpRequest) -> HttpResponse:
+    """La URL de los avisos en vivo, con un ticket de un solo uso que pide el panel con su token."""
+    if not request.session.get("token"):
+        return JsonResponse({"error": "Sin sesión"}, status=401)
+    try:
+        ticket = cliente_api.ticket_avisos(request)
+    except (ErrorApi, ApiNoDisponible):
+        return JsonResponse({"error": "No se pudo conectar con el servidor"}, status=503)
+    return JsonResponse({"url": f"{settings.API_EVENTOS_URL}/api/v1/eventos?ticket={ticket}"})
 
 
 def _terminal_invalida() -> HttpResponse:
@@ -116,7 +173,7 @@ def _ingreso_con_pin(request: HttpRequest, terminal: dict) -> HttpResponse:
                 error = "No se pudo conectar con el servidor. Intenta en unos minutos."
             else:
                 _guardar_sesion(request, respuesta)
-                return redirect(_destino_seguro(request))
+                return _tras_ingresar(request)
         else:
             error = "Toca tu nombre y escribe tu PIN de 4 a 6 dígitos."
     try:

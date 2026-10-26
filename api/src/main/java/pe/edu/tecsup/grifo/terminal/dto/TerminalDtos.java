@@ -80,21 +80,22 @@ public final class TerminalDtos {
 
     /** Resumen de la terminal desde la que se inició sesión; viaja en la respuesta del login. */
     public record TerminalDeSesion(Integer id, String codigo, String nombre, Short estacionId, String estacionCodigo,
-            String estacionNombre, Short islaId, String islaCodigo, Long sesionId) {
+            String estacionNombre, Short islaId, String islaCodigo, Long sesionId, String estado) {
 
         public static TerminalDeSesion de(SesionTerminal s) {
             Terminal t = s.getTerminal();
             var isla = t.getIsla();
             return new TerminalDeSesion(t.getId(), t.getCodigo(), t.getNombre(), t.getEstacion().getId(),
                     t.getEstacion().getCodigo(), t.getEstacion().getNombre(), isla == null ? null : isla.getId(),
-                    isla == null ? null : isla.getCodigo(), s.getId());
+                    isla == null ? null : isla.getCodigo(), s.getId(), s.getEstado());
         }
     }
 
     /** Una sesión del historial: en qué terminal trabajó el usuario y cuánto tiempo. */
     public record SesionResponse(Long id, Integer usuarioId, String username, String nombre, Integer terminalId,
             String terminalCodigo, String terminalNombre, Short estacionId, String estacionCodigo, String islaCodigo,
-            OffsetDateTime inicio, OffsetDateTime fin, String motivoFin, boolean vigente) {
+            OffsetDateTime inicio, OffsetDateTime fin, String motivoFin, boolean vigente, String estado,
+            String motivoRechazo) {
 
         public static SesionResponse de(SesionTerminal s, boolean vigente) {
             Terminal t = s.getTerminal();
@@ -102,7 +103,26 @@ public final class TerminalDtos {
                     s.getUsuario().nombreVisible(), t.getId(),
                     t.getCodigo(), t.getNombre(), t.getEstacion().getId(), t.getEstacion().getCodigo(),
                     t.getIsla() == null ? null : t.getIsla().getCodigo(), Fechas.enPeru(s.getInicio()),
-                    Fechas.enPeru(s.getFin()), s.getMotivoFin(), vigente);
+                    Fechas.enPeru(s.getFin()), s.getMotivoFin(), vigente, s.getEstado(), s.getMotivoRechazo());
         }
+    }
+
+    /** Un ingreso a terminal que espera la aprobación del administrador (4.2). */
+    public record SolicitudResponse(Long sesionId, Integer usuarioId, String nombre, Integer terminalId,
+            String terminalCodigo, String terminalNombre, Short estacionId, String estacionCodigo, String islaCodigo,
+            OffsetDateTime desde) {
+
+        public static SolicitudResponse de(SesionTerminal s) {
+            Terminal t = s.getTerminal();
+            return new SolicitudResponse(s.getId(), s.getUsuario().getId(), s.getUsuario().nombreVisible(), t.getId(),
+                    t.getCodigo(), t.getNombre(), t.getEstacion().getId(), t.getEstacion().getCodigo(),
+                    t.getIsla() == null ? null : t.getIsla().getCodigo(), Fechas.enPeru(s.getInicio()));
+        }
+    }
+
+    /** El motivo es opcional; el operador lo ve en su pantalla. */
+    public record RechazoRequest(
+            @Size(max = 200, message = "El motivo admite hasta 200 caracteres")
+            String motivo) {
     }
 }

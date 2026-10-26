@@ -60,6 +60,15 @@ public class AuthController {
         return servicio.iniciarSesionConPin(solicitud);
     }
 
+    /**
+     * Cambia el token de un ingreso pendiente por uno de trabajo, una vez aprobado (4.2). Si fue
+     * rechazado responde 403 con el motivo; si aún espera, 422.
+     */
+    @PostMapping("/renovar")
+    public TokenResponse renovar(@AuthenticationPrincipal Jwt token) {
+        return servicio.renovar(Sesion.de(token));
+    }
+
     /** Solo ADMIN. Crea un usuario con su rol; es lo mismo que POST /api/v1/usuarios. */
     @PostMapping("/registro")
     @ResponseStatus(HttpStatus.CREATED)

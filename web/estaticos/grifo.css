@@ -118,6 +118,18 @@ td.numero, th.numero { text-align: right; font-variant-numeric: tabular-nums; }
 .operador input:focus-visible + span { outline: 2px solid var(--azul); outline-offset: 2px; }
 .pin { text-align: center; font-size: 1.6rem; letter-spacing: .5rem; }
 .teclado.pin-teclado { margin: .75rem 0 1rem; }
+/* Espera de aprobación del ingreso y avisos en vivo del administrador (4.2). */
+.caja-acceso.espera { text-align: center; }
+.caja-acceso.espera h1 { font-size: 1.4rem; margin: .5rem 0; }
+.espera-icono { width: 48px; height: 48px; margin: .5rem auto; border-radius: 50%; border: 4px solid var(--azul-suave);
+                border-top-color: var(--azul); animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .espera-icono { animation: none; } }
+.globo { margin-left: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--rojo);
+         color: #fff; font-size: .75rem; font-weight: 700; text-align: center; line-height: 1.4rem; }
+.avisos { position: fixed; right: 1rem; bottom: 1rem; display: grid; gap: .5rem; z-index: 50; max-width: 360px; }
+.aviso { display: block; background: var(--tinta); color: #fff; border-radius: 10px; padding: .8rem 1rem;
+         box-shadow: var(--sombra); text-decoration: none; font-size: .9rem; }
 
 /* ---------- panel administrativo ---------- */
 .panel { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }

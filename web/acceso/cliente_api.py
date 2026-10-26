@@ -75,6 +75,16 @@ def iniciar_sesion_pin(usuario_id: int, pin: str, terminal: str) -> dict:
                   json={"terminal": terminal, "usuarioId": usuario_id, "pin": pin})
 
 
+def renovar(request: HttpRequest) -> dict:
+    """POST /api/v1/auth/renovar: cambia el token pendiente por uno de trabajo, una vez aprobado."""
+    return llamar(request, "POST", "/api/v1/auth/renovar")
+
+
+def ticket_avisos(request: HttpRequest) -> str:
+    """POST /api/v1/auth/eventos/ticket: ticket de un solo uso para abrir los avisos en vivo."""
+    return llamar(request, "POST", "/api/v1/auth/eventos/ticket")["ticket"]
+
+
 def cerrar_sesion(request: HttpRequest) -> None:
     """POST /api/v1/auth/salir: la API registra la salida de la terminal."""
     llamar(request, "POST", "/api/v1/auth/salir")

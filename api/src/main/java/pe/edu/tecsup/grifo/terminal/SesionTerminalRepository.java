@@ -30,6 +30,13 @@ public interface SesionTerminalRepository extends JpaRepository<SesionTerminal, 
     @Query("SELECT s FROM SesionTerminal s JOIN FETCH s.terminal WHERE s.usuario.id = :usuarioId AND s.fin IS NULL")
     Optional<SesionTerminal> abiertaParaLeer(Integer usuarioId);
 
+    /** Ingresos que esperan aprobación, del más antiguo al más reciente. */
+    @Query("""
+            SELECT s FROM SesionTerminal s JOIN FETCH s.terminal t JOIN FETCH s.usuario
+            WHERE s.estado = 'PENDIENTE' AND s.fin IS NULL AND (:estacionId IS NULL OR t.estacion.id = :estacionId)
+            ORDER BY s.inicio""")
+    List<SesionTerminal> pendientes(Short estacionId);
+
     @Query("SELECT s FROM SesionTerminal s JOIN FETCH s.usuario WHERE s.terminal.id = :terminalId AND s.fin IS NULL")
     List<SesionTerminal> abiertasEn(Integer terminalId);
 }

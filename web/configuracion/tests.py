@@ -60,3 +60,38 @@ class ConfiguracionTests(SimpleTestCase):
                                                                             "limiteCredito": "500"}, follow=True)
         self.assertEqual(api.enviado("POST", "/api/v1/clientes"), {"ruc": "20100070970", "limiteCredito": "500"})
         self.assertContains(respuesta, "SUPERMERCADOS PERUANOS SOCIEDAD ANONIMA guardado.")
+
+
+SOLICITUD = {"sesionId": 31, "usuarioId": 4, "nombre": "Rosa Quispe", "terminalId": 7, "terminalCodigo": "P1",
+             "terminalNombre": "Playa isla 1", "estacionId": 1, "estacionCodigo": "E01", "islaCodigo": "I1",
+             "desde": "2026-10-26T06:00:00-05:00"}
+
+
+class SolicitudesDeIngresoTests(SimpleTestCase):
+    """El administrador aprueba o rechaza cada ingreso a terminal (docs/v2/backend.md, 4.2)."""
+
+    def test_el_administrador_ve_las_solicitudes_y_el_aviso_en_vivo(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, ApiSimulada({("GET", "/api/v1/terminales/solicitudes"): respuesta_api(200, [SOLICITUD])})):
+            respuesta = self.client.get("/configuracion/solicitudes/")
+        for texto in ("Rosa Quispe", "P1 · Playa isla 1", "Aprobar", "Rechazar", "js/avisos.js", "globo-solicitudes"):
+            self.assertContains(respuesta, texto)
+
+    def test_aprobar_y_rechazar_llaman_a_la_api(self):
+        con_sesion(self.client, "ADMIN")
+        sesion = {"id": 31, "nombre": "Rosa Quispe", "terminalCodigo": "P1", "estado": "APROBADA"}
+        api = ApiSimulada({("POST", "/api/v1/terminales/sesiones/31/aprobar"): respuesta_api(200, sesion),
+                           ("POST", "/api/v1/terminales/sesiones/31/rechazar"): respuesta_api(200, sesion)})
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/solicitudes/", {"accion": "aprobar", "sesion": "31"})
+            self.client.post("/configuracion/solicitudes/", {"accion": "rechazar", "sesion": "31",
+                                                             "motivo": "No te toca turno"})
+        self.assertRedirects(respuesta, "/configuracion/solicitudes/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("POST", "/api/v1/terminales/sesiones/31/rechazar"), {"motivo": "No te toca turno"})
+        self.assertNotEqual(api.enviado("POST", "/api/v1/terminales/sesiones/31/aprobar"), "no se llamó")
+
+    def test_solo_el_administrador_las_resuelve(self):
+        con_sesion(self.client, "DUENO")
+        self.assertEqual(self.client.get("/configuracion/solicitudes/").status_code, 403)
+        with patch(API, ApiSimulada()):
+            self.assertNotContains(self.client.get("/configuracion/terminales/"), "js/avisos.js")

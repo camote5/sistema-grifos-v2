@@ -14,6 +14,8 @@ import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 import pe.edu.tecsup.grifo.terminal.Terminal;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
@@ -121,6 +123,31 @@ public class AuthService {
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
         return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
                 UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
+    }
+
+    /**
+     * Cuando el administrador aprueba el ingreso, la terminal cambia el token pendiente por uno de
+     * trabajo sin que el operador vuelva a escribir su PIN (4.2).
+     */
+    @Transactional(readOnly = true)
+    public TokenResponse renovar(Sesion sesion) {
+        if (!sesion.enTerminal()) {
+            throw new ReglaDeNegocioException("Solo se renueva el token de una sesión de terminal");
+        }
+        SesionTerminal actual = terminales.sesionDe(sesion);
+        if (SesionTerminal.RECHAZADA.equals(actual.getEstado())) {
+            throw new AccesoDenegadoException("El administrador rechazó tu ingreso"
+                    + (actual.getMotivoRechazo() == null ? "" : ": " + actual.getMotivoRechazo()));
+        }
+        if (!actual.estaAbierta()) {
+            throw new AccesoDenegadoException("Tu sesión en esta terminal ya se cerró; vuelve a iniciar sesión");
+        }
+        if (actual.estaPendiente()) {
+            throw new ReglaDeNegocioException("Tu ingreso aún espera la aprobación del administrador");
+        }
+        Usuario usuario = actual.getUsuario();
+        return TokenResponse.bearer(tokens.emitir(usuario, actual), tokens.getDuracion().toSeconds(),
+                UsuarioResponse.de(usuario), TerminalDeSesion.de(actual));
     }
 
     private Terminal terminalActiva(String credencial) {

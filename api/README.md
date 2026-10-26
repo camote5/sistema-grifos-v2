@@ -84,6 +84,11 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `POST /api/v1/auth/terminal/operadores` (operadores con PIN) | Terminal activa | v2, 4.2 |
 | `POST /api/v1/auth/login-pin` | Terminal activa | v2, 4.2 |
 | `POST /api/v1/usuarios/{id}/pin` | ADMIN | v2, 4.2 |
+| `POST /api/v1/auth/renovar` (token de trabajo tras la aprobación) | Con sesión de terminal | v2, 4.2 |
+| `POST /api/v1/auth/eventos/ticket` | Con sesión | v2, 4.2 |
+| `GET /api/v1/eventos?ticket=` (avisos en vivo, SSE) | Ticket vigente | v2, 4.2 |
+| `GET /api/v1/terminales/solicitudes` | ADMIN, DUENO | v2, 4.2 |
+| `POST /api/v1/terminales/sesiones/{id}/aprobar`, `…/rechazar` | ADMIN | v2, 4.2 |
 | `GET /api/v1/auth/yo` | Con sesión | GRIFO-18 |
 | `POST /api/v1/auth/registro` | ADMIN | GRIFO-18 |
 | `GET /api/v1/productos?tipo=COMBUSTIBLE&soloActivos=true` | Todos | GRIFO-24 |

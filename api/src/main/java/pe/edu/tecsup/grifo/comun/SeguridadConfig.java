@@ -12,6 +12,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -68,6 +70,8 @@ public class SeguridadConfig {
                         // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
                         .permitAll()
+                        // Avisos en vivo: el ticket de un solo uso reemplaza al token (4.2).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/eventos").permitAll()
 
                         // ---- Permisos por rol (GRIFO-19, matriz de la v2: docs/v2/backend.md, sección 5) ----
                         // Cada endpoint de negocio nuevo debe caer bajo uno de estos prefijos.
@@ -126,7 +130,8 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/clientes/**").hasAnyRole(PERSONAS)
                         .requestMatchers("/api/v1/clientes/**").hasRole(ADMIN)
 
-                        // Sesión propia (/auth/yo, /auth/salir): cualquiera con token.
+                        // Sesión propia (/auth/yo, /auth/salir, /auth/renovar, ticket de avisos): cualquiera
+                        // con token, también el operador cuyo ingreso espera aprobación (ROLE_PENDIENTE).
                         .requestMatchers("/api/v1/auth/**").authenticated()
 
                         // Todo lo demás: las personas del grifo. La cuenta de servicio no entra.
@@ -146,6 +151,8 @@ public class SeguridadConfig {
     static final String OPERADOR = "OPERADOR";
     static final String DUENO = "DUENO";
     static final String REPORTES = "REPORTES";
+    /** Operador cuyo ingreso a la terminal espera aprobación: solo usa /api/v1/auth/** (4.2). */
+    static final String PENDIENTE = "PENDIENTE";
 
     /** Las personas del grifo; excluye la cuenta de servicio de la IA. */
     static final String[] PERSONAS = {ADMIN, OPERADOR, DUENO};
@@ -160,13 +167,18 @@ public class SeguridadConfig {
     /** Cajas de los operadores, ventas y comprobantes electrónicos (v2). */
     static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
 
-    /** Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. */
+    /**
+     * Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. Un token
+     * de ingreso pendiente solo tiene ROLE_PENDIENTE: ninguna ruta de trabajo lo acepta.
+     */
     private JwtAuthenticationConverter convertidorDeRoles() {
         JwtGrantedAuthoritiesConverter autoridades = new JwtGrantedAuthoritiesConverter();
         autoridades.setAuthoritiesClaimName(CLAIM_ROL);
         autoridades.setAuthorityPrefix("ROLE_");
         JwtAuthenticationConverter convertidor = new JwtAuthenticationConverter();
-        convertidor.setJwtGrantedAuthoritiesConverter(autoridades);
+        convertidor.setJwtGrantedAuthoritiesConverter(jwt -> Boolean.TRUE.equals(jwt.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE))
+                ? List.<GrantedAuthority>of(new SimpleGrantedAuthority("ROLE_" + PENDIENTE))
+                : autoridades.convert(jwt));
         return convertidor;
     }
 

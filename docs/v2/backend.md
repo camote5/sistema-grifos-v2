@@ -57,7 +57,8 @@ documento_verificado ─── DNI y RUC ya verificados con RENIEC y SUNAT (cach
 - **terminal**: equipo registrado de una estación (y de una isla, si es de playa). Guarda solo el
   hash de su credencial.
 - **sesion_terminal**: cada inicio de sesión de un operador en una terminal, con inicio y fin.
-  Responde "¿en qué terminal trabajó?".
+  Responde "¿en qué terminal trabajó?". Lleva el `estado` del ingreso (PENDIENTE, APROBADA o
+  RECHAZADA), quién y cuándo lo resolvió y el motivo del rechazo (V13, 4.2).
 - **turno_caja**: la caja de un operador en una estación y turno. Un operador solo tiene una abierta.
 - **venta**: lleva `uuid` (idempotencia), terminal y caja. Al vender se crea también el despacho.
 - **serie_comprobante**: una serie activa por estación y tipo; el correlativo se toma con
@@ -91,6 +92,29 @@ documento_verificado ─── DNI y RUC ya verificados con RENIEC y SUNAT (cach
    - Tras 5 intentos fallidos seguidos, el PIN se bloquea 15 minutos (la API dice cuántos intentos
      quedan). La contraseña sigue sirviendo, y un PIN nuevo quita el bloqueo.
 4. Al cerrar sesión se registra el fin. El token de una sesión cerrada ya no sirve para vender.
+5. **Aprobación del ingreso.** El ingreso de un OPERADOR queda `PENDIENTE` (el de ADMIN y DUENO
+   entra aprobado). Se desactiva con `GRIFO_APROBAR_INGRESOS=false`, por ejemplo si no hay
+   administrador en el turno.
+   1. *Token limitado*: el token lleva `pen: true` y la API le da solo el rol `PENDIENTE`, que
+      únicamente usa `/api/v1/auth/**` (quién soy, salir, renovar, ticket de avisos). Vender,
+      abrir caja o cualquier otra ruta responde 403, y `sesionVigente` exige además `APROBADA`.
+   2. *Pantalla de espera*: el panel lleva al operador a «Tu ingreso está en proceso de
+      aprobación…» y no le muestra ninguna herramienta.
+   3. *Aviso al administrador*: al abrirse la sesión, la API publica el evento y, tras el commit,
+      lo envía en vivo por **Server-Sent Events** a los administradores conectados. El panel
+      muestra un globo con el total en «Solicitudes de ingreso» y un aviso por cada solicitud.
+   4. *Resolución*: el administrador aprueba (`POST /terminales/sesiones/{id}/aprobar`) o rechaza
+      con un motivo opcional (`…/rechazar`). Rechazar cierra la sesión (`motivo_fin = RECHAZADA`).
+   5. *Aviso al operador*: la terminal que espera recibe `aprobada` o `rechazada` y llama a
+      `POST /auth/renovar`. Aprobado, recibe un token de trabajo (sin `pen`) y entra a vender sin
+      volver a escribir su PIN; rechazado, la API responde 403 con el motivo, el panel cierra la
+      sesión y lo muestra en la pantalla de ingreso.
+   - *Avisos en vivo* (`GET /api/v1/eventos`, SSE): el navegador no tiene el token, así que abre
+     la conexión con un ticket de un solo uso que vence en 60 segundos (`POST
+     /auth/eventos/ticket`, lo pide el panel). Un latido cada 25 segundos la mantiene abierta; si
+     se corta, el navegador pide otro ticket. Nada consulta a la API cada pocos segundos. Las
+     conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
+     Si la terminal se conecta después de la respuesta, la recibe al conectarse.
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:
@@ -262,10 +286,10 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
-| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
+| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11) |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |

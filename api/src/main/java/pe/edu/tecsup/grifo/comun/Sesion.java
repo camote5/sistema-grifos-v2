@@ -13,6 +13,8 @@ public record Sesion(Integer usuarioId, String username, String rol, Integer ter
     public static final String CLAIM_TERMINAL = "tid";
     public static final String CLAIM_SESION = "sid";
     public static final String CLAIM_ESTACION = "est";
+    /** true mientras el ingreso a la terminal espera la aprobación del administrador (4.2). */
+    public static final String CLAIM_PENDIENTE = "pen";
 
     public static Sesion de(Jwt token) {
         Number terminal = token.getClaim(CLAIM_TERMINAL);

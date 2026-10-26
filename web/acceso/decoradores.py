@@ -7,6 +7,9 @@ muestra un aviso en vez de un error 500. Las páginas protegidas salen con
 Cache-Control: no-store, para que el botón Atrás no las muestre tras cerrar sesión.
 
 @requiere_rol("ADMIN"): además, solo deja pasar a esos roles.
+
+Mientras el ingreso del operador a la terminal espera la aprobación del administrador, cualquier
+página protegida lleva a la pantalla de espera (docs/v2/backend.md, 4.2).
 """
 from functools import wraps
 from urllib.parse import urlencode
@@ -29,6 +32,8 @@ def requiere_sesion(vista):
     def envoltura(request, *args, **kwargs):
         if not request.session.get("token"):
             return _al_inicio_de_sesion(request)
+        if request.session.get("pendiente"):
+            return redirect("acceso:espera")
         try:
             return vista(request, *args, **kwargs)
         except ErrorApi as error:
