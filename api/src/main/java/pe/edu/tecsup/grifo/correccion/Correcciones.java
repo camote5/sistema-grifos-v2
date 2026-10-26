@@ -71,6 +71,16 @@ public class Correcciones {
         sinDependientes(etiqueta, "terminales", "EXISTS (SELECT 1 FROM terminal WHERE isla_id = ?)", id);
     }
 
+    /** Una isla numerada se quita con sus dos terminales, si nadie trabajó en ellas ni se activaron (V14). */
+    public void puedeEliminarIslaNumerada(Short id, String etiqueta, OffsetDateTime creadoEn) {
+        puedeModificarIsla(id, etiqueta, creadoEn);
+        sinDependientes(etiqueta, "surtidores", "EXISTS (SELECT 1 FROM surtidor WHERE isla_id = ?)", id);
+        sinDependientes(etiqueta, "terminales activadas o con sesiones", """
+                EXISTS (SELECT 1 FROM terminal t WHERE t.isla_id = ? AND (t.credencial_hash IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM sesion_terminal s WHERE s.terminal_id = t.id)
+                    OR EXISTS (SELECT 1 FROM solicitud_activacion a WHERE a.terminal_id = t.id)))""", id);
+    }
+
     public void puedeEliminarSurtidor(Integer id, String etiqueta, OffsetDateTime creadoEn) {
         puedeModificarSurtidor(id, etiqueta, creadoEn);
         sinDependientes(etiqueta, "mangueras", "EXISTS (SELECT 1 FROM manguera WHERE surtidor_id = ?)", id);

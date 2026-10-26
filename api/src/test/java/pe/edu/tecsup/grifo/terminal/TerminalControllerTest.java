@@ -30,7 +30,7 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /**
  * Pruebas de terminales y sesiones (v2, docs/v2/backend.md 4.1 y 4.2). Criterios:
- * 1. El administrador registra terminales de una estación, opcionalmente en una de sus islas.
+ * 1. Las terminales son las numeradas de cada isla (V14): nacen sin activar y no cambian de estación.
  * 2. El equipo se activa con un código de un solo uso que vence; recibe una credencial.
  * 3. Un operador solo inicia sesión desde una terminal activa; el token lleva la terminal.
  * 4. Un usuario tiene una sola sesión abierta: entrar en otra terminal cierra la anterior.
@@ -72,31 +72,33 @@ class TerminalControllerTest {
         }
         admin = loginSinTerminal("prueba.admin");
         dueno = loginSinTerminal("prueba.dueno");
-        isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES (?, 'T-TI', 'Isla') "
-                + "RETURNING id", Integer.class, Acceso.E01);
+        isla = jdbc.queryForObject("SELECT id FROM isla WHERE estacion_id = ? AND numero = 1", Integer.class,
+                Acceso.E01);
     }
 
     // ---------- 1. registro ----------
 
     @Test
-    void elAdministradorRegistraUnaTerminalDePlayaSinActivar() throws Exception {
-        crearTerminal("t-p1", isla)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.codigo").value("T-P1"))
-                .andExpect(jsonPath("$.islaCodigo").value("T-TI"))
+    void lasTerminalesNumeradasNacenSinActivar() throws Exception {
+        mvc.perform(get(BASE + "/" + terminal(3)).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value("03"))
+                .andExpect(jsonPath("$.numero").value(3))
+                .andExpect(jsonPath("$.islaCodigo").value("I-02"))
                 .andExpect(jsonPath("$.estacionCodigo").value("E01"))
                 .andExpect(jsonPath("$.activada").value(false))
                 .andExpect(jsonPath("$.ocupante").isEmpty());
-        crearTerminal("T-P1", null).andExpect(status().isConflict());
     }
 
     @Test
     void laIslaDebeSerDeLaMismaEstacion() throws Exception {
         short e02 = jdbc.queryForObject("INSERT INTO estacion (codigo, nombre, direccion, codigo_sunat) "
                 + "VALUES ('T-E02', 'Otra', 'Av. 2', '0009') RETURNING id", Short.class);
-        mvc.perform(post(BASE).header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estacionId\":" + e02 + ",\"islaId\":" + isla
-                                + ",\"codigo\":\"T-X\",\"nombre\":\"X\"}"))
+        jdbc.queryForList("SELECT asegurar_islas(?::smallint, 1::smallint)", e02);
+        Short islaDeOtra = jdbc.queryForObject("SELECT id FROM isla WHERE estacion_id = ?", Short.class, e02);
+        mvc.perform(put(BASE + "/" + terminal(1)).header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"X\",\"islaId\":" + islaDeOtra + ",\"activo\":true}"))
                 .andExpect(status().isUnprocessableContent());
     }
 
@@ -112,7 +114,7 @@ class TerminalControllerTest {
 
     @Test
     void elCodigoDeActivacionEntregaLaCredencialUnaSolaVez() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String codigo = generarCodigo(id);
         assertThat(codigo).matches("[A-Z2-9]{4}-[A-Z2-9]{4}");
 
@@ -126,7 +128,7 @@ class TerminalControllerTest {
 
     @Test
     void unCodigoVencidoNoActiva() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String codigo = generarCodigo(id);
         em.flush();
         jdbc.update("UPDATE terminal SET activacion_vence = now() - interval '1 minute' WHERE id = ?", id);
@@ -137,7 +139,7 @@ class TerminalControllerTest {
 
     @Test
     void laBaseSoloGuardaHashesDeLaCredencialYDelCodigo() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String codigo = generarCodigo(id);
         em.flush();
         assertThat(jdbc.queryForObject("SELECT activacion_hash FROM terminal WHERE id = ?", String.class, id))
@@ -161,13 +163,13 @@ class TerminalControllerTest {
 
     @Test
     void elOperadorEntraDesdeLaTerminalYElTokenLaLleva() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String credencial = credencialDe(activar(generarCodigo(id)));
 
         String respuesta = mvc.perform(login("prueba.operador", credencial))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.terminal.codigo").value("T-P1"))
-                .andExpect(jsonPath("$.terminal.islaCodigo").value("T-TI"))
+                .andExpect(jsonPath("$.terminal.codigo").value("01"))
+                .andExpect(jsonPath("$.terminal.islaCodigo").value("I-01"))
                 .andExpect(jsonPath("$.terminal.estacionCodigo").value("E01"))
                 .andReturn().getResponse().getContentAsString();
 
@@ -185,23 +187,23 @@ class TerminalControllerTest {
 
     @Test
     void entrarEnOtraTerminalCierraLaAnteriorYQuedaElHistorial() throws Exception {
-        String credencial1 = credencialDe(activar(generarCodigo(idDe(crearTerminal("T-P1", isla)))));
-        String credencial2 = credencialDe(activar(generarCodigo(idDe(crearTerminal("T-P2", isla)))));
+        String credencial1 = credencialDe(activar(generarCodigo(terminal(1))));
+        String credencial2 = credencialDe(activar(generarCodigo(terminal(2))));
         String token1 = tokenDe(mvc.perform(login("prueba.operador", credencial1)));
         String token2 = tokenDe(mvc.perform(login("prueba.operador", credencial2)));
 
         mvc.perform(get(BASE + "/sesiones").header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.terminalCodigo == 'T-P2')].vigente").value(true))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == 'T-P1')].motivoFin").value("REEMPLAZADA"));
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '02')].vigente").value(true))
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '01')].motivoFin").value("REEMPLAZADA"));
 
         mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + token2))
                 .andExpect(status().isNoContent());
         mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + token1))
                 .andExpect(status().isNoContent());
         mvc.perform(get(BASE + "/sesiones").header("Authorization", "Bearer " + admin))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == 'T-P2')].motivoFin").value("SALIDA"))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == 'T-P1')].motivoFin").value("REEMPLAZADA"));
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '02')].motivoFin").value("SALIDA"))
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '01')].motivoFin").value("REEMPLAZADA"));
         em.flush();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_terminal s JOIN usuario u ON u.id = s.usuario_id "
                 + "WHERE u.username = 'prueba.operador' AND s.fin IS NULL", Integer.class)).isZero();
@@ -209,7 +211,7 @@ class TerminalControllerTest {
 
     @Test
     void elAdministradorPuedeCerrarLaSesionDeUnOperador() throws Exception {
-        String credencial = credencialDe(activar(generarCodigo(idDe(crearTerminal("T-P1", isla)))));
+        String credencial = credencialDe(activar(generarCodigo(terminal(1))));
         String respuesta = mvc.perform(login("prueba.operador", credencial)).andReturn().getResponse()
                 .getContentAsString();
         long sesion = ((Number) JsonPath.read(respuesta, "$.terminal.sesionId")).longValue();
@@ -224,7 +226,7 @@ class TerminalControllerTest {
 
     @Test
     void desactivarLaTerminalCierraSusSesionesYRechazaSuCredencial() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String credencial = credencialDe(activar(generarCodigo(id)));
         mvc.perform(login("prueba.operador", credencial)).andExpect(status().isOk());
 
@@ -238,7 +240,7 @@ class TerminalControllerTest {
 
     @Test
     void unCodigoNuevoInvalidaLaCredencialDelEquipoAnterior() throws Exception {
-        int id = idDe(crearTerminal("T-P1", isla));
+        int id = terminal(1);
         String anterior = credencialDe(activar(generarCodigo(id)));
         String nueva = credencialDe(activar(generarCodigo(id)));
 
@@ -248,10 +250,10 @@ class TerminalControllerTest {
 
     // ---------- utilidades ----------
 
-    private ResultActions crearTerminal(String codigo, Integer islaId) throws Exception {
-        return mvc.perform(post(BASE).header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"estacionId\":" + Acceso.E01 + (islaId != null ? ",\"islaId\":" + islaId : "")
-                        + ",\"codigo\":\"" + codigo + "\",\"nombre\":\"Playa " + codigo + "\"}"));
+    /** Id de la terminal numerada de la estación principal (V14). */
+    private int terminal(int numero) {
+        return jdbc.queryForObject("SELECT id FROM terminal WHERE estacion_id = ? AND numero = ?", Integer.class,
+                Acceso.E01, numero);
     }
 
     private String generarCodigo(int terminalId) throws Exception {
@@ -283,9 +285,5 @@ class TerminalControllerTest {
 
     private static String tokenDe(ResultActions login) throws Exception {
         return JsonPath.read(login.andReturn().getResponse().getContentAsString(), "$.token");
-    }
-
-    private int idDe(ResultActions resultado) throws Exception {
-        return JsonPath.read(resultado.andReturn().getResponse().getContentAsString(), "$.id");
     }
 }

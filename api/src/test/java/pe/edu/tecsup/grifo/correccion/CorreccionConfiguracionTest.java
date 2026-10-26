@@ -75,7 +75,8 @@ class CorreccionConfiguracionTest {
                 "{\"codigo\":\"T-GNV\",\"nombre\":\"GNV\",\"tipo\":\"COMBUSTIBLE\",\"unidad\":\"GAL\",\"precio\":1.65}"));
         tanque = idDe(enviar(post("/api/v1/tanques"), "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"T-TQ1\","
                 + "\"productoId\":" + producto + ",\"capacidadGal\":5000,\"nivelMinimoGal\":800,\"nivelCriticoGal\":300}"));
-        isla = idDe(enviar(post("/api/v1/islas"), "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"T-I1\",\"nombre\":\"Isla 1\"}"));
+        // La isla siguiente de la estación (V14): I-07, «Isla 7».
+        isla = idDe(enviar(post("/api/v1/islas"), "{\"estacionId\":" + Acceso.E01 + "}"));
         String conSurtidor = enviar(post("/api/v1/islas/" + isla + "/surtidores"), "{\"codigo\":\"T-S1\"}")
                 .andReturn().getResponse().getContentAsString();
         surtidor = JsonPath.read(conSurtidor, "$.surtidores[0].id");
@@ -98,9 +99,10 @@ class CorreccionConfiguracionTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigo").value("T-TQ9"))
                 .andExpect(jsonPath("$.capacidadGal").value(6000));
-        enviar(put("/api/v1/islas/" + isla), "{\"codigo\":\"T-I2\",\"nombre\":\"Isla norte\",\"activo\":true}")
+        // El código de una isla numerada no se corrige (V14); su nombre sí.
+        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla norte\",\"activo\":true}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.codigo").value("T-I2"))
+                .andExpect(jsonPath("$.codigo").value("I-07"))
                 .andExpect(jsonPath("$.nombre").value("Isla norte"));
         enviar(put(rutaSurtidor()), "{\"codigo\":\"T-S2\",\"activo\":true}")
                 .andExpect(status().isOk())
@@ -119,8 +121,8 @@ class CorreccionConfiguracionTest {
 
         enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Otro nombre\",\"activo\":true}")
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("La isla T-I1 se registró hace más de 60 minutos: solo se puede desactivar"));
-        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla 1\",\"activo\":false}")
+                .andExpect(jsonPath("$.detail").value("La isla I-07 se registró hace más de 60 minutos: solo se puede desactivar"));
+        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla 7\",\"activo\":false}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false));
         mvc.perform(delete("/api/v1/islas/" + isla).header("Authorization", "Bearer " + admin))
@@ -150,7 +152,7 @@ class CorreccionConfiguracionTest {
     void seEliminaDeAbajoHaciaArriba() throws Exception {
         mvc.perform(delete("/api/v1/islas/" + isla).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("La isla T-I1 tiene surtidores: elimínalos primero"));
+                .andExpect(jsonPath("$.detail").value("La isla I-07 tiene surtidores: elimínalos primero"));
         mvc.perform(delete("/api/v1/tanques/" + tanque).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El tanque T-TQ1 tiene mangueras conectadas: elimínalos primero"));
@@ -186,7 +188,7 @@ class CorreccionConfiguracionTest {
 
     @Test
     void cadaCambioQuedaEnElHistorialConQuienYLosDatos() throws Exception {
-        enviar(put("/api/v1/islas/" + isla), "{\"codigo\":\"T-I2\",\"nombre\":\"Isla 1\",\"activo\":true}");
+        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla norte\",\"activo\":true}");
         mvc.perform(delete(rutaManguera()).header("Authorization", "Bearer " + admin));
 
         mvc.perform(get("/api/v1/historial-configuracion").param("entidad", "ISLA").param("entidadId", "" + isla)
@@ -195,8 +197,8 @@ class CorreccionConfiguracionTest {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].accion").value("MODIFICAR"))
                 .andExpect(jsonPath("$[0].usuario").value("prueba.admin"))
-                .andExpect(jsonPath("$[0].antes.codigo").value("T-I1"))
-                .andExpect(jsonPath("$[0].despues.codigo").value("T-I2"))
+                .andExpect(jsonPath("$[0].antes.nombre").value("Isla 7"))
+                .andExpect(jsonPath("$[0].despues.nombre").value("Isla norte"))
                 .andExpect(jsonPath("$[1].accion").value("CREAR"));
         mvc.perform(get("/api/v1/historial-configuracion").param("entidad", "MANGUERA")
                         .header("Authorization", "Bearer " + admin))
@@ -207,7 +209,7 @@ class CorreccionConfiguracionTest {
 
     @Test
     void unCambioSinDiferenciasNoSeRegistra() throws Exception {
-        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla 1\",\"activo\":true}").andExpect(status().isOk());
+        enviar(put("/api/v1/islas/" + isla), "{\"nombre\":\"Isla 7\",\"activo\":true}").andExpect(status().isOk());
 
         mvc.perform(get("/api/v1/historial-configuracion").param("entidad", "ISLA").param("entidadId", "" + isla)
                         .header("Authorization", "Bearer " + admin))

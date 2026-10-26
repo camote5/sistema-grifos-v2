@@ -15,23 +15,6 @@ public final class TerminalDtos {
     private TerminalDtos() {
     }
 
-    public record TerminalRequest(
-            @NotNull(message = "La estación es obligatoria")
-            Short estacionId,
-
-            /** Isla de la playa donde está el equipo; vacío para una terminal de oficina. */
-            Short islaId,
-
-            @NotBlank(message = "El código es obligatorio")
-            @Size(max = 10, message = "El código admite hasta 10 caracteres")
-            @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")
-            String codigo,
-
-            @NotBlank(message = "El nombre es obligatorio")
-            @Size(max = 50, message = "El nombre admite hasta 50 caracteres")
-            String nombre) {
-    }
-
     public record TerminalActualizacion(
             @NotBlank(message = "El nombre es obligatorio")
             @Size(max = 50, message = "El nombre admite hasta 50 caracteres")
@@ -60,13 +43,14 @@ public final class TerminalDtos {
 
     public record TerminalResponse(Integer id, Short estacionId, String estacionCodigo, Short islaId,
             String islaCodigo, String codigo, String nombre, boolean activada, OffsetDateTime activadaEn,
-            boolean activo, OcupanteResponse ocupante) {
+            boolean activo, OcupanteResponse ocupante, Short numero) {
 
         public static TerminalResponse de(Terminal t, OcupanteResponse ocupante) {
             var isla = t.getIsla();
             return new TerminalResponse(t.getId(), t.getEstacion().getId(), t.getEstacion().getCodigo(),
                     isla == null ? null : isla.getId(), isla == null ? null : isla.getCodigo(), t.getCodigo(),
-                    t.getNombre(), t.estaActivada(), Fechas.enPeru(t.getActivadaEn()), t.estaActiva(), ocupante);
+                    t.getNombre(), t.estaActivada(), Fechas.enPeru(t.getActivadaEn()), t.estaActiva(), ocupante,
+                    t.getNumero());
         }
     }
 

@@ -9,7 +9,7 @@ import pe.edu.tecsup.grifo.isla.Surtidor;
 
 /** Isla con su estructura completa: surtidores y, en cada uno, sus mangueras. */
 public record IslaResponse(Short id, Short estacionId, String estacionCodigo, String codigo, String nombre, boolean activo,
-        List<SurtidorResponse> surtidores, OffsetDateTime creadoEn) {
+        List<SurtidorResponse> surtidores, OffsetDateTime creadoEn, Short numero) {
 
     public record SurtidorResponse(Integer id, String codigo, boolean activo, List<MangueraResponse> mangueras,
             OffsetDateTime creadoEn) {
@@ -37,6 +37,7 @@ public record IslaResponse(Short id, Short estacionId, String estacionCodigo, St
     public static IslaResponse de(Isla isla) {
         return new IslaResponse(isla.getId(), isla.getEstacion().getId(), isla.getEstacion().getCodigo(),
                 isla.getCodigo(), isla.getNombre(), isla.estaActiva(),
-                isla.getSurtidores().stream().map(SurtidorResponse::de).toList(), Fechas.enPeru(isla.getCreadoEn()));
+                isla.getSurtidores().stream().map(SurtidorResponse::de).toList(), Fechas.enPeru(isla.getCreadoEn()),
+                isla.getNumero());
     }
 }

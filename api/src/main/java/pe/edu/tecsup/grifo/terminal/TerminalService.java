@@ -11,7 +11,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
-import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
@@ -27,7 +26,6 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.OcupanteResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalActualizacion;
-import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 
@@ -76,23 +74,16 @@ public class TerminalService {
         return respuesta(obtener(id));
     }
 
-    @Transactional
-    public TerminalResponse crear(TerminalRequest solicitud) {
-        Estacion estacion = estaciones.activa(solicitud.estacionId());
-        String codigo = solicitud.codigo().trim().toUpperCase();
-        if (terminales.existsByEstacionIdAndCodigo(estacion.getId(), codigo)) {
-            throw new DatoDuplicadoException("La estación " + estacion.getCodigo()
-                    + " ya tiene una terminal con el código " + codigo);
-        }
-        Isla isla = islaDe(estacion, solicitud.islaId());
-        return respuesta(terminales.save(new Terminal(estacion, isla, codigo, solicitud.nombre().trim())));
-    }
-
     /** Al desactivar una terminal se cierran las sesiones abiertas en ella. */
     @Transactional
     public TerminalResponse actualizar(Integer id, TerminalActualizacion cambios) {
         Terminal terminal = obtener(id);
-        terminal.actualizar(cambios.nombre().trim(), islaDe(terminal.getEstacion(), cambios.islaId()),
+        Isla isla = islaDe(terminal.getEstacion(), cambios.islaId());
+        if (terminal.getNumero() != null && (isla == null || !isla.getId().equals(terminal.getIsla().getId()))) {
+            throw new ReglaDeNegocioException("La terminal " + terminal.getCodigo() + " es de la isla "
+                    + terminal.getIsla().getCodigo() + " y no cambia de isla");
+        }
+        terminal.actualizar(cambios.nombre().trim(), isla,
                 cambios.activo());
         if (!cambios.activo()) {
             OffsetDateTime ahora = Fechas.ahora();

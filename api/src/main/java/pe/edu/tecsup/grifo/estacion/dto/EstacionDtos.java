@@ -1,5 +1,7 @@
 package pe.edu.tecsup.grifo.estacion.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -31,7 +33,12 @@ public final class EstacionDtos {
 
             @NotBlank(message = "El código de establecimiento SUNAT es obligatorio")
             @Pattern(regexp = "^\\d{4}$", message = "El código de establecimiento SUNAT tiene 4 dígitos")
-            String codigoSunat) {
+            String codigoSunat,
+
+            /** Islas con que nace la estación (V14), cada una con sus dos terminales. Por defecto, 6. */
+            @Min(value = 1, message = "La estación tiene al menos 1 isla")
+            @Max(value = 20, message = "La estación admite hasta 20 islas")
+            Short cantidadIslas) {
     }
 
     public record EstacionActualizacion(

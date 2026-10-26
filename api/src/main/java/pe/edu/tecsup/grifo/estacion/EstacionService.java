@@ -57,6 +57,9 @@ public class EstacionService {
         Estacion estacion = estaciones.save(new Estacion(codigo, solicitud.nombre().trim(),
                 solicitud.direccion().trim(), solicitud.codigoSunat()));
         crearSeries(estacion);
+        // Sus islas numeradas, cada una con sus dos terminales (V14, docs/v2/backend.md 4.1).
+        short islas = solicitud.cantidadIslas() == null ? 6 : solicitud.cantidadIslas();
+        jdbc.queryForList("SELECT asegurar_islas(?::smallint, ?::smallint)", estacion.getId(), islas);
         return EstacionResponse.de(estacion);
     }
 

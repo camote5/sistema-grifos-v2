@@ -23,7 +23,6 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.RechazoRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalActualizacion;
-import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 
 /**
@@ -48,12 +47,6 @@ public class TerminalController {
     @GetMapping("/{id}")
     public TerminalResponse buscar(@PathVariable Integer id) {
         return servicio.buscar(id);
-    }
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public TerminalResponse crear(@Valid @RequestBody TerminalRequest solicitud) {
-        return servicio.crear(solicitud);
     }
 
     @PutMapping("/{id}")
