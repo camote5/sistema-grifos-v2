@@ -15,7 +15,7 @@ from acceso.cliente_api import ErrorApi
 from acceso.decoradores import requiere_rol
 
 from . import cliente_api
-from .forms import ClienteForm, EmpresaForm, EstacionForm, TerminalForm
+from .forms import ClienteForm, EmpresaForm, EstacionForm
 
 
 def _limpio(datos: dict) -> dict:
@@ -117,20 +117,11 @@ def empresa(request: HttpRequest) -> HttpResponse:
 
 @requiere_rol("ADMIN", "DUENO")
 def terminales(request: HttpRequest) -> HttpResponse:
+    """Las terminales numeradas de cada isla (V14). Se activan con la solicitud del equipo, no aquí."""
     estacion_id = request.session.get("estacion_id")
-    islas = [(i["id"], f"Isla {i['codigo']} · {i['nombre']}") for i in cliente_api.islas(request, estacion_id)]
-    formulario = TerminalForm(request.POST or None, islas=islas)
-    codigo = None
     if request.method == "POST" and request.session.get("rol") == "ADMIN":
         accion = request.POST.get("accion")
         try:
-            if accion == "crear" and formulario.is_valid():
-                datos = dict(_limpio(formulario.cleaned_data), estacionId=estacion_id)
-                t = cliente_api.crear_terminal(request, datos)
-                messages.success(request, f"Terminal {t['codigo']} registrada. Genera su código para activarla.")
-                return redirect("configuracion:terminales")
-            if accion == "codigo":
-                codigo = cliente_api.generar_activacion(request, int(request.POST["terminal"]))
             if accion == "estado":
                 t = request.POST
                 cliente_api.editar_terminal(request, int(t["terminal"]), {
@@ -144,9 +135,10 @@ def terminales(request: HttpRequest) -> HttpResponse:
                 return redirect("configuracion:terminales")
         except ErrorApi as error:
             messages.error(request, str(error))
-    return render(request, "configuracion/terminales.html", {
-        "terminales": cliente_api.terminales(request, estacion_id), "formulario": formulario, "codigo": codigo,
-        "seccion": "terminales"})
+    por_isla: dict[str, list] = {}
+    for t in sorted(cliente_api.terminales(request, estacion_id), key=lambda t: (t.get("numero") or 99, t["codigo"])):
+        por_isla.setdefault(t.get("islaCodigo") or "Sin isla", []).append(t)
+    return render(request, "configuracion/terminales.html", {"por_isla": por_isla, "seccion": "terminales"})
 
 
 # ---------- clientes ----------

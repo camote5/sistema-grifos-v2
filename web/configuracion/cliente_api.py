@@ -26,16 +26,8 @@ def terminales(request, estacion_id: int | None) -> list:
     return llamar(request, "GET", "/api/v1/terminales", params={"estacionId": estacion_id} if estacion_id else None)
 
 
-def crear_terminal(request, datos: dict) -> dict:
-    return llamar(request, "POST", "/api/v1/terminales", json=datos)
-
-
 def editar_terminal(request, id_: int, datos: dict) -> dict:
     return llamar(request, "PUT", f"/api/v1/terminales/{id_}", json=datos)
-
-
-def generar_activacion(request, id_: int) -> dict:
-    return llamar(request, "POST", f"/api/v1/terminales/{id_}/activacion")
 
 
 def solicitudes(request, estacion_id: int | None) -> list:

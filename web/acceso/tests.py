@@ -4,7 +4,7 @@ Pruebas del acceso al panel (GRIFO-20, v2). Criterios:
 2. Si el navegador es una terminal activada, su credencial viaja con el inicio de sesión.
 3. Un operador sin terminal no entra; una activación revocada se quita del navegador.
 4. Las páginas protegidas piden sesión y no quedan en caché; al salir se avisa a la API.
-5. El administrador activa el equipo con un código; queda una cookie firmada y HttpOnly.
+5. El equipo se activa con la solicitud que aprueba el administrador (V14); su cookie es firmada y HttpOnly.
 6. En una terminal activada el operador toca su nombre y escribe su PIN; usuario y contraseña
    siguen disponibles con ?modo=clave.
 7. Si su ingreso espera aprobación, el operador ve la pantalla de espera (y nada más) hasta que el
@@ -113,22 +113,10 @@ class TerminalTests(SimpleTestCase):
         self.assertContains(respuesta, "La activación de este equipo ya no es válida")
         self.assertEqual(respuesta.cookies[settings.TERMINAL_COOKIE].value, "")
 
-    def test_el_administrador_activa_el_equipo_con_el_codigo(self):
+    def test_ya_no_existe_activar_este_equipo(self):
+        # El equipo se activa con la solicitud que aprueba el administrador desde su panel (V14).
         con_sesion(self.client, "ADMIN")
-        activacion = {"credencial": CREDENCIAL, "terminal": {"codigo": "P2", "nombre": "Playa 2",
-                                                             "estacionCodigo": "E01", "islaCodigo": "I2"}}
-        api = ApiSimulada({("POST", "/api/v1/terminales/activar"): respuesta_api(200, activacion)})
-        with patch(API, api):
-            respuesta = self.client.post("/acceso/terminal/", {"codigo": "abcd-2345"})
-        self.assertEqual(api.enviado("POST", "/api/v1/terminales/activar"), {"codigo": "abcd-2345"})
-        cookie = respuesta.cookies[settings.TERMINAL_COOKIE]
-        self.assertTrue(cookie["httponly"])
-        self.assertNotIn(CREDENCIAL, cookie.value)  # firmada y codificada (no cifrada); JavaScript no la lee
-        self.assertEqual(self.client.get("/acceso/terminal/").context["terminal"]["codigo"], "P2")
-
-    def test_solo_el_administrador_activa_equipos(self):
-        con_sesion(self.client, "DUENO")
-        self.assertEqual(self.client.get("/acceso/terminal/").status_code, 403)
+        self.assertEqual(self.client.get("/acceso/terminal/").status_code, 404)
 
 
 class PaginasProtegidasTests(SimpleTestCase):

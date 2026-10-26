@@ -10,26 +10,17 @@ class EstacionForm(forms.Form):
                                    help_text="El código de anexo; 0000 es el domicilio fiscal.",
                                    error_messages={"invalid": "Tiene 4 dígitos."})
     activo = forms.BooleanField(label="Activa", required=False, initial=True)
+    cantidadIslas = forms.IntegerField(label="Cantidad de islas", min_value=1, max_value=20, initial=6,
+                                       help_text="Cada isla nace con sus dos terminales numeradas; luego se pueden agregar más.")
 
     def __init__(self, *args, edicion: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         if edicion:
             del self.fields["codigo"]
             del self.fields["codigoSunat"]
+            del self.fields["cantidadIslas"]
         else:
             del self.fields["activo"]
-
-
-class TerminalForm(forms.Form):
-    codigo = forms.RegexField(label="Código", regex=r"^[A-Za-z0-9-]{1,10}$",
-                              error_messages={"invalid": "Letras, números y guion; hasta 10."})
-    nombre = forms.CharField(label="Nombre", max_length=50, help_text="Por ejemplo: Playa isla 1, caja de oficina.")
-    islaId = forms.TypedChoiceField(label="Isla", coerce=int, required=False, empty_value=None,
-                                    help_text="Vacío para una terminal de oficina.")
-
-    def __init__(self, *args, islas=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["islaId"].choices = [("", "— Oficina (sin isla) —")] + list(islas)
 
 
 class ClienteForm(forms.Form):

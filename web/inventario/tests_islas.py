@@ -1,7 +1,7 @@
 """
 Pruebas de GRIFO-34: configuración de islas y surtidores desde el panel. Criterios de aceptación:
-1. Puedo registrar islas y asignarles surtidores (y mangueras con su tanque).
-2. No puedo repetir el código de una isla: el 409 de la API se muestra en el campo.
+1. Puedo agregar la isla siguiente (numerada, V14) y asignarle surtidores (y mangueras con su tanque).
+2. El número y el código de la isla los pone el sistema; no se escriben.
 3. Los cambios se guardan a través de la API.
 
 La API se simula: cada prueba indica qué responde y luego revisa qué se le envió.
@@ -18,7 +18,7 @@ API = "acceso.cliente_api.requests.request"
 TANQUES = [(7, "TQ-01 · Gasohol 90")]
 
 ARBOL = [{
-    "id": 1, "codigo": "I-01", "nombre": "Isla 1", "activo": True,
+    "id": 1, "codigo": "I-01", "nombre": "Isla 1", "activo": True, "numero": 1,
     "surtidores": [{
         "id": 10, "codigo": "S-01", "activo": True,
         "mangueras": [{"id": 100, "numero": 1, "activo": True, "tanqueId": 7, "tanqueCodigo": "TQ-01",
@@ -44,7 +44,7 @@ class ArbolDeIslasTests(SimpleTestCase):
         self.assertEqual(respuesta.status_code, 200)
         for texto in ("I-01 · Isla 1", "Surtidor S-01", "Gasohol 90", "TQ-01"):
             self.assertContains(respuesta, texto)
-        self.assertNotContains(respuesta, "Registrar isla")
+        self.assertNotContains(respuesta, "Agregar isla")
         self.assertNotContains(respuesta, "Desactivar")
         self.assertContains(respuesta, "Solo el administrador puede hacer cambios.")
 
@@ -52,7 +52,7 @@ class ArbolDeIslasTests(SimpleTestCase):
         con_sesion(self.client, "ADMIN")
         with patch(API, ApiSimulada()):
             respuesta = self.client.get("/inventario/islas/")
-        for texto in ("Registrar isla", "Agregar surtidor", "Agregar manguera", "Desactivar", "TQ-01 · Gasohol 90"):
+        for texto in ("Agregar isla", "Agregar surtidor", "Agregar manguera", "Desactivar", "TQ-01 · Gasohol 90"):
             self.assertContains(respuesta, texto)
 
     def test_sin_sesion_redirige_al_acceso(self, _):
@@ -79,34 +79,20 @@ class RegistroDeIslasTests(SimpleTestCase):
     def setUp(self):
         con_sesion(self.client, "ADMIN")
 
-    def test_el_admin_registra_una_isla_por_la_api(self, _):
-        api = ApiSimulada({("POST", "/api/v1/islas"): respuesta_api(201, {"id": 2, "codigo": "I-02"})})
+    def test_agregar_isla_pide_la_siguiente_a_la_api(self, _):
+        isla = {"id": 2, "codigo": "I-02", "nombre": "Isla 2", "numero": 2}
+        api = ApiSimulada({("POST", "/api/v1/islas"): respuesta_api(201, isla)})
         with patch(API, api):
-            respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "i-02", "nombre": "Isla 2"})
+            respuesta = self.client.post("/inventario/islas/nueva/")
         self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
-        # La isla se registra en la estación elegida en el panel (v2).
-        self.assertEqual(api.enviado("POST", "/api/v1/islas"), {"estacionId": 1, "codigo": "i-02", "nombre": "Isla 2"})
+        # La isla se agrega en la estación elegida en el panel (v2); número y código los pone la API.
+        self.assertEqual(api.enviado("POST", "/api/v1/islas"), {"estacionId": 1})
+        with patch(API, ApiSimulada()):
+            self.assertContains(self.client.get("/inventario/islas/"), "Isla I-02 agregada con las terminales 3 y 4.")
 
-    def test_un_codigo_repetido_se_muestra_en_el_campo(self, _):
-        problema = {"title": "Dato duplicado", "status": 409, "detail": "Ya existe una isla con el código I-01"}
-        with patch(API, ApiSimulada({("POST", "/api/v1/islas"): respuesta_api(409, problema)})):
-            respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "I-01", "nombre": "Otra"})
-        self.assertEqual(respuesta.status_code, 400)
-        self.assertEqual(respuesta.context["form_isla"].errors["codigo"], ["Ya existe una isla con el código I-01"])
-        self.assertContains(respuesta, "Ya existe una isla con el código I-01", status_code=400)
-
-    def test_los_errores_de_validacion_de_la_api_van_a_su_campo(self, _):
-        problema = {"title": "Datos inválidos", "status": 400, "errores": {"nombre": "El nombre es obligatorio"}}
-        with patch(API, ApiSimulada({("POST", "/api/v1/islas"): respuesta_api(400, problema)})):
-            respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "I-09", "nombre": "x"})
-        self.assertEqual(respuesta.context["form_isla"].errors["nombre"], ["El nombre es obligatorio"])
-
-    def test_un_codigo_con_espacios_no_llega_a_la_api(self, _):
-        api = ApiSimulada()
-        with patch(API, api):
-            respuesta = self.client.post("/inventario/islas/nueva/", {"codigo": "I 01", "nombre": "Isla"})
-        self.assertEqual(respuesta.status_code, 400)
-        self.assertEqual(api.enviado("POST", "/api/v1/islas"), "no se llamó")
+    def test_el_boton_ofrece_la_isla_siguiente(self, _):
+        with patch(API, ApiSimulada()):
+            self.assertContains(self.client.get("/inventario/islas/"), "Agregar isla 2")
 
     def test_el_admin_desactiva_una_isla(self, _):
         api = ApiSimulada({("PUT", "/api/v1/islas/1"): respuesta_api(200, {"id": 1, "codigo": "I-01"})})

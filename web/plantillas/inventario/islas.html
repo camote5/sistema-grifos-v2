@@ -8,11 +8,10 @@
 
 {% if es_admin %}
 <div class="tarjeta">
-  <h2>Nueva isla</h2>
-  <form method="post" action="{% url 'inventario:crear_isla' %}" novalidate>
+  <form method="post" action="{% url 'inventario:crear_isla' %}" class="acciones">
     {% csrf_token %}
-    <div class="rejilla">{% include "inventario/_campos.html" with formulario=form_isla %}</div>
-    <button class="boton" type="submit">Registrar isla</button>
+    <p class="suave" style="margin:0;flex:1">Las islas se numeran en orden; cada una nace con sus dos terminales. Agrega una solo si la estación se amplió.</p>
+    <button class="boton" type="submit">Agregar isla {{ isla_siguiente }}</button>
   </form>
 </div>
 {% endif %}

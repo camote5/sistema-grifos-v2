@@ -90,10 +90,6 @@ def cerrar_sesion(request: HttpRequest) -> None:
     llamar(request, "POST", "/api/v1/auth/salir")
 
 
-def activar_terminal(request: HttpRequest, codigo: str) -> dict:
-    return llamar(request, "POST", "/api/v1/terminales/activar", json={"codigo": codigo})
-
-
 def cambiar_clave(request: HttpRequest, actual: str, nueva: str) -> None:
     llamar(request, "POST", "/api/v1/auth/clave", json={"actual": actual, "nueva": nueva})
 

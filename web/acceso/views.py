@@ -23,7 +23,7 @@ from django.views.decorators.http import require_POST
 from . import cliente_api, terminal_local
 from .cliente_api import ApiNoDisponible, ErrorApi
 from .decoradores import requiere_rol, requiere_sesion
-from .forms import ActivarTerminalForm, CambiarClaveForm, IngresoPinForm, InicioSesionForm
+from .forms import CambiarClaveForm, IngresoPinForm, InicioSesionForm
 
 ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
 
@@ -215,29 +215,6 @@ def cerrar_sesion(request: HttpRequest) -> HttpResponse:
     messages.success(request, "Cerraste sesión.")
     return redirect("acceso:iniciar_sesion")
 
-
-@requiere_rol("ADMIN")
-def activar_terminal(request: HttpRequest) -> HttpResponse:
-    """El administrador activa este navegador como terminal con el código que generó."""
-    formulario = ActivarTerminalForm(request.POST or None)
-    if request.method == "POST" and request.POST.get("accion") == "desvincular":
-        respuesta = redirect("acceso:activar_terminal")
-        terminal_local.borrar(respuesta)
-        messages.success(request, "Este equipo ya no es una terminal.")
-        return respuesta
-    if request.method == "POST" and formulario.is_valid():
-        try:
-            activacion = cliente_api.activar_terminal(request, formulario.cleaned_data["codigo"])
-        except ErrorApi as error:
-            formulario.add_error("codigo", str(error))
-        else:
-            respuesta = redirect("acceso:activar_terminal")
-            terminal_local.guardar(respuesta, activacion)
-            messages.success(request, f"Este equipo quedó activado como la terminal "
-                                      f"{activacion['terminal']['codigo']}. Cierra sesión para que entre el operador.")
-            return respuesta
-    return render(request, "acceso/terminal.html",
-                  {"formulario": formulario, "terminal": terminal_local.leer(request)})
 
 
 @requiere_sesion

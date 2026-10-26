@@ -27,19 +27,28 @@ class ConfiguracionTests(SimpleTestCase):
         self.client.post("/configuracion/estacion-elegida/", {"estacion": "99", "siguiente": "/panel/"})
         self.assertEqual(self.client.session["estacion_id"], 2)
 
-    def test_la_terminal_se_registra_en_la_estacion_elegida_y_se_genera_su_codigo(self):
+    def test_terminales_se_listan_por_isla_sin_formulario_de_alta(self):
         con_sesion(self.client, "ADMIN")
-        api = ApiSimulada({("GET", "/api/v1/islas"): respuesta_api(200, [{"id": 1, "codigo": "I1", "nombre": "Isla 1"}]),
-                           ("POST", "/api/v1/terminales"): respuesta_api(201, {"codigo": "P1"}),
-                           ("POST", "/api/v1/terminales/7/activacion"): respuesta_api(201, {
-                               "terminalId": 7, "codigo": "ABCD-2345", "venceEn": "2026-10-20T10:15:00-05:00"})})
+        terminales = [{"id": 7, "codigo": "01", "numero": 1, "nombre": "Isla 1 · Terminal A", "islaId": 1,
+                       "islaCodigo": "I-01", "activada": True, "activo": True, "ocupante": None},
+                      {"id": 8, "codigo": "02", "numero": 2, "nombre": "Isla 1 · Terminal B", "islaId": 1,
+                       "islaCodigo": "I-01", "activada": False, "activo": True, "ocupante": None}]
+        with patch(API, ApiSimulada({("GET", "/api/v1/terminales"): respuesta_api(200, terminales)})):
+            respuesta = self.client.get("/configuracion/terminales/")
+        for texto in ("Isla I-01", "<strong>01</strong> · Isla 1 · Terminal A", "<strong>02</strong> · Isla 1 · Terminal B",
+                      "Sin activar"):
+            self.assertContains(respuesta, texto)
+        for texto in ('value="crear"', 'value="codigo"', "Generar código", "Nuevo código", "Activar este equipo"):
+            self.assertNotContains(respuesta, texto)
+
+    def test_la_estacion_nueva_envia_su_cantidad_de_islas(self):
+        con_sesion(self.client, "ADMIN")
+        api = ApiSimulada({("POST", "/api/v1/estaciones"): respuesta_api(201, {"id": 3, "codigo": "E03"})})
         with patch(API, api):
-            self.client.post("/configuracion/terminales/", {"accion": "crear", "codigo": "P1", "nombre": "Playa 1",
-                                                            "islaId": "1"})
-            respuesta = self.client.post("/configuracion/terminales/", {"accion": "codigo", "terminal": "7"})
-        self.assertEqual(api.enviado("POST", "/api/v1/terminales"),
-                         {"codigo": "P1", "nombre": "Playa 1", "islaId": 1, "estacionId": 1})
-        self.assertContains(respuesta, "ABCD-2345")
+            self.client.post("/configuracion/estaciones/nueva/", {"codigo": "E03", "nombre": "Norte", "direccion": "Av. 3",
+                                                                  "codigoSunat": "0003", "activo": "on",
+                                                                  "cantidadIslas": "4"})
+        self.assertEqual(api.enviado("POST", "/api/v1/estaciones")["cantidadIslas"], 4)
 
     def test_el_dueno_bloquea_una_estacion_con_motivo(self):
         con_sesion(self.client, "DUENO")

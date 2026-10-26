@@ -16,9 +16,9 @@ def listar_islas(request: HttpRequest) -> list[dict]:
     return llamar(request, "GET", "/api/v1/islas", params={"estacionId": estacion} if estacion else None)
 
 
-def crear_isla(request: HttpRequest, codigo: str, nombre: str) -> dict:
-    return llamar(request, "POST", "/api/v1/islas",
-                  json={"estacionId": _estacion(request), "codigo": codigo, "nombre": nombre})
+def agregar_isla(request: HttpRequest) -> dict:
+    """La isla siguiente de la estación, con sus dos terminales; número y código los pone la API (V14)."""
+    return llamar(request, "POST", "/api/v1/islas", json={"estacionId": _estacion(request)})
 
 
 def actualizar_isla(request: HttpRequest, isla_id: int, nombre: str, activo: bool, codigo: str | None = None) -> dict:
