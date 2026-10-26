@@ -64,6 +64,17 @@ def iniciar_sesion(username: str, password: str, terminal: str | None = None) ->
     return llamar(None, "POST", "/api/v1/auth/login", json=cuerpo)
 
 
+def operadores_de_terminal(terminal: str) -> list:
+    """POST /api/v1/auth/terminal/operadores: los operadores con PIN, [{usuarioId, nombre}]."""
+    return llamar(None, "POST", "/api/v1/auth/terminal/operadores", json={"terminal": terminal})
+
+
+def iniciar_sesion_pin(usuario_id: int, pin: str, terminal: str) -> dict:
+    """POST /api/v1/auth/login-pin. Responde lo mismo que iniciar_sesion con terminal."""
+    return llamar(None, "POST", "/api/v1/auth/login-pin",
+                  json={"terminal": terminal, "usuarioId": usuario_id, "pin": pin})
+
+
 def cerrar_sesion(request: HttpRequest) -> None:
     """POST /api/v1/auth/salir: la API registra la salida de la terminal."""
     llamar(request, "POST", "/api/v1/auth/salir")

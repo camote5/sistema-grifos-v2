@@ -5,6 +5,8 @@ Pruebas del acceso al panel (GRIFO-20, v2). Criterios:
 3. Un operador sin terminal no entra; una activación revocada se quita del navegador.
 4. Las páginas protegidas piden sesión y no quedan en caché; al salir se avisa a la API.
 5. El administrador activa el equipo con un código; queda una cookie firmada y HttpOnly.
+6. En una terminal activada el operador toca su nombre y escribe su PIN; usuario y contraseña
+   siguen disponibles con ?modo=clave.
 
 La API se simula con unittest.mock: las pruebas no la necesitan corriendo.
 """
@@ -31,7 +33,7 @@ def con_terminal_activada(client) -> None:
 
 def entrar(client, api, username="rosa", password="clave-segura-123"):
     with patch(API, api):
-        return client.post("/acceso/", {"username": username, "password": password})
+        return client.post("/acceso/", {"username": username, "password": password, "modo": "clave"})
 
 
 class InicioDeSesionTests(SimpleTestCase):
@@ -90,7 +92,7 @@ class TerminalTests(SimpleTestCase):
 
     def test_desde_una_terminal_activada_el_operador_entra_y_va_a_vender(self):
         con_terminal_activada(self.client)
-        self.assertContains(self.client.get("/acceso/"), "Terminal P1")
+        self.assertContains(self.client.get("/acceso/?modo=clave"), "Terminal P1")
         api = ApiSimulada({("POST", "/api/v1/auth/login"): login_correcto("OPERADOR", "rosa", TERMINAL)})
         entrar(self.client, api)
         self.assertEqual(api.enviado("POST", "/api/v1/auth/login")["terminal"], CREDENCIAL)
@@ -180,3 +182,68 @@ class CierreDeSesionTests(SimpleTestCase):
                                                             "repetir": "nueva-clave-1"})
         self.assertRedirects(respuesta, "/", fetch_redirect_response=False)
         self.assertEqual(api.enviado("POST", "/api/v1/auth/clave"), {"actual": "vieja-123", "nueva": "nueva-clave-1"})
+
+
+OPERADORES = [{"usuarioId": 4, "nombre": "Rosa Quispe"}, {"usuarioId": 5, "nombre": "Luis Pari"}]
+
+
+class IngresoConPinTests(SimpleTestCase):
+
+    def setUp(self):
+        con_terminal_activada(self.client)
+
+    def pantalla(self, api):
+        with patch(API, api):
+            return self.client.get("/acceso/")
+
+    def marcar(self, api, usuario="4", pin="2580"):
+        with patch(API, api):
+            return self.client.post("/acceso/", {"usuario": usuario, "pin": pin})
+
+    def test_la_terminal_muestra_a_los_operadores_con_su_credencial(self):
+        api = ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, OPERADORES)})
+        respuesta = self.pantalla(api)
+        for texto in ("Terminal P1", "Rosa Quispe", "Luis Pari", 'name="pin"', "Entrar con usuario y contraseña"):
+            self.assertContains(respuesta, texto)
+        self.assertNotContains(respuesta, 'name="password"')
+        self.assertEqual(api.enviado("POST", "/api/v1/auth/terminal/operadores"), {"terminal": CREDENCIAL})
+
+    def test_con_el_pin_correcto_el_operador_entra_y_va_a_vender(self):
+        api = ApiSimulada({("POST", "/api/v1/auth/login-pin"): login_correcto("OPERADOR", "rosa", TERMINAL)})
+        respuesta = self.marcar(api)
+        self.assertEqual(api.enviado("POST", "/api/v1/auth/login-pin"),
+                         {"terminal": CREDENCIAL, "usuarioId": 4, "pin": "2580"})
+        self.assertRedirects(respuesta, "/", fetch_redirect_response=False)
+        self.assertEqual(self.client.session["rol"], "OPERADOR")
+        self.assertEqual(self.client.session["terminal"]["codigo"], "P1")
+
+    def test_un_pin_incorrecto_muestra_cuantos_intentos_quedan_y_recuerda_al_operador(self):
+        problema = {"status": 401, "detail": "PIN incorrecto. Te quedan 4 intentos"}
+        api = ApiSimulada({("POST", "/api/v1/auth/login-pin"): respuesta_api(401, problema),
+                           ("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, OPERADORES)})
+        respuesta = self.marcar(api)
+        self.assertContains(respuesta, "PIN incorrecto. Te quedan 4 intentos")
+        self.assertContains(respuesta, 'value="4" required checked')
+        self.assertNotIn("token", self.client.session)
+
+    def test_un_pin_mal_escrito_no_llama_a_la_api(self):
+        api = ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, OPERADORES)})
+        respuesta = self.marcar(api, pin="12a")
+        self.assertContains(respuesta, "Toca tu nombre y escribe tu PIN de 4 a 6 dígitos.")
+        self.assertEqual(api.enviado("POST", "/api/v1/auth/login-pin"), "no se llamó")
+
+    def test_sin_operadores_con_pin_explica_como_asignarlo(self):
+        respuesta = self.pantalla(ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, [])}))
+        self.assertContains(respuesta, "Aún no hay operadores con PIN")
+
+    def test_una_activacion_revocada_se_quita_del_navegador(self):
+        problema = {"status": 403, "detail": "Este equipo no es una terminal activa; pide al administrador que lo active"}
+        respuesta = self.pantalla(ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(403, problema)}))
+        self.assertRedirects(respuesta, "/acceso/", fetch_redirect_response=False)
+        self.assertEqual(respuesta.cookies[settings.TERMINAL_COOKIE].value, "")
+
+    def test_con_modo_clave_sigue_el_usuario_y_la_contrasena(self):
+        respuesta = self.client.get("/acceso/?modo=clave")
+        self.assertContains(respuesta, 'name="password"')
+        self.assertContains(respuesta, 'name="modo" value="clave"')
+        self.assertContains(respuesta, "Entrar con PIN")

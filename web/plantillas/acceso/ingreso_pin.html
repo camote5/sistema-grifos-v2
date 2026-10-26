@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Ingreso a la terminal{% endblock %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso ancha">
+    {% include "comun/marca.html" with subtitulo="Terminal de ventas" %}
+    {% include "comun/mensajes.html" %}
+    <div class="terminal-detectada">
+      <span class="punto"></span>
+      Terminal {{ terminal.codigo }} · {{ terminal.nombre }}{% if terminal.isla %} · isla {{ terminal.isla }}{% endif %}
+    </div>
+    {% if error %}<div class="mensaje error" role="alert">{{ error }}</div>{% endif %}
+    {% if operadores %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="siguiente" value="{{ siguiente }}">
+      <p class="ayuda">1. Toca tu nombre</p>
+      <div class="operadores">
+        {% for o in operadores %}
+        <label class="operador">
+          <input type="radio" name="usuario" value="{{ o.usuarioId }}" required{% if o.usuarioId == elegido %} checked{% endif %}>
+          <span><b aria-hidden="true">{{ o.nombre|slice:":1"|upper }}</b>{{ o.nombre }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="campo">
+        <label for="id_pin">2. Escribe tu PIN</label>
+        <input id="id_pin" class="pin" type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}"
+               minlength="4" maxlength="6" autocomplete="off" required>
+      </div>
+      <div class="teclado pin-teclado" aria-label="Teclado del PIN">
+        {% for t in "123456789" %}<button class="tecla" type="button" data-tecla="{{ t }}">{{ t }}</button>{% endfor %}
+        <button class="tecla" type="button" data-tecla="borrar" aria-label="Borrar todo">C</button>
+        <button class="tecla" type="button" data-tecla="0">0</button>
+        <button class="tecla" type="button" data-tecla="atras" aria-label="Borrar un dígito">⌫</button>
+      </div>
+      <button class="boton ancho" type="submit">Ingresar</button>
+    </form>
+    {% else %}
+    <p>Aún no hay operadores con PIN. El administrador lo asigna en <b>Personal</b>, en la cuenta de cada operador.</p>
+    {% endif %}
+    <p class="ayuda" style="margin-bottom:0">
+      <a href="{% url 'acceso:iniciar_sesion' %}?modo=clave{% if siguiente %}&amp;siguiente={{ siguiente|urlencode }}{% endif %}">Entrar con usuario y contraseña</a>
+    </p>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/pin.js' %}"></script>{% endblock %}

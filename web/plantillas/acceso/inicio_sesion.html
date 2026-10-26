@@ -14,6 +14,7 @@
     <form method="post" novalidate>
       {% csrf_token %}
       <input type="hidden" name="siguiente" value="{{ siguiente }}">
+      {% if terminal %}<input type="hidden" name="modo" value="clave">{% endif %}
       {% if formulario.non_field_errors %}
       <div class="mensaje error" role="alert">{{ formulario.non_field_errors.0 }}</div>
       {% endif %}
@@ -29,7 +30,9 @@
       </div>
       <button class="boton ancho" type="submit">Ingresar</button>
     </form>
-    {% if not terminal %}
+    {% if terminal %}
+    <p class="ayuda" style="margin-bottom:0"><a href="{% url 'acceso:iniciar_sesion' %}">Entrar con PIN</a></p>
+    {% else %}
     <p class="ayuda" style="margin-bottom:0">Los operadores entran desde una terminal de playa activada.</p>
     {% endif %}
   </div>

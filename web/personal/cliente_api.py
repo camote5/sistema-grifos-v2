@@ -36,3 +36,7 @@ def editar_usuario(request, id_: int, datos: dict) -> dict:
 
 def restablecer_clave(request, id_: int, password: str) -> None:
     llamar(request, "POST", f"/api/v1/usuarios/{id_}/clave", json={"password": password})
+
+
+def asignar_pin(request, id_: int, pin: str) -> None:
+    llamar(request, "POST", f"/api/v1/usuarios/{id_}/pin", json={"pin": pin})

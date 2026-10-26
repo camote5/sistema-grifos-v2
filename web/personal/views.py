@@ -10,7 +10,7 @@ from acceso.cliente_api import ErrorApi
 from acceso.decoradores import requiere_rol
 
 from . import cliente_api
-from .forms import ClaveForm, TrabajadorForm, UsuarioForm
+from .forms import ClaveForm, PinForm, TrabajadorForm, UsuarioForm
 
 
 def _pasar_errores(formulario, error: ErrorApi) -> None:
@@ -77,7 +77,8 @@ def usuario(request: HttpRequest, id_: int | None = None) -> HttpResponse:
     return render(request, "personal/formulario.html", {
         "formulario": formulario, "seccion": "personal",
         "titulo": f"Cuenta {actual['username']}" if actual else "Nueva cuenta de acceso",
-        "clave": ClaveForm() if actual else None, "usuario": actual})
+        "clave": ClaveForm() if actual else None, "usuario": actual,
+        "pin": PinForm() if actual and actual["rol"] == "OPERADOR" else None})
 
 
 @requiere_rol("ADMIN")
@@ -92,4 +93,19 @@ def restablecer_clave(request: HttpRequest, id_: int) -> HttpResponse:
             messages.success(request, "Contraseña restablecida. Entrégasela a la persona para que la cambie.")
     else:
         messages.error(request, "La contraseña debe tener entre 8 y 72 caracteres.")
+    return redirect("personal:usuario", id_=id_)
+
+
+@requiere_rol("ADMIN")
+def asignar_pin(request: HttpRequest, id_: int) -> HttpResponse:
+    formulario = PinForm(request.POST)
+    if formulario.is_valid():
+        try:
+            cliente_api.asignar_pin(request, id_, formulario.cleaned_data["pin"])
+        except ErrorApi as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "PIN asignado. El operador ya puede entrar a la terminal tocando su nombre.")
+    else:
+        messages.error(request, "El PIN tiene de 4 a 6 dígitos.")
     return redirect("personal:usuario", id_=id_)

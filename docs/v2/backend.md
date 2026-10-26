@@ -11,7 +11,7 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 | Empresa | **Una sola empresa (un RUC)** con varias estaciones. Cada estación es un establecimiento ante SUNAT |
 | Servidor | **En la nube**, central. Todas las estaciones y la app del dueño se conectan a él |
 | Playa | 1–2 **terminales web** por isla, operadas por 1–2 personas. Ahí se despacha y se cobra |
-| Inicio de sesión | Usuario y contraseña. El operador solo entra desde una terminal registrada |
+| Inicio de sesión | Usuario y contraseña. El operador solo entra desde una terminal registrada, donde toca su nombre y escribe su PIN |
 | Caja | **Se cuadra por operador**. Lo cierra el administrador |
 | Trazabilidad | El sistema muestra en qué terminal trabajó cada operador (dónde inició sesión) |
 | Productos | Solo combustible por ahora (sin tienda) |
@@ -77,10 +77,19 @@ documento_verificado ─── DNI y RUC ya verificados con RENIEC y SUNAT (cach
    terminal** (secreta, solo se muestra una vez) y el panel la guarda en una cookie HttpOnly.
 
 ### 4.2 Inicio de sesión del operador
-1. El panel envía usuario, contraseña y la credencial de la terminal.
+1. El panel envía usuario, contraseña y la credencial de la terminal. **O con PIN**: en una terminal
+   activada, la pantalla de ingreso lista a los operadores activos con PIN
+   (`POST /auth/terminal/operadores`, con la credencial en el cuerpo); el operador toca su nombre
+   y escribe su PIN de 4 a 6 dígitos (`POST /auth/login-pin`). Usuario y contraseña siguen
+   disponibles en la misma pantalla.
 2. La API valida todo, abre una `sesion_terminal` y emite el token con `tid` (terminal) y
    `sid` (sesión). Si el operador tenía otra sesión abierta, se cierra (`REEMPLAZADA`).
 3. Sin terminal registrada, un OPERADOR no puede entrar. ADMIN y DUENO sí.
+   - El PIN solo sirve en una terminal activa y solo para un OPERADOR. El administrador lo asigna
+     (`POST /usuarios/{id}/pin`); se guarda su hash BCrypt y no se aceptan PIN obvios (todos los
+     dígitos iguales o seguidos, como 1111 o 1234).
+   - Tras 5 intentos fallidos seguidos, el PIN se bloquea 15 minutos (la API dice cuántos intentos
+     quedan). La contraseña sigue sirviendo, y un PIN nuevo quita el bloqueo.
 4. Al cerrar sesión se registra el fin. El token de una sesión cerrada ya no sirve para vender.
 
 ### 4.3 Venta (guardar primero, emitir después)
@@ -253,8 +262,8 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
-| Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11) |

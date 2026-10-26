@@ -1,7 +1,7 @@
 """
 Pruebas de Personal. Criterios: el administrador registra trabajadores y crea la cuenta del
 operador vinculada a su trabajador; los errores de la API van a su campo; el dueño solo consulta
-los trabajadores.
+los trabajadores. El administrador asigna el PIN de la terminal solo en las cuentas de operador.
 """
 from unittest.mock import patch
 
@@ -56,3 +56,32 @@ class PersonalTests(SimpleTestCase):
         self.assertNotContains(respuesta, "Cuentas de acceso")
         self.assertEqual(api.parametros("GET", "/api/v1/usuarios"), "no se llamó")
         self.assertEqual(self.client.get("/personal/trabajadores/nuevo/").status_code, 403)
+
+    def test_el_administrador_asigna_el_pin_del_operador(self):
+        con_sesion(self.client, "ADMIN")
+        cuenta = {"id": 9, "username": "rosa.q", "email": None, "rol": "OPERADOR", "activo": True,
+                  "trabajadorId": 4, "tienePin": False}
+        api = ApiSimulada({("GET", "/api/v1/usuarios/9"): respuesta_api(200, cuenta),
+                           ("GET", "/api/v1/trabajadores"): respuesta_api(200, [TRABAJADOR]),
+                           ("POST", "/api/v1/usuarios/9/pin"): respuesta_api(204)})
+        with patch(API, api):
+            self.assertContains(self.client.get("/personal/cuentas/9/"), "PIN de la terminal")
+            respuesta = self.client.post("/personal/cuentas/9/pin/", {"pin": "2580"})
+        self.assertRedirects(respuesta, "/personal/cuentas/9/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("POST", "/api/v1/usuarios/9/pin"), {"pin": "2580"})
+
+    def test_un_pin_mal_escrito_no_llama_a_la_api(self):
+        con_sesion(self.client, "ADMIN")
+        api = ApiSimulada()
+        with patch(API, api):
+            self.client.post("/personal/cuentas/9/pin/", {"pin": "12"})
+        self.assertEqual(api.enviado("POST", "/api/v1/usuarios/9/pin"), "no se llamó")
+
+    def test_solo_las_cuentas_de_operador_tienen_pin(self):
+        con_sesion(self.client, "ADMIN")
+        cuenta = {"id": 3, "username": "anders", "email": None, "rol": "DUENO", "activo": True,
+                  "trabajadorId": None, "tienePin": False}
+        api = ApiSimulada({("GET", "/api/v1/usuarios/3"): respuesta_api(200, cuenta),
+                           ("GET", "/api/v1/trabajadores"): respuesta_api(200, [TRABAJADOR])})
+        with patch(API, api):
+            self.assertNotContains(self.client.get("/personal/cuentas/3/"), "PIN de la terminal")

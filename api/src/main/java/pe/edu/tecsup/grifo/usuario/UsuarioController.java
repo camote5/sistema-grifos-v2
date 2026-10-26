@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.ClaveRequest;
+import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.PinRequest;
 import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioActualizacion;
 import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioDetalle;
 import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioRequest;
@@ -58,5 +59,11 @@ public class UsuarioController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void restablecerClave(@PathVariable Integer id, @Valid @RequestBody ClaveRequest solicitud) {
         servicio.restablecerClave(id, solicitud.password());
+    }
+
+    @PostMapping("/{id}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void asignarPin(@PathVariable Integer id, @Valid @RequestBody PinRequest solicitud) {
+        servicio.asignarPin(id, solicitud.pin());
     }
 }
