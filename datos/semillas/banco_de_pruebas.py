@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""
+Banco de datos de prueba de la v2. Carga datos ficticios A TRAVÉS DE LA API, así pasan por las
+mismas reglas que el uso real (hashes, validaciones, historial) y prueba el flujo nuevo de
+ingreso a terminal: PIN, solicitud pendiente, aprobación o rechazo del administrador y renovación
+del token (docs/v2/backend.md, 4.2). Solo usa la biblioteca estándar de Python.
+
+Qué carga (y qué reutiliza si ya existe, buscando por código, DNI, usuario o RUC):
+  - Catálogo: GLP, Regular y Premium (gal) y GNV (m³), con un tanque cada uno. Los tanques que
+    crea los llena al 80 % con una recepción.
+  - Una isla de pruebas (I-PR) con las mangueras que falten para que cada combustible se venda.
+  - Personal: 5 trabajadores y sus cuentas de operador; 4 con PIN y 1 solo con contraseña.
+  - 2 clientes de crédito y la terminal PRUEBAS, activada por este script.
+  - Ventas en la terminal PRUEBAS de 3 operadores (montos y galones, boletas, facturas, crédito,
+    efectivo, tarjeta y billetera). Dos entregan su caja y el administrador la cierra (una con
+    faltante); la tercera queda abierta.
+  - Solicitudes de ingreso: aprobadas (las de los que vendieron), una rechazada con motivo y una
+    que queda PENDIENTE para mostrarla en «Solicitudes de ingreso».
+
+Credenciales: no hay ninguna en este archivo. La clave del administrador se pide al ejecutar
+(o GRIFO_SEMILLA_ADMIN_CLAVE). Los PIN y la contraseña de los operadores se generan al azar en
+cada ejecución, salvo que se definan GRIFO_SEMILLA_CLAVE_OPERADORES y GRIFO_SEMILLA_PINES
+(4 PIN separados por comas); se muestran al final y se guardan en el archivo --salida (permiso 600,
+fuera del repositorio).
+
+Uso:
+  python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario admin
+  python3 datos/semillas/banco_de_pruebas.py --api http://127.0.0.1:8088 --usuario testmanuel --ventas 6
+"""
+import argparse
+import getpass
+import json
+import os
+import random
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+CENTIMO = Decimal("0.01")
+
+PRODUCTOS = [  # código, nombre, unidad, precio
+    ("001", "GLP", "GAL", Decimal("7.00")),
+    ("002", "Regular", "GAL", Decimal("20.90")),
+    ("003", "Premium", "GAL", Decimal("24.00")),
+    ("004", "GNV", "M3", Decimal("2.00")),
+]
+CAPACIDAD = {"GAL": Decimal("10000"), "M3": Decimal("1000")}
+
+# DNI de 8 dígitos que empiezan en 7199: fáciles de reconocer como datos de prueba.
+PERSONAL = [  # dni, nombres, apellidos, usuario, ¿con PIN?
+    ("71990001", "Rosa", "Quispe Mamani", "rosa.quispe", True),
+    ("71990002", "Luis", "Pari Condori", "luis.pari", True),
+    ("71990003", "Carmen", "Flores Ríos", "carmen.flores", True),
+    ("71990004", "Jorge", "Huamán Soto", "jorge.huaman", True),
+    ("71990005", "Ana", "Torres Vega", "ana.torres", False),
+]
+CLIENTES = [  # RUC ficticio con dígito verificador válido, razón social, límite de crédito
+    ("20601234565", "Transportes Andinos de Prueba S.A.C.", Decimal("5000.00")),
+    ("20607654329", "Agrícola del Sur de Prueba E.I.R.L.", Decimal("2500.00")),
+]
+TERMINAL = "PRUEBAS"
+ISLA = "I-PR"
+
+
+class ErrorApi(Exception):
+    def __init__(self, estado: int, detalle: str):
+        super().__init__(f"{estado}: {detalle}")
+        self.estado = estado
+        self.detalle = detalle
+
+
+def a_json(cuerpo) -> bytes:
+    """Los Decimal salen como números exactos (7.00), no como texto ni como float."""
+    texto = json.dumps(cuerpo, default=lambda v: f"@@{v}@@" if isinstance(v, Decimal) else str(v))
+    return re.sub(r'"@@(-?[0-9.E+-]+)@@"', r"\1", texto).encode()
+
+
+class Api:
+    def __init__(self, base: str):
+        self.base = base.rstrip("/")
+
+    def llamar(self, metodo: str, ruta: str, cuerpo=None, token: str | None = None):
+        for intento in range(5):
+            peticion = urllib.request.Request(f"{self.base}{ruta}", method=metodo,
+                                              data=a_json(cuerpo) if cuerpo is not None else None)
+            peticion.add_header("Content-Type", "application/json")
+            peticion.add_header("Accept", "application/json")
+            if token:
+                peticion.add_header("Authorization", f"Bearer {token}")
+            try:
+                with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+                    datos = respuesta.read()
+                    return json.loads(datos, parse_float=Decimal) if datos else None
+            except urllib.error.HTTPError as error:
+                if error.code == 429 and intento < 4:  # límite de nginx: espera y reintenta
+                    time.sleep(2 * (intento + 1))
+                    continue
+                try:
+                    problema = json.loads(error.read() or b"{}")
+                except ValueError:
+                    problema = {}
+                raise ErrorApi(error.code, problema.get("detail") or problema.get("title") or error.reason) from None
+            finally:
+                time.sleep(0.05)  # sin ráfagas: el despliegue limita peticiones por segundo
+
+    def login(self, usuario: str, clave: str) -> dict:
+        return self.llamar("POST", "/api/v1/auth/login", {"username": usuario, "password": clave})
+
+
+class Banco:
+    def __init__(self, api: Api, admin: str, args):
+        self.api = api
+        self.admin = admin
+        self.args = args
+        self.azar = random.Random(args.semilla)
+        self.resumen: list[str] = []
+
+    def get(self, ruta, token=None):
+        return self.api.llamar("GET", ruta, token=token or self.admin)
+
+    def post(self, ruta, cuerpo=None, token=None):
+        return self.api.llamar("POST", ruta, cuerpo, token=token or self.admin)
+
+    def anotar(self, texto: str) -> None:
+        print(f"  · {texto}")
+        self.resumen.append(texto)
+
+    # ---------- catálogo ----------
+
+    def estacion(self) -> dict:
+        estaciones = self.get("/api/v1/estaciones")
+        if not estaciones:
+            sys.exit("La API no tiene estaciones: la migración V2 crea la principal (E01).")
+        return next((e for e in estaciones if e["codigo"] == self.args.estacion), estaciones[0])
+
+    def catalogo(self, estacion_id: int) -> dict:
+        """Devuelve {código de producto: tanque}, creando productos, tanques y stock que falten."""
+        productos = {p["codigo"]: p for p in self.get("/api/v1/productos")}
+        tanques = [t for t in self.get(f"/api/v1/tanques?estacionId={estacion_id}") if t["activo"]]
+        por_producto = {}
+        for codigo, nombre, unidad, precio in PRODUCTOS:
+            producto = productos.get(codigo)
+            if producto is None:
+                producto = self.post("/api/v1/productos", {"codigo": codigo, "nombre": nombre, "tipo": "COMBUSTIBLE",
+                                                           "unidad": unidad, "precio": precio})
+                self.anotar(f"Combustible {codigo} {nombre} creado a S/ {precio}")
+            tanque = next((t for t in tanques if t["productoId"] == producto["id"]), None)
+            if tanque is None:
+                capacidad = CAPACIDAD[producto.get("unidad") or unidad]
+                tanque = self.post("/api/v1/tanques", {
+                    "estacionId": estacion_id, "codigo": f"T{codigo}", "productoId": producto["id"],
+                    "capacidadGal": capacidad, "nivelMinimoGal": capacidad * Decimal("0.15"),
+                    "nivelCriticoGal": capacidad * Decimal("0.05")})
+                self.post("/api/v1/recepciones", {"tanqueId": tanque["id"], "guiaRemision": f"PR-{codigo}-0001",
+                                                  "volumenGal": capacidad * Decimal("0.8")})
+                self.anotar(f"Tanque {tanque['codigo']} de {nombre} creado y llenado al 80 %")
+            por_producto[codigo] = tanque
+        return por_producto
+
+    def mangueras(self, estacion_id: int, tanques: dict) -> dict:
+        """Devuelve {código de producto: id de manguera activa}, agregando la isla de pruebas si falta alguna."""
+        def activas():
+            resultado = {}
+            for isla in self.get(f"/api/v1/islas?estacionId={estacion_id}"):
+                for s in isla["surtidores"] if isla["activo"] else []:
+                    for m in s["mangueras"] if s["activo"] else []:
+                        if m["activo"]:
+                            resultado.setdefault(m["productoCodigo"], m["id"])
+            return resultado
+
+        actuales = activas()
+        faltan = [c for c in tanques if c not in actuales]
+        if faltan:
+            islas = self.get(f"/api/v1/islas?estacionId={estacion_id}")
+            isla = next((i for i in islas if i["codigo"] == ISLA), None) or self.post(
+                "/api/v1/islas", {"estacionId": estacion_id, "codigo": ISLA, "nombre": "Isla de pruebas"})
+            for codigo in faltan:
+                # Si una carga anterior se cortó, el surtidor ya existe: se reutiliza. La API responde
+                # con la isla completa, así que el surtidor nuevo se busca por su código.
+                surtidor = next((s for s in isla["surtidores"] if s["codigo"] == f"PR{codigo}"), None)
+                if surtidor is None:
+                    isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores", {"codigo": f"PR{codigo}"})
+                    surtidor = next(s for s in isla["surtidores"] if s["codigo"] == f"PR{codigo}")
+                self.post(f"/api/v1/islas/{isla['id']}/surtidores/{surtidor['id']}/mangueras",
+                          {"numero": 1, "tanqueId": tanques[codigo]["id"]})
+                self.anotar(f"Manguera de {codigo} agregada en la isla {ISLA}, surtidor PR{codigo}")
+            actuales = activas()
+        return actuales
+
+    # ---------- personas ----------
+
+    def personal(self, clave: str, pines: list[str]) -> list[dict]:
+        trabajadores = {t["dni"]: t for t in self.get("/api/v1/trabajadores")}
+        usuarios = {u["username"]: u for u in self.get("/api/v1/usuarios")}
+        operadores, pin = [], iter(pines)
+        for dni, nombres, apellidos, usuario, con_pin in PERSONAL:
+            trabajador = trabajadores.get(dni) or self.post("/api/v1/trabajadores", {
+                "dni": dni, "nombres": nombres, "apellidos": apellidos, "fechaIngreso": "2026-10-01"})
+            cuenta = usuarios.get(usuario)
+            if cuenta is None:
+                cuenta = self.post("/api/v1/usuarios", {"username": usuario, "password": clave, "rol": "OPERADOR",
+                                                        "trabajadorId": trabajador["id"]})
+            else:
+                self.post(f"/api/v1/usuarios/{cuenta['id']}/clave", {"password": clave})
+            dato = {"id": cuenta["id"], "usuario": usuario, "nombre": f"{nombres} {apellidos}", "pin": None}
+            if con_pin:
+                dato["pin"] = next(pin)
+                self.post(f"/api/v1/usuarios/{cuenta['id']}/pin", {"pin": dato["pin"]})
+            operadores.append(dato)
+        self.anotar(f"{len(operadores)} operadores listos ({sum(1 for o in operadores if o['pin'])} con PIN)")
+        return operadores
+
+    def clientes(self) -> list[dict]:
+        resultado = []
+        for ruc, razon, limite in CLIENTES:
+            existente = next((c for c in self.get(f"/api/v1/clientes?q={ruc}") if c["ruc"] == ruc), None)
+            resultado.append(existente or self.post("/api/v1/clientes", {
+                "ruc": ruc, "razonSocial": razon, "direccion": "Av. de Prueba 123, Lima", "limiteCredito": limite}))
+        self.anotar(f"{len(resultado)} clientes de crédito listos")
+        return resultado
+
+    def terminal(self, estacion_id: int) -> str:
+        """Registra (si falta) y activa la terminal de pruebas; devuelve su credencial nueva."""
+        terminales = self.get(f"/api/v1/terminales?estacionId={estacion_id}")
+        terminal = next((t for t in terminales if t["codigo"] == TERMINAL), None) or self.post(
+            "/api/v1/terminales", {"estacionId": estacion_id, "codigo": TERMINAL, "nombre": "Terminal de pruebas"})
+        codigo = self.post(f"/api/v1/terminales/{terminal['id']}/activacion")["codigo"]
+        credencial = self.post("/api/v1/terminales/activar", {"codigo": codigo})["credencial"]
+        self.anotar(f"Terminal {TERMINAL} activada (una activación nueva invalida la anterior)")
+        return credencial
+
+    # ---------- ingreso a terminal (4.2) ----------
+
+    def ingresar(self, operador: dict, credencial: str, resolver: str) -> str | None:
+        """Entra con PIN; si queda pendiente, el administrador lo resuelve. Devuelve el token de trabajo."""
+        respuesta = self.api.llamar("POST", "/api/v1/auth/login-pin",
+                                    {"terminal": credencial, "usuarioId": operador["id"], "pin": operador["pin"]})
+        token, sesion = respuesta["token"], respuesta["terminal"]
+        if sesion.get("estado") != "PENDIENTE":
+            return token
+        if resolver == "pendiente":
+            self.anotar(f"Solicitud de {operador['nombre']} queda PENDIENTE")
+            return None
+        if resolver == "rechazar":
+            self.post(f"/api/v1/terminales/sesiones/{sesion['sesionId']}/rechazar",
+                      {"motivo": "Prueba: hoy no tiene turno asignado"})
+            self.anotar(f"Ingreso de {operador['nombre']} rechazado con motivo")
+            return None
+        self.post(f"/api/v1/terminales/sesiones/{sesion['sesionId']}/aprobar")
+        return self.api.llamar("POST", "/api/v1/auth/renovar", token=token)["token"]
+
+    # ---------- ventas ----------
+
+    def vender(self, token: str, mangueras: dict, clientes: list[dict], cantidad: int) -> Decimal:
+        total = Decimal("0")
+        precios = {p["codigo"]: p["precioVigente"] for p in self.get("/api/v1/productos", token)}
+        for i in range(cantidad):
+            producto = self.azar.choice(sorted(mangueras))
+            item = {"mangueraId": mangueras[producto]}
+            if self.azar.random() < 0.6:
+                item["importe"] = Decimal(self.azar.choice([20, 30, 50, 80, 100, 150]))
+                importe = item["importe"]
+            else:
+                item["galones"] = Decimal(self.azar.choice(["2.500", "5.000", "8.250", "10.000"]))
+                importe = (item["galones"] * precios[producto]).quantize(CENTIMO, ROUND_HALF_UP)
+            venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA"}
+            caso = i % 6
+            if caso == 4:  # factura a un cliente con RUC
+                cliente = clientes[i % len(clientes)]
+                venta.update(comprobante="FACTURA", cliente={"tipoDocumento": "RUC", "numero": cliente["ruc"]})
+                medio = "TARJETA"
+            elif caso == 5:  # crédito de un cliente registrado
+                cliente = clientes[i % len(clientes)]
+                venta.update(comprobante="FACTURA", clienteCreditoId=cliente["id"])
+                medio = "CREDITO"
+            else:
+                medio = ["EFECTIVO", "EFECTIVO", "TARJETA", "BILLETERA"][caso]
+            venta["pagos"] = [{"medio": medio, "monto": importe}]
+            self.post("/api/v1/ventas", venta, token)
+            total += importe
+        return total
+
+    def turno(self, operador: dict, credencial: str, mangueras: dict, clientes: list[dict], cerrar: str | None):
+        token = self.ingresar(operador, credencial, "aprobar")
+        try:
+            self.post("/api/v1/cajas", {"montoInicial": Decimal("100.00")}, token)
+        except ErrorApi as error:
+            if error.estado != 409:  # ya tenía la caja abierta: sigue vendiendo en ella
+                raise
+        total = self.vender(token, mangueras, clientes, self.args.ventas)
+        texto = f"{operador['nombre']}: {self.args.ventas} ventas por S/ {total.quantize(CENTIMO)}"
+        if cerrar:
+            esperado = self.get("/api/v1/cajas/actual", token)["efectivoEsperado"]
+            caja = self.post("/api/v1/cajas/actual/entrega", {"efectivoDeclarado": esperado,
+                                                              "observacion": "Entrega de prueba"}, token)
+            contado = esperado - (Decimal("2.00") if cerrar == "faltante" else Decimal("0"))
+            self.post(f"/api/v1/cajas/{caja['id']}/cierre", {"efectivoContado": contado,
+                                                              "observacion": "Cierre de prueba"})
+            texto += f"; caja cerrada ({'faltante S/ 2.00' if cerrar == 'faltante' else 'cuadrada'})"
+        else:
+            texto += "; caja abierta"
+        self.api.llamar("POST", "/api/v1/auth/salir", token=token)
+        self.anotar(texto)
+
+
+def pines_al_azar(cantidad: int) -> list[str]:
+    def obvio(pin):
+        pasos = {int(b) - int(a) for a, b in zip(pin, pin[1:])}
+        return pasos <= {0} or pasos == {1} or pasos == {-1}
+    pines = []
+    while len(pines) < cantidad:
+        pin = f"{secrets.randbelow(10000):04d}"
+        if not obvio(pin) and pin not in pines:
+            pines.append(pin)
+    return pines
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Carga el banco de datos de prueba por la API.")
+    parser.add_argument("--api", default=os.getenv("GRIFO_SEMILLA_API", "http://localhost:8081"),
+                        help="URL base: la API directa (localhost:8081) o el despliegue (127.0.0.1:8088)")
+    parser.add_argument("--usuario", default=os.getenv("GRIFO_SEMILLA_ADMIN", "admin"), help="Administrador")
+    parser.add_argument("--estacion", default="E01", help="Código de la estación (por defecto E01)")
+    parser.add_argument("--ventas", type=int, default=8, help="Ventas por cada operador que vende (por defecto 8)")
+    parser.add_argument("--semilla", type=int, default=2026, help="Semilla del azar de las ventas")
+    parser.add_argument("--salida", default="credenciales-de-prueba.txt",
+                        help="Archivo donde quedan los PIN y la contraseña generados (permiso 600)")
+    args = parser.parse_args()
+
+    clave_admin = os.getenv("GRIFO_SEMILLA_ADMIN_CLAVE") or getpass.getpass(f"Contraseña de {args.usuario}: ")
+    clave_operadores = os.getenv("GRIFO_SEMILLA_CLAVE_OPERADORES") or f"Prueba-{secrets.token_hex(4)}"
+    pines = [p.strip() for p in os.getenv("GRIFO_SEMILLA_PINES", "").split(",") if p.strip()] or pines_al_azar(4)
+    if len(pines) != 4:
+        sys.exit("GRIFO_SEMILLA_PINES debe tener 4 PIN separados por comas.")
+
+    api = Api(args.api)
+    try:
+        sesion = api.login(args.usuario, clave_admin)
+    except ErrorApi as error:
+        sys.exit(f"No se pudo entrar como {args.usuario}: {error}")
+    if sesion["usuario"]["rol"] != "ADMIN":
+        sys.exit(f"{args.usuario} no es administrador.")
+
+    banco = Banco(api, sesion["token"], args)
+    print(f"Cargando el banco de datos de prueba en {args.api} …")
+    try:
+        estacion = banco.estacion()
+        tanques = banco.catalogo(estacion["id"])
+        mangueras = banco.mangueras(estacion["id"], tanques)
+        operadores = banco.personal(clave_operadores, pines)
+        clientes = banco.clientes()
+        credencial = banco.terminal(estacion["id"])
+        con_pin = [o for o in operadores if o["pin"]]
+        if args.ventas > 0:
+            for operador, cierre in zip(con_pin[:3], ["cuadrada", "faltante", None]):
+                banco.turno(operador, credencial, mangueras, clientes, cierre)
+        # Un ingreso rechazado y otro que queda esperando al administrador.
+        banco.ingresar(con_pin[3], credencial, "rechazar")
+        banco.ingresar(con_pin[3], credencial, "pendiente")
+    except ErrorApi as error:
+        sys.exit(f"La API rechazó un paso: {error}")
+
+    lineas = ["Banco de datos de prueba: credenciales generadas (datos ficticios)", "",
+              f"API: {args.api}", f"Contraseña de los operadores: {clave_operadores}", "",
+              "Operador                 Usuario          PIN"]
+    lineas += [f"{o['nombre']:<24} {o['usuario']:<16} {o['pin'] or '(sin PIN)'}" for o in operadores]
+    salida = Path(args.salida)
+    salida.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    salida.chmod(0o600)
+    print("\n" + "\n".join(lineas))
+    print(f"\nGuardado en {salida.resolve()} (no lo subas al repositorio).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
