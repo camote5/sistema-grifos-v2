@@ -14,6 +14,17 @@ class IngresoPinForm(forms.Form):
     pin = forms.RegexField(regex=r"^\d{4,6}$", max_length=6)
 
 
+class RegistroDeTerminalForm(forms.Form):
+    referencia = forms.CharField(label="Referencia del equipo", max_length=50,
+                                 widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "off"}))
+
+
+class CodigoDeActivacionForm(forms.Form):
+    codigo = forms.CharField(label="Código", max_length=9,
+                             widget=forms.TextInput(attrs={"placeholder": "XXXX-XXXX", "autocomplete": "off",
+                                                           "autofocus": True, "autocapitalize": "characters"}))
+
+
 class CambiarClaveForm(forms.Form):
     actual = forms.CharField(label="Contraseña actual", widget=forms.PasswordInput)
     nueva = forms.CharField(label="Contraseña nueva", min_length=8, max_length=72, widget=forms.PasswordInput)

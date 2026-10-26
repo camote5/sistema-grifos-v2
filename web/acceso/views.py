@@ -20,10 +20,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import cliente_api, terminal_local
+from . import cliente_api, solicitud_local, terminal_local
 from .cliente_api import ApiNoDisponible, ErrorApi
 from .decoradores import requiere_rol, requiere_sesion
-from .forms import CambiarClaveForm, IngresoPinForm, InicioSesionForm
+from .forms import (CambiarClaveForm, CodigoDeActivacionForm, IngresoPinForm, InicioSesionForm,
+                    RegistroDeTerminalForm)
 
 ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
 
@@ -43,6 +44,8 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
     terminal = terminal_local.leer(request)
     if terminal and "clave" not in (request.GET.get("modo"), request.POST.get("modo")):
         return _ingreso_con_pin(request, terminal)
+    if not terminal and solicitud_local.leer(request):
+        return redirect("acceso:codigo_de_activacion")
     formulario = InicioSesionForm(request.POST or None)
     quitar_terminal = False
     if request.method == "POST" and formulario.is_valid():
@@ -145,6 +148,58 @@ def ticket_avisos(request: HttpRequest) -> HttpResponse:
     except (ErrorApi, ApiNoDisponible):
         return JsonResponse({"error": "No se pudo conectar con el servidor"}, status=503)
     return JsonResponse({"url": f"{settings.API_EVENTOS_URL}/api/v1/eventos?ticket={ticket}"})
+
+
+@never_cache
+def registro(request: HttpRequest) -> HttpResponse:
+    """El equipo pide ser terminal (V14, 4.1). La terminal se la asigna el administrador al aprobar."""
+    if request.method == "POST" and request.POST.get("accion") == "otra":
+        respuesta = redirect("acceso:registro")
+        solicitud_local.borrar(respuesta)
+        return respuesta
+    formulario = RegistroDeTerminalForm(request.POST or None)
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            solicitud = cliente_api.solicitar_activacion(formulario.cleaned_data["referencia"].strip())
+        except ErrorApi as error:
+            formulario.add_error(None, str(error))
+        except ApiNoDisponible:
+            formulario.add_error(None, "No se pudo conectar con el servidor. Intenta en unos minutos.")
+        else:
+            respuesta = redirect("acceso:codigo_de_activacion")
+            solicitud_local.guardar(respuesta, solicitud)
+            return respuesta
+    return render(request, "acceso/registro.html", {"formulario": formulario})
+
+
+@never_cache
+def codigo_de_activacion(request: HttpRequest) -> HttpResponse:
+    """El equipo escribe el código que le dio el administrador y recibe su credencial de terminal."""
+    solicitud = solicitud_local.leer(request)
+    if not solicitud:
+        return redirect("acceso:registro")
+    formulario = CodigoDeActivacionForm(request.POST or None)
+    error = None
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            activacion = cliente_api.canjear_activacion(solicitud["solicitudId"], solicitud["secreto"],
+                                                        formulario.cleaned_data["codigo"])
+        except ErrorApi as e:
+            if e.estado == 403:  # rechazada o de otro equipo: se pide otra
+                messages.error(request, str(e))
+                respuesta = redirect("acceso:registro")
+                solicitud_local.borrar(respuesta)
+                return respuesta
+            error = str(e)  # aún no aprobada, código incorrecto (con los intentos que quedan) o vencida
+        except ApiNoDisponible:
+            error = "No se pudo conectar con el servidor. Intenta en unos minutos."
+        else:
+            messages.success(request, f"Este equipo quedó activado como la terminal {activacion['terminal']['codigo']}.")
+            respuesta = redirect("acceso:iniciar_sesion")
+            terminal_local.guardar(respuesta, activacion)
+            solicitud_local.borrar(respuesta)
+            return respuesta
+    return render(request, "acceso/codigo.html", {"formulario": formulario, "error": error})
 
 
 def _terminal_invalida() -> HttpResponse:

@@ -14,4 +14,22 @@
       <form method="post" class="en-linea" style="display:flex;gap:.35rem">{% csrf_token %}<input type="hidden" name="accion" value="rechazar"><input type="hidden" name="sesion" value="{{ s.sesionId }}"><input name="motivo" maxlength="200" placeholder="Motivo (opcional)" aria-label="Motivo del rechazo"><button class="boton pequeno peligro" type="submit">Rechazar</button></form>
     </td></tr>
   {% empty %}<tr><td colspan="5" class="suave">No hay ingresos por aprobar.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if codigo %}
+<div class="tarjeta" style="background:var(--azul-suave);border-color:#bfdbfe">
+  <h2 style="color:var(--azul)">Código de activación: <span class="cifra" style="font-size:1.6rem;letter-spacing:.08em">{{ codigo.codigo }}</span></h2>
+  <p style="margin:0">Entrégalo al personal del equipo para la terminal {{ codigo.terminalCodigo }} ({{ codigo.terminalNombre }}, isla {{ codigo.islaCodigo }}). Vence a las {{ codigo.venceEn|slice:"11:16" }}, sirve una sola vez y solo en ese equipo; no se vuelve a mostrar.{% if codigo.reemplaza %} El equipo que estaba en esa terminal dejará de servir cuando se use el código.{% endif %}</p>
+</div>
+{% endif %}
+<h2 style="margin-top:1.5rem">Equipos que piden activarse</h2>
+<div class="tabla" id="lista-equipos"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Equipo</th><th>Pidió a las</th><th>Asignar terminal</th></tr></thead>
+  <tbody>{% for e in equipos %}
+  <tr><td><strong>{{ e.referencia }}</strong></td><td>{{ e.creadaEn|slice:"11:16" }}</td>
+    <td><div class="acciones" style="flex-wrap:nowrap">
+      <form method="post" class="en-linea" style="display:flex;gap:.35rem">{% csrf_token %}<input type="hidden" name="accion" value="aprobar_equipo"><input type="hidden" name="solicitud" value="{{ e.id }}">
+        <select name="terminal" aria-label="Terminal del equipo" required><option value="">— Elige la terminal —</option>{% for t in terminales %}<option value="{{ t.id }}">{{ t.codigo }} · {{ t.nombre }}{% if t.activada %} (reemplaza al equipo actual){% endif %}</option>{% endfor %}</select>
+        <button class="boton pequeno verde" type="submit">Aprobar</button></form>
+      <form method="post" class="en-linea" style="display:flex;gap:.35rem">{% csrf_token %}<input type="hidden" name="accion" value="rechazar_equipo"><input type="hidden" name="solicitud" value="{{ e.id }}"><input name="motivo" maxlength="200" placeholder="Motivo (opcional)" aria-label="Motivo del rechazo"><button class="boton pequeno peligro" type="submit">Rechazar</button></form>
+    </div></td></tr>
+  {% empty %}<tr><td colspan="3" class="suave">Ningún equipo pide activarse.</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

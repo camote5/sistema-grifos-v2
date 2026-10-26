@@ -149,8 +149,26 @@ ENTIDADES = {"ISLA": "Islas", "SURTIDOR": "Surtidores", "MANGUERA": "Mangueras",
 
 @requiere_rol("ADMIN")
 def solicitudes(request: HttpRequest) -> HttpResponse:
-    """Ingresos de operadores a las terminales que esperan aprobación (docs/v2/backend.md, 4.2)."""
-    if request.method == "POST":
+    """
+    Ingresos de operadores a las terminales que esperan aprobación (docs/v2/backend.md, 4.2) y
+    equipos que piden activarse como terminal (4.1): el administrador les asigna la terminal y su
+    código se muestra aquí una sola vez, para entregarlo al personal.
+    """
+    codigo = None
+    accion = request.POST.get("accion")
+    if request.method == "POST" and accion in ("aprobar_equipo", "rechazar_equipo"):
+        solicitud = int(request.POST["solicitud"])
+        try:
+            if accion == "aprobar_equipo":
+                codigo = cliente_api.aprobar_activacion(request, solicitud, int(request.POST["terminal"]))
+            else:
+                cliente_api.rechazar_activacion(request, solicitud, request.POST.get("motivo", "")[:200])
+                messages.success(request, "Se rechazó la activación del equipo.")
+                return redirect("configuracion:solicitudes")
+        except (ErrorApi, ValueError, KeyError) as error:
+            messages.error(request, str(error) if isinstance(error, ErrorApi) else "Elige la terminal del equipo.")
+            return redirect("configuracion:solicitudes")
+    elif request.method == "POST":
         sesion = int(request.POST["sesion"])
         try:
             if request.POST.get("accion") == "aprobar":
@@ -162,9 +180,11 @@ def solicitudes(request: HttpRequest) -> HttpResponse:
         except ErrorApi as error:
             messages.error(request, str(error))
         return redirect("configuracion:solicitudes")
+    estacion_id = request.session.get("estacion_id")
+    terminales = [t for t in cliente_api.terminales(request, estacion_id) if t.get("numero") and t["activo"]]
     return render(request, "configuracion/solicitudes.html", {
-        "solicitudes": cliente_api.solicitudes(request, request.session.get("estacion_id")),
-        "seccion": "solicitudes"})
+        "solicitudes": cliente_api.solicitudes(request, estacion_id), "equipos": cliente_api.activaciones(request),
+        "terminales": sorted(terminales, key=lambda t: t["numero"]), "codigo": codigo, "seccion": "solicitudes"})
 
 
 @requiere_rol("ADMIN", "DUENO")

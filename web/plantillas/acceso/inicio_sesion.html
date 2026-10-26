@@ -33,7 +33,8 @@
     {% if terminal %}
     <p class="ayuda" style="margin-bottom:0"><a href="{% url 'acceso:iniciar_sesion' %}">Entrar con PIN</a></p>
     {% else %}
-    <p class="ayuda" style="margin-bottom:0">Los operadores entran desde una terminal de playa activada.</p>
+    <p class="ayuda" style="margin-bottom:0">Los operadores entran desde una terminal de playa activada.
+      ¿Es un equipo de playa? <a href="{% url 'acceso:registro' %}">Registrar terminal</a></p>
     {% endif %}
   </div>
 </main>

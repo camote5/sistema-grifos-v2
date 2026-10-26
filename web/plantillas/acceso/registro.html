@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Registrar terminal{% endblock %}
+{% block cuerpo %}
+<main class="pagina-acceso">
+  <div class="caja-acceso">
+    {% include "comun/marca.html" with subtitulo="Terminal de ventas" %}
+    {% include "comun/mensajes.html" %}
+    <h1 style="font-size:1.3rem">Registrar terminal</h1>
+    <p class="ayuda">Este equipo aún no es una terminal. Envía la solicitud: el administrador la aprobará desde su panel, le asignará su número de terminal y te dará un código de activación.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if formulario.non_field_errors %}<div class="mensaje error" role="alert">{{ formulario.non_field_errors.0 }}</div>{% endif %}
+      <div class="campo">
+        <label for="id_referencia">Referencia del equipo</label>
+        {{ formulario.referencia }}
+        <p class="ayuda">Algo que el administrador reconozca, por ejemplo «PC caja isla 2».</p>
+        {{ formulario.referencia.errors }}
+      </div>
+      <button class="boton ancho" type="submit">Enviar solicitud</button>
+    </form>
+  </div>
+</main>
+{% endblock %}

@@ -104,3 +104,49 @@ class SolicitudesDeIngresoTests(SimpleTestCase):
         self.assertEqual(self.client.get("/configuracion/solicitudes/").status_code, 403)
         with patch(API, ApiSimulada()):
             self.assertNotContains(self.client.get("/configuracion/terminales/"), "js/avisos.js")
+
+
+EQUIPO = {"id": 41, "referencia": "PC caja isla 3", "creadaEn": "2026-10-26T15:00:00-05:00",
+          "venceEn": "2026-10-26T15:30:00-05:00"}
+TERMINALES = [{"id": 9, "codigo": "05", "numero": 5, "nombre": "Isla 3 · Terminal A", "islaId": 3, "islaCodigo": "I-03",
+               "activada": True, "activo": True, "ocupante": None},
+              {"id": 10, "codigo": "06", "numero": 6, "nombre": "Isla 3 · Terminal B", "islaId": 3,
+               "islaCodigo": "I-03", "activada": False, "activo": True, "ocupante": None}]
+
+
+class ActivacionDeEquiposTests(SimpleTestCase):
+    """El administrador aprueba el equipo asignándole una terminal y entrega el código (V14, 4.1)."""
+
+    def api(self, extra=None):
+        return ApiSimulada({("GET", "/api/v1/terminales/activaciones"): respuesta_api(200, [EQUIPO]),
+                            ("GET", "/api/v1/terminales"): respuesta_api(200, TERMINALES), **(extra or {})})
+
+    def test_el_administrador_ve_los_equipos_y_las_terminales_para_asignar(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, self.api()):
+            respuesta = self.client.get("/configuracion/solicitudes/")
+        for texto in ("PC caja isla 3", "05 · Isla 3 · Terminal A (reemplaza al equipo actual)",
+                      "06 · Isla 3 · Terminal B", 'name="terminal"'):
+            self.assertContains(respuesta, texto)
+
+    def test_al_aprobar_el_panel_muestra_el_codigo_para_entregar(self):
+        con_sesion(self.client, "ADMIN")
+        codigo = {"solicitudId": 41, "codigo": "ABCD-2345", "venceEn": "2026-10-26T15:20:00-05:00",
+                  "terminalCodigo": "05", "terminalNombre": "Isla 3 · Terminal A", "islaCodigo": "I-03",
+                  "reemplaza": True}
+        api = self.api({("POST", "/api/v1/terminales/activaciones/41/aprobar"): respuesta_api(200, codigo)})
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/solicitudes/", {"accion": "aprobar_equipo", "solicitud": "41",
+                                                                         "terminal": "9"})
+        self.assertEqual(api.enviado("POST", "/api/v1/terminales/activaciones/41/aprobar"), {"terminalId": 9})
+        for texto in ("ABCD-2345", "terminal 05", "15:20", "El equipo que estaba en esa terminal dejará de servir"):
+            self.assertContains(respuesta, texto)
+
+    def test_rechazar_un_equipo_envia_el_motivo(self):
+        con_sesion(self.client, "ADMIN")
+        api = self.api({("POST", "/api/v1/terminales/activaciones/41/rechazar"): respuesta_api(204)})
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/solicitudes/", {"accion": "rechazar_equipo", "solicitud": "41",
+                                                                         "motivo": "No lo conozco"})
+        self.assertRedirects(respuesta, "/configuracion/solicitudes/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("POST", "/api/v1/terminales/activaciones/41/rechazar"), {"motivo": "No lo conozco"})

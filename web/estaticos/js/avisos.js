@@ -32,9 +32,12 @@
     fetch(location.href, { credentials: "same-origin" })
       .then(function (r) { return r.text(); })
       .then(function (html) {
-        var nueva = new DOMParser().parseFromString(html, "text/html").getElementById("lista-solicitudes");
-        var actual = document.getElementById("lista-solicitudes");
-        if (nueva && actual) { actual.replaceWith(nueva); }
+        var pagina = new DOMParser().parseFromString(html, "text/html");
+        ["lista-solicitudes", "lista-equipos"].forEach(function (id) {
+          var nueva = pagina.getElementById(id);
+          var actual = document.getElementById(id);
+          if (nueva && actual) { actual.replaceWith(nueva); }
+        });
       });
   }
 
@@ -44,7 +47,19 @@
       .then(function (datos) {
         var fuente = new EventSource(datos.url);
         fuente.onopen = function () { espera = 2000; };
-        fuente.addEventListener("pendientes", function (e) { contar(JSON.parse(e.data).total); });
+        fuente.addEventListener("pendientes", function (e) {
+          var datos = JSON.parse(e.data);
+          contar(datos.total + (datos.equipos || 0));
+        });
+        fuente.addEventListener("activacion", function (e) {
+          contar(total + 1);
+          avisar("Un equipo pide activarse como terminal: " + JSON.parse(e.data).referencia + ". Toca para revisar.");
+          if (enSolicitudes) { recargarLista(); }
+        });
+        fuente.addEventListener("activacion-resuelta", function () {
+          contar(total - 1);
+          if (enSolicitudes) { recargarLista(); }
+        });
         fuente.addEventListener("solicitud", function (e) {
           var s = JSON.parse(e.data);
           contar(total + 1);
