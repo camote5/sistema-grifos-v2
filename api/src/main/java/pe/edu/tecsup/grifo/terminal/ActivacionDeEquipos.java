@@ -70,7 +70,7 @@ public class ActivacionDeEquipos {
     @Transactional
     public CodigoDeActivacion aprobar(Long id, Integer terminalId, Sesion administrador) {
         SolicitudActivacion solicitud = pendiente(id);
-        Terminal terminal = terminales.findById(terminalId)
+        Terminal terminal = terminales.paraActualizar(terminalId)
                 .filter(t -> t.getNumero() != null && t.estaActiva() && t.getEstacion().estaActiva())
                 .orElseThrow(() -> new ReglaDeNegocioException("Esa terminal no existe o está inactiva"));
         solicitudes.aprobadasDe(terminalId).forEach(SolicitudActivacion::anular);
@@ -97,7 +97,7 @@ public class ActivacionDeEquipos {
      */
     @Transactional(noRollbackFor = {ReglaDeNegocioException.class, AccesoDenegadoException.class})
     public CredencialResponse canjear(Long id, String secreto, String codigo) {
-        SolicitudActivacion solicitud = solicitudes.findById(id)
+        SolicitudActivacion solicitud = solicitudes.paraActualizar(id)
                 .filter(s -> iguales(s.getSecretoHash(), Secretos.sha256(secreto)))
                 .orElseThrow(() -> new AccesoDenegadoException("Esta solicitud no es de este equipo; envía una nueva"));
         if (SolicitudActivacion.RECHAZADA.equals(solicitud.getEstado())) {
@@ -125,7 +125,7 @@ public class ActivacionDeEquipos {
     }
 
     private SolicitudActivacion pendiente(Long id) {
-        SolicitudActivacion solicitud = solicitudes.findById(id)
+        SolicitudActivacion solicitud = solicitudes.paraActualizar(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la solicitud " + id));
         if (!SolicitudActivacion.PENDIENTE.equals(solicitud.getEstado()) || !solicitud.estaAbierta(Fechas.ahora())) {
             throw new ReglaDeNegocioException("Esta solicitud ya fue resuelta o venció");
