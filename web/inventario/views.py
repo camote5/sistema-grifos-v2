@@ -287,7 +287,8 @@ def nuevo_producto(request: HttpRequest) -> HttpResponse:
         datos = formulario.cleaned_data
         try:
             producto = cliente_api.crear_producto(request, datos["codigo"], datos["nombre"], datos["tipo"],
-                                                  datos["unidad"], datos["precio"])
+                                                  datos["unidad"], datos["precio"],
+                                                  datos["letra_ramal"] if datos["tipo"] == "COMBUSTIBLE" else None)
         except ErrorApi as error:
             if error.estado == 401:
                 raise

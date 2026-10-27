@@ -39,6 +39,20 @@ class ProductoForm(forms.Form):
     unidad = forms.ChoiceField(label="Unidad", choices=UNIDADES)
     precio = forms.DecimalField(label="Precio inicial (S/)", required=False, min_value=Decimal("0.01"),
                                 max_digits=10, decimal_places=2, help_text="Opcional; se puede fijar después.")
+    letra_ramal = forms.CharField(label="Letra de ramal", max_length=1, required=False,
+                                  help_text="Solo combustibles: P para Premium da los ramales P-R-1, P-R-2…")
+
+    def clean_letra_ramal(self) -> str | None:
+        letra = self.cleaned_data["letra_ramal"].strip().upper()
+        if letra and not ("A" <= letra <= "Z"):
+            raise forms.ValidationError("Una sola letra, de la A a la Z.")
+        return letra or None
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("tipo") == "COMBUSTIBLE" and not datos.get("letra_ramal"):
+            self.add_error("letra_ramal", "Un combustible necesita su letra de ramal.")
+        return datos
 
 
 class ProductoEdicionForm(forms.Form):

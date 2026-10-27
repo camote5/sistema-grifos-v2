@@ -255,10 +255,10 @@ Pasado eso, solo se activa o desactiva: así no cambian los reportes, el stock n
 
 | Registro | Datos que se corrigen | Movimientos que lo bloquean | Para eliminar, además, sin |
 |---|---|---|---|
-| Isla | nombre (el código de una isla numerada no cambia) | despachos o lecturas de sus mangueras, asignaciones de personal | surtidores, terminales usadas; solo la última isla agregada (4.1) |
-| Surtidor | código | despachos o lecturas de sus mangueras | mangueras |
-| Manguera | número, tanque | despachos, lecturas de contómetro | — |
-| Tanque | código, combustible, capacidad | mediciones, recepciones, alertas, despachos | mangueras conectadas |
+| Isla | nombre (el código de una isla numerada no cambia) | despachos o lecturas de sus mangueras, asignaciones de personal | mangueras, terminales usadas; solo la última isla agregada (4.1); se lleva sus surtidores vacíos |
+| Surtidor | — (código fijo, 4.13) | despachos o lecturas de sus mangueras | mangueras; solo el último de la isla y nunca el S1 |
+| Manguera | — (número fijo; el ramal se reasigna siempre, 4.13) | despachos, lecturas de contómetro | — |
+| Tanque | código, combustible (si no tiene ramales), capacidad | mediciones, recepciones, alertas, despachos | mangueras conectadas; se lleva sus ramales libres |
 | Combustible | código, nombre, unidad | ventas, órdenes de compra, ofertas, movimientos de sus tanques | tanques |
 
 - Se elimina de abajo hacia arriba: manguera → surtidor → isla, y tanque → combustible. El precio
@@ -288,6 +288,36 @@ El dueño pregunta en el chat de la app; responde el servicio `ia/` con un model
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 
+### 4.13 Ramales, surtidores y mangueras numerados (V15)
+La playa se modela como está construida: **isla → surtidor → mangueras → ramal → tanque**. Surtidores
+y mangueras son **posiciones**, no equipos: si se cambia o reemplaza un surtidor, el nuevo adopta su
+código, los de sus mangueras y sus ramales; en el sistema no se hace nada. Ningún código cambia ni se
+reutiliza.
+
+- **Ramal:** salida física de un tanque; alimenta a lo sumo una manguera activa. Código
+  `<letra>-R-<n>`: la letra es la del combustible (`producto.letra_ramal`: Premium `P`, Regular `R`,
+  GLP `G`, GNV `N`; obligatoria y única al crear un combustible) y `n` es correlativo por combustible
+  en la estación aunque haya varios tanques (tanque 1 → `P-R-1..3`, tanque 2 → `P-R-4..5`). El tanque
+  declara sus ramales al crearse (1 a 12); la cantidad solo sube (`ramales` en `PUT /tanques/{id}`,
+  toma los siguientes números). Para quitar uno se retira un ramal libre
+  (`DELETE /tanques/{id}/ramales/{ramalId}`): queda inactivo y su número no se reutiliza. No se cambia
+  el combustible de un tanque con ramales ni se desactiva uno que alimenta mangueras activas.
+- **Surtidor:** `S<n>-I<isla>` (`S2-I6`), correlativo en la isla, de 1 a 9. Toda isla nace con `S1`
+  (también las de «Agregar isla»); `POST /islas/{id}/surtidores` sin cuerpo agrega el siguiente.
+- **Manguera:** `M-<número>-<isla>`. Cada surtidor reserva 6 números de la isla: `S1` → 1–6, `S2` →
+  7–12…; una manguera nueva toma el primer número libre del bloque de su surtidor (los de mangueras
+  desactivadas no se reutilizan) y no cambia de surtidor. Se crea con `{ramalId}` de un ramal libre,
+  activo y de la estación.
+- **Reasignar:** por mantenimiento o reconexión, `PUT .../mangueras/{id} {ramalId, activo}` se permite
+  **siempre**, aunque la manguera tenga ventas (excepción a 4.11). Conserva su código; si cambia el
+  combustible, vende al precio del nuevo. Queda en el historial («Manguera M-8-6 reasignada de R-R-1 a
+  P-R-2»). No hay paso de contómetro: son cambios poco comunes y coordinados.
+- **Tanque en cada despacho** (`despacho.tanque_id`): el del ramal de la manguera al venderse. Stock,
+  merma, reportes y el panel de la terminal usan ese tanque, así que reasignar no cambia el pasado.
+- V15 numeró lo existente sin fusionar nada: surtidores por isla en orden de registro, mangueras en el
+  bloque de su surtidor y un ramal por manguera en orden de tanque; falla si un surtidor tuviera más
+  de 6 mangueras. La merma por ciclo de tanque (del lleno al mínimo) queda para un proyecto posterior.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -315,7 +345,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
-| Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11) |
+| Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |

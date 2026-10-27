@@ -149,3 +149,14 @@ class TicketYEntregaTests(SimpleTestCase):
         self.assertEqual(api.enviado("POST", "/api/v1/cajas/actual/entrega"),
                          {"efectivoDeclarado": "286.40", "observacion": ""})
         self.assertContains(respuesta, "Caja entregada")
+
+
+class CodigosDeMangueraTests(SimpleTestCase):
+    """La terminal rotula cada manguera con su código fijo (M-8-6) y cada surtidor con el suyo (4.13)."""
+
+    def test_la_terminal_rotula_las_mangueras_con_su_codigo(self):
+        from pathlib import Path
+        from django.conf import settings
+        js = (Path(settings.BASE_DIR) / "estaticos" / "js" / "terminal.js").read_text(encoding="utf-8")
+        self.assertIn("m.codigo", js)
+        self.assertNotIn('" · manguera " + m.numero', js)

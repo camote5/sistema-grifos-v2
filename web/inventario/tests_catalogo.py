@@ -82,10 +82,12 @@ class AltaYEdicionDeProductosTests(SimpleTestCase):
         api = api_de_productos({("POST", "/api/v1/productos"): respuesta_api(201, G90)})
         with patch(API, api):
             respuesta = self.client.post("/inventario/productos/nuevo/", {
-                "codigo": "G90", "nombre": "Gasohol 90", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "16.50"})
+                "codigo": "G90", "nombre": "Gasohol 90", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "16.50",
+                "letra_ramal": "G"})
         self.assertRedirects(respuesta, "/inventario/productos/3/", fetch_redirect_response=False)
         self.assertEqual(api.enviado("POST", "/api/v1/productos"), {
-            "codigo": "G90", "nombre": "Gasohol 90", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "16.50"})
+            "codigo": "G90", "nombre": "Gasohol 90", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "16.50",
+            "letraRamal": "G"})
 
     def test_sin_precio_inicial_se_envia_null(self):
         api = api_de_productos({("POST", "/api/v1/productos"): respuesta_api(201, AGUA)})
@@ -98,7 +100,8 @@ class AltaYEdicionDeProductosTests(SimpleTestCase):
         problema = {"title": "Dato duplicado", "status": 409, "detail": "Ya existe un producto con el código G90"}
         with patch(API, api_de_productos({("POST", "/api/v1/productos"): respuesta_api(409, problema)})):
             respuesta = self.client.post("/inventario/productos/nuevo/", {
-                "codigo": "G90", "nombre": "Otro", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": ""})
+                "codigo": "G90", "nombre": "Otro", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "",
+                "letra_ramal": "O"})
         self.assertEqual(respuesta.context["formulario"].errors["codigo"], ["Ya existe un producto con el código G90"])
 
     def test_valores_limite_del_precio_en_el_formulario(self):
@@ -272,3 +275,28 @@ class RamalesDeTanqueTests(SimpleTestCase):
             respuesta = self.client.post("/inventario/tanques/7/ramales/5/retirar/")
         self.assertRedirects(respuesta, "/inventario/tanques/7/", fetch_redirect_response=False)
         self.assertIsNone(api.enviado("DELETE", "/api/v1/tanques/7/ramales/5"))
+
+
+class LetraDeRamalTests(SimpleTestCase):
+    """Un combustible nuevo lleva la letra de sus códigos de ramal: P-R-1 (4.13)."""
+
+    def setUp(self):
+        con_sesion(self.client, "ADMIN")
+
+    def test_un_combustible_nuevo_pide_letra_de_ramal(self):
+        api = api_de_productos({("POST", "/api/v1/productos"): respuesta_api(201, G90)})
+        with patch(API, api):
+            sin_letra = self.client.post("/inventario/productos/nuevo/", {
+                "codigo": "PRE", "nombre": "Premium", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": ""})
+            self.client.post("/inventario/productos/nuevo/", {
+                "codigo": "PRE", "nombre": "Premium", "tipo": "COMBUSTIBLE", "unidad": "GAL", "precio": "",
+                "letra_ramal": "p"})
+        self.assertEqual(sin_letra.status_code, 400)
+        self.assertEqual(api.enviado("POST", "/api/v1/productos")["letraRamal"], "P")
+
+    def test_un_producto_de_tienda_no_lleva_letra(self):
+        api = api_de_productos({("POST", "/api/v1/productos"): respuesta_api(201, AGUA)})
+        with patch(API, api):
+            self.client.post("/inventario/productos/nuevo/",
+                             {"codigo": "AGUA", "nombre": "Agua", "tipo": "TIENDA", "unidad": "UND", "precio": ""})
+        self.assertNotIn("letraRamal", api.enviado("POST", "/api/v1/productos"))

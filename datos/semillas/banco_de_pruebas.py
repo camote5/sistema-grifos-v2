@@ -6,10 +6,11 @@ ingreso a terminal: PIN, solicitud pendiente, aprobación o rechazo del administ
 del token (docs/v2/backend.md, 4.2). Solo usa la biblioteca estándar de Python.
 
 Qué carga (y qué reutiliza si ya existe, buscando por código, DNI, usuario o RUC):
-  - Catálogo: GLP, Regular y Premium (gal) y GNV (m³), con un tanque cada uno. Los tanques que
-    crea los llena al 80 % con una recepción.
+  - Catálogo: GLP (G), Regular (R), Premium (P) y GNV (N, m³), con un tanque de 2 ramales cada uno
+    (V15: ramal P-R-1…). Los tanques que crea los llena al 80 % con una recepción.
   - En la isla de la terminal 12 (I-06), las mangueras que falten para que cada combustible se venda
-    (una terminal solo vende con las mangueras de su isla).
+    (una terminal solo vende con las mangueras de su isla), conectadas a un ramal libre de su tanque
+    en los surtidores de la isla (S1-I6; si se llena, el siguiente).
   - Personal: 5 trabajadores y sus cuentas de operador; 4 con PIN y 1 solo con contraseña.
   - 2 clientes de crédito y la terminal 12 activada con el flujo del equipo (V14): solicitud,
     aprobación del administrador y canje del código.
@@ -46,12 +47,13 @@ from pathlib import Path
 
 CENTIMO = Decimal("0.01")
 
-PRODUCTOS = [  # código, nombre, unidad, precio
-    ("001", "GLP", "GAL", Decimal("7.00")),
-    ("002", "Regular", "GAL", Decimal("20.90")),
-    ("003", "Premium", "GAL", Decimal("24.00")),
-    ("004", "GNV", "M3", Decimal("2.00")),
+PRODUCTOS = [  # código, nombre, unidad, precio, letra de ramal (docs/v2/backend.md 4.13)
+    ("001", "GLP", "GAL", Decimal("7.00"), "G"),
+    ("002", "Regular", "GAL", Decimal("20.90"), "R"),
+    ("003", "Premium", "GAL", Decimal("24.00"), "P"),
+    ("004", "GNV", "M3", Decimal("2.00"), "N"),
 ]
+RAMALES_POR_TANQUE = 2
 CAPACIDAD = {"GAL": Decimal("10000"), "M3": Decimal("1000")}
 
 # DNI de 8 dígitos que empiezan en 7199: fáciles de reconocer como datos de prueba.
@@ -128,6 +130,9 @@ class Banco:
     def post(self, ruta, cuerpo=None, token=None):
         return self.api.llamar("POST", ruta, cuerpo, token=token or self.admin)
 
+    def put(self, ruta, cuerpo, token=None):
+        return self.api.llamar("PUT", ruta, cuerpo, token=token or self.admin)
+
     def anotar(self, texto: str) -> None:
         print(f"  · {texto}")
         self.resumen.append(texto)
@@ -145,11 +150,11 @@ class Banco:
         productos = {p["codigo"]: p for p in self.get("/api/v1/productos")}
         tanques = [t for t in self.get(f"/api/v1/tanques?estacionId={estacion_id}") if t["activo"]]
         por_producto = {}
-        for codigo, nombre, unidad, precio in PRODUCTOS:
+        for codigo, nombre, unidad, precio, letra in PRODUCTOS:
             producto = productos.get(codigo)
             if producto is None:
                 producto = self.post("/api/v1/productos", {"codigo": codigo, "nombre": nombre, "tipo": "COMBUSTIBLE",
-                                                           "unidad": unidad, "precio": precio})
+                                                           "unidad": unidad, "precio": precio, "letraRamal": letra})
                 self.anotar(f"Combustible {codigo} {nombre} creado a S/ {precio}")
             tanque = next((t for t in tanques if t["productoId"] == producto["id"]), None)
             if tanque is None:
@@ -157,7 +162,7 @@ class Banco:
                 tanque = self.post("/api/v1/tanques", {
                     "estacionId": estacion_id, "codigo": f"T{codigo}", "productoId": producto["id"],
                     "capacidadGal": capacidad, "nivelMinimoGal": capacidad * Decimal("0.15"),
-                    "nivelCriticoGal": capacidad * Decimal("0.05")})
+                    "nivelCriticoGal": capacidad * Decimal("0.05"), "ramales": RAMALES_POR_TANQUE})
                 self.post("/api/v1/recepciones", {"tanqueId": tanque["id"], "guiaRemision": f"PR-{codigo}-0001",
                                                   "volumenGal": capacidad * Decimal("0.8")})
                 self.anotar(f"Tanque {tanque['codigo']} de {nombre} creado y llenado al 80 %")
@@ -182,18 +187,33 @@ class Banco:
         if faltan:
             isla = next(i for i in self.get(f"/api/v1/islas?estacionId={estacion_id}") if i["codigo"] == isla_codigo)
             for codigo in faltan:
-                # Si una carga anterior se cortó, el surtidor ya existe: se reutiliza. La API responde
-                # con la isla completa, así que el surtidor nuevo se busca por su código.
-                nombre = f"{isla_codigo}-{codigo}"
-                surtidor = next((s for s in isla["surtidores"] if s["codigo"] == nombre), None)
+                # El primer surtidor activo con lugar (S1 nace con la isla); si todos tienen sus 6, otro.
+                surtidor = next((s for s in isla["surtidores"] if s["activo"] and len(s["mangueras"]) < 6), None)
                 if surtidor is None:
-                    isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores", {"codigo": nombre})
-                    surtidor = next(s for s in isla["surtidores"] if s["codigo"] == nombre)
-                self.post(f"/api/v1/islas/{isla['id']}/surtidores/{surtidor['id']}/mangueras",
-                          {"numero": 1, "tanqueId": tanques[codigo]["id"]})
-                self.anotar(f"Manguera de {codigo} agregada en la isla {isla_codigo}, surtidor {nombre}")
+                    isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores")
+                    surtidor = isla["surtidores"][-1]
+                ramal = self.ramal_libre(estacion_id, tanques[codigo])
+                isla = self.post(f"/api/v1/islas/{isla['id']}/surtidores/{surtidor['id']}/mangueras",
+                                 {"ramalId": ramal["id"]})
+                self.anotar(f"Manguera de {codigo} agregada en la isla {isla_codigo}, surtidor {surtidor['codigo']}, "
+                            f"ramal {ramal['codigo']}")
             actuales = activas()
         return actuales
+
+    def ramal_libre(self, estacion_id: int, tanque: dict) -> dict:
+        """Un ramal libre del tanque; si no tiene, le agrega uno (la cantidad de ramales solo sube)."""
+        def libres():
+            return [r for r in self.get(f"/api/v1/ramales?estacionId={estacion_id}&soloLibres=true")
+                    if r["tanqueId"] == tanque["id"]]
+        encontrados = libres()
+        if not encontrados:
+            actual = self.get(f"/api/v1/tanques/{tanque['id']}")
+            activos = sum(1 for r in actual.get("ramales", []) if r["activo"])
+            self.put(f"/api/v1/tanques/{tanque['id']}", {
+                "nivelMinimoGal": actual["nivelMinimoGal"], "nivelCriticoGal": actual["nivelCriticoGal"],
+                "activo": True, "ramales": activos + 1})
+            encontrados = libres()
+        return encontrados[0]
 
     # ---------- personas ----------
 

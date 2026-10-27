@@ -95,9 +95,11 @@ def historial_precios(request: HttpRequest, producto_id: int) -> list[dict]:
 
 
 def crear_producto(request: HttpRequest, codigo: str, nombre: str, tipo: str, unidad: str,
-                   precio: Decimal | None) -> dict:
-    return llamar(request, "POST", "/api/v1/productos", json={
-        "codigo": codigo, "nombre": nombre, "tipo": tipo, "unidad": unidad, "precio": _numero(precio)})
+                   precio: Decimal | None, letra_ramal: str | None = None) -> dict:
+    """letra_ramal solo para combustibles: la de sus códigos de ramal, P-R-1 (4.13)."""
+    return llamar(request, "POST", "/api/v1/productos", json=_con_correccion({
+        "codigo": codigo, "nombre": nombre, "tipo": tipo, "unidad": unidad, "precio": _numero(precio)},
+        letraRamal=letra_ramal))
 
 
 def actualizar_producto(request: HttpRequest, producto_id: int, nombre: str, activo: bool,
