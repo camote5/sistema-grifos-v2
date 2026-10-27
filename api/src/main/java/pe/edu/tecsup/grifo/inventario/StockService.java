@@ -26,8 +26,8 @@ public class StockService {
                    t.nivel_minimo_gal, t.nivel_critico_gal,
                    COALESCE((SELECT SUM(r.volumen_gal) FROM recepcion_cisterna r
                              WHERE r.tanque_id = t.id AND r.fecha_hora <= ?), 0) AS recibido,
-                   COALESCE((SELECT SUM(d.galones) FROM despacho d JOIN manguera m ON m.id = d.manguera_id
-                             WHERE m.tanque_id = t.id AND d.fecha_hora <= ?), 0) AS despachado
+                   COALESCE((SELECT SUM(d.galones) FROM despacho d
+                             WHERE d.tanque_id = t.id AND d.fecha_hora <= ?), 0) AS despachado
             FROM tanque t JOIN producto p ON p.id = t.producto_id
             """;
 

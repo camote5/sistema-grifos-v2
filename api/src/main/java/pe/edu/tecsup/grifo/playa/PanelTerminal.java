@@ -26,7 +26,8 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
             List<MangueraDeCombustible> mangueras) {
     }
 
-    public record MangueraDeCombustible(Integer mangueraId, Short numero, String surtidor) {
+    /** codigo: M-8-6, manguera 8 de la isla 6 (4.13). */
+    public record MangueraDeCombustible(Integer mangueraId, Short numero, String surtidor, String codigo) {
     }
 
     /**
@@ -38,7 +39,7 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
     }
 
     public record MangueraDeSurtidor(Integer mangueraId, Short numero, String producto, BigDecimal precio,
-            boolean activa) {
+            boolean activa, String codigo) {
     }
 
     public record UltimoDespacho(OffsetDateTime fechaHora, String producto, BigDecimal galones, BigDecimal monto,
