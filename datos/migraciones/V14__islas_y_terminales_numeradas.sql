@@ -26,7 +26,9 @@ BEGIN
             VALUES (p_estacion, v_isla, lpad(t::text, 2, '0'),
                     'Isla ' || n || ' · Terminal ' || CASE WHEN t % 2 = 1 THEN 'A' ELSE 'B' END, t)
             ON CONFLICT (estacion_id, codigo) DO UPDATE
-                SET numero = EXCLUDED.numero, isla_id = EXCLUDED.isla_id, nombre = EXCLUDED.nombre;
+                SET numero = EXCLUDED.numero, isla_id = EXCLUDED.isla_id,
+                    -- Una terminal que ya era numerada conserva el nombre que le puso el administrador.
+                    nombre = CASE WHEN terminal.numero IS NULL THEN EXCLUDED.nombre ELSE terminal.nombre END;
         END LOOP;
     END LOOP;
 END $$;

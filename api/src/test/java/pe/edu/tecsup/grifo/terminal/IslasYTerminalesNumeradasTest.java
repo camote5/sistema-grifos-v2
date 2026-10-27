@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +53,8 @@ class IslasYTerminalesNumeradasTest {
     private RolRepository roles;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @PersistenceContext
+    private EntityManager em;
 
     private String admin;
 
@@ -168,6 +172,20 @@ class IslasYTerminalesNumeradasTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nombre\":\"Caja principal\",\"islaId\":" + t1.get("isla_id") + ",\"activo\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.nombre").value("Caja principal"));
+    }
+
+    @Test
+    void agregarIslaNoCambiaElNombreDeLasTerminalesExistentes() throws Exception {
+        Map<String, Object> t3 = jdbc.queryForMap("SELECT id, isla_id FROM terminal WHERE estacion_id = ? AND numero = 3",
+                Acceso.E01);
+        mvc.perform(put("/api/v1/terminales/" + t3.get("id")).header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Caja norte\",\"islaId\":" + t3.get("isla_id") + ",\"activo\":true}"))
+                .andExpect(status().isOk());
+        em.flush();  // en la prueba todo es una transacción: que el nombre nuevo llegue a la base
+        agregarIsla().andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT nombre FROM terminal WHERE id = ?", String.class, t3.get("id")))
+                .isEqualTo("Caja norte");
     }
 
     private ResultActions agregarIsla() throws Exception {
