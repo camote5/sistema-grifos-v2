@@ -34,7 +34,7 @@ class ApiSimulada(ApiBase):
         super().__init__(respuestas, ARBOL)
 
 
-@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+@patch("inventario.cliente_api.ramales_libres", return_value=TANQUES)
 class ArbolDeIslasTests(SimpleTestCase):
 
     def test_el_cajero_ve_el_arbol_en_solo_lectura(self, _):
@@ -73,7 +73,7 @@ class ArbolDeIslasTests(SimpleTestCase):
         self.assertContains(respuesta, "No se pudo conectar con el servidor", status_code=503)
 
 
-@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+@patch("inventario.cliente_api.ramales_libres", return_value=TANQUES)
 class RegistroDeIslasTests(SimpleTestCase):
 
     def setUp(self):
@@ -101,7 +101,7 @@ class RegistroDeIslasTests(SimpleTestCase):
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1"), {"nombre": "Isla 1", "activo": False})
 
 
-@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+@patch("inventario.cliente_api.ramales_libres", return_value=TANQUES)
 class SurtidoresYManguerasTests(SimpleTestCase):
 
     def setUp(self):
@@ -110,39 +110,36 @@ class SurtidoresYManguerasTests(SimpleTestCase):
     def test_el_admin_asigna_un_surtidor_a_una_isla(self, _):
         api = ApiSimulada({("POST", "/api/v1/islas/1/surtidores"): respuesta_api(201, ARBOL[0])})
         with patch(API, api):
-            respuesta = self.client.post("/inventario/islas/1/surtidores/", {"codigo": "S-02"})
+            respuesta = self.client.post("/inventario/islas/1/surtidores/")
         self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
-        self.assertEqual(api.enviado("POST", "/api/v1/islas/1/surtidores"), {"codigo": "S-02"})
+        self.assertIsNone(api.enviado("POST", "/api/v1/islas/1/surtidores"))
 
-    def test_un_surtidor_repetido_abre_su_formulario_con_el_error(self, _):
-        problema = {"title": "Dato duplicado", "status": 409, "detail": "Ya existe un surtidor con el código S-01"}
-        with patch(API, ApiSimulada({("POST", "/api/v1/islas/1/surtidores"): respuesta_api(409, problema)})):
-            respuesta = self.client.post("/inventario/islas/1/surtidores/", {"codigo": "S-01"})
-        self.assertContains(respuesta, "Ya existe un surtidor con el código S-01", status_code=400)
-        self.assertContains(respuesta, "<details open>", status_code=400)
+    def test_si_la_api_rechaza_el_surtidor_se_muestra_el_motivo(self, _):
+        problema = {"title": "Operación no permitida", "status": 422, "detail": "La isla I-01 ya tiene 9 surtidores"}
+        with patch(API, ApiSimulada({("POST", "/api/v1/islas/1/surtidores"): respuesta_api(422, problema)})):
+            respuesta = self.client.post("/inventario/islas/1/surtidores/", follow=True)
+        self.assertContains(respuesta, "La isla I-01 ya tiene 9 surtidores")
 
-    def test_el_admin_agrega_una_manguera_con_su_tanque(self, _):
+    def test_el_admin_agrega_una_manguera_con_su_ramal(self, _):
         ruta = "/api/v1/islas/1/surtidores/10/mangueras"
         api = ApiSimulada({("POST", ruta): respuesta_api(201, ARBOL[0])})
         with patch(API, api):
-            respuesta = self.client.post(f"/inventario{ruta.removeprefix('/api/v1')}/", {"numero": "2", "tanque": "7"})
+            respuesta = self.client.post(f"/inventario{ruta.removeprefix('/api/v1')}/", {"ramal": "7"})
         self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
-        self.assertEqual(api.enviado("POST", ruta), {"numero": 2, "tanqueId": 7})
+        self.assertEqual(api.enviado("POST", ruta), {"ramalId": 7})
 
-    def test_valores_limite_del_numero_de_manguera(self, _):
-        for numero, valido in (("0", False), ("1", True), ("8", True), ("9", False)):
-            with self.subTest(numero=numero):
-                api = ApiSimulada({("POST", "/api/v1/islas/1/surtidores/10/mangueras"): respuesta_api(201, ARBOL[0])})
-                with patch(API, api):
-                    respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/",
-                                                 {"numero": numero, "tanque": "7"})
-                self.assertEqual(respuesta.status_code, 302 if valido else 400)
+    def test_sin_ramal_no_se_llama_a_la_api(self, _):
+        api = ApiSimulada()
+        with patch(API, api):
+            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/", {"ramal": ""})
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(api.enviado("POST", "/api/v1/islas/1/surtidores/10/mangueras"), "no se llamó")
 
     def test_una_regla_de_la_api_se_muestra_en_el_formulario(self, _):
         problema = {"title": "Operación no permitida", "status": 422, "detail": "El tanque TQ-01 está inactivo"}
         ruta = "/api/v1/islas/1/surtidores/10/mangueras"
         with patch(API, ApiSimulada({("POST", ruta): respuesta_api(422, problema)})):
-            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/", {"numero": "3", "tanque": "7"})
+            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/", {"ramal": "7"})
         self.assertContains(respuesta, "El tanque TQ-01 está inactivo", status_code=400)
 
     def test_el_admin_desactiva_un_surtidor_y_una_manguera(self, _):
@@ -153,10 +150,10 @@ class SurtidoresYManguerasTests(SimpleTestCase):
         with patch(API, api):
             self.client.post("/inventario/islas/1/surtidores/10/estado/", {"activo": "false"})
             self.client.post("/inventario/islas/1/surtidores/10/mangueras/100/estado/",
-                             {"tanque_id": "7", "activo": "false"})
+                             {"ramal_id": "7", "activo": "false"})
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1/surtidores/10"), {"activo": False})
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1/surtidores/10/mangueras/100"),
-                         {"tanqueId": 7, "activo": False})
+                         {"ramalId": 7, "activo": False})
 
 
 class PermisosDeIslasTests(SimpleTestCase):
@@ -189,3 +186,80 @@ class CatalogoDeTanquesTests(SimpleTestCase):
             peticion.session = self.client.session
             self.assertEqual(cliente_api.tanques_para_elegir(peticion), [(3, "TQ-1 · Gasohol 90")])
         self.assertEqual(api.parametros("GET", "/api/v1/tanques"), {"estacionId": 1})
+
+
+# ---------- Surtidores y mangueras numerados con ramales (V15, docs/v2/backend.md 4.13) ----------
+
+def _manguera(id_: int, numero: int, ramal: str, ramal_id: int, activo: bool = True) -> dict:
+    return {"id": id_, "numero": numero, "codigo": f"M-{numero}-1", "activo": activo, "ramalId": ramal_id,
+            "ramalCodigo": ramal, "tanqueId": 7, "tanqueCodigo": "TQ-01", "productoId": 3, "productoCodigo": "PRE",
+            "productoNombre": "Premium"}
+
+
+def _arbol(*mangueras: dict) -> list[dict]:
+    return [{"id": 1, "codigo": "I-01", "nombre": "Isla 1", "activo": True, "numero": 1,
+             "surtidores": [{"id": 10, "codigo": "S1-I1", "numero": 1, "activo": True, "mangueras": list(mangueras)}]}]
+
+
+RAMALES_LIBRES = [(5, "P-R-2 · Premium · tanque TQ-01")]
+
+
+@patch("inventario.cliente_api.ramales_libres", return_value=RAMALES_LIBRES)
+class SurtidoresNumeradosTests(SimpleTestCase):
+
+    def setUp(self):
+        con_sesion(self.client, "ADMIN")
+
+    def test_el_arbol_muestra_surtidores_y_sus_6_posiciones(self, _):
+        with patch(API, ApiBase(None, _arbol(_manguera(100, 1, "P-R-1", 4)))):
+            respuesta = self.client.get("/inventario/islas/")
+        for texto in ("Surtidor S1-I1", "M-1-1", "P-R-1", "Premium", "M-6-1"):
+            self.assertContains(respuesta, texto)
+        self.assertContains(respuesta, "Libre", count=5)
+
+    def test_agregar_surtidor_no_pide_codigo(self, _):
+        api = ApiBase({("POST", "/api/v1/islas/1/surtidores"): respuesta_api(201, _arbol()[0])}, _arbol())
+        with patch(API, api):
+            respuesta = self.client.post("/inventario/islas/1/surtidores/")
+        self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
+        self.assertIsNone(api.enviado("POST", "/api/v1/islas/1/surtidores"))
+
+    def test_agregar_manguera_elige_un_ramal_libre(self, _):
+        ruta = "/api/v1/islas/1/surtidores/10/mangueras"
+        api = ApiBase({("POST", ruta): respuesta_api(201, _arbol()[0])}, _arbol())
+        with patch(API, api):
+            pantalla = self.client.get("/inventario/islas/")
+            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/", {"ramal": "5"})
+        self.assertContains(pantalla, "P-R-2 · Premium · tanque TQ-01")
+        self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("POST", ruta), {"ramalId": 5})
+
+    def test_reasignar_ramal_envia_el_ramal_y_conserva_activo(self, _):
+        ruta = "/api/v1/islas/1/surtidores/10/mangueras/100"
+        api = ApiBase({("PUT", ruta): respuesta_api(200, _arbol()[0])}, _arbol())
+        with patch(API, api):
+            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/100/ramal/",
+                                         {"ramal": "5", "activo": "true"})
+        self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
+        self.assertEqual(api.enviado("PUT", ruta), {"ramalId": 5, "activo": True})
+
+    def test_desactivar_una_manguera_envia_su_ramal(self, _):
+        ruta = "/api/v1/islas/1/surtidores/10/mangueras/100"
+        api = ApiBase({("PUT", ruta): respuesta_api(200, _arbol()[0])}, _arbol())
+        with patch(API, api):
+            self.client.post("/inventario/islas/1/surtidores/10/mangueras/100/estado/", {"ramal_id": "4", "activo": "false"})
+        self.assertEqual(api.enviado("PUT", ruta), {"ramalId": 4, "activo": False})
+
+    def test_un_surtidor_lleno_no_ofrece_agregar_manguera(self, _):
+        llenas = [_manguera(100 + n, n, f"P-R-{n}", n) for n in range(1, 7)]
+        with patch(API, ApiBase(None, _arbol(*llenas))):
+            respuesta = self.client.get("/inventario/islas/")
+        self.assertNotContains(respuesta, "Agregar manguera")
+        self.assertContains(respuesta, "tiene sus 6 mangueras")
+
+    def test_el_error_de_ramal_ocupado_se_muestra(self, _):
+        problema = {"title": "Dato duplicado", "status": 409, "detail": "El ramal P-R-2 ya alimenta la manguera M-1-6"}
+        ruta = "/api/v1/islas/1/surtidores/10/mangueras"
+        with patch(API, ApiBase({("POST", ruta): respuesta_api(409, problema)}, _arbol())):
+            respuesta = self.client.post("/inventario/islas/1/surtidores/10/mangueras/", {"ramal": "5"})
+        self.assertContains(respuesta, "El ramal P-R-2 ya alimenta la manguera M-1-6", status_code=400)

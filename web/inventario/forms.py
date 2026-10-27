@@ -13,25 +13,14 @@ class IslaForm(forms.Form):
     nombre = forms.CharField(label="Nombre", max_length=50, widget=forms.TextInput(attrs={"placeholder": "Isla 1"}))
 
 
-class SurtidorForm(forms.Form):
-    """Se repite una vez por isla en la misma página: sin id automático para no duplicarlos."""
-
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("auto_id", False)
-        super().__init__(*args, **kwargs)
-
-    codigo = forms.CharField(label="Código del surtidor", max_length=10, validators=[codigo_valido],
-                             widget=forms.TextInput(attrs={"placeholder": "S-01"}))
-
-
 class MangueraForm(forms.Form):
-    numero = forms.IntegerField(label="Número", min_value=1, max_value=8)
-    tanque = forms.TypedChoiceField(label="Tanque", coerce=int)
+    """Agregar o reasignar una manguera: el número lo pone la API; aquí solo se elige un ramal libre (4.13)."""
+    ramal = forms.TypedChoiceField(label="Ramal libre", coerce=int)
 
-    def __init__(self, *args, tanques: list[tuple[int, str]], **kwargs):
-        kwargs.setdefault("auto_id", False)  # se repite una vez por surtidor
+    def __init__(self, *args, ramales: list[tuple[int, str]], **kwargs):
+        kwargs.setdefault("auto_id", False)  # se repite una vez por surtidor y por manguera
         super().__init__(*args, **kwargs)
-        self.fields["tanque"].choices = [("", "Elige un tanque")] + tanques
+        self.fields["ramal"].choices = [("", "Elige un ramal")] + ramales
 
 
 # ---------- Productos y tanques (GRIFO-28) ----------
@@ -110,6 +99,7 @@ class TanqueForm(_ConUnidadDelCombustible, forms.Form):
     capacidad = _galones("Capacidad (gal)", "0.001")
     nivel_minimo = _galones("Nivel mínimo (gal)", "0")
     nivel_critico = _galones("Nivel crítico (gal)", "0")
+    ramales = forms.IntegerField(label="Ramales (salidas del tanque)", min_value=1, max_value=12, initial=1)
 
     def __init__(self, *args, combustibles: list[tuple[int, str, str]], **kwargs):
         super().__init__(*args, **kwargs)
@@ -120,6 +110,8 @@ class TanqueEdicionForm(forms.Form):
     nivel_minimo = _galones("Nivel mínimo (gal)", "0")
     nivel_critico = _galones("Nivel crítico (gal)", "0")
     activo = forms.BooleanField(label="Activo", required=False)
+    # Solo sube: para quitar uno se retira un ramal libre desde la lista (4.13).
+    ramales = forms.IntegerField(label="Ramales activos", min_value=1, max_value=12, required=False)
 
 
 class TanqueCorreccionForm(_ConUnidadDelCombustible, TanqueEdicionForm):
@@ -128,7 +120,7 @@ class TanqueCorreccionForm(_ConUnidadDelCombustible, TanqueEdicionForm):
     unidad = forms.ChoiceField(label="Unidad de medida", choices=UNIDADES_COMBUSTIBLE, required=False)
     producto = forms.TypedChoiceField(label="Combustible", coerce=int)
     capacidad = _galones("Capacidad (gal)", "0.001")
-    field_order = ["codigo", "unidad", "producto", "capacidad", "nivel_minimo", "nivel_critico", "activo"]
+    field_order = ["codigo", "unidad", "producto", "capacidad", "nivel_minimo", "nivel_critico", "activo", "ramales"]
 
     def __init__(self, *args, combustibles: list[tuple[int, str, str]], **kwargs):
         super().__init__(*args, **kwargs)

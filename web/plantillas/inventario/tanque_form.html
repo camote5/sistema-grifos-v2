@@ -19,6 +19,26 @@
     <p class="ayuda">El nivel crítico debe ser menor que el mínimo, y el mínimo menor que la capacidad.</p>
     <button class="boton" type="submit">{% if tanque %}Guardar{% else %}Registrar tanque{% endif %}</button>
   </form>
+  {% if ramales %}
+  <h2>Ramales</h2>
+  <p class="ayuda">Cada ramal alimenta una sola manguera. Para quitar uno, retíralo mientras esté libre: su código no se vuelve a usar.</p>
+  <div class="tabla-desplazable">
+    <table>
+      <tr><th>Ramal</th><th>Alimenta</th><th>Estado</th><th></th></tr>
+      {% for ramal in ramales %}
+      <tr>
+        <td>{{ ramal.codigo }}</td>
+        <td>{% if ramal.mangueraCodigo %}{{ ramal.mangueraCodigo }}{% else %}<span class="suave">Libre</span>{% endif %}</td>
+        <td><span class="etiqueta {{ ramal.activo|yesno:'activo,inactivo' }}">{{ ramal.activo|yesno:"Activo,Retirado" }}</span></td>
+        <td>{% if ramal.activo and not ramal.mangueraCodigo %}
+          <form class="en-linea" method="post" action="{% url 'inventario:retirar_ramal' tanque.id ramal.id %}">
+            {% csrf_token %}<button class="boton pequeno peligro" type="submit">Retirar</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
   {% if tanque and corregible %}
   {% url 'inventario:eliminar_tanque' tanque.id as url_eliminar %}
   {% include "inventario/_eliminar.html" with url=url_eliminar que="el tanque "|add:tanque.codigo %}
