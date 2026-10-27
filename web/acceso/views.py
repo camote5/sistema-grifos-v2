@@ -215,7 +215,8 @@ def codigo_de_activacion(request: HttpRequest) -> HttpResponse:
             terminal_local.guardar(respuesta, activacion)
             solicitud_local.borrar(respuesta)
             return respuesta
-    return render(request, "acceso/codigo.html", {"formulario": formulario, "error": error})
+    return render(request, "acceso/codigo.html", {"formulario": formulario, "error": error,
+                                                  "solicitud_id": solicitud["solicitudId"]})
 
 
 def _terminal_invalida() -> HttpResponse:

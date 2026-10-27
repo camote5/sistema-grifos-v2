@@ -125,7 +125,7 @@ class ActivacionDeEquiposTests(SimpleTestCase):
         con_sesion(self.client, "ADMIN")
         with patch(API, self.api()):
             respuesta = self.client.get("/configuracion/solicitudes/")
-        for texto in ("PC caja isla 3", "05 · Isla 3 · Terminal A (reemplaza al equipo actual)",
+        for texto in ("N.º 41", "PC caja isla 3", "05 · Isla 3 · Terminal A (reemplaza al equipo actual)",
                       "06 · Isla 3 · Terminal B", 'name="terminal"'):
             self.assertContains(respuesta, texto)
 

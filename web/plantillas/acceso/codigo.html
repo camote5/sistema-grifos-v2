@@ -6,7 +6,8 @@
     {% include "comun/marca.html" with subtitulo="Terminal de ventas" %}
     {% include "comun/mensajes.html" %}
     <h1 style="font-size:1.3rem">Código de activación</h1>
-    <p class="ayuda">Solicitud enviada. Cuando el administrador la apruebe te dará un código de 8 caracteres: escríbelo aquí.</p>
+    <div class="terminal-detectada">Solicitud N.º {{ solicitud_id }}</div>
+    <p class="ayuda">Solicitud enviada. Dile al administrador este número para que apruebe este equipo y no otro; te dará un código de 8 caracteres: escríbelo aquí.</p>
     {% if error %}<div class="mensaje error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" novalidate>
       {% csrf_token %}

@@ -322,7 +322,10 @@ class RegistroDeEquipoTests(SimpleTestCase):
         cookie = respuesta.cookies["grifo_solicitud"]
         self.assertTrue(cookie["httponly"])
         self.assertNotIn("secreto-del-equipo", cookie.value)
-        self.assertContains(self.client.get("/acceso/registro/codigo/"), 'name="codigo"')
+        pantalla = self.client.get("/acceso/registro/codigo/")
+        self.assertContains(pantalla, 'name="codigo"')
+        # El número de la solicitud le permite al administrador confirmar que aprueba este equipo.
+        self.assertContains(pantalla, "Solicitud N.º 41")
         # Mientras espera el código, la pantalla de ingreso lleva directo a escribirlo.
         self.assertRedirects(self.client.get("/acceso/"), "/acceso/registro/codigo/", fetch_redirect_response=False)
 

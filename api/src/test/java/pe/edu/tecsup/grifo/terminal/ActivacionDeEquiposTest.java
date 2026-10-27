@@ -178,6 +178,17 @@ class ActivacionDeEquiposTest {
                 .andExpect(jsonPath("$.detail").value("La solicitud venció o ya se usó; envía una nueva"));
     }
 
+    @Test
+    void hayUnTopeDeSolicitudesPendientes() throws Exception {
+        long abiertas = jdbc.queryForObject("SELECT count(*) FROM solicitud_activacion WHERE estado = 'PENDIENTE' "
+                + "AND vence_en > now()", Long.class);
+        for (long i = abiertas; i < 20; i++) {
+            solicitar("PC " + i).andExpect(status().isCreated());
+        }
+        solicitar("Una más").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Hay demasiadas solicitudes pendientes; pide al administrador que las revise"));
+    }
+
     // ---------- 3. activar de nuevo ----------
 
     @Test

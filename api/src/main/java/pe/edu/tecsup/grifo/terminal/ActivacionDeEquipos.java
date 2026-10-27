@@ -33,6 +33,8 @@ public class ActivacionDeEquipos {
     static final Duration VIGENCIA_SOLICITUD = Duration.ofMinutes(30);
     static final Duration VIGENCIA_CODIGO = Duration.ofMinutes(15);
     static final int INTENTOS = 5;
+    /** El enlace de terminales es público: un tope evita que lo llenen de solicitudes falsas. */
+    static final int MAXIMO_PENDIENTES = 20;
 
     private final SolicitudActivacionRepository solicitudes;
     private final TerminalRepository terminales;
@@ -51,6 +53,9 @@ public class ActivacionDeEquipos {
     @Transactional
     public SolicitudCreada solicitar(String referencia) {
         OffsetDateTime ahora = Fechas.ahora();
+        if (solicitudes.contarPendientes(ahora) >= MAXIMO_PENDIENTES) {
+            throw new ReglaDeNegocioException("Hay demasiadas solicitudes pendientes; pide al administrador que las revise");
+        }
         String secreto = Secretos.credencial();
         SolicitudActivacion solicitud = solicitudes.save(new SolicitudActivacion(referencia.trim(),
                 Secretos.sha256(secreto), ahora, ahora.plus(VIGENCIA_SOLICITUD)));
