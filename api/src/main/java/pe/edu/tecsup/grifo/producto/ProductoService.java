@@ -63,8 +63,15 @@ public class ProductoService {
         if (productos.existsByCodigo(codigo)) {
             throw new DatoDuplicadoException("Ya existe un producto con el código " + codigo);
         }
-        Producto producto = productos.save(new Producto(codigo, solicitud.nombre().trim(),
-                solicitud.tipo(), solicitud.unidad()));
+        String letra = "COMBUSTIBLE".equals(solicitud.tipo()) ? solicitud.letraRamal() : null;
+        if (letra != null) {
+            productos.findByTipoAndLetraRamal("COMBUSTIBLE", letra).ifPresent(otro -> {
+                throw new DatoDuplicadoException("La letra " + letra + " ya es de los ramales de " + otro.getNombre());
+            });
+        }
+        Producto producto = new Producto(codigo, solicitud.nombre().trim(), solicitud.tipo(), solicitud.unidad());
+        producto.asignarLetraRamal(letra);
+        producto = productos.save(producto);
 
         PrecioProducto vigente = null;
         if (solicitud.precio() != null) {

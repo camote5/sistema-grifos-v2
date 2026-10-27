@@ -66,6 +66,13 @@ public class TanqueController {
         servicio.eliminar(id, usuarioId(token));
     }
 
+    /** Retira un ramal libre del tanque (docs/v2/backend.md 4.13). */
+    @DeleteMapping("/{id}/ramales/{ramalId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void retirarRamal(@PathVariable Integer id, @PathVariable Integer ramalId, @AuthenticationPrincipal Jwt token) {
+        servicio.retirarRamal(id, ramalId, usuarioId(token));
+    }
+
     /** Id del usuario que hace la petición, tomado del claim "uid" del token. */
     private static Integer usuarioId(Jwt token) {
         return ((Number) token.getClaim("uid")).intValue();

@@ -65,7 +65,7 @@ class TanqueControllerTest {
         crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
         operador = tokenDe("prueba.operador");
-        combustible = productos.save(new Producto("T-G90", "Gasohol 90", "COMBUSTIBLE", "GAL")).getId();
+        combustible = productos.save(combustible("T-G90", "Gasohol 90", "GAL", "A")).getId();
         tienda = productos.save(new Producto("T-AGUA", "Agua 625 ml", "TIENDA", "UND")).getId();
     }
 
@@ -177,7 +177,7 @@ class TanqueControllerTest {
 
     @Test
     void elTanqueMideEnLaUnidadDeSuCombustible() throws Exception {
-        int gnv = productos.save(new Producto("T-GNV", "GNV", "COMBUSTIBLE", "M3")).getId();
+        int gnv = productos.save(combustible("T-GNV", "GNV", "M3", "B")).getId();
         int id = idDe(crear("T-TQ-GNV", gnv, "3000", "600", "200"));
         mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.unidad").value("M3"));
@@ -225,8 +225,14 @@ class TanqueControllerTest {
         return JsonPath.read(mvc.perform(creacion).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
+    private static Producto combustible(String codigo, String nombre, String unidad, String letra) {
+        Producto producto = new Producto(codigo, nombre, "COMBUSTIBLE", unidad);
+        producto.asignarLetraRamal(letra);
+        return producto;
+    }
+
     private static String cuerpo(String codigo, int productoId, String capacidad, String minimo, String critico) {
         return "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"" + codigo + "\",\"productoId\":" + productoId + ",\"capacidadGal\":" + capacidad
-                + ",\"nivelMinimoGal\":" + minimo + ",\"nivelCriticoGal\":" + critico + "}";
+                + ",\"nivelMinimoGal\":" + minimo + ",\"nivelCriticoGal\":" + critico + ",\"ramales\":1}";
     }
 }

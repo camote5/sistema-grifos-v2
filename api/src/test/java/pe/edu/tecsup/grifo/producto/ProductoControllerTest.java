@@ -236,8 +236,12 @@ class ProductoControllerTest {
         return JsonPath.read(mvc.perform(creacion).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
+    /** Cada combustible de una prueba recibe una letra de ramal distinta (4.13). */
+    private static int letras;
+
     private static String cuerpo(String codigo, String nombre, String tipo, String unidad, String precio) {
+        String letra = "COMBUSTIBLE".equals(tipo) ? ",\"letraRamal\":\"" + (char) ('A' + letras++ % 26) + "\"" : "";
         return "{\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre + "\",\"tipo\":\"" + tipo
-                + "\",\"unidad\":\"" + unidad + "\"" + (precio != null ? ",\"precio\":" + precio : "") + "}";
+                + "\",\"unidad\":\"" + unidad + "\"" + (precio != null ? ",\"precio\":" + precio : "") + letra + "}";
     }
 }

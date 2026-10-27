@@ -72,9 +72,9 @@ class CorreccionConfiguracionTest {
         operador = Acceso.token(mvc, jdbc, "prueba.operador", CLAVE);
 
         producto = idDe(enviar(post("/api/v1/productos"),
-                "{\"codigo\":\"T-GNV\",\"nombre\":\"GNV\",\"tipo\":\"COMBUSTIBLE\",\"unidad\":\"GAL\",\"precio\":1.65}"));
+                "{\"codigo\":\"T-GNV\",\"nombre\":\"GNV\",\"tipo\":\"COMBUSTIBLE\",\"unidad\":\"GAL\",\"precio\":1.65,\"letraRamal\":\"N\"}"));
         tanque = idDe(enviar(post("/api/v1/tanques"), "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"T-TQ1\","
-                + "\"productoId\":" + producto + ",\"capacidadGal\":5000,\"nivelMinimoGal\":800,\"nivelCriticoGal\":300}"));
+                + "\"productoId\":" + producto + ",\"capacidadGal\":5000,\"nivelMinimoGal\":800,\"nivelCriticoGal\":300,\"ramales\":2}"));
         // La isla siguiente de la estación (V14): I-07, «Isla 7».
         isla = idDe(enviar(post("/api/v1/islas"), "{\"estacionId\":" + Acceso.E01 + "}"));
         String conSurtidor = enviar(post("/api/v1/islas/" + isla + "/surtidores"), "{\"codigo\":\"T-S1\"}")
