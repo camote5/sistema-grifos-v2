@@ -214,7 +214,7 @@ public class TanqueService {
         historial.registrar(usuarioId, TANQUE, id, HistorialConfiguracion.ELIMINAR,
                 "Tanque " + tanque.getCodigo() + " eliminado", datos(tanque), null);
         // Recién registrado y sin mangueras (Correcciones): sus ramales se van con él.
-        jdbc.update("DELETE FROM ramal WHERE tanque_id = ?", id);
+        ramales.deleteAll(ramales.findByTanqueIdOrderByNumero(id));
         tanques.delete(tanque);
     }
 

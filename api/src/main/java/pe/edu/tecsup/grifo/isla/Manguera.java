@@ -67,8 +67,7 @@ public class Manguera {
         this.tanque = ramal.getTanque();
     }
 
-    public void actualizar(Tanque tanque, boolean activo) {
-        this.tanque = tanque;
+    public void cambiarActivo(boolean activo) {
         this.activo = activo;
     }
 
@@ -103,10 +102,5 @@ public class Manguera {
 
     public OffsetDateTime getCreadoEn() {
         return creadoEn;
-    }
-
-    /** Corrige el número de una manguera recién registrada (Correcciones). */
-    public void corregir(Short numero) {
-        this.numero = numero;
     }
 }

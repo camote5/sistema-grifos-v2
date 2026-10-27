@@ -24,14 +24,14 @@ public record IslaResponse(Short id, Short estacionId, String estacionCodigo, St
     /** La manguera indica de qué tanque toma combustible y, por tanto, qué producto despacha. */
     public record MangueraResponse(Integer id, Short numero, boolean activo, Integer tanqueId,
             String tanqueCodigo, Integer productoId, String productoCodigo, String productoNombre,
-            OffsetDateTime creadoEn) {
+            OffsetDateTime creadoEn, String codigo, Integer ramalId, String ramalCodigo) {
 
         public static MangueraResponse de(Manguera m) {
             var tanque = m.getTanque();
             var producto = tanque.getProducto();
             return new MangueraResponse(m.getId(), m.getNumero(), m.estaActiva(), tanque.getId(),
                     tanque.getCodigo(), producto.getId(), producto.getCodigo(), producto.getNombre(),
-                    Fechas.enPeru(m.getCreadoEn()));
+                    Fechas.enPeru(m.getCreadoEn()), m.getCodigo(), m.getRamal().getId(), m.getRamal().getCodigo());
         }
     }
 

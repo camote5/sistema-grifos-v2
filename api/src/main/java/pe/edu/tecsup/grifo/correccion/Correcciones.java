@@ -128,7 +128,9 @@ public class Correcciones {
                 EXISTS (SELECT 1 FROM medicion_tanque WHERE tanque_id %1$s)
                 OR EXISTS (SELECT 1 FROM recepcion_cisterna WHERE tanque_id %1$s)
                 OR EXISTS (SELECT 1 FROM alerta_tanque WHERE tanque_id %1$s)
-                """.formatted(filtro) + " OR " + MOVIMIENTOS_DE_MANGUERAS.formatted("m.tanque_id " + filtro),
+                OR EXISTS (SELECT 1 FROM despacho WHERE tanque_id %1$s)
+                OR EXISTS (SELECT 1 FROM lectura_contometro l JOIN manguera m ON m.id = l.manguera_id
+                           WHERE m.tanque_id %1$s)""".formatted(filtro),
                 id, id, id, id, id);
     }
 

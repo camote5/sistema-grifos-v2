@@ -77,12 +77,13 @@ class CorreccionConfiguracionTest {
                 + "\"productoId\":" + producto + ",\"capacidadGal\":5000,\"nivelMinimoGal\":800,\"nivelCriticoGal\":300,\"ramales\":2}"));
         // La isla siguiente de la estación (V14): I-07, «Isla 7».
         isla = idDe(enviar(post("/api/v1/islas"), "{\"estacionId\":" + Acceso.E01 + "}"));
-        String conSurtidor = enviar(post("/api/v1/islas/" + isla + "/surtidores"), "{\"codigo\":\"T-S1\"}")
+        // La isla nace con S1 (V15); se agrega S2, que es el que se corrige y elimina.
+        String conSurtidor = mvc.perform(post("/api/v1/islas/" + isla + "/surtidores").header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();
-        surtidor = JsonPath.read(conSurtidor, "$.surtidores[0].id");
-        String conManguera = enviar(post(rutaSurtidor() + "/mangueras"), "{\"numero\":1,\"tanqueId\":" + tanque + "}")
+        surtidor = JsonPath.read(conSurtidor, "$.surtidores[1].id");
+        String conManguera = enviar(post(rutaSurtidor() + "/mangueras"), "{\"ramalId\":" + ramal(1) + "}")
                 .andReturn().getResponse().getContentAsString();
-        manguera = JsonPath.read(conManguera, "$.surtidores[0].mangueras[0].id");
+        manguera = JsonPath.read(conManguera, "$.surtidores[1].mangueras[0].id");
     }
 
     // ---------- 1. dentro de la primera hora ----------
@@ -104,12 +105,14 @@ class CorreccionConfiguracionTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigo").value("I-07"))
                 .andExpect(jsonPath("$.nombre").value("Isla norte"));
-        enviar(put(rutaSurtidor()), "{\"codigo\":\"T-S2\",\"activo\":true}")
+        // El código del surtidor y el número de la manguera los pone el sistema (V15); el ramal se reasigna.
+        enviar(put(rutaSurtidor()), "{\"activo\":true}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.surtidores[0].codigo").value("T-S2"));
-        enviar(put(rutaManguera()), "{\"numero\":3,\"tanqueId\":" + tanque + ",\"activo\":true}")
+                .andExpect(jsonPath("$.surtidores[1].codigo").value("S2-I7"));
+        enviar(put(rutaManguera()), "{\"ramalId\":" + ramal(2) + ",\"activo\":true}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.surtidores[0].mangueras[0].numero").value(3));
+                .andExpect(jsonPath("$.surtidores[1].mangueras[0].numero").value(7))
+                .andExpect(jsonPath("$.surtidores[1].mangueras[0].ramalCodigo").value("N-R-2"));
     }
 
     // ---------- 2. pasada la hora o con movimientos ----------
@@ -152,17 +155,17 @@ class CorreccionConfiguracionTest {
     void seEliminaDeAbajoHaciaArriba() throws Exception {
         mvc.perform(delete("/api/v1/islas/" + isla).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("La isla I-07 tiene surtidores: elimínalos primero"));
+                .andExpect(jsonPath("$.detail").value("La isla I-07 tiene mangueras: elimínalos primero"));
         mvc.perform(delete("/api/v1/tanques/" + tanque).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El tanque T-TQ1 tiene mangueras conectadas: elimínalos primero"));
 
         mvc.perform(delete(rutaManguera()).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.surtidores[0].mangueras.length()").value(0));
+                .andExpect(jsonPath("$.surtidores[1].mangueras.length()").value(0));
         mvc.perform(delete(rutaSurtidor()).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.surtidores.length()").value(0));
+                .andExpect(jsonPath("$.surtidores.length()").value(1));
         mvc.perform(delete("/api/v1/islas/" + isla).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());
         mvc.perform(delete("/api/v1/tanques/" + tanque).header("Authorization", "Bearer " + admin))
@@ -222,6 +225,11 @@ class CorreccionConfiguracionTest {
 
     private String rutaManguera() {
         return rutaSurtidor() + "/mangueras/" + manguera;
+    }
+
+    /** Ramal n del tanque de la prueba (N-R-n). */
+    private int ramal(int numero) {
+        return jdbc.queryForObject("SELECT id FROM ramal WHERE tanque_id = ? AND numero = ?", Integer.class, tanque, numero);
     }
 
     private ResultActions enviar(MockHttpServletRequestBuilder peticion, String cuerpo) throws Exception {

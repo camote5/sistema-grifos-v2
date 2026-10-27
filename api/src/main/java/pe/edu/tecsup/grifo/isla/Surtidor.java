@@ -101,9 +101,4 @@ public class Surtidor {
     public OffsetDateTime getCreadoEn() {
         return creadoEn;
     }
-
-    /** Corrige el código de un surtidor recién registrado (Correcciones). */
-    public void corregir(String codigo) {
-        this.codigo = codigo;
-    }
 }

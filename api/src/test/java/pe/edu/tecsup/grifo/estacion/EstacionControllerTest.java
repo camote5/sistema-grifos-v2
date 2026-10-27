@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.prueba.Acceso;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -154,7 +155,7 @@ class EstacionControllerTest {
     }
 
     @Test
-    void unaMangueraNoSeConectaAUnTanqueDeOtraEstacion() throws Exception {
+    void unaMangueraNoSeConectaAUnRamalDeOtraEstacion() throws Exception {
         int e02 = idDe(crearEstacion("T-E02", "0007"));
         Producto g90 = productos.save(new Producto("T-E-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
         Tanque deE01 = tanques.save(new Tanque(estaciones.findByCodigo("E01").orElseThrow(), "T-E-TQ", g90,
@@ -164,17 +165,15 @@ class EstacionControllerTest {
                         .content("{\"estacionId\":" + e02 + "}"))
                 .andReturn().getResponse().getContentAsString();
         int islaId = JsonPath.read(isla, "$.id");
-        String conSurtidor = mvc.perform(post("/api/v1/islas/" + islaId + "/surtidores")
-                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codigo\":\"T-SZ\"}"))
-                .andReturn().getResponse().getContentAsString();
-        int surtidor = JsonPath.read(conSurtidor, "$.surtidores[0].id");
+        int surtidor = JsonPath.read(isla, "$.surtidores[0].id");
+        int ramal = Playa.ramal(jdbc, deE01.getId());
+        String codigo = jdbc.queryForObject("SELECT codigo FROM ramal WHERE id = ?", String.class, ramal);
 
         mvc.perform(post("/api/v1/islas/" + islaId + "/surtidores/" + surtidor + "/mangueras")
                         .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"numero\":1,\"tanqueId\":" + deE01.getId() + "}"))
+                        .content("{\"ramalId\":" + ramal + "}"))
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El tanque T-E-TQ no es de la estación T-E02"));
+                .andExpect(jsonPath("$.detail").value("El ramal " + codigo + " no es de la estación T-E02"));
     }
 
     // ---------- 4. empresa ----------

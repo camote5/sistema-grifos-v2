@@ -187,7 +187,7 @@ class LecturaControllerTest {
 
     @Test
     void unaMangueraInactivaNoRegistraLecturas() throws Exception {
-        manguera.actualizar(manguera.getTanque(), false);
+        manguera.cambiarActivo(false);
         abrir(operador, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isUnprocessableContent());
     }
 
