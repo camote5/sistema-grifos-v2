@@ -135,12 +135,12 @@ class EstacionControllerTest {
     // ---------- 2 y 3. islas, tanques y mangueras por estación ----------
 
     @Test
-    void elMismoCodigoDeIslaSePuedeUsarEnOtraEstacionPeroNoEnLaMisma() throws Exception {
+    void cadaEstacionNumeraSusIslasPorSeparado() throws Exception {
         int e02 = idDe(crearEstacion("T-E02", "0007"));
-        crearIsla(Acceso.E01, "T-IX").andExpect(status().isCreated());
-        crearIsla(e02, "T-IX").andExpect(status().isCreated())
+        crearIsla(Acceso.E01).andExpect(status().isCreated()).andExpect(jsonPath("$.codigo").value("I-07"));
+        crearIsla(e02).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value("I-07"))
                 .andExpect(jsonPath("$.estacionCodigo").value("T-E02"));
-        crearIsla(e02, "T-IX").andExpect(status().isConflict());
     }
 
     @Test
@@ -150,7 +150,7 @@ class EstacionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nombre\":\"Cerrada\",\"direccion\":\"Av. Dos 456\",\"activo\":false}"))
                 .andExpect(status().isOk());
-        crearIsla(e02, "T-IY").andExpect(status().isUnprocessableContent());
+        crearIsla(e02).andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -161,7 +161,7 @@ class EstacionControllerTest {
                 new BigDecimal("10000"), new BigDecimal("1500"), new BigDecimal("500")));
         String isla = mvc.perform(post("/api/v1/islas").header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"estacionId\":" + e02 + ",\"codigo\":\"T-IZ\",\"nombre\":\"Isla\"}"))
+                        .content("{\"estacionId\":" + e02 + "}"))
                 .andReturn().getResponse().getContentAsString();
         int islaId = JsonPath.read(isla, "$.id");
         String conSurtidor = mvc.perform(post("/api/v1/islas/" + islaId + "/surtidores")
@@ -215,10 +215,10 @@ class EstacionControllerTest {
                 + "\"codigoSunat\":\"" + codigoSunat + "\"}";
     }
 
-    private ResultActions crearIsla(int estacionId, String codigo) throws Exception {
+    /** Agrega la isla siguiente de la estación (V14). */
+    private ResultActions crearIsla(int estacionId) throws Exception {
         return mvc.perform(post("/api/v1/islas").header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"estacionId\":" + estacionId + ",\"codigo\":\"" + codigo + "\",\"nombre\":\"Isla\"}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estacionId\":" + estacionId + "}"));
     }
 
     private ResultActions guardarEmpresa(String ruc) throws Exception {

@@ -71,11 +71,36 @@ documento_verificado ─── DNI y RUC ya verificados con RENIEC y SUNAT (cach
 
 ## 4. Flujos
 
-### 4.1 Activar una terminal (una sola vez por equipo)
-1. El administrador registra la terminal en una estación (y una isla si es de playa).
-2. La API genera un **código de activación** de un solo uso que vence en 15 minutos.
-3. En el navegador de ese equipo se ingresa el código; la API devuelve la **credencial de la
-   terminal** (secreta, solo se muestra una vez) y el panel la guarda en una cookie HttpOnly.
+### 4.1 Islas y terminales numeradas; activar un equipo (V14)
+**Numeración fija.** Cada estación tiene *N* islas (`I-01`, …) y la isla *n* tiene las terminales
+*2n−1* y *2n* (`01`, `02`, …). Los números no se mueven: el historial (sesiones, ventas) queda en la
+terminal y el equipo físico que la ocupa puede cambiar. Una estación nace con las islas que indique
+(1 a 20, por defecto 6) y «Agregar isla» (`POST /islas {estacionId}`) crea la siguiente con sus dos
+terminales. Solo se borra la última isla agregada, dentro del plazo de 4.11, sin surtidores ni
+terminales usadas. Las terminales no se crean sueltas ni cambian de isla; se renombran, activan o
+desactivan. La función SQL `asegurar_islas(estacion, hasta)` hace la numeración (migración, alta de
+estación y «Agregar isla»); adopta una terminal existente con el mismo código, con su historial.
+
+**Activar un equipo sin la cuenta del administrador** (seguridad «capa 8»: su cuenta nunca se escribe
+en la playa):
+1. En el enlace de terminales, un equipo sin activar ve **Registrar terminal**; envía una referencia
+   (por ejemplo «PC caja isla 2») con `POST /activacion/solicitudes` (público). Recibe un **secreto**
+   que el panel guarda en una cookie firmada y HttpOnly. La solicitud vence a los 30 minutos.
+2. El administrador recibe el aviso en vivo (`activacion`, ver 4.2) y en «Solicitudes de ingreso»
+   **asigna la terminal** y aprueba (`POST /terminales/activaciones/{id}/aprobar {terminalId}`). Su
+   panel muestra el **código** `XXXX-XXXX` una sola vez (vence en 15 minutos) y avisa si la terminal ya
+   tenía un equipo. Aprobar otra solicitud para la misma terminal anula el código anterior. Puede
+   rechazar con un motivo.
+3. El personal escribe el código en el equipo (`POST /activacion/canje {solicitudId, secreto,
+   codigo}`, público). Solo sirve con el secreto del navegador que pidió, una vez; 5 códigos
+   incorrectos anulan la solicitud. La terminal recibe una **credencial** nueva (cookie HttpOnly de 5
+   años), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
+4. La activación antigua (el administrador iniciaba sesión en el equipo) ya no existe.
+
+**Dos enlaces.** El del administrador (443) y el de terminales (8443 en la demo) llevan la cabecera
+`X-Grifo-Canal: admin|terminal`, que pone nginx. Por el del administrador entran ADMIN y DUEÑO; por
+el de terminales, solo OPERADOR. Cada uno abre solo sus páginas (lo demás, 404) y una sesión iniciada
+en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla.
 
 ### 4.2 Inicio de sesión del operador
 1. El panel envía usuario, contraseña y la credencial de la terminal. **O con PIN**: en una terminal
@@ -230,7 +255,7 @@ Pasado eso, solo se activa o desactiva: así no cambian los reportes, el stock n
 
 | Registro | Datos que se corrigen | Movimientos que lo bloquean | Para eliminar, además, sin |
 |---|---|---|---|
-| Isla | código, nombre | despachos o lecturas de sus mangueras, asignaciones de personal | surtidores, terminales |
+| Isla | nombre (el código de una isla numerada no cambia) | despachos o lecturas de sus mangueras, asignaciones de personal | surtidores, terminales usadas; solo la última isla agregada (4.1) |
 | Surtidor | código | despachos o lecturas de sus mangueras | mangueras |
 | Manguera | número, tanque | despachos, lecturas de contómetro | — |
 | Tanque | código, combustible, capacidad | mediciones, recepciones, alertas, despachos | mangueras conectadas |
@@ -289,7 +314,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
-| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `POST /terminales/{id}/activacion`, `POST /terminales/activar`, `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
+| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11) |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |

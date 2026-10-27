@@ -13,18 +13,10 @@ public final class Solicitudes {
     private Solicitudes() {
     }
 
+    /** Agregar la isla siguiente de la estación: el número y el código los pone el sistema (V14). */
     public record IslaRequest(
             @NotNull(message = "La estación es obligatoria")
-            Short estacionId,
-
-            @NotBlank(message = "El código es obligatorio")
-            @Size(max = 10, message = "El código admite hasta 10 caracteres")
-            @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "El código solo admite letras, números y guion")
-            String codigo,
-
-            @NotBlank(message = "El nombre es obligatorio")
-            @Size(max = 50, message = "El nombre admite hasta 50 caracteres")
-            String nombre) {
+            Short estacionId) {
     }
 
     /** codigo es opcional: solo se envía para corregir una isla recién registrada (4.11). */

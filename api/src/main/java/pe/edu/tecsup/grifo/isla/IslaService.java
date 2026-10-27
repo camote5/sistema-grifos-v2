@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
@@ -31,6 +32,9 @@ import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 @Service
 public class IslaService {
 
+    /** Islas numeradas que admite una estación (V14). */
+    static final int MAXIMO_DE_ISLAS = 20;
+
     private final IslaRepository islas;
     private final SurtidorRepository surtidores;
     private final MangueraRepository mangueras;
@@ -38,10 +42,12 @@ public class IslaService {
     private final EstacionService estaciones;
     private final Correcciones correcciones;
     private final HistorialConfiguracion historial;
+    private final JdbcTemplate jdbc;
 
     public IslaService(IslaRepository islas, SurtidorRepository surtidores, MangueraRepository mangueras,
             TanqueRepository tanques, EstacionService estaciones, Correcciones correcciones,
-            HistorialConfiguracion historial) {
+            HistorialConfiguracion historial, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.estaciones = estaciones;
         this.correcciones = correcciones;
         this.historial = historial;
@@ -66,17 +72,25 @@ public class IslaService {
         return IslaResponse.de(isla(id));
     }
 
+    /**
+     * Agrega la isla siguiente de la estación con sus dos terminales (V14): la isla n tiene las
+     * terminales 2n−1 y 2n. La estación se bloquea para que dos pedidos seguidos no creen la misma.
+     */
     @Transactional
-    public IslaResponse crearIsla(IslaRequest solicitud, Integer usuarioId) {
+    public IslaResponse agregarSiguiente(IslaRequest solicitud, Integer usuarioId) {
         Estacion estacion = estaciones.activa(solicitud.estacionId());
-        String codigo = normalizar(solicitud.codigo());
-        if (islas.existsByEstacionIdAndCodigo(estacion.getId(), codigo)) {
-            throw new DatoDuplicadoException("La estación " + estacion.getCodigo() + " ya tiene una isla con el código "
-                    + codigo);
+        jdbc.queryForList("SELECT id FROM estacion WHERE id = ? FOR UPDATE", estacion.getId());
+        Integer ultima = jdbc.queryForObject("SELECT coalesce(max(numero), 0) FROM isla WHERE estacion_id = ?",
+                Integer.class, estacion.getId());
+        int siguiente = ultima + 1;
+        if (siguiente > MAXIMO_DE_ISLAS) {
+            throw new ReglaDeNegocioException("La estación " + estacion.getCodigo() + " ya tiene "
+                    + MAXIMO_DE_ISLAS + " islas");
         }
-        Isla isla = islas.save(new Isla(estacion, codigo, solicitud.nombre().trim()));
-        historial.registrar(usuarioId, ISLA, isla.getId(), HistorialConfiguracion.CREAR, "Isla " + codigo + " registrada",
-                null, datos(isla));
+        jdbc.queryForList("SELECT asegurar_islas(?::smallint, ?::smallint)", estacion.getId(), siguiente);
+        Isla isla = islas.findByEstacionIdAndNumero(estacion.getId(), (short) siguiente).orElseThrow();
+        historial.registrar(usuarioId, ISLA, isla.getId(), HistorialConfiguracion.CREAR, "Isla " + isla.getCodigo()
+                + " agregada con las terminales " + (2 * siguiente - 1) + " y " + 2 * siguiente, null, datos(isla));
         return IslaResponse.de(isla);
     }
 
@@ -86,6 +100,9 @@ public class IslaService {
         Isla isla = isla(id);
         Map<String, Object> antes = datos(isla);
         String codigo = cambios.codigo() == null ? isla.getCodigo() : normalizar(cambios.codigo());
+        if (isla.getNumero() != null && !codigo.equals(isla.getCodigo())) {
+            throw new ReglaDeNegocioException("El número de la isla " + isla.getCodigo() + " no cambia");
+        }
         String nombre = cambios.nombre().trim();
         if (!codigo.equals(isla.getCodigo()) || !nombre.equals(isla.getNombre())) {
             correcciones.puedeModificarIsla(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
@@ -105,6 +122,21 @@ public class IslaService {
     @Transactional
     public void eliminarIsla(Short id, Integer usuarioId) {
         Isla isla = isla(id);
+        if (isla.getNumero() != null) {
+            // Solo la última isla agregada, para que los números sigan seguidos; se lleva sus terminales.
+            Integer ultima = jdbc.queryForObject("SELECT max(numero) FROM isla WHERE estacion_id = ?", Integer.class,
+                    isla.getEstacion().getId());
+            if (isla.getNumero() < ultima) {
+                throw new ReglaDeNegocioException("Solo se puede quitar la última isla agregada (I-"
+                        + String.format("%02d", ultima) + ")");
+            }
+            correcciones.puedeEliminarIslaNumerada(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
+            jdbc.update("DELETE FROM terminal WHERE isla_id = ?", id);
+            historial.registrar(usuarioId, ISLA, id, HistorialConfiguracion.ELIMINAR,
+                    "Isla " + isla.getCodigo() + " eliminada con sus terminales", datos(isla), null);
+            islas.delete(isla);
+            return;
+        }
         correcciones.puedeEliminarIsla(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
         historial.registrar(usuarioId, ISLA, id, HistorialConfiguracion.ELIMINAR,
                 "Isla " + isla.getCodigo() + " eliminada", datos(isla), null);

@@ -52,7 +52,7 @@ public class IslaController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public IslaResponse crear(@Valid @RequestBody IslaRequest solicitud, @AuthenticationPrincipal Jwt token) {
-        return servicio.crearIsla(solicitud, usuarioId(token));
+        return servicio.agregarSiguiente(solicitud, usuarioId(token));
     }
 
     @PutMapping("/{id}")

@@ -85,13 +85,29 @@ def ticket_avisos(request: HttpRequest) -> str:
     return llamar(request, "POST", "/api/v1/auth/eventos/ticket")["ticket"]
 
 
+def solicitar_activacion(referencia: str) -> dict:
+    """POST /api/v1/activacion/solicitudes: {solicitudId, secreto, venceEn}."""
+    return llamar(None, "POST", "/api/v1/activacion/solicitudes", json={"referencia": referencia})
+
+
+def canjear_activacion(solicitud_id: int, secreto: str, codigo: str) -> dict:
+    """POST /api/v1/activacion/canje: {terminal, credencial}, como la activación de antes."""
+    return llamar(None, "POST", "/api/v1/activacion/canje",
+                  json={"solicitudId": solicitud_id, "secreto": secreto, "codigo": codigo})
+
+
+def salir_con_token(token: str) -> None:
+    """POST /api/v1/auth/salir con un token que no llegó a guardarse en la sesión del panel."""
+    try:
+        requests.request("POST", f"{settings.API_BASE_URL}/api/v1/auth/salir",
+                         headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT)
+    except requests.RequestException:
+        pass  # el token vence solo
+
+
 def cerrar_sesion(request: HttpRequest) -> None:
     """POST /api/v1/auth/salir: la API registra la salida de la terminal."""
     llamar(request, "POST", "/api/v1/auth/salir")
-
-
-def activar_terminal(request: HttpRequest, codigo: str) -> dict:
-    return llamar(request, "POST", "/api/v1/terminales/activar", json={"codigo": codigo})
 
 
 def cambiar_clave(request: HttpRequest, actual: str, nueva: str) -> None:

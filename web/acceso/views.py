@@ -20,12 +20,17 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import cliente_api, terminal_local
+from . import cliente_api, solicitud_local, terminal_local
 from .cliente_api import ApiNoDisponible, ErrorApi
 from .decoradores import requiere_rol, requiere_sesion
-from .forms import ActivarTerminalForm, CambiarClaveForm, IngresoPinForm, InicioSesionForm
+from .forms import (CambiarClaveForm, CodigoDeActivacionForm, IngresoPinForm, InicioSesionForm,
+                    RegistroDeTerminalForm)
 
 ROLES_DEL_PANEL = {"ADMIN", "OPERADOR", "DUENO"}
+# Quién entra por cada enlace (V14); sin canal (desarrollo), todos los del panel.
+ROLES_POR_CANAL = {"admin": {"ADMIN", "DUENO"}, "terminal": {"OPERADOR"}}
+FUERA_DE_SU_CANAL = {"admin": "Los operadores entran por el enlace de terminales.",
+                     "terminal": "El administrador y el dueño entran por su propio enlace, no por el de terminales."}
 
 
 def _destino_seguro(request: HttpRequest) -> str:
@@ -40,9 +45,16 @@ def _destino_seguro(request: HttpRequest) -> str:
 def iniciar_sesion(request: HttpRequest) -> HttpResponse:
     if request.session.get("token"):
         return redirect("inicio")
-    terminal = terminal_local.leer(request)
-    if terminal and "clave" not in (request.GET.get("modo"), request.POST.get("modo")):
+    canal = getattr(request, "canal", None)
+    # En el enlace del administrador este navegador nunca es una terminal.
+    terminal = terminal_local.leer(request) if canal != "admin" else None
+    con_clave = "clave" in (request.GET.get("modo"), request.POST.get("modo"))
+    if terminal and not con_clave:
         return _ingreso_con_pin(request, terminal)
+    if not terminal and canal != "admin" and solicitud_local.leer(request):
+        return redirect("acceso:codigo_de_activacion")
+    if not terminal and canal == "terminal" and not con_clave:
+        return redirect("acceso:registro")
     formulario = InicioSesionForm(request.POST or None)
     quitar_terminal = False
     if request.method == "POST" and formulario.is_valid():
@@ -59,6 +71,8 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
                 terminal = None
                 formulario.add_error(None, "La activación de este equipo ya no es válida. Pide al "
                                            "administrador que lo vuelva a activar.")
+            elif error.estado == 403 and canal == "admin":
+                formulario.add_error(None, FUERA_DE_SU_CANAL["admin"])
             elif error.estado == 403:
                 formulario.add_error(None, "Los operadores entran desde una terminal activada. Este "
                                            "equipo no lo está: pide al administrador que lo active.")
@@ -70,11 +84,15 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
             usuario = respuesta["usuario"]
             if usuario["rol"] not in ROLES_DEL_PANEL:
                 formulario.add_error(None, "Esta cuenta no usa el panel.")
+            elif canal and usuario["rol"] not in ROLES_POR_CANAL[canal]:
+                cliente_api.salir_con_token(respuesta["token"])  # cierra la sesión de terminal que abrió
+                formulario.add_error(None, FUERA_DE_SU_CANAL[canal])
             else:
                 _guardar_sesion(request, respuesta)
                 return _tras_ingresar(request)
     pagina = render(request, "acceso/inicio_sesion.html",
-                    {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal})
+                    {"formulario": formulario, "siguiente": request.GET.get("siguiente", ""), "terminal": terminal,
+                     "canal": canal})
     if quitar_terminal:
         terminal_local.borrar(pagina)
     return pagina
@@ -84,6 +102,7 @@ def _guardar_sesion(request: HttpRequest, respuesta: dict) -> None:
     usuario = respuesta["usuario"]
     request.session.cycle_key()
     request.session["token"] = respuesta["token"]
+    request.session["canal"] = getattr(request, "canal", None)
     request.session["username"] = usuario["username"]
     request.session["nombre"] = usuario.get("nombre") or usuario["username"]
     request.session["rol"] = usuario["rol"]
@@ -145,6 +164,59 @@ def ticket_avisos(request: HttpRequest) -> HttpResponse:
     except (ErrorApi, ApiNoDisponible):
         return JsonResponse({"error": "No se pudo conectar con el servidor"}, status=503)
     return JsonResponse({"url": f"{settings.API_EVENTOS_URL}/api/v1/eventos?ticket={ticket}"})
+
+
+@never_cache
+def registro(request: HttpRequest) -> HttpResponse:
+    """El equipo pide ser terminal (V14, 4.1). La terminal se la asigna el administrador al aprobar."""
+    if request.method == "POST" and request.POST.get("accion") == "otra":
+        respuesta = redirect("acceso:registro")
+        solicitud_local.borrar(respuesta)
+        return respuesta
+    formulario = RegistroDeTerminalForm(request.POST or None)
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            solicitud = cliente_api.solicitar_activacion(formulario.cleaned_data["referencia"].strip())
+        except ErrorApi as error:
+            formulario.add_error(None, str(error))
+        except ApiNoDisponible:
+            formulario.add_error(None, "No se pudo conectar con el servidor. Intenta en unos minutos.")
+        else:
+            respuesta = redirect("acceso:codigo_de_activacion")
+            solicitud_local.guardar(respuesta, solicitud)
+            return respuesta
+    return render(request, "acceso/registro.html", {"formulario": formulario})
+
+
+@never_cache
+def codigo_de_activacion(request: HttpRequest) -> HttpResponse:
+    """El equipo escribe el código que le dio el administrador y recibe su credencial de terminal."""
+    solicitud = solicitud_local.leer(request)
+    if not solicitud:
+        return redirect("acceso:registro")
+    formulario = CodigoDeActivacionForm(request.POST or None)
+    error = None
+    if request.method == "POST" and formulario.is_valid():
+        try:
+            activacion = cliente_api.canjear_activacion(solicitud["solicitudId"], solicitud["secreto"],
+                                                        formulario.cleaned_data["codigo"])
+        except ErrorApi as e:
+            if e.estado == 403:  # rechazada o de otro equipo: se pide otra
+                messages.error(request, str(e))
+                respuesta = redirect("acceso:registro")
+                solicitud_local.borrar(respuesta)
+                return respuesta
+            error = str(e)  # aún no aprobada, código incorrecto (con los intentos que quedan) o vencida
+        except ApiNoDisponible:
+            error = "No se pudo conectar con el servidor. Intenta en unos minutos."
+        else:
+            messages.success(request, f"Este equipo quedó activado como la terminal {activacion['terminal']['codigo']}.")
+            respuesta = redirect("acceso:iniciar_sesion")
+            terminal_local.guardar(respuesta, activacion)
+            solicitud_local.borrar(respuesta)
+            return respuesta
+    return render(request, "acceso/codigo.html", {"formulario": formulario, "error": error,
+                                                  "solicitud_id": solicitud["solicitudId"]})
 
 
 def _terminal_invalida() -> HttpResponse:
@@ -215,29 +287,6 @@ def cerrar_sesion(request: HttpRequest) -> HttpResponse:
     messages.success(request, "Cerraste sesión.")
     return redirect("acceso:iniciar_sesion")
 
-
-@requiere_rol("ADMIN")
-def activar_terminal(request: HttpRequest) -> HttpResponse:
-    """El administrador activa este navegador como terminal con el código que generó."""
-    formulario = ActivarTerminalForm(request.POST or None)
-    if request.method == "POST" and request.POST.get("accion") == "desvincular":
-        respuesta = redirect("acceso:activar_terminal")
-        terminal_local.borrar(respuesta)
-        messages.success(request, "Este equipo ya no es una terminal.")
-        return respuesta
-    if request.method == "POST" and formulario.is_valid():
-        try:
-            activacion = cliente_api.activar_terminal(request, formulario.cleaned_data["codigo"])
-        except ErrorApi as error:
-            formulario.add_error("codigo", str(error))
-        else:
-            respuesta = redirect("acceso:activar_terminal")
-            terminal_local.guardar(respuesta, activacion)
-            messages.success(request, f"Este equipo quedó activado como la terminal "
-                                      f"{activacion['terminal']['codigo']}. Cierra sesión para que entre el operador.")
-            return respuesta
-    return render(request, "acceso/terminal.html",
-                  {"formulario": formulario, "terminal": terminal_local.leer(request)})
 
 
 @requiere_sesion

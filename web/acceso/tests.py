@@ -4,7 +4,7 @@ Pruebas del acceso al panel (GRIFO-20, v2). Criterios:
 2. Si el navegador es una terminal activada, su credencial viaja con el inicio de sesión.
 3. Un operador sin terminal no entra; una activación revocada se quita del navegador.
 4. Las páginas protegidas piden sesión y no quedan en caché; al salir se avisa a la API.
-5. El administrador activa el equipo con un código; queda una cookie firmada y HttpOnly.
+5. El equipo se activa con la solicitud que aprueba el administrador (V14); su cookie es firmada y HttpOnly.
 6. En una terminal activada el operador toca su nombre y escribe su PIN; usuario y contraseña
    siguen disponibles con ?modo=clave.
 7. Si su ingreso espera aprobación, el operador ve la pantalla de espera (y nada más) hasta que el
@@ -113,22 +113,10 @@ class TerminalTests(SimpleTestCase):
         self.assertContains(respuesta, "La activación de este equipo ya no es válida")
         self.assertEqual(respuesta.cookies[settings.TERMINAL_COOKIE].value, "")
 
-    def test_el_administrador_activa_el_equipo_con_el_codigo(self):
+    def test_ya_no_existe_activar_este_equipo(self):
+        # El equipo se activa con la solicitud que aprueba el administrador desde su panel (V14).
         con_sesion(self.client, "ADMIN")
-        activacion = {"credencial": CREDENCIAL, "terminal": {"codigo": "P2", "nombre": "Playa 2",
-                                                             "estacionCodigo": "E01", "islaCodigo": "I2"}}
-        api = ApiSimulada({("POST", "/api/v1/terminales/activar"): respuesta_api(200, activacion)})
-        with patch(API, api):
-            respuesta = self.client.post("/acceso/terminal/", {"codigo": "abcd-2345"})
-        self.assertEqual(api.enviado("POST", "/api/v1/terminales/activar"), {"codigo": "abcd-2345"})
-        cookie = respuesta.cookies[settings.TERMINAL_COOKIE]
-        self.assertTrue(cookie["httponly"])
-        self.assertNotIn(CREDENCIAL, cookie.value)  # firmada y codificada (no cifrada); JavaScript no la lee
-        self.assertEqual(self.client.get("/acceso/terminal/").context["terminal"]["codigo"], "P2")
-
-    def test_solo_el_administrador_activa_equipos(self):
-        con_sesion(self.client, "DUENO")
-        self.assertEqual(self.client.get("/acceso/terminal/").status_code, 403)
+        self.assertEqual(self.client.get("/acceso/terminal/").status_code, 404)
 
 
 class PaginasProtegidasTests(SimpleTestCase):
@@ -302,3 +290,69 @@ class EsperaDeAprobacionTests(SimpleTestCase):
         self.client.session.flush()
         self.client.cookies.clear()
         self.assertEqual(self.client.get("/acceso/avisos/ticket/").status_code, 401)
+
+
+CREDENCIAL_NUEVA = {"credencial": "credencial-nueva", "terminal": {
+    "id": 9, "codigo": "05", "nombre": "Isla 3 · Terminal A", "estacionCodigo": "E01", "islaCodigo": "I-03"}}
+
+
+class RegistroDeEquipoTests(SimpleTestCase):
+    """Un equipo sin activar pide ser terminal; escribe el código que le da el administrador (V14, 4.1)."""
+
+    def solicitar(self, referencia="PC caja isla 3"):
+        api = ApiSimulada({("POST", "/api/v1/activacion/solicitudes"): respuesta_api(201, {
+            "solicitudId": 41, "secreto": "secreto-del-equipo", "venceEn": "2026-10-26T15:30:00-05:00"})})
+        with patch(API, api):
+            respuesta = self.client.post("/acceso/registro/", {"referencia": referencia})
+        return api, respuesta
+
+    def canjear(self, respuesta_canje, codigo="abcd-2345"):
+        api = ApiSimulada({("POST", "/api/v1/activacion/canje"): respuesta_canje})
+        with patch(API, api):
+            return api, self.client.post("/acceso/registro/codigo/", {"codigo": codigo})
+
+    def test_un_equipo_sin_activar_puede_registrarse(self):
+        self.assertContains(self.client.get("/acceso/"), "Registrar terminal")
+        self.assertContains(self.client.get("/acceso/registro/"), 'name="referencia"')
+
+    def test_la_solicitud_guarda_su_secreto_en_el_equipo_y_pide_el_codigo(self):
+        api, respuesta = self.solicitar()
+        self.assertEqual(api.enviado("POST", "/api/v1/activacion/solicitudes"), {"referencia": "PC caja isla 3"})
+        self.assertRedirects(respuesta, "/acceso/registro/codigo/", fetch_redirect_response=False)
+        cookie = respuesta.cookies["grifo_solicitud"]
+        self.assertTrue(cookie["httponly"])
+        self.assertNotIn("secreto-del-equipo", cookie.value)
+        pantalla = self.client.get("/acceso/registro/codigo/")
+        self.assertContains(pantalla, 'name="codigo"')
+        # El número de la solicitud le permite al administrador confirmar que aprueba este equipo.
+        self.assertContains(pantalla, "Solicitud N.º 41")
+        # Mientras espera el código, la pantalla de ingreso lleva directo a escribirlo.
+        self.assertRedirects(self.client.get("/acceso/"), "/acceso/registro/codigo/", fetch_redirect_response=False)
+
+    def test_con_el_codigo_correcto_el_equipo_queda_activado(self):
+        self.solicitar()
+        api, respuesta = self.canjear(respuesta_api(200, CREDENCIAL_NUEVA))
+        self.assertEqual(api.enviado("POST", "/api/v1/activacion/canje"),
+                         {"solicitudId": 41, "secreto": "secreto-del-equipo", "codigo": "abcd-2345"})
+        self.assertRedirects(respuesta, "/acceso/", fetch_redirect_response=False)
+        self.assertIn(settings.TERMINAL_COOKIE, respuesta.cookies)
+        self.assertEqual(respuesta.cookies["grifo_solicitud"].value, "")
+
+    def test_un_codigo_incorrecto_dice_cuantos_intentos_quedan(self):
+        self.solicitar()
+        problema = {"status": 422, "detail": "Código incorrecto. Te quedan 4 intentos"}
+        _, respuesta = self.canjear(respuesta_api(422, problema))
+        self.assertContains(respuesta, "Código incorrecto. Te quedan 4 intentos")
+        self.assertNotIn(settings.TERMINAL_COOKIE, respuesta.cookies)
+
+    def test_un_rechazo_muestra_el_motivo_y_permite_pedir_otra(self):
+        self.solicitar()
+        problema = {"status": 403, "detail": "El administrador rechazó la activación: No reconozco este equipo"}
+        _, respuesta = self.canjear(respuesta_api(403, problema))
+        self.assertRedirects(respuesta, "/acceso/registro/", fetch_redirect_response=False)
+        self.assertEqual(respuesta.cookies["grifo_solicitud"].value, "")
+        self.assertContains(self.client.get("/acceso/registro/"), "No reconozco este equipo")
+
+    def test_sin_solicitud_el_codigo_lleva_a_registrarse(self):
+        self.assertRedirects(self.client.get("/acceso/registro/codigo/"), "/acceso/registro/",
+                             fetch_redirect_response=False)

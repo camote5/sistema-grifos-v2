@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.terminal.EventosDeActivacion;
 import pe.edu.tecsup.grifo.terminal.EventosDeIngreso;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
 
@@ -91,6 +92,16 @@ public class AvisosEnVivo {
         administradores.forEach(c -> enviar(c, "resuelta", resolucion));
         String nombre = SesionTerminal.APROBADA.equals(evento.estado()) ? "aprobada" : "rechazada";
         operadores.getOrDefault(evento.sesionId(), Set.of()).forEach(c -> enviar(c, nombre, resolucion));
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alSolicitarActivacion(EventosDeActivacion.Solicitada evento) {
+        administradores.forEach(c -> enviar(c, "activacion", evento.solicitud()));
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alResolverActivacion(EventosDeActivacion.Resuelta evento) {
+        administradores.forEach(c -> enviar(c, "activacion-resuelta", Map.of("id", evento.solicitudId())));
     }
 
     /** Un comentario cada 25 segundos mantiene viva la conexión a través de nginx. */

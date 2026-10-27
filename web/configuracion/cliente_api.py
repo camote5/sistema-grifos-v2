@@ -26,16 +26,8 @@ def terminales(request, estacion_id: int | None) -> list:
     return llamar(request, "GET", "/api/v1/terminales", params={"estacionId": estacion_id} if estacion_id else None)
 
 
-def crear_terminal(request, datos: dict) -> dict:
-    return llamar(request, "POST", "/api/v1/terminales", json=datos)
-
-
 def editar_terminal(request, id_: int, datos: dict) -> dict:
     return llamar(request, "PUT", f"/api/v1/terminales/{id_}", json=datos)
-
-
-def generar_activacion(request, id_: int) -> dict:
-    return llamar(request, "POST", f"/api/v1/terminales/{id_}/activacion")
 
 
 def solicitudes(request, estacion_id: int | None) -> list:
@@ -49,6 +41,21 @@ def aprobar_ingreso(request, sesion_id: int) -> dict:
 
 def rechazar_ingreso(request, sesion_id: int, motivo: str) -> dict:
     return llamar(request, "POST", f"/api/v1/terminales/sesiones/{sesion_id}/rechazar", json={"motivo": motivo})
+
+
+def activaciones(request) -> list:
+    """Equipos que piden activarse como terminal (V14)."""
+    return llamar(request, "GET", "/api/v1/terminales/activaciones")
+
+
+def aprobar_activacion(request, solicitud_id: int, terminal_id: int) -> dict:
+    """Devuelve el código que el administrador entrega al personal; es la única vez que se ve."""
+    return llamar(request, "POST", f"/api/v1/terminales/activaciones/{solicitud_id}/aprobar",
+                  json={"terminalId": terminal_id})
+
+
+def rechazar_activacion(request, solicitud_id: int, motivo: str) -> None:
+    llamar(request, "POST", f"/api/v1/terminales/activaciones/{solicitud_id}/rechazar", json={"motivo": motivo})
 
 
 def cerrar_sesion(request, sesion_id: int) -> dict:

@@ -15,7 +15,7 @@ from acceso.cliente_api import ErrorApi
 from acceso.decoradores import requiere_rol
 
 from . import cliente_api
-from .forms import ClienteForm, EmpresaForm, EstacionForm, TerminalForm
+from .forms import ClienteForm, EmpresaForm, EstacionForm
 
 
 def _limpio(datos: dict) -> dict:
@@ -117,20 +117,11 @@ def empresa(request: HttpRequest) -> HttpResponse:
 
 @requiere_rol("ADMIN", "DUENO")
 def terminales(request: HttpRequest) -> HttpResponse:
+    """Las terminales numeradas de cada isla (V14). Se activan con la solicitud del equipo, no aquí."""
     estacion_id = request.session.get("estacion_id")
-    islas = [(i["id"], f"Isla {i['codigo']} · {i['nombre']}") for i in cliente_api.islas(request, estacion_id)]
-    formulario = TerminalForm(request.POST or None, islas=islas)
-    codigo = None
     if request.method == "POST" and request.session.get("rol") == "ADMIN":
         accion = request.POST.get("accion")
         try:
-            if accion == "crear" and formulario.is_valid():
-                datos = dict(_limpio(formulario.cleaned_data), estacionId=estacion_id)
-                t = cliente_api.crear_terminal(request, datos)
-                messages.success(request, f"Terminal {t['codigo']} registrada. Genera su código para activarla.")
-                return redirect("configuracion:terminales")
-            if accion == "codigo":
-                codigo = cliente_api.generar_activacion(request, int(request.POST["terminal"]))
             if accion == "estado":
                 t = request.POST
                 cliente_api.editar_terminal(request, int(t["terminal"]), {
@@ -144,9 +135,10 @@ def terminales(request: HttpRequest) -> HttpResponse:
                 return redirect("configuracion:terminales")
         except ErrorApi as error:
             messages.error(request, str(error))
-    return render(request, "configuracion/terminales.html", {
-        "terminales": cliente_api.terminales(request, estacion_id), "formulario": formulario, "codigo": codigo,
-        "seccion": "terminales"})
+    por_isla: dict[str, list] = {}
+    for t in sorted(cliente_api.terminales(request, estacion_id), key=lambda t: (t.get("numero") or 99, t["codigo"])):
+        por_isla.setdefault(t.get("islaCodigo") or "Sin isla", []).append(t)
+    return render(request, "configuracion/terminales.html", {"por_isla": por_isla, "seccion": "terminales"})
 
 
 # ---------- clientes ----------
@@ -157,8 +149,26 @@ ENTIDADES = {"ISLA": "Islas", "SURTIDOR": "Surtidores", "MANGUERA": "Mangueras",
 
 @requiere_rol("ADMIN")
 def solicitudes(request: HttpRequest) -> HttpResponse:
-    """Ingresos de operadores a las terminales que esperan aprobación (docs/v2/backend.md, 4.2)."""
-    if request.method == "POST":
+    """
+    Ingresos de operadores a las terminales que esperan aprobación (docs/v2/backend.md, 4.2) y
+    equipos que piden activarse como terminal (4.1): el administrador les asigna la terminal y su
+    código se muestra aquí una sola vez, para entregarlo al personal.
+    """
+    codigo = None
+    accion = request.POST.get("accion")
+    if request.method == "POST" and accion in ("aprobar_equipo", "rechazar_equipo"):
+        solicitud = int(request.POST["solicitud"])
+        try:
+            if accion == "aprobar_equipo":
+                codigo = cliente_api.aprobar_activacion(request, solicitud, int(request.POST["terminal"]))
+            else:
+                cliente_api.rechazar_activacion(request, solicitud, request.POST.get("motivo", "")[:200])
+                messages.success(request, "Se rechazó la activación del equipo.")
+                return redirect("configuracion:solicitudes")
+        except (ErrorApi, ValueError, KeyError) as error:
+            messages.error(request, str(error) if isinstance(error, ErrorApi) else "Elige la terminal del equipo.")
+            return redirect("configuracion:solicitudes")
+    elif request.method == "POST":
         sesion = int(request.POST["sesion"])
         try:
             if request.POST.get("accion") == "aprobar":
@@ -170,9 +180,11 @@ def solicitudes(request: HttpRequest) -> HttpResponse:
         except ErrorApi as error:
             messages.error(request, str(error))
         return redirect("configuracion:solicitudes")
+    estacion_id = request.session.get("estacion_id")
+    terminales = [t for t in cliente_api.terminales(request, estacion_id) if t.get("numero") and t["activo"]]
     return render(request, "configuracion/solicitudes.html", {
-        "solicitudes": cliente_api.solicitudes(request, request.session.get("estacion_id")),
-        "seccion": "solicitudes"})
+        "solicitudes": cliente_api.solicitudes(request, estacion_id), "equipos": cliente_api.activaciones(request),
+        "terminales": sorted(terminales, key=lambda t: t["numero"]), "codigo": codigo, "seccion": "solicitudes"})
 
 
 @requiere_rol("ADMIN", "DUENO")

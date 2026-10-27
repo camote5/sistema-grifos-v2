@@ -36,7 +36,7 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
  * Pruebas de GRIFO-31. Criterios de aceptación:
  * 1. Se pueden registrar islas, sus surtidores y las mangueras de cada uno.
  * 2. Cada manguera indica qué producto despacha y de qué tanque toma combustible.
- * 3. No se permiten códigos de isla o surtidor repetidos.
+ * 3. Cada isla nueva toma el número siguiente (V14); no se repiten códigos de surtidor.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -82,14 +82,14 @@ class IslaControllerTest {
 
     @Test
     void seRegistraUnaIslaConSurtidorYManguerasQueIndicanTanqueYProducto() throws Exception {
-        int isla = idDe(crearIsla("t-i1", "Isla 1"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "t-s1"), "$.surtidores[0].id");
         crearManguera(isla, surtidor, 1, tanqueG90.getId()).andExpect(status().isCreated());
         crearManguera(isla, surtidor, 2, tanqueDiesel.getId()).andExpect(status().isCreated());
 
         mvc.perform(get(BASE + "/" + isla).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.codigo").value("T-I1"))
+                .andExpect(jsonPath("$.codigo").value("I-07"))
                 .andExpect(jsonPath("$.surtidores[0].codigo").value("T-S1"))
                 .andExpect(jsonPath("$.surtidores[0].mangueras.length()").value(2))
                 .andExpect(jsonPath("$.surtidores[0].mangueras[0].numero").value(1))
@@ -100,21 +100,22 @@ class IslaControllerTest {
 
     @Test
     void elListadoPuedeMostrarSoloLasIslasActivas() throws Exception {
-        idDe(crearIsla("T-ACT", "Activa"));
-        int inactiva = idDe(crearIsla("T-INA", "Inactiva"));
+        idDe(crearIsla());
+        int inactiva = idDe(crearIsla());
+        // Las nuevas son I-07 (activa) e I-08, que se desactiva.
         mvc.perform(put(BASE + "/" + inactiva).header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Inactiva\",\"activo\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo").value(false));
 
         mvc.perform(get(BASE).param("soloActivas", "true").header("Authorization", "Bearer " + operador))
-                .andExpect(jsonPath("$[?(@.codigo=='T-ACT')]").isNotEmpty())
-                .andExpect(jsonPath("$[?(@.codigo=='T-INA')]").isEmpty());
+                .andExpect(jsonPath("$[?(@.codigo=='I-07')]").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.codigo=='I-08')]").isEmpty());
     }
 
     @Test
     void sePuedeCambiarElTanqueDeUnaMangueraYDesactivarla() throws Exception {
-        int isla = idDe(crearIsla("T-I2", "Isla 2"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "T-S2"), "$.surtidores[0].id");
         int manguera = idDe(crearManguera(isla, surtidor, 1, tanqueG90.getId()),
                 "$.surtidores[0].mangueras[0].id");
@@ -129,7 +130,7 @@ class IslaControllerTest {
 
     @Test
     void sePuedeDesactivarUnSurtidor() throws Exception {
-        int isla = idDe(crearIsla("T-I3", "Isla 3"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "T-S3"), "$.surtidores[0].id");
         mvc.perform(put(BASE + "/" + isla + "/surtidores/" + surtidor).header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
@@ -140,23 +141,22 @@ class IslaControllerTest {
     // ---------- 3. códigos y números únicos ----------
 
     @Test
-    void noSePuedeRepetirElCodigoDeIsla() throws Exception {
-        crearIsla("T-REP", "Una").andExpect(status().isCreated());
-        crearIsla("t-rep", "Otra").andExpect(status().isConflict())
-                .andExpect(jsonPath("$.title").value("Dato duplicado"));
+    void cadaIslaNuevaTomaElNumeroSiguienteSinRepetirCodigo() throws Exception {
+        crearIsla().andExpect(status().isCreated()).andExpect(jsonPath("$.codigo").value("I-07"));
+        crearIsla().andExpect(status().isCreated()).andExpect(jsonPath("$.codigo").value("I-08"));
     }
 
     @Test
     void noSePuedeRepetirElCodigoDeSurtidorNiEnOtraIsla() throws Exception {
-        int isla1 = idDe(crearIsla("T-IA", "A"));
-        int isla2 = idDe(crearIsla("T-IB", "B"));
+        int isla1 = idDe(crearIsla());
+        int isla2 = idDe(crearIsla());
         crearSurtidor(isla1, "T-SX").andExpect(status().isCreated());
         crearSurtidor(isla2, "T-SX").andExpect(status().isConflict());
     }
 
     @Test
     void elNumeroDeMangueraEsUnicoPorSurtidor() throws Exception {
-        int isla = idDe(crearIsla("T-IM", "M"));
+        int isla = idDe(crearIsla());
         int s1 = idDe(crearSurtidor(isla, "T-SM1"), "$.surtidores[0].id");
         int s2 = idDe(crearSurtidor(isla, "T-SM2"), "$.surtidores[1].id");
         crearManguera(isla, s1, 1, tanqueG90.getId()).andExpect(status().isCreated());
@@ -168,7 +168,7 @@ class IslaControllerTest {
     @ParameterizedTest(name = "manguera {0} → {1}")
     @CsvSource({"0, 400", "1, 201", "8, 201", "9, 400"})
     void valoresLimiteDelNumeroDeManguera(int numero, int esperado) throws Exception {
-        int isla = idDe(crearIsla("T-IL", "Límites"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "T-SL"), "$.surtidores[0].id");
         crearManguera(isla, surtidor, numero, tanqueG90.getId()).andExpect(status().is(esperado));
     }
@@ -177,7 +177,7 @@ class IslaControllerTest {
 
     @Test
     void unaMangueraNoSeConectaAUnTanqueInactivo() throws Exception {
-        int isla = idDe(crearIsla("T-IT", "T"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "T-ST"), "$.surtidores[0].id");
         tanqueDiesel.desactivar();
         crearManguera(isla, surtidor, 1, tanqueDiesel.getId())
@@ -187,15 +187,15 @@ class IslaControllerTest {
 
     @Test
     void unTanqueInexistenteDevuelve404() throws Exception {
-        int isla = idDe(crearIsla("T-IN", "N"));
+        int isla = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla, "T-SN"), "$.surtidores[0].id");
         crearManguera(isla, surtidor, 1, 999999).andExpect(status().isNotFound());
     }
 
     @Test
     void unSurtidorDeOtraIslaDevuelve404() throws Exception {
-        int isla1 = idDe(crearIsla("T-IO1", "1"));
-        int isla2 = idDe(crearIsla("T-IO2", "2"));
+        int isla1 = idDe(crearIsla());
+        int isla2 = idDe(crearIsla());
         int surtidor = idDe(crearSurtidor(isla1, "T-SO"), "$.surtidores[0].id");
         crearManguera(isla2, surtidor, 1, tanqueG90.getId()).andExpect(status().isNotFound());
     }
@@ -225,11 +225,10 @@ class IslaControllerTest {
         return Acceso.token(mvc, jdbc, username, CLAVE);
     }
 
-    private ResultActions crearIsla(String codigo, String nombre) throws Exception {
+    /** Agrega la isla siguiente de la estación principal: I-07, I-08… (V14). */
+    private ResultActions crearIsla() throws Exception {
         return mvc.perform(post(BASE).header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre
-                        + "\"}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"estacionId\":" + Acceso.E01 + "}"));
     }
 
     private ResultActions crearSurtidor(int isla, String codigo) throws Exception {

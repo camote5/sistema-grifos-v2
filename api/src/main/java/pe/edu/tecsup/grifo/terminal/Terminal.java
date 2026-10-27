@@ -57,6 +57,10 @@ public class Terminal {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Número fijo de la terminal en su estación (V14): la isla n tiene la 2n−1 y la 2n. */
+    @Column(insertable = false, updatable = false)
+    private Short numero;
+
     protected Terminal() {
     }
 
@@ -73,23 +77,11 @@ public class Terminal {
         this.activo = activo;
     }
 
-    /** Un código nuevo reemplaza al anterior y deja sin efecto la credencial del equipo actual. */
-    void prepararActivacion(String codigoHash, OffsetDateTime vence) {
-        this.activacionHash = codigoHash;
-        this.activacionVence = vence;
-        this.credencialHash = null;
-        this.activadaEn = null;
-    }
-
     void activar(String credencialHash, OffsetDateTime ahora) {
         this.credencialHash = credencialHash;
         this.activadaEn = ahora;
         this.activacionHash = null;
         this.activacionVence = null;
-    }
-
-    public boolean activacionVencida(OffsetDateTime ahora) {
-        return activacionVence == null || ahora.isAfter(activacionVence);
     }
 
     public Integer getId() {
@@ -122,5 +114,9 @@ public class Terminal {
 
     public boolean estaActiva() {
         return activo;
+    }
+
+    public Short getNumero() {
+        return numero;
     }
 }

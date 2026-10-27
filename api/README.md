@@ -99,7 +99,9 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `GET /api/v1/productos/{id}/precios` (historial) | Todos | GRIFO-24 |
 | `GET /api/v1/islas?soloActivas=true` (islas → surtidores → mangueras) | Todos | GRIFO-31 |
 | `GET /api/v1/islas/{id}` | Todos | GRIFO-31 |
-| `POST /api/v1/islas` · `PUT /api/v1/islas/{id}` (nombre y activo) | ADMIN | GRIFO-31 |
+| `POST /api/v1/islas` `{estacionId}` (agrega la isla siguiente con sus 2 terminales, V14) · `PUT /api/v1/islas/{id}` (nombre y activo) | ADMIN | GRIFO-31, v2 4.1 |
+| `POST /api/v1/activacion/solicitudes` · `POST /api/v1/activacion/canje` (activar un equipo) | Público | v2 4.1 |
+| `GET /api/v1/terminales/activaciones` · `POST …/activaciones/{id}/aprobar` y `…/rechazar` | ADMIN (el dueño solo consulta) | v2 4.1 |
 | `POST /api/v1/islas/{id}/surtidores` · `PUT …/surtidores/{surtidorId}` (activo) | ADMIN | GRIFO-31 |
 | `POST …/surtidores/{surtidorId}/mangueras` · `PUT …/mangueras/{mangueraId}` | ADMIN | GRIFO-31 |
 | `GET /api/v1/tanques?soloActivos=true` · `GET /api/v1/tanques/{id}` | Todos | GRIFO-23 |

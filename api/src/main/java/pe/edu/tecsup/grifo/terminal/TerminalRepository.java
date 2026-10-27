@@ -1,7 +1,10 @@
 package pe.edu.tecsup.grifo.terminal;
 
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface TerminalRepository extends JpaRepository<Terminal, Integer> {
 
@@ -9,5 +12,9 @@ public interface TerminalRepository extends JpaRepository<Terminal, Integer> {
 
     Optional<Terminal> findByCredencialHash(String credencialHash);
 
-    Optional<Terminal> findByActivacionHash(String activacionHash);
+    /** Bloqueada al asignarla a un equipo: dos aprobaciones a la vez no dejan dos códigos vigentes. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Terminal t WHERE t.id = :id")
+    Optional<Terminal> paraActualizar(Integer id);
+
 }

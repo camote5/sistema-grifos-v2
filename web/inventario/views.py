@@ -84,6 +84,7 @@ def _pantalla(request: HttpRequest, estado: int = 200, **formularios) -> HttpRes
         "islas": islas,
         "tanques": tanques,
         "form_isla": formularios.get("form_isla") or IslaForm(),
+        "isla_siguiente": max((i.get("numero") or 0 for i in islas), default=0) + 1,
         "error_en": formularios.get("error_en"),
         "form_con_error": formularios.get("form_con_error"),
         "form_surtidor": SurtidorForm(),
@@ -100,18 +101,17 @@ def lista_islas(request: HttpRequest) -> HttpResponse:
 @require_POST
 @requiere_rol("ADMIN")
 def crear_isla(request: HttpRequest) -> HttpResponse:
-    formulario = IslaForm(request.POST)
-    if formulario.is_valid():
-        try:
-            isla = cliente_api.crear_isla(request, formulario.cleaned_data["codigo"], formulario.cleaned_data["nombre"])
-        except ErrorApi as error:
-            if error.estado == 401:
-                raise
-            _pasar_errores_al_formulario(formulario, error, "codigo")
-        else:
-            messages.success(request, f"Isla {isla['codigo']} registrada.")
-            return redirect("inventario:lista_islas")
-    return _pantalla(request, 400, form_isla=formulario)
+    """Agrega la isla siguiente con sus dos terminales (V14)."""
+    try:
+        isla = cliente_api.agregar_isla(request)
+    except ErrorApi as error:
+        if error.estado == 401:
+            raise
+        messages.error(request, str(error))
+    else:
+        n = isla["numero"]
+        messages.success(request, f"Isla {isla['codigo']} agregada con las terminales {2 * n - 1} y {2 * n}.")
+    return redirect("inventario:lista_islas")
 
 
 @require_POST

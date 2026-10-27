@@ -9,11 +9,11 @@ a terminal con PIN y la aprobación del administrador (docs/v2/backend.md, 4.2).
 | Dato | Detalle |
 |---|---|
 | Catálogo | GLP, Regular y Premium (gal) y GNV (m³), un tanque cada uno. Los tanques que crea los llena al 80 %. Si ya existen, los reutiliza |
-| Isla de pruebas `I-PR` | Solo si falta una manguera activa para algún combustible |
+| Mangueras en la isla `I-06` | Las que falten para que cada combustible se venda desde la terminal 12 (una terminal solo vende en su isla) |
 | Personal | 5 trabajadores (DNI 7199000x) con su cuenta de operador: 4 con PIN y 1 solo con contraseña |
 | Clientes de crédito | 2, con RUC ficticio válido |
-| Terminal `PRUEBAS` | La registra y la activa (una activación nueva invalida la anterior de esa terminal) |
-| Ventas | 3 operadores venden en `PRUEBAS` (`--ventas` por cada uno): por monto y por galones, boletas, facturas, crédito, efectivo, tarjeta y billetera |
+| Terminal 12 | La activa con el flujo del equipo (V14): solicitud, aprobación del administrador asignándole la terminal y canje del código. Una activación nueva deja sin efecto el equipo anterior |
+| Ventas | 3 operadores venden en la terminal 12 (`--ventas` por cada uno): por monto y por galones, boletas, facturas, crédito, efectivo, tarjeta y billetera |
 | Cajas | Una cerrada cuadrada, una cerrada con faltante de S/ 2.00 y una abierta |
 | Ingresos a terminal | Aprobados (los que venden), uno rechazado con motivo y uno que queda **pendiente** en «Solicitudes de ingreso» |
 
