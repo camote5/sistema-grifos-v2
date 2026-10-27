@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
@@ -90,8 +91,7 @@ class StockControllerTest {
                 + "VALUES ('99999901', 'Prueba', 'Operador') RETURNING id", Integer.class);
         int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-I1', 'Isla prueba') RETURNING id",
                 Integer.class);
-        surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-S1') RETURNING id",
-                Integer.class, isla);
+        surtidor = Playa.surtidor(jdbc, isla);
     }
 
     // ---------- 1. recepciones menos despachos ----------
@@ -207,8 +207,7 @@ class StockControllerTest {
     }
 
     private int crearManguera(int tanqueId, int numero) {
-        return jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) VALUES (?, ?, ?) RETURNING id",
-                Integer.class, surtidor, tanqueId, numero);
+        return Playa.manguera(jdbc, surtidor, tanqueId);
     }
 
     private void despachar(int mangueraId, String galones) {

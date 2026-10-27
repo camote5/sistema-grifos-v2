@@ -132,6 +132,7 @@ public class IslaService {
             }
             correcciones.puedeEliminarIslaNumerada(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
             jdbc.update("DELETE FROM terminal WHERE isla_id = ?", id);
+            jdbc.update("DELETE FROM surtidor WHERE isla_id = ?", id);
             historial.registrar(usuarioId, ISLA, id, HistorialConfiguracion.ELIMINAR,
                     "Isla " + isla.getCodigo() + " eliminada con sus terminales", datos(isla), null);
             islas.delete(isla);
@@ -140,6 +141,7 @@ public class IslaService {
         correcciones.puedeEliminarIsla(id, "La isla " + isla.getCodigo(), isla.getCreadoEn());
         historial.registrar(usuarioId, ISLA, id, HistorialConfiguracion.ELIMINAR,
                 "Isla " + isla.getCodigo() + " eliminada", datos(isla), null);
+        jdbc.update("DELETE FROM surtidor WHERE isla_id = ?", id);
         islas.delete(isla);
     }
 
@@ -151,7 +153,8 @@ public class IslaService {
             throw new DatoDuplicadoException("La estación " + isla.getEstacion().getCodigo()
                     + " ya tiene un surtidor con el código " + codigo);
         }
-        Surtidor surtidor = surtidores.save(new Surtidor(isla, codigo));
+        short numero = (short) (isla.getSurtidores().stream().mapToInt(Surtidor::getNumero).max().orElse(0) + 1);
+        Surtidor surtidor = surtidores.save(new Surtidor(isla, numero));
         isla.agregar(surtidor);
         historial.registrar(usuarioId, SURTIDOR, surtidor.getId(), HistorialConfiguracion.CREAR,
                 "Surtidor " + codigo + " registrado en la isla " + isla.getCodigo(), null, datos(surtidor));
@@ -199,8 +202,10 @@ public class IslaService {
             throw new DatoDuplicadoException("El surtidor " + surtidor.getCodigo()
                     + " ya tiene la manguera " + solicitud.numero());
         }
-        Manguera manguera = mangueras.save(new Manguera(surtidor, tanqueDe(surtidor, solicitud.tanqueId()),
-                solicitud.numero()));
+        if (surtidor != null) {
+            throw new ReglaDeNegocioException("Pendiente: la manguera se conecta a un ramal (Task 3)");
+        }
+        Manguera manguera = null;
         surtidor.agregar(manguera);
         historial.registrar(usuarioId, MANGUERA, manguera.getId(), HistorialConfiguracion.CREAR,
                 "Manguera " + solicitud.numero() + " registrada en el surtidor " + surtidor.getCodigo(), null,

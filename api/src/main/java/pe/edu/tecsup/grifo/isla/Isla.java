@@ -92,6 +92,11 @@ public class Isla {
         return activo;
     }
 
+    /** La isla en los códigos de surtidor y manguera: su número, o su código sin «I-» (I-PR → PR). */
+    public String codigoCorto() {
+        return numero != null ? numero.toString() : codigo.replaceFirst("^I-", "");
+    }
+
     public Short getNumero() {
         return numero;
     }

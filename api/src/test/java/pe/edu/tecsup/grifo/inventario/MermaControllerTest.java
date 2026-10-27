@@ -22,6 +22,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
@@ -86,10 +87,7 @@ class MermaControllerTest {
                 + "VALUES ('99999902', 'Prueba', 'Operador') RETURNING id", Integer.class);
         int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-I1', 'Isla prueba') RETURNING id",
                 Integer.class);
-        int surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-S1') RETURNING id",
-                Integer.class, isla);
-        manguera = jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) VALUES (?, ?, 1) "
-                + "RETURNING id", Integer.class, surtidor, tanque);
+        manguera = Playa.manguera(jdbc, Playa.surtidor(jdbc, isla), tanque);
     }
 
     // ---------- 1. mediciones ----------

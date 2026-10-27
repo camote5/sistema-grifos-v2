@@ -39,6 +39,10 @@ public class Producto {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Letra de los códigos de ramal de un combustible (P-R-1); null en productos de tienda. */
+    @Column(name = "letra_ramal", length = 1)
+    private String letraRamal;
+
     /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
     @Generated
     @Column(name = "creado_en", insertable = false, updatable = false)
@@ -60,6 +64,14 @@ public class Producto {
 
     public void cambiarActivo(boolean activo) {
         this.activo = activo;
+    }
+
+    public String getLetraRamal() {
+        return letraRamal;
+    }
+
+    public void asignarLetraRamal(String letraRamal) {
+        this.letraRamal = letraRamal;
     }
 
     public Integer getId() {

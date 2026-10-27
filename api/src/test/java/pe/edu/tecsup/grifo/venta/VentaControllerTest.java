@@ -257,7 +257,7 @@ class VentaControllerTest {
         vender(operador, VentaJson.boleta().galones(e.mangueraOtraIsla, "1").pago("EFECTIVO", "16.50"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
-                        "La manguera 1 del surtidor V-S2 es de la isla V-I2; esta terminal atiende la isla V-I1"));
+                        "La manguera 1 del surtidor S1-IV-I2 es de la isla V-I2; esta terminal atiende la isla V-I1"));
     }
 
     @Test
@@ -265,7 +265,7 @@ class VentaControllerTest {
         jdbc.update("UPDATE manguera SET activo = false WHERE id = ?", e.manguera);
         vender(operador, VentaJson.boleta().galones(e.manguera, "1").pago("EFECTIVO", "16.50"))
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("La manguera 1 del surtidor V-S1 está fuera de servicio"));
+                .andExpect(jsonPath("$.detail").value("La manguera 1 del surtidor S1-IV-I1 está fuera de servicio"));
     }
 
     @Test

@@ -64,7 +64,7 @@ class DespachoControllerTest {
         mvc.perform(get(BASE + "/" + despacho).header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isla").value("V-I1"))
-                .andExpect(jsonPath("$.surtidor").value("V-S1"))
+                .andExpect(jsonPath("$.surtidor").value("S1-IV-I1"))
                 .andExpect(jsonPath("$.producto").value("Gasohol 90"))
                 .andExpect(jsonPath("$.trabajador").value("Rosa Quispe"))
                 .andExpect(jsonPath("$.galones").value(8.000))

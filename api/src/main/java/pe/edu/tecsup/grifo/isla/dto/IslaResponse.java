@@ -12,11 +12,12 @@ public record IslaResponse(Short id, Short estacionId, String estacionCodigo, St
         List<SurtidorResponse> surtidores, OffsetDateTime creadoEn, Short numero) {
 
     public record SurtidorResponse(Integer id, String codigo, boolean activo, List<MangueraResponse> mangueras,
-            OffsetDateTime creadoEn) {
+            OffsetDateTime creadoEn, Short numero) {
 
         public static SurtidorResponse de(Surtidor s) {
             return new SurtidorResponse(s.getId(), s.getCodigo(), s.estaActivo(),
-                    s.getMangueras().stream().map(MangueraResponse::de).toList(), Fechas.enPeru(s.getCreadoEn()));
+                    s.getMangueras().stream().map(MangueraResponse::de).toList(), Fechas.enPeru(s.getCreadoEn()),
+                    s.getNumero());
         }
     }
 
