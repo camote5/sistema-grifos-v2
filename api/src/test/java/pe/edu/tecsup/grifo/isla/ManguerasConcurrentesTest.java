@@ -74,4 +74,31 @@ class ManguerasConcurrentesTest {
         hilos.shutdown();
         assertThat(estados).containsExactlyInAnyOrder(201, 409);
     }
+
+    @Test
+    void dosManguerasALaVezEnElMismoSurtidorTomanNumerosDistintos() throws Exception {
+        String admin = Escenario.entrar(mvc, "m.admin");
+        int surtidor = jdbc.queryForObject("SELECT id FROM surtidor WHERE isla_id = ?", Integer.class, e.isla);
+        CountDownLatch salida = new CountDownLatch(1);
+        ExecutorService hilos = Executors.newFixedThreadPool(2);
+        List<Future<Integer>> respuestas = new ArrayList<>();
+        for (int ramal : new int[] {Playa.ramal(jdbc, e.tanque), Playa.ramal(jdbc, e.tanque)}) {
+            respuestas.add(hilos.submit(() -> {
+                salida.await();
+                return mvc.perform(post("/api/v1/islas/" + e.isla + "/surtidores/" + surtidor + "/mangueras")
+                                .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"ramalId\":" + ramal + "}"))
+                        .andReturn().getResponse().getStatus();
+            }));
+        }
+        salida.countDown();
+        List<Integer> estados = new ArrayList<>();
+        for (Future<Integer> respuesta : respuestas) {
+            estados.add(respuesta.get());
+        }
+        hilos.shutdown();
+        assertThat(estados).containsExactly(201, 201);
+        assertThat(jdbc.queryForList("SELECT numero FROM manguera WHERE surtidor_id = ? ORDER BY numero", Short.class,
+                surtidor)).containsExactly((short) 1, (short) 2, (short) 3);
+    }
 }

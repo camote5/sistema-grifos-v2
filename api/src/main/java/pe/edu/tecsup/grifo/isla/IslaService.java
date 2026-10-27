@@ -195,8 +195,11 @@ public class IslaService {
     @Transactional
     public IslaResponse crearManguera(Short islaId, Integer surtidorId, MangueraRequest solicitud, Integer usuarioId) {
         Surtidor surtidor = surtidorDe(islaId, surtidorId);
+        // Una alta a la vez por surtidor: dos simultáneas tomarían el mismo número libre.
+        jdbc.queryForList("SELECT id FROM surtidor WHERE id = ? FOR UPDATE", surtidorId);
         // Los números del bloque no se reutilizan: cuentan también las mangueras desactivadas.
-        List<Short> usados = surtidor.getMangueras().stream().map(Manguera::getNumero).toList();
+        List<Short> usados = jdbc.queryForList("SELECT numero FROM manguera WHERE surtidor_id = ?", Short.class,
+                surtidorId);
         if (usados.size() >= 6) {
             throw new ReglaDeNegocioException("El surtidor " + surtidor.getCodigo() + " ya tiene sus 6 mangueras");
         }
@@ -235,6 +238,8 @@ public class IslaService {
                 throw new ReglaDeNegocioException("El ramal " + manguera.getRamal().getCodigo()
                         + " ya alimenta la manguera " + otra.getCodigo() + "; reasígnala primero");
             });
+            // Mientras estuvo inactiva, su ramal pudo retirarse o su tanque desactivarse.
+            ramalLibre(surtidor, manguera.getRamal().getId(), manguera);
         }
         manguera.cambiarActivo(cambios.activo());
         guardar(manguera, manguera.getRamal());
@@ -345,6 +350,10 @@ public class IslaService {
         try {
             return mangueras.saveAndFlush(manguera);
         } catch (DataIntegrityViolationException e) {
+            // Solo el índice de ramal activo dice «ocupado»; otra violación sigue al manejador general.
+            if (!String.valueOf(e.getMostSpecificCause().getMessage()).contains("manguera_ramal_activa")) {
+                throw e;
+            }
             throw new DatoDuplicadoException("El ramal " + ramal.getCodigo() + " ya alimenta otra manguera");
         }
     }

@@ -137,6 +137,29 @@ class SurtidoresYManguerasNumeradosTest {
     }
 
     @Test
+    void reactivarSobreUnRamalRetiradoOTanqueInactivoSeRechaza() throws Exception {
+        int ramal = Playa.ramal(jdbc, e.tanque);
+        int manguera = id(conectar(s1, ramal), "$.surtidores[0].mangueras[0].id");
+        actualizar(manguera, ramal, false).andExpect(status().isOk());
+        int tanque = jdbc.queryForObject("INSERT INTO tanque (estacion_id, codigo, producto_id, capacidad_gal, "
+                + "nivel_minimo_gal, nivel_critico_gal) VALUES (?, 'SM-TQ2', ?, 10000, 1500, 500) RETURNING id",
+                Integer.class, e.estacion, e.producto);
+        int otro = Playa.ramal(jdbc, tanque);
+        mvc.perform(delete("/api/v1/tanques/" + e.tanque + "/ramales/" + ramal).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isNoContent());
+        actualizar(manguera, ramal, true).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("El ramal " + codigo(ramal) + " está retirado"));
+        // Con un ramal activo pero su tanque desactivado mientras la manguera estaba inactiva.
+        actualizar(manguera, otro, false).andExpect(status().isOk());
+        mvc.perform(put("/api/v1/tanques/" + tanque).header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nivelMinimoGal\":1500,\"nivelCriticoGal\":500,\"activo\":false}"))
+                .andExpect(status().isOk());
+        actualizar(manguera, otro, true).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("El tanque SM-TQ2 está inactivo"));
+    }
+
+    @Test
     void noSeConectaAUnRamalRetiradoNiDeOtraEstacion() throws Exception {
         int retirado = Playa.ramal(jdbc, e.tanque);
         jdbc.update("UPDATE ramal SET activo = false WHERE id = ?", retirado);
