@@ -14,4 +14,5 @@ urlpatterns = [
     path("comprobantes/<int:comprobante_id>/reintentar/", views.reintentar, name="reintentar"),
     path("comprobantes/<int:comprobante_id>/anular/", views.anular, name="anular"),
     path("reportes/", views.reportes, name="reportes"),
+    path("asistente/", views.asistente, name="asistente"),
 ]

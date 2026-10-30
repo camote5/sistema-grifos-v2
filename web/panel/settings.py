@@ -18,6 +18,8 @@ ALLOWED_HOSTS = os.getenv("GRIFO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",
 
 # URL de la API de Spring Boot (api/). El panel pide los datos ahí, no calcula reglas.
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8081")
+# Servicio del asistente de IA (ia/): en desarrollo en el 8099 (ia/README.md); en el despliegue, http://ia:8000.
+IA_URL = os.getenv("IA_URL", "http://localhost:8099")
 # Dónde abre el navegador los avisos en vivo de la API (docs/v2/backend.md 4.2). Vacío: el mismo
 # dominio del panel (nginx los lleva a la API). En desarrollo: http://localhost:8081, y en la API
 # GRIFO_AVISOS_ORIGENES=http://localhost:8000.

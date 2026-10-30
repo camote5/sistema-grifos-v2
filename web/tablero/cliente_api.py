@@ -1,5 +1,11 @@
 """Rutas de la API que usa el panel del administrador y del dueño."""
-from acceso.cliente_api import llamar
+import requests
+from django.conf import settings
+
+from acceso.cliente_api import ApiNoDisponible, ErrorApi, llamar
+
+# El modelo local puede tardar en cargar la primera vez (unos 40 s).
+TIEMPO_ASISTENTE = 120
 
 
 def en_vivo(request, estacion_id: int) -> dict:
@@ -50,3 +56,20 @@ def reporte(request, tipo: str, clave: str | None, estacion_id: int | None) -> d
 
 def salud() -> dict:
     return llamar(None, "GET", "/api/salud")
+
+
+def preguntar_al_asistente(request, pregunta: str) -> dict:
+    """POST {IA_URL}/api/v1/asistente/preguntar con el token de la sesión: el asistente ve lo mismo que quien pregunta."""
+    try:
+        respuesta = requests.post(f"{settings.IA_URL}/api/v1/asistente/preguntar", json={"pregunta": pregunta},
+                                  headers={"Authorization": f"Bearer {request.session.get('token', '')}"},
+                                  timeout=TIEMPO_ASISTENTE)
+    except requests.RequestException as error:
+        raise ApiNoDisponible("El asistente no está disponible") from error
+    if respuesta.status_code >= 400:
+        try:
+            problema = respuesta.json()
+        except ValueError:
+            problema = {}
+        raise ErrorApi(respuesta.status_code, {"detail": problema.get("detail") or "El asistente no pudo responder"})
+    return respuesta.json()

@@ -1,0 +1,23 @@
+{% extends "panel_base.html" %}
+{% block titulo %}Asistente{% endblock %}
+{% block miga %}Asistente{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Asistente</h1>
+  <p class="suave" style="margin:.25rem 0 0">Pregunta por horarios, asistencia, faltas, tardanzas, horas extra o en falta, anomalías del personal, ventas, tanques o merma. Solo consulta: no cambia nada, y cada cifra sale de los datos del sistema.</p></div></div>
+<form method="post" class="tarjeta" style="margin-bottom:1rem">
+  {% csrf_token %}
+  <div class="campo"><label for="pregunta">Tu pregunta</label>
+    <input id="pregunta" name="pregunta" value="{{ pregunta }}" maxlength="500" required autofocus
+           placeholder="¿Cuántas horas extra tiene Rosa en esta quincena?"></div>
+  <button class="boton" type="submit">Preguntar</button>
+  <span class="suave" style="margin-left:.5rem">La primera respuesta puede tardar unos segundos.</span>
+</form>
+{% if error %}<div class="mensaje error" role="alert">{{ error }}</div>{% endif %}
+{% if respuesta %}
+<div class="tarjeta">
+  <p class="suave" style="margin-top:0">{{ pregunta }}</p>
+  <p style="white-space:pre-line">{{ respuesta.respuesta }}</p>
+  <p class="suave" style="margin-bottom:0;font-size:.8rem">{% if respuesta.origen == "modelo" %}Redactado por la IA con cifras verificadas{% else %}Respuesta armada con los datos del sistema{% endif %} · consulta {{ respuesta.herramienta }}</p>
+</div>
+{% endif %}
+{% endblock %}

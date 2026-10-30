@@ -375,6 +375,13 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
   administrativos aparecen sin control de horas), ficha de cada trabajador (datos, horario de 7 días,
   resumen y jornadas del período con «Corregir»), Programación semanal con «Copiar semana anterior»,
   Anomalías y CSV del resumen. El dueño no ve nada de esto (403).
+- **Asistente del administrador** (servicio `ia/`, página «Asistente» del panel, que reenvía la
+  pregunta a `IA_URL` con el token de la sesión): el mismo método de 4.12, con tres consultas más solo
+  para ADMIN: `horario` (programación), `asistencia` (el resumen por período, también por persona) y
+  `anomalias`. Período `quincena` además de hoy, ayer, semana y mes. El esquema de elección depende
+  del rol: el dueño no puede elegir estas consultas y la API igual le responde 403. Las duraciones se
+  verifican enteras («1 h 35 min» debe estar tal cual en los datos); si una cifra no cuadra, responde
+  la plantilla. Solo consulta: no programa, no corrige ni cierra nada.
 
 ## 5. Permisos
 

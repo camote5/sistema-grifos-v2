@@ -28,6 +28,7 @@ selector de estación y el contenido a la derecha. El dueño ve lo mismo, sin bo
       <a href="{% url 'tablero:cajas' %}" class="{% if seccion == 'cajas' %}activo{% endif %}">{% include "comun/icono.html" with nombre="cajas" %} Turnos y cajas</a>
       <a href="{% url 'tablero:comprobantes' %}" class="{% if seccion == 'comprobantes' %}activo{% endif %}">{% include "comun/icono.html" with nombre="comprobantes" %} Comprobantes</a>
       <a href="{% url 'tablero:reportes' %}" class="{% if seccion == 'reportes' %}activo{% endif %}">{% include "comun/icono.html" with nombre="reportes" %} Reportes</a>
+      {% if es_admin %}<a href="{% url 'tablero:asistente' %}" class="{% if seccion == 'asistente' %}activo{% endif %}">{% include "comun/icono.html" with nombre="reportes" %} Asistente</a>{% endif %}
       <a href="{% url 'personal:lista' %}" class="{% if seccion == 'personal' %}activo{% endif %}">{% include "comun/icono.html" with nombre="personal" %} Personal</a>
       {% if es_admin %}<a href="{% url 'personal:programacion' %}" class="{% if seccion == 'programacion' %}activo{% endif %}">{% include "comun/icono.html" with nombre="cajas" %} Programación</a>{% endif %}
       <a href="{% url 'configuracion:clientes' %}" class="{% if seccion == 'clientes' %}activo{% endif %}">{% include "comun/icono.html" with nombre="clientes" %} Clientes</a>

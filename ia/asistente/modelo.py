@@ -9,18 +9,29 @@ from pathlib import Path
 import httpx
 
 from . import config
-from .herramientas import HERRAMIENTAS, PERIODOS
+from .herramientas import HERRAMIENTAS, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
 ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
         "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, "fuera_de_alcance"]},
-        "periodo": {"type": "string", "enum": list(PERIODOS)},
+        "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
     },
     "required": ["herramienta", "periodo", "fecha"],
 }
+
+
+def esquema_de_eleccion(rol: str) -> dict:
+    """El dueño solo elige ventas, tanques o merma; el administrador también las consultas del personal."""
+    if rol != "ADMIN":
+        return ESQUEMA_ELECCION
+    propiedades = ESQUEMA_ELECCION["properties"] | {
+        "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), "fuera_de_alcance"]},
+        "periodo": {"type": "string", "enum": list(PERIODOS)},
+        "trabajador": {"type": ["string", "null"]}}
+    return {"type": "object", "properties": propiedades, "required": [*ESQUEMA_ELECCION["required"], "trabajador"]}
 
 
 class ModeloNoDisponible(Exception):
@@ -41,19 +52,36 @@ def _chat(sistema: str, usuario: str, formato: dict | None = None) -> str:
     return r.json()["message"]["content"].strip()
 
 
-def elegir(pregunta: str) -> dict:
+def elegir(pregunta: str, rol: str = "DUENO") -> dict:
     """Qué consulta responde la pregunta. Si el modelo falla, se decide por palabras clave."""
+    esquema = esquema_de_eleccion(rol)
+    sistema = (PROMPTS / "elegir.md").read_text(encoding="utf-8")
+    if rol == "ADMIN":
+        sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
     try:
-        eleccion = json.loads(_chat((PROMPTS / "elegir.md").read_text(encoding="utf-8"), pregunta, ESQUEMA_ELECCION))
-        if eleccion.get("herramienta") in (*HERRAMIENTAS, "fuera_de_alcance") and eleccion.get("periodo") in PERIODOS:
+        eleccion = json.loads(_chat(sistema, pregunta, esquema))
+        if (eleccion.get("herramienta") in esquema["properties"]["herramienta"]["enum"]
+                and eleccion.get("periodo") in esquema["properties"]["periodo"]["enum"]):
             return eleccion | {"por": "modelo"}
     except (ModeloNoDisponible, ValueError, KeyError):
         pass
-    return elegir_por_palabras(pregunta)
+    return elegir_por_palabras(pregunta, rol)
 
 
-def elegir_por_palabras(pregunta: str) -> dict:
+def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
+    periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if "ayer" in texto
+               else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
+    if rol == "ADMIN":
+        if re.search(r"anomal\w* del personal|sesi[oó]n doble|sin cierre|cerr[oó] sol|descanso", texto):
+            return {"herramienta": "anomalias", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
+        if re.search(r"horario|programad|turno le toca|qu[eé] turno|descansa", texto):
+            return {"herramienta": "horario", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
+        if re.search(r"asistencia|falt[oóa]|tardanza|tarde|horas|extra|puntual|destacad|quincena|trabaj", texto):
+            return {"herramienta": "asistencia", "periodo": periodo, "fecha": None, "trabajador": None,
+                    "por": "palabras"}
+    if periodo == "quincena":
+        periodo = "mes"
     if re.search(r"merma|p[eé]rdid|fuga|robo|hurto|evapora|anomal|descalibr|faltante", texto):
         herramienta = "merma"
     elif re.search(r"tanque|stock|nivel|queda|capacidad", texto):
@@ -62,8 +90,6 @@ def elegir_por_palabras(pregunta: str) -> dict:
         herramienta = "ventas"
     else:
         herramienta = "fuera_de_alcance"
-    periodo = ("ayer" if "ayer" in texto else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto)
-               else "hoy")
     return {"herramienta": herramienta, "periodo": periodo, "fecha": None, "por": "palabras"}
 
 

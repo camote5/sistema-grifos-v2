@@ -85,6 +85,11 @@ class VerificacionTests(unittest.TestCase):
         self.assertEqual(no_respaldados("S/ 1,300.00 en 12 ventas", hechos), {Decimal("1300")})
         self.assertEqual(no_respaldados("Las ventas del 23 de octubre", hechos, "¿y el 23?"), set())
 
+    def test_una_duracion_se_verifica_entera(self):
+        hechos = {"horas_extra": "1 h 35 min", "faltas": 3, "dias": 10}
+        self.assertEqual(no_respaldados("Tiene 1 h 35 min de horas extra y 3 faltas", hechos), set())
+        self.assertEqual(no_respaldados("Tiene 3 h 10 min de horas extra", hechos), {Decimal("190")})
+
     def test_el_esquema_de_eleccion_es_json_valido(self):
         json.dumps(modelo.ESQUEMA_ELECCION)
         self.assertEqual(modelo.elegir_por_palabras("¿hubo robo de combustible ayer?")["herramienta"], "merma")

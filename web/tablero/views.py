@@ -243,3 +243,24 @@ def _csv(reporte: dict) -> HttpResponse:
     for c in reporte["cajas"]["cierres"]:
         escritor.writerow([c["cajaId"], c["operador"], c["turno"], c["esperado"], c["contado"], c["diferencia"]])
     return respuesta
+
+
+@requiere_rol("ADMIN")
+def asistente(request: HttpRequest) -> HttpResponse:
+    """
+    Asistente de IA del administrador (4.14), solo de consulta: horarios, asistencia, faltas, horas
+    extra y en falta, anomalías, y también ventas, tanques y merma. Las cifras las verifica el servicio ia/.
+    """
+    pregunta = (request.POST.get("pregunta") or "").strip()[:500] if request.method == "POST" else ""
+    respuesta, error = None, None
+    if pregunta:
+        try:
+            respuesta = cliente_api.preguntar_al_asistente(request, pregunta)
+        except ApiNoDisponible:
+            error = "El asistente no está disponible en este momento. Intenta en unos minutos."
+        except ErrorApi as e:
+            error = str(e)
+    elif request.method == "POST":
+        error = "Escribe tu pregunta."
+    return render(request, "tablero/asistente.html", {"pregunta": pregunta, "respuesta": respuesta, "error": error,
+                                                      "seccion": "asistente"})
