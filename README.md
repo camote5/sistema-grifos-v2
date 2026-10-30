@@ -78,6 +78,36 @@ reinicia; si un commit no compila o no arranca sano, la demo sigue con la versi�
 - Antes de fusionar, el CI debe estar en verde: un commit que rompe la compilación no se publica,
   pero bloquea los siguientes hasta que se corrija.
 
+### Cómo funciona el despliegue (para personas y agentes de IA)
+
+- **Dónde:** https://camo-system-product-name.tail89e92f.ts.net. Corre con Docker en el equipo de
+  camote5 (db, api, web, ia y nginx) y sale a internet por Tailscale Funnel. Si ese equipo está
+  apagado o sin internet, la demo no se ve ni se actualiza; al volver, se pone al día sola.
+- **Qué se despliega:** una sola rama, la de `GRIFO_RAMA` en el servidor (normalmente `develop`).
+  Cada minuto el servidor revisa GitHub y, si hay commits nuevos en esa rama: respalda la base y las
+  imágenes, construye, levanta y espera a que todo quede sano. Si no arranca sano, vuelve solo a la
+  versión anterior; un commit que no construye no se reintenta (el siguiente sí).
+- **Cómo publicar:** nunca con push directo a `develop` ni a `main`. Rama `<area>/v2-<descripcion>`
+  desde `develop` → PR a `develop` → CI en verde → «Create a merge commit». Con el merge, en uno a
+  tres minutos está en línea. Para probar una rama antes de fusionarla, pídele a camote5 que apunte
+  `GRIFO_RAMA` a esa rama; después vuelve a `develop`.
+- **Comprobar qué está publicado:** `/version.json` (rama, commit, mensaje, autor y hora). El
+  registro de cada despliegue está en el servidor (`logs/autodespliegue.log`).
+- **Migraciones:** Flyway las aplica al arrancar la API y **no se deshacen** si se vuelve a una
+  versión anterior. Una migración ya fusionada o aplicada en la demo no se edita nunca: se escribe
+  una nueva. El CI aplica las migraciones con `psql` en *autocommit* (sentencia por sentencia), no
+  con Flyway: lo que dependa de una transacción —por ejemplo `CREATE TEMPORARY TABLE … ON COMMIT
+  DROP`— falla en el CI aunque funcione en la API.
+- **Datos:** la base de la demo tiene datos de prueba ficticios y se respalda cifrada cada día y
+  antes de cada despliegue. El cargador `datos/semillas/banco_de_pruebas.py` la puebla por la API.
+- **Entradas (un solo enlace):** la dirección normal es la de las **terminales** de playa (registro
+  del equipo, ingreso con PIN, ventas). El panel del **administrador y el dueño** solo se abre en el
+  navegador que entró una vez por una URL secreta que tiene camote5; fuera de ella, `/panel/`
+  responde 404. La API completa (que usa la app Android) está en `/api/`. Detalle: `docs/v2/backend.md`, 4.1.
+- **Lo que un agente no puede hacer desde su máquina:** no tiene acceso al servidor ni a sus
+  secretos (`.env`), ni debe pedirlos. Si un cambio necesita tocar el despliegue (nginx, compose,
+  variables), lo describe en el PR y lo aplica camote5.
+
 ## Equipo
 
 | Integrante | Rol | GitHub |
