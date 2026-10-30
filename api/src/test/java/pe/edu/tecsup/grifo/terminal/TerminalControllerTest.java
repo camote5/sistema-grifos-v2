@@ -158,24 +158,28 @@ class TerminalControllerTest {
     // ---------- 4 y 5. una sesión a la vez e historial ----------
 
     @Test
-    void entrarEnOtraTerminalCierraLaAnteriorYQuedaElHistorial() throws Exception {
+    void entrarEnOtraTerminalSeRechazaMientrasLaSesionEstaVigenteYQuedaElHistorial() throws Exception {
         String credencial1 = activarEquipo(terminal(1));
         String credencial2 = activarEquipo(terminal(2));
         String token1 = tokenDe(mvc.perform(login("prueba.operador", credencial1)));
-        String token2 = tokenDe(mvc.perform(login("prueba.operador", credencial2)));
+        // Una cuenta no tiene dos sesiones vigentes (4.14): el segundo ingreso se rechaza.
+        mvc.perform(login("prueba.operador", credencial2))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("Tu cuenta ya tiene una sesión abierta en la terminal 01. "
+                        + "Ciérrala o pide al administrador que la libere."));
 
+        mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isNoContent());
+        String token2 = tokenDe(mvc.perform(login("prueba.operador", credencial2)));
         mvc.perform(get(BASE + "/sesiones").header("Authorization", "Bearer " + dueno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.terminalCodigo == '02')].vigente").value(true))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == '01')].motivoFin").value("REEMPLAZADA"));
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '01')].motivoFin").value("SALIDA"));
 
         mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + token2))
                 .andExpect(status().isNoContent());
-        mvc.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + token1))
-                .andExpect(status().isNoContent());
         mvc.perform(get(BASE + "/sesiones").header("Authorization", "Bearer " + admin))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == '02')].motivoFin").value("SALIDA"))
-                .andExpect(jsonPath("$[?(@.terminalCodigo == '01')].motivoFin").value("REEMPLAZADA"));
+                .andExpect(jsonPath("$[?(@.terminalCodigo == '02')].motivoFin").value("SALIDA"));
         em.flush();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_terminal s JOIN usuario u ON u.id = s.usuario_id "
                 + "WHERE u.username = 'prueba.operador' AND s.fin IS NULL", Integer.class)).isZero();

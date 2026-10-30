@@ -37,6 +37,10 @@ public interface SesionTerminalRepository extends JpaRepository<SesionTerminal, 
             ORDER BY s.inicio""")
     List<SesionTerminal> pendientes(Short estacionId);
 
+    /** Las sesiones de una jornada (V16), de la primera a la última. */
+    @Query("SELECT s FROM SesionTerminal s WHERE s.jornadaId = :jornadaId ORDER BY s.inicio")
+    List<SesionTerminal> deJornada(Integer jornadaId);
+
     @Query("SELECT s FROM SesionTerminal s JOIN FETCH s.usuario WHERE s.terminal.id = :terminalId AND s.fin IS NULL")
     List<SesionTerminal> abiertasEn(Integer terminalId);
 }

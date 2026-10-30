@@ -97,7 +97,7 @@ public class SesionTerminal {
         cerrar(ahora, RECHAZADA);
     }
 
-    void cerrar(OffsetDateTime ahora, String motivo) {
+    public void cerrar(OffsetDateTime ahora, String motivo) {
         this.fin = ahora;
         this.motivoFin = motivo;
     }

@@ -20,6 +20,7 @@ import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
+import pe.edu.tecsup.grifo.jornada.JornadaService;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.OcupanteResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
@@ -40,11 +41,13 @@ public class TerminalService {
     private final Duration duracionToken;
     private final boolean aprobarIngresos;
     private final ApplicationEventPublisher eventos;
+    private final JornadaService jornadas;
+    private final RegistroDeIngresosRechazados rechazos;
 
     public TerminalService(TerminalRepository terminales, SesionTerminalRepository sesiones,
             EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken,
             @Value("${grifo.terminales.aprobar-ingresos}") boolean aprobarIngresos,
-            ApplicationEventPublisher eventos) {
+            ApplicationEventPublisher eventos, JornadaService jornadas, RegistroDeIngresosRechazados rechazos) {
         this.terminales = terminales;
         this.sesiones = sesiones;
         this.estaciones = estaciones;
@@ -52,6 +55,8 @@ public class TerminalService {
         this.duracionToken = duracionToken;
         this.aprobarIngresos = aprobarIngresos;
         this.eventos = eventos;
+        this.jornadas = jornadas;
+        this.rechazos = rechazos;
     }
 
     // ---------- administración ----------
@@ -112,21 +117,29 @@ public class TerminalService {
     }
 
     /**
-     * Abre la sesión del usuario en la terminal. Si tenía otra abierta, aquí o en otra terminal,
-     * se cierra antes: un usuario trabaja en un solo lugar a la vez. El ingreso de un operador
-     * queda PENDIENTE hasta que el administrador lo resuelve, y se le avisa en vivo.
+     * Abre la sesión del usuario en la terminal. Una cuenta no tiene dos sesiones vigentes: si ya
+     * tiene una, aquí o en otra terminal, el ingreso se rechaza y queda registrado (4.14); si la que
+     * tenía ya venció, se cierra como VENCIDA. El ingreso de un operador queda PENDIENTE hasta que el
+     * administrador lo resuelve, y se le avisa en vivo. La sesión se suma a la jornada del operador.
      */
     @Transactional
     public SesionTerminal abrirSesion(Usuario usuario, Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
         sesiones.abiertaDe(usuario.getId()).ifPresent(anterior -> {
-            anterior.cerrar(ahora, SesionTerminal.REEMPLAZADA);
+            if (vigente(anterior)) {
+                String motivo = "Tu cuenta ya tiene una sesión abierta en la terminal "
+                        + anterior.getTerminal().getCodigo() + ". Ciérrala o pide al administrador que la libere.";
+                rechazos.registrar(usuario.getId(), terminal.getId(), motivo);
+                throw new AccesoDenegadoException(motivo);
+            }
+            anterior.cerrar(anterior.getInicio().plus(duracionToken), SesionTerminal.VENCIDA);
             // Se escribe ya: el índice único de sesiones abiertas no admite dos a la vez.
             sesiones.saveAndFlush(anterior);
         });
         boolean pendiente = aprobarIngresos && "OPERADOR".equals(usuario.getRol().getCodigo());
         SesionTerminal sesion = sesiones.save(new SesionTerminal(usuario, terminal, ahora,
                 pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA));
+        jornadas.alAbrirSesion(sesion);
         if (pendiente) {
             eventos.publishEvent(new EventosDeIngreso.Solicitado(SolicitudResponse.de(sesion)));
         }
@@ -155,6 +168,7 @@ public class TerminalService {
         SesionTerminal sesion = pendiente(sesionId);
         String texto = motivo == null || motivo.isBlank() ? null : motivo.trim();
         sesion.rechazar(administrador.usuarioId(), Fechas.ahora(), texto);
+        jornadas.alRechazarSesion(sesion);
         eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
                 SesionTerminal.RECHAZADA, texto));
         return SesionResponse.de(sesion, false);
