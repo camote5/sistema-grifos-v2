@@ -243,6 +243,42 @@ class AsistenteDelAdministradorTests(SimpleTestCase):
             respuesta = self.client.post("/panel/asistente/", {"pregunta": "¿quién faltó hoy?"})
         self.assertContains(respuesta, "El asistente no está disponible")
 
+    def test_el_chat_pregunta_sin_recargar_y_recibe_json(self):
+        from unittest.mock import MagicMock
+        con_sesion(self.client, "ADMIN")
+        ia = MagicMock(return_value=MagicMock(status_code=200, json=MagicMock(return_value=self.RESPUESTA)))
+        with patch("tablero.cliente_api.requests.post", ia):
+            respuesta = self.client.post("/panel/asistente/", {"pregunta": "¿cuántas horas extra tiene Rosa?"},
+                                         HTTP_ACCEPT="application/json")
+        datos = respuesta.json()
+        self.assertEqual(datos["respuesta"], self.RESPUESTA["respuesta"])
+        self.assertEqual(datos["pie"], "Redactado por la IA con cifras verificadas · consulta asistencia")
+        self.assertRegex(datos["fecha_hora"], r"^\d{2}/\d{2}/\d{4} \d{2}:\d{2}$")
+
+    def test_el_chat_recibe_el_error_en_json(self):
+        con_sesion(self.client, "ADMIN")
+        with patch("tablero.cliente_api.requests.post", side_effect=requests.ConnectionError()):
+            caido = self.client.post("/panel/asistente/", {"pregunta": "¿quién faltó hoy?"}, HTTP_ACCEPT="application/json")
+        self.assertEqual(caido.status_code, 503)
+        self.assertIn("no está disponible", caido.json()["detail"])
+        vacia = self.client.post("/panel/asistente/", {"pregunta": " "}, HTTP_ACCEPT="application/json")
+        self.assertEqual((vacia.status_code, vacia.json()["detail"]), (400, "Escribe tu pregunta."))
+
+    def test_fuera_de_alcance_no_nombra_una_consulta(self):
+        from .views import _pie_del_asistente
+        self.assertEqual(_pie_del_asistente({"origen": "plantilla", "herramienta": "fuera_de_alcance"}),
+                         "Respuesta armada con los datos del sistema")
+        self.assertEqual(_pie_del_asistente({"origen": "plantilla", "herramienta": "anomalias"}),
+                         "Respuesta armada con los datos del sistema · consulta anomalías")
+
+    def test_la_conversacion_se_guarda_con_una_clave_de_la_sesion(self):
+        con_sesion(self.client, "ADMIN")
+        primera = self.client.get("/panel/asistente/")
+        clave = self.client.session["asistente_clave"]
+        self.assertContains(primera, f'data-clave="{clave}"')
+        self.assertContains(primera, "js/asistente.js")
+        self.assertContains(self.client.get("/panel/asistente/"), f'data-clave="{clave}"')
+
     def test_el_dueno_no_ve_el_asistente_del_administrador(self):
         con_sesion(self.client, "DUENO")
         self.assertEqual(self.client.get("/panel/asistente/").status_code, 403)

@@ -1,23 +1,85 @@
 {% extends "panel_base.html" %}
+{% load static %}
+{% comment %}
+Asistente de IA del administrador como chat (prototipo "Asistente tipo chat"). asistente.js pregunta sin
+recargar y guarda la conversación en el navegador; sin JavaScript, cada formulario muestra la última
+pregunta con su respuesta.
+{% endcomment %}
 {% block titulo %}Asistente{% endblock %}
 {% block miga %}Asistente{% endblock %}
 {% block contenido %}
 <div class="encabezado"><div><h1>Asistente</h1>
   <p class="suave" style="margin:.25rem 0 0">Pregunta por horarios, asistencia, faltas, tardanzas, horas extra o en falta, anomalías del personal, ventas, tanques o merma. Solo consulta: no cambia nada, y cada cifra sale de los datos del sistema.</p></div></div>
-<form method="post" class="tarjeta" style="margin-bottom:1rem">
-  {% csrf_token %}
-  <div class="campo"><label for="pregunta">Tu pregunta</label>
-    <input id="pregunta" name="pregunta" value="{{ pregunta }}" maxlength="500" required autofocus
-           placeholder="¿Cuántas horas extra tiene Rosa en esta quincena?"></div>
-  <button class="boton" type="submit">Preguntar</button>
-  <span class="suave" style="margin-left:.5rem">La primera respuesta puede tardar unos segundos.</span>
-</form>
-{% if error %}<div class="mensaje error" role="alert">{{ error }}</div>{% endif %}
-{% if respuesta %}
-<div class="tarjeta">
-  <p class="suave" style="margin-top:0">{{ pregunta }}</p>
-  <p style="white-space:pre-line">{{ respuesta.respuesta }}</p>
-  <p class="suave" style="margin-bottom:0;font-size:.8rem">{% if respuesta.origen == "modelo" %}Redactado por la IA con cifras verificadas{% else %}Respuesta armada con los datos del sistema{% endif %} · consulta {{ respuesta.herramienta }}</p>
-</div>
-{% endif %}
+
+<section class="chat" aria-label="Conversación con el asistente">
+  <div class="chat-cabecera">
+    <span class="chat-avatar grande" aria-hidden="true"><svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+    <div class="chat-titulo"><strong>Asistente del administrador</strong>
+      <span class="suave" id="chat-estado" data-reposo="Personal, ventas, tanques y merma de esta estación">Personal, ventas, tanques y merma de esta estación</span></div>
+    <span class="pastilla verde">{% include "comun/icono.html" with nombre="check" %} Solo consulta</span>
+    <a class="boton secundario pequeno" id="nueva-conversacion" href="{% url 'tablero:asistente' %}">+ Nueva conversación</a>
+  </div>
+
+  <div class="chat-mensajes" id="chat-mensajes" aria-live="polite">
+    <div class="chat-vacio" id="chat-vacio"{% if pregunta %} hidden{% endif %}>
+      <span class="chat-avatar enorme" aria-hidden="true"><svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+      <h2>¿Qué quieres consultar?</h2>
+      <form method="post" class="chat-tarjetas js-sugerencias">
+        {% csrf_token %}
+        <button type="submit" name="pregunta" value="¿Cuántas horas extra tiene Rosa en esta quincena?"><small>Asistencia</small>¿Cuántas horas extra tiene Rosa en esta quincena?</button>
+        <button type="submit" name="pregunta" value="¿Quién llegó tarde hoy?"><small>Asistencia</small>¿Quién llegó tarde hoy?</button>
+        <button type="submit" name="pregunta" value="¿Quién trabaja mañana?"><small>Horario</small>¿Quién trabaja mañana?</button>
+        <button type="submit" name="pregunta" value="¿Qué anomalías hubo esta semana?"><small>Anomalías</small>¿Qué anomalías hubo esta semana?</button>
+      </form>
+    </div>
+    {% if pregunta %}
+    <div class="chat-dia">Hoy · {{ ahora|slice:":10" }}</div>
+    <div class="burbuja propia"><div class="burbuja-texto">{{ pregunta }}</div><div class="burbuja-pie">{{ ahora }}</div></div>
+    {% if respuesta %}
+    <div class="fila-ia"><span class="chat-avatar" aria-hidden="true">IA</span>
+      <div class="burbuja ia"><div class="burbuja-texto">{{ respuesta.respuesta }}</div>
+        <div class="burbuja-pie"><span>{% include "comun/icono.html" with nombre="check" %} {{ pie }}</span><span>{{ ahora }}</span></div></div></div>
+    {% elif error %}
+    <div class="fila-ia"><span class="chat-avatar error" aria-hidden="true">!</span>
+      <div class="burbuja error" role="alert"><div class="burbuja-texto">{{ error }}</div>
+        <div class="burbuja-pie"><span></span><span>{{ ahora }}</span></div></div></div>
+    {% endif %}
+    {% endif %}
+  </div>
+
+  <form method="post" class="chat-sugerencias js-sugerencias">
+    {% csrf_token %}
+    <button type="submit" name="pregunta" value="¿Cuántas horas extra tiene Rosa en esta quincena?">Horas extra de Rosa</button>
+    <button type="submit" name="pregunta" value="¿Quién llegó tarde hoy?">Tardanzas de hoy</button>
+    <button type="submit" name="pregunta" value="¿Quién trabaja mañana?">Turnos de mañana</button>
+    <button type="submit" name="pregunta" value="¿Qué anomalías hubo esta semana?">Anomalías de la semana</button>
+    <button type="submit" name="pregunta" value="¿Cuánto stock queda en los tanques?">Stock de tanques</button>
+    <button type="submit" name="pregunta" value="¿Cómo va la merma de este mes?">Merma del mes</button>
+    <button type="submit" name="pregunta" value="¿Cuánto se vendió ayer?">Ventas de ayer</button>
+  </form>
+
+  <form method="post" class="chat-redactor" id="chat-formulario">
+    {% csrf_token %}
+    <div class="chat-redactor-fila">
+      <label for="pregunta" class="solo-lector">Tu pregunta</label>
+      <textarea id="pregunta" name="pregunta" rows="1" maxlength="500" required autofocus
+                placeholder="¿Cuántas horas extra tiene Rosa en esta quincena?"></textarea>
+      <button class="chat-enviar" type="submit" aria-label="Preguntar" title="Preguntar"><svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></button>
+    </div>
+    <div class="chat-ayuda"><span>La primera respuesta puede tardar unos segundos.</span><span id="chat-contador">0/500</span></div>
+  </form>
+</section>
+
+<template id="plantilla-dia"><div class="chat-dia"></div></template>
+<template id="plantilla-propia"><div class="burbuja propia"><div class="burbuja-texto"></div><div class="burbuja-pie"></div></div></template>
+<template id="plantilla-ia"><div class="fila-ia"><span class="chat-avatar" aria-hidden="true">IA</span>
+  <div class="burbuja ia"><div class="burbuja-texto"></div>
+    <div class="burbuja-pie"><span>{% include "comun/icono.html" with nombre="check" %} <span class="js-pie"></span></span><span class="js-hora"></span></div></div></div></template>
+<template id="plantilla-error"><div class="fila-ia"><span class="chat-avatar error" aria-hidden="true">!</span>
+  <div class="burbuja error" role="alert"><div class="burbuja-texto"></div>
+    <div class="burbuja-pie"><button type="button" class="boton pequeno peligro js-reintentar">Reintentar</button><span class="js-hora"></span></div></div></div></template>
+<template id="plantilla-escribiendo"><div class="fila-ia" id="chat-escribiendo"><span class="chat-avatar" aria-hidden="true">IA</span>
+  <div class="burbuja ia escribiendo"><span class="puntos" aria-hidden="true"><span></span><span></span><span></span></span>
+    <span class="suave">Consultando los datos del sistema…</span></div></div></template>
 {% endblock %}
+{% block scripts %}{{ block.super }}<script src="{% static 'js/asistente.js' %}" data-clave="{{ clave }}"></script>{% endblock %}
