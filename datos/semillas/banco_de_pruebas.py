@@ -19,6 +19,11 @@ Qué carga (y qué reutiliza si ya existe, buscando por código, DNI, usuario o 
     faltante); la tercera queda abierta.
   - Solicitudes de ingreso: aprobadas (las de los que vendieron), una rechazada con motivo y una
     que queda PENDIENTE para mostrarla en «Solicitudes de ingreso».
+  - Programación de turnos (4.14) de los 5 operadores desde hoy hasta el domingo de la semana
+    siguiente: Mañana, Tarde y Noche rotando y un día de descanso por semana. Los días pasados o ya
+    trabajados no se tocan. Quien entrega su caja usa «Cerrar turno» (su jornada queda cerrada).
+  - Una cuenta solo tiene una sesión vigente (4.14): si al entrar la API dice que ya tiene una
+    abierta (por ejemplo la PENDIENTE de una carga anterior), el administrador la libera y reintenta.
 
 Credenciales: no hay ninguna en este archivo. La clave del administrador se pide al ejecutar
 (o GRIFO_SEMILLA_ADMIN_CLAVE). Los PIN y la contraseña de los operadores se generan al azar en
@@ -42,6 +47,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -265,10 +271,45 @@ class Banco:
 
     # ---------- ingreso a terminal (4.2) ----------
 
+    def programar(self, operadores: list[dict]) -> None:
+        """Turnos rotando, con un descanso por semana, desde hoy hasta el domingo de la semana siguiente."""
+        trabajadores = {u["id"]: u.get("trabajadorId") for u in self.get("/api/v1/usuarios")}
+        hoy = date.today()
+        fin = hoy - timedelta(days=hoy.weekday()) + timedelta(days=13)
+        asignados = 0
+        for i, operador in enumerate(operadores):
+            trabajador = trabajadores.get(operador["id"])
+            dia = hoy
+            while dia <= fin:
+                turno = None if dia.weekday() == i % 7 else (i + dia.toordinal()) % 3 + 1
+                try:
+                    self.put("/api/v1/programacion", {"trabajadorId": trabajador, "fecha": dia.isoformat(),
+                                                      "turnoId": turno})
+                    asignados += 1
+                except ErrorApi as error:
+                    if error.estado != 422:  # día ya trabajado: se deja como está
+                        raise
+                dia += timedelta(days=1)
+        self.anotar(f"Programación hasta el {fin:%d/%m}: {asignados} días asignados")
+
+    def liberar(self, operador: dict) -> None:
+        """«Sacar al operador»: cierra las sesiones abiertas de su cuenta (hoy o ayer)."""
+        for dia in (date.today(), date.today() - timedelta(days=1)):
+            for sesion in self.get(f"/api/v1/terminales/sesiones?fecha={dia.isoformat()}&usuarioId={operador['id']}"):
+                if sesion.get("fin") is None:
+                    self.post(f"/api/v1/terminales/sesiones/{sesion['id']}/cerrar")
+                    self.anotar(f"Se liberó la sesión abierta de {operador['nombre']}")
+
     def ingresar(self, operador: dict, credencial: str, resolver: str) -> str | None:
         """Entra con PIN; si queda pendiente, el administrador lo resuelve. Devuelve el token de trabajo."""
-        respuesta = self.api.llamar("POST", "/api/v1/auth/login-pin",
-                                    {"terminal": credencial, "usuarioId": operador["id"], "pin": operador["pin"]})
+        cuerpo = {"terminal": credencial, "usuarioId": operador["id"], "pin": operador["pin"]}
+        try:
+            respuesta = self.api.llamar("POST", "/api/v1/auth/login-pin", cuerpo)
+        except ErrorApi as error:
+            if error.estado != 403 or "sesión abierta" not in str(error):
+                raise
+            self.liberar(operador)
+            respuesta = self.api.llamar("POST", "/api/v1/auth/login-pin", cuerpo)
         token, sesion = respuesta["token"], respuesta["terminal"]
         if sesion.get("estado") != "PENDIENTE":
             return token
@@ -331,9 +372,11 @@ class Banco:
             self.post(f"/api/v1/cajas/{caja['id']}/cierre", {"efectivoContado": contado,
                                                               "observacion": "Cierre de prueba"})
             texto += f"; caja cerrada ({'faltante S/ 2.00' if cerrar == 'faltante' else 'cuadrada'})"
+            jornada = self.post("/api/v1/jornadas/actual/cierre", None, token)  # «Cerrar turno» (4.14)
+            texto += f"; turno cerrado ({jornada['minutosTrabajados']} min)"
         else:
             texto += "; caja abierta"
-        self.api.llamar("POST", "/api/v1/auth/salir", token=token)
+            self.api.llamar("POST", "/api/v1/auth/salir", token=token)
         self.anotar(texto)
 
 
@@ -384,6 +427,7 @@ def main() -> int:
         mangueras = banco.mangueras(estacion["id"], tanques, isla)
         operadores = banco.personal(clave_operadores, pines)
         clientes = banco.clientes()
+        banco.programar(operadores)
         con_pin = [o for o in operadores if o["pin"]]
         if args.ventas > 0:
             for operador, cierre in zip(con_pin[:3], ["cuadrada", "faltante", None]):

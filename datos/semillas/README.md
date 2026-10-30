@@ -20,6 +20,11 @@ a terminal con PIN y la aprobación del administrador (docs/v2/backend.md, 4.2).
 Es idempotente: busca por código, DNI, usuario o RUC antes de crear. Volver a ejecutarlo solo
 agrega ventas y solicitudes nuevas, y cambia los PIN y la contraseña de los operadores de prueba.
 
+Desde la v2 de turnos (4.14) también programa los turnos de los 5 operadores desde hoy hasta el
+domingo de la semana siguiente (rotan Mañana, Tarde y Noche, con un descanso por semana) y quien
+entrega su caja cierra su turno. Si una cuenta quedó con una sesión abierta de una carga anterior,
+el administrador la libera antes de volver a entrar (una cuenta no tiene dos sesiones vigentes).
+
 ## Credenciales
 
 No hay ninguna en el código. La clave del administrador se pide al ejecutar (o

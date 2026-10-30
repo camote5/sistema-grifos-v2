@@ -109,7 +109,11 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
    y escribe su PIN de 4 a 6 dígitos (`POST /auth/login-pin`). Usuario y contraseña siguen
    disponibles en la misma pantalla.
 2. La API valida todo, abre una `sesion_terminal` y emite el token con `tid` (terminal) y
-   `sid` (sesión). Si el operador tenía otra sesión abierta, se cierra (`REEMPLAZADA`).
+   `sid` (sesión). **Una cuenta no tiene dos sesiones vigentes** (4.14): si ya tiene una, aquí o en
+   otra terminal, el ingreso se rechaza con 403 («Tu cuenta ya tiene una sesión abierta en la
+   terminal 05. Ciérrala o pide al administrador que la libere.») y queda en `ingreso_rechazado`.
+   Una sesión cuyo token venció ya no cuenta: se cierra como `VENCIDA` (fin = inicio + duración del
+   token) y el ingreso sigue. El administrador libera la cuenta con «Sacar al operador».
 3. Sin terminal registrada, un OPERADOR no puede entrar. ADMIN y DUENO sí.
    - El PIN solo sirve en una terminal activa y solo para un OPERADOR. El administrador lo asigna
      (`POST /usuarios/{id}/pin`); se guarda su hash BCrypt y no se aceptan PIN obvios (todos los
@@ -318,6 +322,60 @@ reutiliza.
   bloque de su surtidor y un ramal por manguera en orden de tanque; falla si un surtidor tuviera más
   de 6 mangueras. La merma por ciclo de tanque (del lleno al mínimo) queda para un proyecto posterior.
 
+### 4.14 Turnos programados, jornadas y horas del personal (V16)
+El pago de quincena o de mes sale de datos exactos: a qué hora empezó y terminó cada trabajador su
+turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asistente solo muestran.
+
+- **Programación** (`programacion_turno`, única por trabajador y fecha): el administrador asigna a cada
+  trabajador Mañana (06–14), Tarde (14–22), Noche (22–06) o descanso, día por día
+  (`PUT /programacion {trabajadorId, fecha, turnoId|null}`), y copia una semana a la siguiente
+  (`POST /programacion/copiar-semana {desde}`, un lunes). No se cambia un día pasado ni uno con
+  jornada. El personal con horario son las cuentas OPERADOR activas con trabajador activo. La fecha
+  de un turno Noche es la del día en que empieza.
+- **Jornada** (tabla `asistencia`): un turno trabajado. Se guarda por trabajador (la persona).
+  1. *Abrir*: al iniciar sesión un OPERADOR con trabajador (PIN o contraseña, aunque el ingreso quede
+     pendiente) se abre su jornada si no tiene una abierta. Toma el turno programado de ayer o de
+     hoy cuya ventana contiene la hora (desde 2 h antes del inicio hasta el fin) y que aún no tiene
+     jornada; si no hay, es **no programada** con el turno de la hora: todo lo trabajado es extra.
+     Si ya tiene una abierta (volvió a entrar o cambió de terminal), la sesión se le suma
+     (`sesion_terminal.asistencia_id`). Un ADMIN en una terminal no abre jornada.
+  2. *Cerrar*: «Cerrar turno» en la terminal (`POST /jornadas/actual/cierre`) cierra la sesión
+     (`SALIDA`) y la jornada (`cierre = TRABAJADOR`). «Salir» no cierra la jornada. Para volver a
+     trabajar se abre una jornada nueva.
+  3. *Minutos* (`CalculoDeJornada`, exactos y truncados): **trabajado** = suma de las sesiones (una
+     abierta cuenta hasta ahora o hasta que vence su token); **extra** = lo trabajado fuera del turno
+     programado; **tardanza** = si la primera entrada llega más de 15 min tarde, todos los minutos
+     desde el inicio (20 tarde = 20 de tardanza); **falta** = minutos programados no trabajados, sin
+     contar los que caen dentro de la tolerancia. Se recalculan al cerrar, al corregir y al consultar
+     la jornada actual.
+  4. *Ingreso rechazado* por el administrador (4.2): esa sesión sale de la jornada; si no tenía otra,
+     la jornada se descarta.
+  5. *Turno olvidado*: cada minuto (`CierreAutomaticoDeJornadas`, `grifo.jornadas.cierre.activo`) se
+     cierra sola (`SIN_CIERRE`) la jornada sin sesiones vigentes 2 h después del fin programado (o de
+     su última sesión, si no era programada); la salida es el fin de la última sesión y las abiertas
+     se cierran `VENCIDA`.
+  6. *Corrección* (`PUT /jornadas/{id} {entrada, salida, motivo}`, ADMIN): el motivo es obligatorio;
+     quedan `cerrada_por`, `motivo_correccion` y `cierre = ADMINISTRADOR`. Las sesiones se recortan a
+     ese rango y la primera y la última se estiran hasta él; los minutos se recalculan. No se corrige
+     una jornada con una sesión vigente ni con una salida futura.
+- **Terminal**: `GET /jornadas/actual` (OPERADOR; 404 si no tiene jornada) devuelve la jornada con
+  `segundosTrabajados` y la hora del servidor; la barra muestra la entrada, el turno, la tardanza y un
+  contador que corre cada segundo, y el botón «Cerrar turno» con confirmación.
+- **Resumen por período** (`GET /personal/resumen?desde&hasta`, por defecto la quincena actual: 1–15
+  o 16–fin de mes; hasta 93 días): por trabajador, días programados, trabajados y faltados; minutos
+  programados (de los turnos ya terminados), trabajados, extra, en falta (un día faltado suma todos
+  sus minutos), de tardanza; tardanzas; promedio por día trabajado, y **calificación**: `DESTACADO`
+  (0 faltas, 0 tardanzas y trabajado ≥ programado), `CON_OBSERVACIONES` (hasta 1 falta y hasta 2
+  tardanzas), `EN_RIESGO` (más). Un día programado sin jornada es falta solo cuando ya terminó su
+  turno. `GET /personal/{trabajadorId}/jornadas?desde&hasta` lista sus jornadas.
+- **Anomalías** (`GET /personal/anomalias?desde&hasta`): `SIN_CIERRE`, `JORNADA_LARGA` (más de 16 h),
+  `DESCANSO_CORTO` (menos de 8 h desde la jornada anterior), `NO_PROGRAMADA` y `SESION_DOBLE`
+  (de `ingreso_rechazado`, que se escribe en una transacción propia tras el rechazo).
+- **Panel** (solo ADMIN): Personal con el estado de hoy y la calificación de la quincena (los
+  administrativos aparecen sin control de horas), ficha de cada trabajador (datos, horario de 7 días,
+  resumen y jornadas del período con «Corregir»), Programación semanal con «Copiar semana anterior»,
+  Anomalías y CSV del resumen. El dueño no ve nada de esto (403).
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -332,6 +390,8 @@ reutiliza.
 | `POST /analisis-ia` | — | — | — | ✔ |
 | `GET /historial-configuracion` | ✔ | — | ✔ | — |
 | `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
+| `GET /jornadas/actual`, `POST /jornadas/actual/cierre` (la propia) | — | ✔ | — | — |
+| `PUT /jornadas/{id}`, `/programacion/**`, `/personal/**` (4.14) | ✔ | — | — | — |
 
 \* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
 
@@ -346,6 +406,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
+| Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |

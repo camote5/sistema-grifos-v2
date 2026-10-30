@@ -67,6 +67,10 @@ erDiagram
     trabajador |o--o| usuario : "accede como"
     trabajador ||--o{ asistencia : "marca"
     turno ||--o{ asistencia : "en"
+    trabajador ||--o{ programacion_turno : "tiene"
+    turno ||--o{ programacion_turno : "en"
+    asistencia ||--o{ sesion_terminal : "suma (V16)"
+    usuario ||--o{ ingreso_rechazado : "intentó"
 
     rol {
         smallint id PK
@@ -101,11 +105,37 @@ erDiagram
     }
     asistencia {
         int id PK
-        int trabajador_id FK
-        date fecha
+        int trabajador_id FK "una ABIERTA por trabajador (V16)"
+        date fecha "la del día en que empieza el turno"
         smallint turno_id FK
         timestamptz hora_entrada
         timestamptz hora_salida
+        boolean programada "V16: la jornada"
+        timestamptz programado_inicio
+        timestamptz programado_fin
+        varchar estado "ABIERTA | CERRADA"
+        varchar cierre "TRABAJADOR | ADMINISTRADOR | SIN_CIERRE"
+        int minutos_trabajados
+        int minutos_extra
+        int minutos_falta
+        int minutos_tardanza
+        int cerrada_por FK
+        varchar motivo_correccion
+    }
+    programacion_turno {
+        int id PK
+        int trabajador_id FK "UK con fecha"
+        date fecha
+        smallint turno_id FK
+        int registrado_por FK
+        timestamptz creado_en
+    }
+    ingreso_rechazado {
+        int id PK
+        int usuario_id FK
+        int terminal_id FK
+        timestamptz fecha_hora
+        varchar motivo "sesión doble (V16)"
     }
 ```
 
@@ -352,6 +382,7 @@ erDiagram
 | El arqueo va dentro de `turno_caja` | Hay un solo arqueo por turno (GRIFO-51); una tabla aparte no aporta nada |
 | Una medición de tanque sirve para mermas y para telemetría | Merma (GRIFO-27) = stock teórico − última medición; la telemetría simulada (GRIFO-78) inserta mediciones con `origen = TELEMETRIA` |
 | Mermas, stock y costo total de abastecimiento no se guardan | Se calculan en la API a partir de los datos base |
+| La jornada se guarda en `asistencia` con sus minutos (V16) | Números estables para el pago; se reconstruyen desde las sesiones (`sesion_terminal.asistencia_id`) y la programación. Una sola `ABIERTA` por trabajador (índice único parcial); tras «Cerrar turno» puede abrir otra el mismo día |
 
 ## Pendiente de acordar con el equipo
 
