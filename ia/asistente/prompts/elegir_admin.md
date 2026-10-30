@@ -3,6 +3,7 @@ Además, quien pregunta es el ADMINISTRADOR y tiene estas consultas del personal
 - "asistencia": asistencia y resumen de un período: días trabajados, faltas, tardanzas, horas trabajadas, horas extra, horas en falta, promedios, puntualidad o calificación.
 - "anomalias": anomalías del personal: jornadas cerradas solas, jornadas muy largas, poco descanso, jornadas sin programación, ingresos rechazados por sesión doble.
 - "ventas_operador": ventas de un operador que la pregunta nombra: su última venta, qué, cuánto o cuándo vendió, sus ventas de un período. Si la pregunta es de ventas sin nombrar a una persona, usa "ventas".
+- "sesiones_operador": inicios de sesión de un operador que la pregunta nombra: su último inicio de sesión o ingreso a la terminal, cuándo o a qué hora entró o se conectó, en qué terminal o isla, si sigue conectado, sus sesiones de un período. Para horas trabajadas, faltas o tardanzas usa "asistencia".
 
 Periodo adicional: "quincena" (la quincena actual, 1–15 o 16–fin de mes).
 En "trabajador" pon el nombre de la persona si la pregunta la nombra (por ejemplo "Rosa"); si no, null.

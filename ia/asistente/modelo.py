@@ -74,10 +74,14 @@ NO_ES_NOMBRE = {"hoy", "ayer", "esta", "este", "el", "la", "los", "las", "del", 
                 "qué", "se", "semana", "mes", "quincena", "total", "cada", "operador", "operadores", "operario",
                 "operarios", "medio", "tipo", "terminal", "isla", "combustible", "gasolina", "diesel", "diésel",
                 "glp", "gnv", "regular", "premium", "galones"}
+# Y de «inicio de sesión de Rosa», «sesiones de Rosa», «cuándo entró hoy Rosa», «ingresó Rosa», «se conectó Rosa».
+SESION = re.compile(r"\b(?:sesi[oó]n(?:es)?|ingres[oó]|entr[oó]|conect[oó]|login)\s+(?:(?:de|del|hoy|ayer|a|al|la)\s+)*"
+                    r"([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+){0,3})")
+NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
 
 
-def _operador_nombrado(texto: str) -> str | None:
-    encontrado = OPERADOR.search(texto)
+def _operador_nombrado(texto: str, patron: re.Pattern = OPERADOR) -> str | None:
+    encontrado = patron.search(texto)
     palabras = []
     for palabra in encontrado.group(1).split() if encontrado else []:
         if palabra in NO_ES_NOMBRE:
@@ -96,6 +100,9 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
                     "por": "palabras"}
         if re.search(r"anomal\w* del personal|sesi[oó]n doble|sin cierre|cerr[oó] sol|descanso", texto):
             return {"herramienta": "anomalias", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
+        if operador := _operador_nombrado(texto, SESION):
+            return {"herramienta": "sesiones_operador", "periodo": periodo, "fecha": None, "trabajador": operador,
+                    "por": "palabras"}
         if re.search(r"horario|programad|turno le toca|qu[eé] turno|descansa", texto):
             return {"herramienta": "horario", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
         if re.search(r"asistencia|falt[oóa]|tardanza|tarde|horas|extra|puntual|destacad|quincena|trabaj", texto):

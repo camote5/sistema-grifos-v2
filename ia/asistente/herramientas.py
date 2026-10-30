@@ -336,11 +336,92 @@ def ventas_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | None 
     return Resultado("ventas_operador", hechos, " ".join(partes))
 
 
+# ---------- sesiones de un operador: solo el administrador ----------
+
+APROBACIONES = {"PENDIENTE": "esperando la aprobación del administrador", "APROBADA": "aprobado",
+                "RECHAZADA": "rechazado por el administrador"}
+FINES = {"SALIDA": "salió de la terminal", "REEMPLAZADA": "la reemplazó otro ingreso",
+         "CERRADA_ADMIN": "la cerró el administrador", "RECHAZADA": "se rechazó el ingreso",
+         "VENCIDA": "venció sin salir"}
+
+
+def _sesiones_del_dia(cliente: ClienteGrifo, dia: date, operador: str) -> list[dict]:
+    # La API da las sesiones que se cruzan con el día: una abierta desde ayer también sale hoy.
+    return _de(cliente.get("/api/v1/terminales/sesiones", fecha=dia.isoformat()), operador)
+
+
+def _fecha_hora(texto: str) -> str:
+    return f"{formato.fecha(texto)} {texto[11:16]}"
+
+
+def _terminal(s: dict) -> str:
+    return f"terminal {s['terminalCodigo']}" + (f" (isla {s['islaCodigo']})" if s.get("islaCodigo") else "")
+
+
+def _detalle_de_sesion(s: dict) -> dict:
+    detalle = {"inicio": _fecha_hora(s["inicio"]), "terminal": _terminal(s), "estacion": s.get("estacionCodigo"),
+               "ingreso": APROBACIONES.get(s["estado"], s["estado"].lower()), "abierta": s["fin"] is None}
+    if s.get("motivoRechazo"):
+        detalle["motivo_del_rechazo"] = s["motivoRechazo"]
+    if s["fin"] is None:
+        detalle["vigente"] = s["vigente"]
+    else:
+        detalle["fin"] = _fecha_hora(s["fin"])
+        detalle["como_termino"] = FINES.get(s["motivoFin"], (s["motivoFin"] or "").lower())
+    return detalle
+
+
+def sesiones_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    """El último inicio de sesión de un operador y sus sesiones del periodo, de GET /terminales/sesiones."""
+    if not trabajador:
+        return Resultado("sesiones_operador", {}, "¿De qué operador? Por ejemplo: ¿cuál fue el último inicio de "
+                                                  "sesión de Rosa Quispe?", solo_plantilla=True)
+    del_periodo = list({s["id"]: s for dia in per.dias for s in _sesiones_del_dia(cliente, dia, trabajador)}.values())
+    # Solo las que empezaron en el periodo: una que viene de antes no es un inicio de sesión de este periodo.
+    del_periodo = [s for s in del_periodo if s["inicio"][:10] >= per.dias[0].isoformat()]
+    nombres = {s["nombre"] for s in del_periodo}
+    ultima = max(del_periodo, key=lambda s: s["inicio"], default=None)
+    dia, limite = per.dias[0] - timedelta(days=1), per.dias[-1] - timedelta(days=DIAS_HACIA_ATRAS)
+    while ultima is None and dia > limite:
+        encontradas = _sesiones_del_dia(cliente, dia, trabajador)
+        nombres |= {s["nombre"] for s in encontradas}
+        ultima = max(encontradas, key=lambda s: s["inicio"], default=None)
+        dia -= timedelta(days=1)
+    if len(nombres) > 1:
+        return Resultado("sesiones_operador", {"operadores": sorted(nombres)},
+                         f"Hay más de un operador que coincide con «{trabajador}»: {', '.join(sorted(nombres))}. "
+                         "¿De cuál?", solo_plantilla=True)
+    if ultima is None:
+        return Resultado("sesiones_operador", {"trabajador_buscado": trabajador},
+                         f"No encontré inicios de sesión de {trabajador} entre el "
+                         f"{limite + timedelta(days=1):%d/%m/%Y} y el {per.dias[-1]:%d/%m/%Y}.", solo_plantilla=True)
+
+    nombre = ultima["nombre"]
+    terminales = sorted({_terminal(s) for s in del_periodo})
+    hechos = {"operador": nombre, "periodo": per.etiqueta, "sesiones_del_periodo": len(del_periodo),
+              "terminales_del_periodo": terminales, "ultimo_inicio_de_sesion": _detalle_de_sesion(ultima)}
+
+    u = hechos["ultimo_inicio_de_sesion"]
+    partes = [f"El último inicio de sesión de {nombre} fue el {u['inicio']} en la {u['terminal']}; "
+              f"ingreso {u['ingreso']}" + (f" («{u['motivo_del_rechazo']}»)" if "motivo_del_rechazo" in u else "")
+              + "."]
+    if u["abierta"] and ultima["estado"] == "APROBADA":
+        partes.append("Sigue abierta." if u["vigente"] else "Sigue abierta, pero su acceso ya venció.")
+    elif not u["abierta"]:
+        partes.append(f"Terminó el {u['fin']}: {u['como_termino']}.")
+    if del_periodo:
+        partes.append(f"Inicios de sesión de {per.etiqueta}: {len(del_periodo)} ({', '.join(terminales)}).")
+    else:
+        partes.append(f"No inició sesión {per.etiqueta}.")
+    return Resultado("sesiones_operador", hechos, " ".join(partes))
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
-    "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador}
+    "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador,
+    "sesiones_operador": sesiones_operador}
 
 
 def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:

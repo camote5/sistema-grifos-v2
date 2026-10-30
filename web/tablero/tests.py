@@ -272,6 +272,8 @@ class AsistenteDelAdministradorTests(SimpleTestCase):
                          "Respuesta armada con los datos del sistema · consulta anomalías")
         self.assertEqual(_pie_del_asistente({"origen": "modelo", "herramienta": "ventas_operador"}),
                          "Redactado por la IA con cifras verificadas · consulta ventas del operador")
+        self.assertEqual(_pie_del_asistente({"origen": "plantilla", "herramienta": "sesiones_operador"}),
+                         "Respuesta armada con los datos del sistema · consulta sesiones del operador")
 
     def test_la_conversacion_se_guarda_con_una_clave_de_la_sesion(self):
         con_sesion(self.client, "ADMIN")

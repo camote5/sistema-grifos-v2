@@ -248,7 +248,8 @@ def _csv(reporte: dict) -> HttpResponse:
 
 CONSULTAS_DEL_ASISTENTE = {"asistencia": "asistencia", "horario": "horario", "anomalias": "anomalías",
                            "ventas": "ventas", "tanques": "tanques", "merma": "merma",
-                           "ventas_operador": "ventas del operador"}
+                           "ventas_operador": "ventas del operador",
+                           "sesiones_operador": "sesiones del operador"}
 
 
 def _pie_del_asistente(respuesta: dict) -> str:
