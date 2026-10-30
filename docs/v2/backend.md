@@ -406,6 +406,12 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
     (cantidad, total, volumen y medios de pago; las anuladas no suman). Si no vendió en el período,
     busca la última hasta 31 días atrás. Si el nombre coincide con más de un operador pide precisar,
     sin nombre pregunta de quién, y sin ventas lo dice con el rango revisado.
+  - **`sesiones_operador`** (también solo ADMIN): los inicios de sesión de un operador nombrado,
+    leídos de `GET /terminales/sesiones?fecha=` día por día. Da su **último inicio de sesión** con
+    fecha y hora, terminal e isla, si el ingreso está aprobado, pendiente o rechazado (con el motivo),
+    y si sigue abierta o cuándo y cómo terminó; y cuántas sesiones inició en el período y en qué
+    terminales. Si no inició sesión en el período, busca la última hasta 31 días atrás, con las
+    mismas reglas de nombre que `ventas_operador`.
 
 ## 5. Permisos
 
