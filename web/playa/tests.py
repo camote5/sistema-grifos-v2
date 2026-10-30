@@ -6,6 +6,7 @@ Pruebas de la terminal de playa (prototipo "Terminal de ventas"). Criterios:
    con su detalle y una caída de red se informa sin error 500.
 4. El ticket lleva el QR del comprobante aceptado; uno en cola se imprime sin QR.
 5. El operador entrega su caja declarando el efectivo.
+6. La barra muestra el contador de la jornada; «Cerrar turno» cierra la jornada y vuelve al ingreso (4.14).
 """
 import json
 from decimal import Decimal
@@ -160,3 +161,57 @@ class CodigosDeMangueraTests(SimpleTestCase):
         js = (Path(settings.BASE_DIR) / "estaticos" / "js" / "terminal.js").read_text(encoding="utf-8")
         self.assertIn("m.codigo", js)
         self.assertNotIn('" · manguera " + m.numero', js)
+
+
+JORNADA = {"id": 3, "fecha": "2026-10-30", "turno": "Mañana", "programada": True,
+           "programadoInicio": "2026-10-30T06:00:00-05:00", "programadoFin": "2026-10-30T14:00:00-05:00",
+           "entrada": "2026-10-30T06:20:00-05:00", "salida": None, "minutosTrabajados": 262, "minutosExtra": 0,
+           "minutosFalta": 20, "minutosTardanza": 20, "segundosTrabajados": 15730, "estado": "ABIERTA",
+           "cierre": None, "ahora": "2026-10-30T10:42:10-05:00"}
+
+
+class JornadaTests(SimpleTestCase):
+
+    def setUp(self):
+        con_sesion(self.client, "OPERADOR")
+
+    def test_la_barra_muestra_el_contador_de_la_jornada(self):
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(200, JORNADA)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, 'data-segundos="15730"')
+        self.assertContains(respuesta, "Entrada 06:20")
+        self.assertContains(respuesta, "20 min de tardanza")
+        self.assertContains(respuesta, "Cerrar turno")
+        self.assertContains(respuesta, "js/jornada.js")
+
+    def test_sin_jornada_no_hay_contador(self):
+        problema = {"status": 404, "detail": "No tienes una jornada abierta"}
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(404, problema)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, "Nueva venta")
+        self.assertNotContains(respuesta, "data-segundos")
+
+    def test_cerrar_turno_cierra_la_jornada_y_vuelve_al_ingreso(self):
+        cerrada = dict(JORNADA, estado="CERRADA", cierre="TRABAJADOR", minutosTrabajados=492,
+                       salida="2026-10-30T14:32:00-05:00")
+        api = ApiSimulada({("POST", "/api/v1/jornadas/actual/cierre"): respuesta_api(200, cerrada)})
+        with patch(API, api):
+            respuesta = self.client.post("/playa/cerrar-turno")
+        self.assertNotEqual(api.enviado("POST", "/api/v1/jornadas/actual/cierre"), "no se llamó")
+        self.assertRedirects(respuesta, "/acceso/", fetch_redirect_response=False)
+        self.assertIsNone(self.client.session.get("token"))
+        mensajes = [str(m) for m in respuesta.wsgi_request._messages]
+        self.assertIn("Cerraste tu turno: 8 h 12 min trabajados.", mensajes)
+
+    def test_si_la_api_no_cierra_el_turno_se_queda_en_la_terminal(self):
+        problema = {"status": 404, "detail": "No tienes una jornada abierta"}
+        api = ApiSimulada({("POST", "/api/v1/jornadas/actual/cierre"): respuesta_api(404, problema)})
+        with patch(API, api):
+            respuesta = self.client.post("/playa/cerrar-turno")
+        self.assertRedirects(respuesta, "/playa/", fetch_redirect_response=False)
+        self.assertIsNotNone(self.client.session.get("token"))
+
+    def test_cerrar_turno_exige_post(self):
+        self.assertEqual(self.client.get("/playa/cerrar-turno").status_code, 405)

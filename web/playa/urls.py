@@ -11,5 +11,6 @@ urlpatterns = [
     path("documento/<str:numero>.json", views.documento, name="documento"),
     path("caja/abrir", views.abrir_caja, name="abrir_caja"),
     path("arqueo/", views.arqueo, name="arqueo"),
+    path("cerrar-turno", views.cerrar_turno, name="cerrar_turno"),
     path("ticket/<int:venta_id>/", views.ticket, name="ticket"),
 ]

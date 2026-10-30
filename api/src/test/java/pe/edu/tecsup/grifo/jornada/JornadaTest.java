@@ -79,7 +79,7 @@ class JornadaTest {
                 .andExpect(jsonPath("$.turno").value(turno.getNombre()))
                 .andExpect(jsonPath("$.fecha").value(fechaDelTurno(turno).toString()))
                 .andExpect(jsonPath("$.estado").value("ABIERTA"))
-                .andExpect(jsonPath("$.entrada").isNotEmpty());
+                .andExpect(jsonPath("$.entrada").value(org.hamcrest.Matchers.endsWith("-05:00")));
         em.flush();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_terminal s JOIN asistencia a ON a.id = s.asistencia_id "
                 + "WHERE a.trabajador_id = ?", Integer.class, trabajador)).isEqualTo(1);

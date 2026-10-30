@@ -73,6 +73,8 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
                                            "administrador que lo vuelva a activar.")
             elif error.estado == 403 and canal == "admin":
                 formulario.add_error(None, FUERA_DE_SU_CANAL["admin"])
+            elif error.estado == 403 and terminal:
+                formulario.add_error(None, str(error))  # p. ej. la cuenta ya tiene una sesión abierta (4.14)
             elif error.estado == 403:
                 formulario.add_error(None, "Los operadores entran desde una terminal activada. Este "
                                            "equipo no lo está: pide al administrador que lo active.")

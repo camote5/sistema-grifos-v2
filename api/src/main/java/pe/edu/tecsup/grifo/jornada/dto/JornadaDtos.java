@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.jornada.Jornada;
 
 public final class JornadaDtos {
@@ -23,9 +24,10 @@ public final class JornadaDtos {
 
         public static JornadaResponse de(Jornada j, long segundosTrabajados, OffsetDateTime ahora) {
             return new JornadaResponse(j.getId(), j.getTrabajador().getId(), j.getFecha(), j.getTurno().getNombre(),
-                    j.isProgramada(), j.getProgramadoInicio(), j.getProgramadoFin(), j.getEntrada(), j.getSalida(),
+                    j.isProgramada(), Fechas.enPeru(j.getProgramadoInicio()), Fechas.enPeru(j.getProgramadoFin()),
+                    Fechas.enPeru(j.getEntrada()), Fechas.enPeru(j.getSalida()),
                     j.getMinutosTrabajados(), j.getMinutosExtra(), j.getMinutosFalta(), j.getMinutosTardanza(),
-                    segundosTrabajados, j.getEstado(), j.getCierre(), j.getMotivoCorreccion(), ahora);
+                    segundosTrabajados, j.getEstado(), j.getCierre(), j.getMotivoCorreccion(), Fechas.enPeru(ahora));
         }
     }
 

@@ -32,5 +32,15 @@ def entregar_caja(request, efectivo: str, observacion: str) -> dict:
                   json={"efectivoDeclarado": efectivo, "observacion": observacion})
 
 
+def jornada(request) -> dict:
+    """GET /api/v1/jornadas/actual: la jornada abierta del operador con sus minutos (4.14)."""
+    return llamar(request, "GET", "/api/v1/jornadas/actual")
+
+
+def cerrar_turno(request) -> dict:
+    """POST /api/v1/jornadas/actual/cierre: cierra la sesión de la terminal y la jornada."""
+    return llamar(request, "POST", "/api/v1/jornadas/actual/cierre")
+
+
 def empresa(request) -> dict:
     return llamar(request, "GET", "/api/v1/empresa")

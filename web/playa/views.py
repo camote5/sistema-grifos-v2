@@ -38,14 +38,28 @@ def _estado(request: HttpRequest) -> dict:
     return {"panel": panel, "ventas": ventas}
 
 
+def _jornada(request: HttpRequest) -> dict | None:
+    """La jornada abierta para el contador de la barra; sin jornada (o sin API) no hay contador."""
+    try:
+        jornada = cliente_api.jornada(request)
+    except (ErrorApi, ApiNoDisponible):
+        return None
+    return jornada if isinstance(jornada, dict) and jornada.get("estado") == "ABIERTA" else None
+
+
+def _duracion(minutos: int) -> str:
+    return f"{minutos // 60} h {minutos % 60} min"
+
+
 @requiere_rol(*QUIENES_VENDEN)
 def terminal(request: HttpRequest) -> HttpResponse:
     if not request.session.get("terminal"):
         return render(request, "playa/sin_terminal.html", status=403)
     estado = _estado(request)
+    jornada = _jornada(request)
     if not estado["panel"].get("caja"):
-        return render(request, "playa/abrir_caja.html", {"panel": estado["panel"]})
-    return render(request, "playa/terminal.html", {"estado": estado, "panel": estado["panel"]})
+        return render(request, "playa/abrir_caja.html", {"panel": estado["panel"], "jornada": jornada})
+    return render(request, "playa/terminal.html", {"estado": estado, "panel": estado["panel"], "jornada": jornada})
 
 
 @require_GET
@@ -112,7 +126,25 @@ def arqueo(request: HttpRequest) -> HttpResponse:
             messages.error(request, str(error))
         else:
             return render(request, "playa/entregada.html", {"caja": caja, "panel": panel})
-    return render(request, "playa/arqueo.html", {"panel": panel, "caja": panel.get("caja")})
+    return render(request, "playa/arqueo.html", {"panel": panel, "caja": panel.get("caja"),
+                                                 "jornada": _jornada(request)})
+
+
+@require_POST
+@requiere_rol(*QUIENES_VENDEN)
+def cerrar_turno(request: HttpRequest) -> HttpResponse:
+    """«Cerrar turno»: la API cierra la sesión y la jornada; el panel vuelve a la pantalla de ingreso."""
+    try:
+        jornada = cliente_api.cerrar_turno(request)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        return redirect("playa:terminal")
+    except ApiNoDisponible:
+        messages.error(request, "Sin conexión con el servidor. Tu turno sigue abierto; vuelve a intentar.")
+        return redirect("playa:terminal")
+    request.session.flush()
+    messages.success(request, f"Cerraste tu turno: {_duracion(jornada.get('minutosTrabajados', 0))} trabajados.")
+    return redirect("acceso:iniciar_sesion")
 
 
 @requiere_rol(*QUIENES_VENDEN, "DUENO")
