@@ -4,6 +4,7 @@ estación elegida, cajas, comprobantes y reportes. El dueño ve lo mismo; solo e
 cierra cajas y anula comprobantes.
 """
 import csv
+import secrets
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -245,22 +246,50 @@ def _csv(reporte: dict) -> HttpResponse:
     return respuesta
 
 
+CONSULTAS_DEL_ASISTENTE = {"asistencia": "asistencia", "horario": "horario", "anomalias": "anomalías",
+                           "ventas": "ventas", "tanques": "tanques", "merma": "merma"}
+
+
+def _pie_del_asistente(respuesta: dict) -> str:
+    """Debajo de cada respuesta: quién la redactó y qué consulta usó (fuera de alcance no nombra ninguna)."""
+    origen = ("Redactado por la IA con cifras verificadas" if respuesta.get("origen") == "modelo"
+              else "Respuesta armada con los datos del sistema")
+    consulta = CONSULTAS_DEL_ASISTENTE.get(respuesta.get("herramienta"))
+    return f"{origen} · consulta {consulta}" if consulta else origen
+
+
 @requiere_rol("ADMIN")
 def asistente(request: HttpRequest) -> HttpResponse:
     """
     Asistente de IA del administrador (4.14), solo de consulta: horarios, asistencia, faltas, horas
     extra y en falta, anomalías, y también ventas, tanques y merma. Las cifras las verifica el servicio ia/.
+    La página es un chat: asistente.js pregunta con Accept: application/json y guarda la conversación en
+    el navegador; sin JavaScript, el formulario muestra la última pregunta con su respuesta.
     """
     pregunta = (request.POST.get("pregunta") or "").strip()[:500] if request.method == "POST" else ""
     respuesta, error = None, None
+    estado = 200
     if pregunta:
         try:
             respuesta = cliente_api.preguntar_al_asistente(request, pregunta)
         except ApiNoDisponible:
             error = "El asistente no está disponible en este momento. Intenta en unos minutos."
+            estado = 503
         except ErrorApi as e:
             error = str(e)
+            estado = e.estado
     elif request.method == "POST":
         error = "Escribe tu pregunta."
+        estado = 400
+    ahora = timezone.localtime().strftime("%d/%m/%Y %H:%M")
+    if request.method == "POST" and "application/json" in request.headers.get("Accept", ""):
+        if error:
+            return JsonResponse({"detail": error}, status=estado)
+        return JsonResponse({"respuesta": respuesta.get("respuesta", ""), "pie": _pie_del_asistente(respuesta),
+                             "fecha_hora": ahora})
+    # Clave de la conversación guardada en el navegador: cambia en cada inicio de sesión.
+    clave = request.session.setdefault("asistente_clave", secrets.token_hex(8))
     return render(request, "tablero/asistente.html", {"pregunta": pregunta, "respuesta": respuesta, "error": error,
+                                                      "ahora": ahora, "clave": clave,
+                                                      "pie": _pie_del_asistente(respuesta) if respuesta else "",
                                                       "seccion": "asistente"})
