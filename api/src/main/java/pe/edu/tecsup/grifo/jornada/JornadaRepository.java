@@ -19,10 +19,6 @@ public interface JornadaRepository extends JpaRepository<Jornada, Integer> {
     @Query("SELECT j FROM Jornada j JOIN FETCH j.turno WHERE j.trabajador.id = :trabajadorId AND j.estado = 'ABIERTA'")
     Optional<Jornada> abiertaParaLeer(Integer trabajadorId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT j FROM Jornada j WHERE j.estado = 'ABIERTA' ORDER BY j.id")
-    List<Jornada> abiertas();
-
     @Query("SELECT j FROM Jornada j JOIN FETCH j.turno WHERE j.fecha BETWEEN :desde AND :hasta ORDER BY j.entrada")
     List<Jornada> entre(LocalDate desde, LocalDate hasta);
 

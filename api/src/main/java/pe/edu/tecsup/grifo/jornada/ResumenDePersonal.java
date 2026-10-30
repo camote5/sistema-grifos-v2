@@ -67,12 +67,17 @@ public class ResumenDePersonal {
             List<ProgramacionTurno> dias = programadas.getOrDefault(id, List.of());
             for (ProgramacionTurno p : dias) {
                 OffsetDateTime fin = JornadaService.finDe(p.getFecha(), p.getTurno());
+                OffsetDateTime inicio = JornadaService.inicioDe(p.getFecha(), p.getTurno());
                 if (fin.isAfter(ahora)) {
+                    // En curso: cuenta lo programado hasta ahora (como la falta en vivo); aún no es falta.
+                    if (inicio.isBefore(ahora)) {
+                        minutosProgramados += (int) Duration.between(inicio, ahora).toMinutes();
+                    }
                     continue;
                 }
-                int minutos = (int) Duration.between(JornadaService.inicioDe(p.getFecha(), p.getTurno()), fin).toMinutes();
+                int minutos = (int) Duration.between(inicio, fin).toMinutes();
                 minutosProgramados += minutos;
-                if (propias.stream().noneMatch(j -> j.getFecha().equals(p.getFecha()))) {
+                if (propias.stream().noneMatch(j -> cubre(j, inicio, fin, ahora))) {
                     diasFaltados++;
                     minutosDeFaltas += minutos;
                 }
@@ -89,6 +94,18 @@ public class ResumenDePersonal {
                     calificar(diasFaltados, tardanzas, trabajados, minutosProgramados)));
         }
         return filas;
+    }
+
+    /**
+     * Si la jornada corresponde a ese turno programado: la del turno, o una no programada que se cruza
+     * con su horario. Otra jornada del mismo día fuera del turno no oculta la falta.
+     */
+    private static boolean cubre(Jornada j, OffsetDateTime inicio, OffsetDateTime fin, OffsetDateTime ahora) {
+        if (j.isProgramada()) {
+            return inicio.isEqual(j.getProgramadoInicio());
+        }
+        OffsetDateTime salida = j.getSalida() != null ? j.getSalida() : ahora;
+        return j.getEntrada().isBefore(fin) && salida.isAfter(inicio);
     }
 
     static String calificar(int faltas, int tardanzas, int trabajados, int programados) {
@@ -122,11 +139,17 @@ public class ResumenDePersonal {
             nombres.put(u.getTrabajadorId(), u.nombreVisible());
         }
         List<Anomalia> anomalias = new ArrayList<>();
-        for (Map.Entry<Integer, List<Jornada>> grupo : agrupar(jornadas.entre(periodo.desde(), periodo.hasta())).entrySet()) {
+        // Desde el día anterior: el descanso de la primera jornada se mide contra la última de antes.
+        for (Map.Entry<Integer, List<Jornada>> grupo
+                : agrupar(jornadas.entre(periodo.desde().minusDays(1), periodo.hasta())).entrySet()) {
             Integer id = grupo.getKey();
             String nombre = nombres.getOrDefault(id, grupo.getValue().get(0).getTrabajador().nombreCompleto());
             Jornada previa = null;
             for (Jornada j : grupo.getValue()) {
+                if (j.getFecha().isBefore(periodo.desde())) {
+                    previa = j;
+                    continue;
+                }
                 OffsetDateTime salida = j.getSalida() != null ? j.getSalida() : ahora;
                 if (Jornada.SIN_CIERRE.equals(j.getCierre())) {
                     anomalias.add(new Anomalia("SIN_CIERRE", id, nombre, j.getFecha(),

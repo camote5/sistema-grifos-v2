@@ -9,8 +9,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
@@ -47,10 +50,15 @@ public class JornadaService {
     private final TrabajadorRepository trabajadores;
     private final UsuarioRepository usuarios;
     private final Duration duracionToken;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaccion;
 
     public JornadaService(JornadaRepository jornadas, ProgramacionTurnoRepository programaciones,
             SesionTerminalRepository sesiones, TurnoRepository turnos, TrabajadorRepository trabajadores,
-            UsuarioRepository usuarios, @Value("${grifo.jwt.duracion}") Duration duracionToken) {
+            UsuarioRepository usuarios, @Value("${grifo.jwt.duracion}") Duration duracionToken, JdbcTemplate jdbc,
+            PlatformTransactionManager transacciones) {
+        this.jdbc = jdbc;
+        this.transaccion = new TransactionTemplate(transacciones);
         this.jornadas = jornadas;
         this.programaciones = programaciones;
         this.sesiones = sesiones;
@@ -103,7 +111,7 @@ public class JornadaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No tienes una jornada abierta"));
         OffsetDateTime ahora = Fechas.ahora();
         List<Tramo> tramos = tramos(jornada, ahora);
-        jornada.aplicar(calcular(jornada, tramos));
+        jornada.aplicar(calcular(jornada, tramos, ahora));
         return JornadaResponse.de(jornada, segundos(tramos), ahora);
     }
 
@@ -125,18 +133,42 @@ public class JornadaService {
 
     /**
      * Cierra las jornadas olvidadas: sin sesiones vigentes y pasadas 2 horas del fin programado (o de
-     * la última sesión, si no era programada). La salida es el fin de la última sesión.
+     * la última sesión, si no era programada). La salida es el fin de la última sesión. Cada jornada
+     * va en su propia transacción y en el mismo orden que un ingreso (cuenta, sesión, jornada); si la
+     * cuenta está entrando en ese momento, se salta: ese ingreso ya revisa si la jornada se olvidó.
      */
-    @Transactional
     public int cerrarOlvidadas(OffsetDateTime ahora) {
         int cerradas = 0;
-        for (Jornada jornada : jornadas.abiertas()) {
-            if (olvidada(jornada, ahora)) {
-                cerrarSola(jornada, ahora);
+        for (Integer id : jdbc.queryForList("SELECT id FROM asistencia WHERE estado = 'ABIERTA' ORDER BY id",
+                Integer.class)) {
+            Boolean cerrada = transaccion.execute(t -> cerrarSiSeOlvido(id, ahora));
+            if (Boolean.TRUE.equals(cerrada)) {
                 cerradas++;
             }
         }
         return cerradas;
+    }
+
+    private boolean cerrarSiSeOlvido(Integer id, OffsetDateTime ahora) {
+        Integer trabajador = jdbc.queryForList("SELECT trabajador_id FROM asistencia WHERE id = ?", Integer.class, id)
+                .stream().findFirst().orElse(null);
+        if (trabajador == null) {
+            return false;
+        }
+        // La cuenta del trabajador: si otro la tiene bloqueada (está entrando), no se espera.
+        boolean tieneCuenta = jdbc.queryForObject("SELECT count(*) FROM usuario WHERE trabajador_id = ?",
+                Integer.class, trabajador) > 0;
+        boolean libre = !jdbc.queryForList("SELECT id FROM usuario WHERE trabajador_id = ? FOR UPDATE SKIP LOCKED",
+                Integer.class, trabajador).isEmpty();
+        if (tieneCuenta && !libre) {
+            return false;
+        }
+        Optional<Jornada> abierta = jornadas.abiertaDe(trabajador);
+        if (abierta.isEmpty() || !abierta.get().getId().equals(id) || !olvidada(abierta.get(), ahora)) {
+            return false;
+        }
+        cerrarSola(abierta.get(), ahora);
+        return true;
     }
 
     /**
@@ -173,7 +205,7 @@ public class JornadaService {
      */
     long enVivo(Jornada jornada, OffsetDateTime ahora) {
         List<Tramo> tramos = tramos(jornada, ahora);
-        jornada.aplicar(calcular(jornada, tramos));
+        jornada.aplicar(calcular(jornada, tramos, ahora));
         return segundos(tramos);
     }
 
@@ -181,7 +213,10 @@ public class JornadaService {
 
     private Jornada nueva(Integer trabajador, OffsetDateTime ahora) {
         LocalDate hoy = ahora.atZoneSameInstant(Fechas.ZONA).toLocalDate();
-        // Hoy y ayer: un turno Noche de ayer sigue hasta las 06:00 de hoy.
+        // Hoy y ayer: un turno Noche de ayer sigue hasta las 06:00 de hoy. Si caben dos (Noche de ayer
+        // no trabajada y Mañana de hoy), gana el de inicio más cercano a la entrada.
+        Jornada elegida = null;
+        long distancia = Long.MAX_VALUE;
         for (LocalDate fecha : List.of(hoy.minusDays(1), hoy)) {
             Optional<ProgramacionTurno> programada = programaciones.findByTrabajadorIdAndFecha(trabajador, fecha);
             if (programada.isEmpty()) {
@@ -191,9 +226,14 @@ public class JornadaService {
             OffsetDateTime inicio = inicioDe(fecha, turno);
             OffsetDateTime fin = finDe(fecha, turno);
             boolean enVentana = !ahora.isBefore(inicio.minus(ANTICIPACION)) && ahora.isBefore(fin);
-            if (enVentana && !jornadas.existsByTrabajadorIdAndProgramadoInicio(trabajador, inicio)) {
-                return new Jornada(trabajadores.getReferenceById(trabajador), fecha, turno, inicio, fin, ahora);
+            long lejos = Math.abs(Duration.between(inicio, ahora).toSeconds());
+            if (enVentana && lejos < distancia && !jornadas.existsByTrabajadorIdAndProgramadoInicio(trabajador, inicio)) {
+                elegida = new Jornada(trabajadores.getReferenceById(trabajador), fecha, turno, inicio, fin, ahora);
+                distancia = lejos;
             }
+        }
+        if (elegida != null) {
+            return elegida;
         }
         LocalTime hora = ahora.atZoneSameInstant(Fechas.ZONA).toLocalTime();
         Turno turno = turnos.findAll().stream().filter(t -> t.incluye(hora)).findFirst()
@@ -218,7 +258,9 @@ public class JornadaService {
         if (propias.stream().anyMatch(s -> vigente(s, ahora))) {
             return false;
         }
-        OffsetDateTime referencia = jornada.isProgramada() ? jornada.getProgramadoFin() : ultimaSalida(propias, jornada);
+        // Una no programada espera al menos el fin del turno de su hora: una pausa larga no la parte.
+        OffsetDateTime referencia = jornada.isProgramada() ? jornada.getProgramadoFin()
+                : mayor(finDe(jornada.getFecha(), jornada.getTurno()), ultimaSalida(propias, jornada));
         return !ahora.isBefore(referencia.plus(ESPERA_DE_CIERRE));
     }
 
@@ -240,6 +282,9 @@ public class JornadaService {
     private List<Tramo> tramos(Jornada jornada, OffsetDateTime ahora) {
         List<Tramo> tramos = new ArrayList<>();
         for (SesionTerminal s : sesiones.deJornada(jornada.getId())) {
+            if (!s.estaAbierta() && s.estaPendiente()) {
+                continue;  // un ingreso que terminó sin que el administrador lo aprobara no cuenta
+            }
             OffsetDateTime fin = s.estaAbierta() ? menor(ahora, vencimiento(s)) : s.getFin();
             if (fin.isAfter(s.getInicio())) {
                 tramos.add(new Tramo(s.getInicio(), fin));
@@ -271,6 +316,11 @@ public class JornadaService {
         return CalculoDeJornada.calcular(jornada.getProgramadoInicio(), jornada.getProgramadoFin(), tramos);
     }
 
+    /** En curso: la falta llega solo hasta ahora. */
+    private static Minutos calcular(Jornada jornada, List<Tramo> tramos, OffsetDateTime ahora) {
+        return CalculoDeJornada.calcular(jornada.getProgramadoInicio(), jornada.getProgramadoFin(), tramos, ahora);
+    }
+
     private static long segundos(List<Tramo> tramos) {
         return tramos.stream().mapToLong(t -> Duration.between(t.inicio(), t.fin()).toSeconds()).sum();
     }
@@ -285,6 +335,10 @@ public class JornadaService {
 
     private static OffsetDateTime menor(OffsetDateTime a, OffsetDateTime b) {
         return a.isBefore(b) ? a : b;
+    }
+
+    private static OffsetDateTime mayor(OffsetDateTime a, OffsetDateTime b) {
+        return a.isAfter(b) ? a : b;
     }
 
     private Integer trabajadorDe(Sesion sesion) {

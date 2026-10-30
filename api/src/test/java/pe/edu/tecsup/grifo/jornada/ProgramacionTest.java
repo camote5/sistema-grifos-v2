@@ -95,12 +95,38 @@ class ProgramacionTest {
     }
 
     @Test
-    void noSeCambiaUnDiaYaTrabajadoNiUnoPasado() throws Exception {
+    void noSeCambiaUnDiaYaTrabajado() throws Exception {
         programar(manana, 1);
         jornadaEl(manana);
         asignar(admin, manana, "2").andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(Matchers.containsString("ya se trabajó")));
-        asignar(admin, LocalDate.now(Fechas.ZONA).minusDays(1), "2").andExpect(status().isUnprocessableContent());
+    }
+
+    /** Una falta justificada de ayer se corrige: con motivo, y queda en el historial de cambios. */
+    @Test
+    void unDiaPasadoSinJornadaSeCorrigeConMotivoYQuedaEnElHistorial() throws Exception {
+        LocalDate ayer = LocalDate.now(Fechas.ZONA).minusDays(1);
+        programar(ayer, 1);
+        asignar(admin, ayer, "null").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("motivo")));
+        mvc.perform(put("/api/v1/programacion").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"trabajadorId\":" + trabajador + ",\"fecha\":\"" + ayer + "\",\"turnoId\":null,"
+                                + "\"motivo\":\"Descanso médico con certificado\"}"))
+                .andExpect(status().isOk());
+        dia(ayer).andExpect(jsonPath(celda(ayer) + ".turno").value(Matchers.contains(Matchers.nullValue())));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT descripcion FROM historial_configuracion "
+                + "WHERE entidad = 'PROGRAMA' AND entidad_id = ?", String.class, trabajador))
+                .contains("Descanso médico con certificado");
+    }
+
+    @Test
+    void losTurnosDeLaCuadriculaLosDaLaApi() throws Exception {
+        mvc.perform(get("/api/v1/programacion/turnos").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].nombre").value(Matchers.contains("Mañana", "Tarde", "Noche")))
+                .andExpect(jsonPath("$[0].horaInicio").value("06:00:00"))
+                .andExpect(jsonPath("$[2].horaFin").value("06:00:00"));
     }
 
     @Test

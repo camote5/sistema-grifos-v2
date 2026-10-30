@@ -1,7 +1,9 @@
 package pe.edu.tecsup.grifo.jornada.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 public final class PersonalDtos {
@@ -9,13 +11,21 @@ public final class PersonalDtos {
     private PersonalDtos() {
     }
 
-    /** Asigna un turno a un trabajador en una fecha; turnoId en null es descanso. */
+    /**
+     * Asigna un turno a un trabajador en una fecha; turnoId en null es descanso. Un día pasado (sin
+     * jornada) solo se cambia con motivo, por ejemplo una falta justificada.
+     */
     public record ProgramacionRequest(@NotNull(message = "Indica el trabajador") Integer trabajadorId,
-            @NotNull(message = "Indica la fecha") LocalDate fecha, Short turnoId) {
+            @NotNull(message = "Indica la fecha") LocalDate fecha, Short turnoId,
+            @Size(max = 200, message = "El motivo admite hasta 200 caracteres") String motivo) {
     }
 
     /** Copia a la semana que empieza el lunes desde la programación de la semana anterior. */
     public record CopiaDeSemanaRequest(@NotNull(message = "Indica el lunes de la semana") LocalDate desde) {
+    }
+
+    /** Un turno de la cuadrícula (V1: Mañana, Tarde y Noche). */
+    public record TurnoResponse(Short id, String nombre, LocalTime horaInicio, LocalTime horaFin) {
     }
 
     public record DiaProgramado(LocalDate fecha, Short turnoId, String turno, boolean trabajada) {

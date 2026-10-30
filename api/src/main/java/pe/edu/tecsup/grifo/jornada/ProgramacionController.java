@@ -18,6 +18,7 @@ import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.CopiaDeSemanaRequest;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ProgramacionDeTrabajador;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ProgramacionRequest;
+import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.TurnoResponse;
 
 /** Programación de turnos del personal (docs/v2/backend.md 4.14). Solo ADMIN. */
 @RestController
@@ -34,6 +35,11 @@ public class ProgramacionController {
     public List<ProgramacionDeTrabajador> listar(@RequestParam(required = false) LocalDate desde,
             @RequestParam(required = false) LocalDate hasta) {
         return servicio.listar(desde, hasta);
+    }
+
+    @GetMapping("/turnos")
+    public List<TurnoResponse> turnos() {
+        return servicio.turnos();
     }
 
     @PutMapping

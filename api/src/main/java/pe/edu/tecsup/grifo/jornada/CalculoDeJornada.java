@@ -28,6 +28,15 @@ public final class CalculoDeJornada {
 
     /** programadoInicio en null: jornada no programada, todo lo trabajado es extra. */
     public static Minutos calcular(OffsetDateTime programadoInicio, OffsetDateTime programadoFin, List<Tramo> sesiones) {
+        return calcular(programadoInicio, programadoFin, sesiones, null);
+    }
+
+    /**
+     * corte: para una jornada en curso, la hora actual. La falta solo cuenta el turno hasta el corte
+     * (lo que aún no llega no se faltó); lo extra y la tardanza no cambian. Sin corte, el turno entero.
+     */
+    public static Minutos calcular(OffsetDateTime programadoInicio, OffsetDateTime programadoFin, List<Tramo> sesiones,
+            OffsetDateTime corte) {
         long trabajado = 0;
         long dentro = 0;
         for (Tramo t : sesiones) {
@@ -52,7 +61,8 @@ public final class CalculoDeJornada {
             }
         }
         // La falta sale en minutos enteros para que lo trabajado dentro más la falta cuadre con lo programado.
-        int falta = minutos(segundos(programadoInicio, programadoFin)) - minutos(dentro + perdonado);
+        OffsetDateTime hasta = corte == null ? programadoFin : min(programadoFin, max(corte, programadoInicio));
+        int falta = minutos(segundos(programadoInicio, hasta)) - minutos(dentro + perdonado);
         return new Minutos(trabajados, trabajados - minutos(dentro), Math.max(0, falta), minutos(tardanza));
     }
 

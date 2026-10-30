@@ -1,8 +1,10 @@
 package pe.edu.tecsup.grifo.usuario;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
@@ -25,6 +27,14 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query("SELECT u FROM Usuario u LEFT JOIN FETCH u.trabajador "
             + "WHERE u.rol.codigo = 'OPERADOR' AND u.activo AND u.pinHash IS NOT NULL")
     List<Usuario> operadoresConPin();
+
+    /**
+     * Bloquea la cuenta mientras se abre su sesión (4.14): dos ingresos a la vez de la misma cuenta
+     * se atienden uno tras otro, y el segundo ve la sesión del primero.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM Usuario u WHERE u.id = :id")
+    Optional<Usuario> bloquear(Integer id);
 
     /** Los operadores activos con trabajador: el personal cuyas horas se controlan (4.14). */
     @Query("SELECT u FROM Usuario u JOIN FETCH u.trabajador t "

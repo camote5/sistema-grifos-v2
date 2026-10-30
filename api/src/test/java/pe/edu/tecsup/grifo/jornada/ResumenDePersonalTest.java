@@ -127,6 +127,41 @@ class ResumenDePersonalTest {
         org.assertj.core.api.Assertions.assertThat((Integer) JsonPath.read(jornadas, "$[0].minutosExtra")).isBetween(119, 121);
     }
 
+    @Test
+    void unaJornadaNoProgramadaFueraDelTurnoNoOcultaLaFalta() throws Exception {
+        programar(rosa, octubre(11), 2); // Tarde 14–22, no vino
+        jornada(rosa, octubre(11), hora(11, 6, 0), hora(11, 10, 0), false, "TRABAJADOR", 240, 240, 0, 0);
+        programar(rosa, octubre(12), 1); // Mañana 06–14, la cubrió entrando 3 h antes (no programada)
+        jornada(rosa, octubre(12), hora(12, 3, 0), hora(12, 11, 0), false, "TRABAJADOR", 480, 480, 0, 0);
+
+        resumen("2026-10-11", "2026-10-12").andExpect(campo(rosa, "diasFaltados").value(Matchers.contains(1)));
+    }
+
+    @Test
+    void unTurnoEnCursoCuentaSoloHastaAhora() throws Exception {
+        LocalTime hora = LocalTime.now(Fechas.ZONA);
+        Turno turno = turnos.findAll().stream().filter(t -> t.incluye(hora)).findFirst().orElseThrow();
+        LocalDate hoy = LocalDate.now(Fechas.ZONA);
+        LocalDate fecha = turno.getHoraFin().isBefore(turno.getHoraInicio()) && hora.isBefore(turno.getHoraFin())
+                ? hoy.minusDays(1) : hoy;
+        OffsetDateTime inicio = fecha.atTime(turno.getHoraInicio()).atZone(Fechas.ZONA).toOffsetDateTime();
+        OffsetDateTime fin = inicio.plusHours(8);
+        programar(rosa, fecha, turno.getId());
+        int jornada = jdbc.queryForObject("""
+                INSERT INTO asistencia (trabajador_id, fecha, turno_id, hora_entrada, programada, programado_inicio,
+                    programado_fin, estado) VALUES (?, ?, ?, ?, true, ?, ?, 'ABIERTA') RETURNING id""", Integer.class,
+                rosa, fecha, turno.getId(), inicio, inicio, fin);
+        jdbc.update("INSERT INTO sesion_terminal (usuario_id, terminal_id, inicio, estado, asistencia_id) "
+                + "VALUES (?, ?, ?, 'APROBADA', ?)", e.operador, e.terminal, inicio, jornada);
+
+        String cuerpo = resumen(fecha.toString(), fecha.toString()).andReturn().getResponse().getContentAsString();
+        int programados = JsonPath.<java.util.List<Integer>>read(cuerpo, "$[?(@.trabajadorId == " + rosa + ")].minutosProgramados").get(0);
+        int trabajados = JsonPath.<java.util.List<Integer>>read(cuerpo, "$[?(@.trabajadorId == " + rosa + ")].minutosTrabajados").get(0);
+        int falta = JsonPath.<java.util.List<Integer>>read(cuerpo, "$[?(@.trabajadorId == " + rosa + ")].minutosFalta").get(0);
+        org.assertj.core.api.Assertions.assertThat(falta).isZero();
+        org.assertj.core.api.Assertions.assertThat(Math.abs(programados - trabajados)).isLessThanOrEqualTo(1);
+    }
+
     // ---------- 2. calificación ----------
 
     @Test
@@ -163,6 +198,16 @@ class ResumenDePersonalTest {
                 .andExpect(tipos(rosa, "2026-10-07").value(Matchers.containsInAnyOrder("JORNADA_LARGA")))
                 .andExpect(tipos(rosa, "2026-10-08")
                         .value(Matchers.containsInAnyOrder("DESCANSO_CORTO", "NO_PROGRAMADA", "SIN_CIERRE")));
+    }
+
+    @Test
+    void elDescansoCortoSeComparaConLaJornadaAnteriorAlPeriodo() throws Exception {
+        jornada(rosa, octubre(15), hora(15, 15, 0), hora(15, 23, 0), false, "TRABAJADOR", 480, 480, 0, 0);
+        jornada(rosa, octubre(16), hora(16, 5, 0), hora(16, 13, 0), false, "TRABAJADOR", 480, 480, 0, 0);
+
+        anomalias("2026-10-16", "2026-10-31")
+                .andExpect(tipos(rosa, "2026-10-16").value(Matchers.hasItem("DESCANSO_CORTO")))
+                .andExpect(tipos(rosa, "2026-10-15").value(Matchers.empty()));
     }
 
     @Test

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,9 +15,11 @@ import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.DiaProgramado;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ProgramacionDeTrabajador;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ProgramacionRequest;
+import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.TurnoResponse;
 import pe.edu.tecsup.grifo.trabajador.TrabajadorRepository;
 import pe.edu.tecsup.grifo.turno.Turno;
 import pe.edu.tecsup.grifo.turno.TurnoRepository;
@@ -35,14 +38,24 @@ public class ProgramacionService {
     private final TurnoRepository turnos;
     private final TrabajadorRepository trabajadores;
     private final UsuarioRepository usuarios;
+    private final HistorialConfiguracion historial;
 
     public ProgramacionService(ProgramacionTurnoRepository programaciones, JornadaRepository jornadas,
-            TurnoRepository turnos, TrabajadorRepository trabajadores, UsuarioRepository usuarios) {
+            TurnoRepository turnos, TrabajadorRepository trabajadores, UsuarioRepository usuarios,
+            HistorialConfiguracion historial) {
+        this.historial = historial;
         this.programaciones = programaciones;
         this.jornadas = jornadas;
         this.turnos = turnos;
         this.trabajadores = trabajadores;
         this.usuarios = usuarios;
+    }
+
+    /** Los turnos que se pueden asignar, por hora de inicio del día (Mañana, Tarde, Noche). */
+    @Transactional(readOnly = true)
+    public List<TurnoResponse> turnos() {
+        return turnos.findAll().stream().sorted(java.util.Comparator.comparing(Turno::getHoraInicio))
+                .map(t -> new TurnoResponse(t.getId(), t.getNombre(), t.getHoraInicio(), t.getHoraFin())).toList();
     }
 
     /** La cuadrícula: cada trabajador con horario y, por día, su turno (o descanso) y si ya se trabajó. */
@@ -71,16 +84,37 @@ public class ProgramacionService {
         return filas;
     }
 
-    /** Asigna el turno de un día; turnoId en null lo deja de descanso. */
+    /**
+     * Asigna el turno de un día; turnoId en null lo deja de descanso. Un día pasado sin jornada se
+     * cambia solo con motivo y queda en el historial de cambios (quién, cuándo, antes y después).
+     */
     @Transactional
     public void asignar(ProgramacionRequest cambio, Sesion administrador) {
-        if (usuarios.personalConHorario().stream().noneMatch(u -> u.getTrabajadorId().equals(cambio.trabajadorId()))) {
-            throw new RecursoNoEncontradoException("El trabajador " + cambio.trabajadorId()
-                    + " no tiene una cuenta de operador activa");
+        Usuario persona = usuarios.personalConHorario().stream()
+                .filter(u -> u.getTrabajadorId().equals(cambio.trabajadorId())).findFirst()
+                .orElseThrow(() -> new RecursoNoEncontradoException("El trabajador " + cambio.trabajadorId()
+                        + " no tiene una cuenta de operador activa"));
+        if (jornadas.existsByTrabajadorIdAndFecha(cambio.trabajadorId(), cambio.fecha())) {
+            throw new ReglaDeNegocioException("El " + cambio.fecha() + " ya se trabajó: su programación no se cambia");
         }
-        editable(cambio.trabajadorId(), cambio.fecha());
-        aplicar(cambio.trabajadorId(), cambio.fecha(), cambio.turnoId() == null ? null : turno(cambio.turnoId()),
-                administrador.usuarioId());
+        boolean pasado = cambio.fecha().isBefore(LocalDate.now(Fechas.ZONA));
+        String motivo = cambio.motivo() == null ? "" : cambio.motivo().trim();
+        if (pasado && motivo.length() < 5) {
+            throw new ReglaDeNegocioException("Para cambiar la programación de un día pasado (" + cambio.fecha()
+                    + ") escribe el motivo, por ejemplo un descanso médico");
+        }
+        Turno nuevo = cambio.turnoId() == null ? null : turno(cambio.turnoId());
+        String antes = programaciones.findByTrabajadorIdAndFecha(cambio.trabajadorId(), cambio.fecha())
+                .map(p -> p.getTurno().getNombre()).orElse("Descanso");
+        aplicar(cambio.trabajadorId(), cambio.fecha(), nuevo, administrador.usuarioId());
+        if (pasado) {
+            String despues = nuevo == null ? "Descanso" : nuevo.getNombre();
+            Map<String, Object> de = new LinkedHashMap<>(Map.of("fecha", cambio.fecha().toString(), "turno", antes));
+            Map<String, Object> a = new LinkedHashMap<>(Map.of("fecha", cambio.fecha().toString(), "turno", despues));
+            historial.registrar(administrador.usuarioId(), "PROGRAMA", cambio.trabajadorId(),
+                    HistorialConfiguracion.MODIFICAR, "Programación de " + persona.nombreVisible() + " del "
+                            + cambio.fecha() + ": " + antes + " → " + despues + ". Motivo: " + motivo, de, a);
+        }
     }
 
     /**
@@ -107,15 +141,6 @@ public class ProgramacionService {
         }
         programaciones.flush();
         return listar(lunes, lunes.plusDays(6));
-    }
-
-    private void editable(Integer trabajador, LocalDate fecha) {
-        if (fecha.isBefore(LocalDate.now(Fechas.ZONA))) {
-            throw new ReglaDeNegocioException("No se cambia la programación de un día pasado (" + fecha + ")");
-        }
-        if (jornadas.existsByTrabajadorIdAndFecha(trabajador, fecha)) {
-            throw new ReglaDeNegocioException("El " + fecha + " ya se trabajó: su programación no se cambia");
-        }
     }
 
     private void aplicar(Integer trabajador, LocalDate fecha, Turno turno, Integer administrador) {

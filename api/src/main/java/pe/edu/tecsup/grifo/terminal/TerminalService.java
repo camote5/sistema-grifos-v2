@@ -28,6 +28,7 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalActualizacion;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 import pe.edu.tecsup.grifo.usuario.Usuario;
+import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /** Terminales registradas, su activación y las sesiones que se abren en ellas (docs/v2/backend.md, 4.1 y 4.2). */
 @Service
@@ -43,11 +44,13 @@ public class TerminalService {
     private final ApplicationEventPublisher eventos;
     private final JornadaService jornadas;
     private final RegistroDeIngresosRechazados rechazos;
+    private final UsuarioRepository usuarios;
 
     public TerminalService(TerminalRepository terminales, SesionTerminalRepository sesiones,
             EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken,
             @Value("${grifo.terminales.aprobar-ingresos}") boolean aprobarIngresos,
-            ApplicationEventPublisher eventos, JornadaService jornadas, RegistroDeIngresosRechazados rechazos) {
+            ApplicationEventPublisher eventos, JornadaService jornadas, RegistroDeIngresosRechazados rechazos,
+            UsuarioRepository usuarios) {
         this.terminales = terminales;
         this.sesiones = sesiones;
         this.estaciones = estaciones;
@@ -57,6 +60,7 @@ public class TerminalService {
         this.eventos = eventos;
         this.jornadas = jornadas;
         this.rechazos = rechazos;
+        this.usuarios = usuarios;
     }
 
     // ---------- administración ----------
@@ -126,6 +130,8 @@ public class TerminalService {
     @Transactional(noRollbackFor = AccesoDenegadoException.class)
     public SesionTerminal abrirSesion(Usuario usuario, Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
+        // Primero la cuenta, luego su sesión y su jornada: el mismo orden que el cierre automático.
+        usuarios.bloquear(usuario.getId());
         sesiones.abiertaDe(usuario.getId()).ifPresent(anterior -> {
             if (vigente(anterior)) {
                 String motivo = "Tu cuenta ya tiene una sesión abierta en la terminal "

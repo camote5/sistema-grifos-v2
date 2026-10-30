@@ -60,6 +60,16 @@ class CalculoDeJornadaTest {
     }
 
     @Test
+    void enCursoLaFaltaSoloCuentaHastaAhora() {
+        Minutos m = CalculoDeJornada.calcular(hora(DIA, 6, 0), hora(DIA, 14, 0), List.of(tramo(6, 0, 8, 0)),
+                hora(DIA, 8, 0));
+        assertThat(m).isEqualTo(new Minutos(120, 0, 0, 0));
+        Minutos tarde = CalculoDeJornada.calcular(hora(DIA, 6, 0), hora(DIA, 14, 0), List.of(tramo(6, 30, 8, 0)),
+                hora(DIA, 8, 0));
+        assertThat(tarde).isEqualTo(new Minutos(90, 0, 30, 30));
+    }
+
+    @Test
     void noProgramadaTodoEsExtra() {
         Minutos m = CalculoDeJornada.calcular(null, null, List.of(tramo(15, 0, 19, 30)));
         assertThat(m).isEqualTo(new Minutos(270, 270, 0, 0));
