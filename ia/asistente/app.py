@@ -1,5 +1,6 @@
 """
-Servicio del asistente de IA para la app del dueño (docs/v2/backend.md, 4.12).
+Servicio del asistente de IA para la app del dueño (docs/v2/backend.md, 4.12) y para el panel del
+administrador, que además consulta horarios, asistencia y anomalías del personal (4.14).
 
 POST /api/v1/asistente/preguntar  {"pregunta": "..."}  con el token del dueño o del administrador.
 Responde la redacción del modelo solo si cada cifra está respaldada por los datos de la API; si no,
@@ -13,13 +14,16 @@ from pydantic import BaseModel, Field
 
 from . import config, modelo
 from .api_grifo import ClienteGrifo, ErrorApi
-from .herramientas import HERRAMIENTAS, LIMA, periodo
+from .herramientas import HERRAMIENTAS, HERRAMIENTAS_ADMIN, LIMA, herramientas_de, periodo
 from .verificacion import no_respaldados
 
 ROLES = {"DUENO", "ADMIN"}
 FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques y merma de combustible "
                     "(tolerable, anomalía operativa o posible fuga). Pregúntame, por ejemplo: "
                     "¿cuánto se vendió hoy? o ¿hay merma anormal esta semana?")
+FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma y el personal: horarios, asistencia, faltas, "
+                          "tardanzas, horas extra y en falta, y anomalías. Pregúntame, por ejemplo: ¿cuántas horas "
+                          "extra tiene Rosa en esta quincena?")
 
 app = FastAPI(title="Asistente del grifo", docs_url=None, redoc_url=None, openapi_url=None)
 registro = logging.getLogger("asistente")
@@ -43,18 +47,31 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         yo = cliente.get("/api/v1/auth/yo")
         if yo.get("rol") not in ROLES:
             raise HTTPException(403, "El asistente es para el dueño y el administrador")
-        eleccion = modelo.elegir(cuerpo.pregunta)
-        base = {"herramienta": eleccion["herramienta"], "eleccion": eleccion["por"],
+        rol = yo["rol"]
+        disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
+        eleccion = modelo.elegir(cuerpo.pregunta, rol)
+        nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
+        base = {"herramienta": nombre, "eleccion": eleccion["por"],
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
-        if eleccion["herramienta"] not in HERRAMIENTAS:
-            return base | {"respuesta": FUERA_DE_ALCANCE, "origen": "plantilla", "verificada": True, "datos": None}
-        per = periodo(eleccion["periodo"], eleccion.get("fecha"))
-        resultado = HERRAMIENTAS[eleccion["herramienta"]](cliente, per)
+        if nombre == "fuera_de_alcance":
+            return base | {"respuesta": FUERA_DE_ALCANCE_ADMIN if rol == "ADMIN" else FUERA_DE_ALCANCE,
+                           "origen": "plantilla", "verificada": True, "datos": None}
+        nombre_periodo = eleccion["periodo"]
+        if nombre_periodo == "quincena" and nombre in HERRAMIENTAS:
+            nombre_periodo = "mes"  # los reportes de ventas son diarios, semanales o mensuales
+        per = periodo(nombre_periodo, eleccion.get("fecha"))
+        if nombre in HERRAMIENTAS_ADMIN:
+            resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
+        else:
+            resultado = disponibles[nombre](cliente, per)
     except ErrorApi as error:
         raise HTTPException(error.estado, str(error)) from error
     finally:
         cliente.cerrar()
 
+    if resultado.solo_plantilla:
+        return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
+                       "datos": resultado.hechos}
     try:
         redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos)
     except modelo.ModeloNoDisponible:

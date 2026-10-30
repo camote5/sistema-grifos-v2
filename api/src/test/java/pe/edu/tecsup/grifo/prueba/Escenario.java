@@ -138,6 +138,9 @@ public final class Escenario {
                 + usuarios + "))");
         jdbc.update("DELETE FROM turno_caja WHERE operador_id IN (" + usuarios + ")");
         jdbc.update("DELETE FROM sesion_terminal WHERE usuario_id IN (" + usuarios + ")");
+        jdbc.update("DELETE FROM ingreso_rechazado WHERE usuario_id IN (" + usuarios + ")");
+        jdbc.update("DELETE FROM asistencia WHERE trabajador_id IN (?, ?)", trabajador1, trabajador2);
+        jdbc.update("DELETE FROM programacion_turno WHERE trabajador_id IN (?, ?)", trabajador1, trabajador2);
         jdbc.update("DELETE FROM terminal WHERE id = ?", terminal);
         jdbc.update("DELETE FROM manguera WHERE id IN (?, ?)", manguera, mangueraOtraIsla);
         jdbc.update("DELETE FROM ramal WHERE tanque_id = ?", tanque);

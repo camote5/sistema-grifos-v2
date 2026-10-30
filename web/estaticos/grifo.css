@@ -172,6 +172,9 @@ td.numero, th.numero { text-align: right; font-variant-numeric: tabular-nums; }
 .terminal-persona { display: flex; align-items: center; gap: .6rem; font-size: .85rem; }
 .terminal-persona strong { display: block; font-size: .9rem; }
 .reloj { font-variant-numeric: tabular-nums; font-weight: 500; }
+.jornada { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.jornada .suave { font-size: .75rem; }
+.jornada .cifra { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .terminal-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 1.5rem; padding: 1.5rem; }
 .paso { margin-bottom: 1.1rem; }
 .combustibles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }

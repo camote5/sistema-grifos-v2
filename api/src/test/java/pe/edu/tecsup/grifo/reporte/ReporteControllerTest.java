@@ -48,12 +48,14 @@ class ReporteControllerTest {
 
     private Escenario e;
     private String dueno;
+    /** Una cuenta tiene una sola sesión vigente (4.14): las pruebas usan la del escenario. */
+    private String operador;
 
     @BeforeEach
     void unaJornada() throws Exception {
         pse.reiniciar();
         e = Escenario.preparar(jdbc, passwordEncoder);
-        String operador = Escenario.entrar(mvc, "v.operador");
+        operador = Escenario.entrar(mvc, "v.operador");
         String admin = Escenario.entrar(mvc, "v.admin");
         dueno = Escenario.entrar(mvc, "v.dueno");
         String caja = mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
@@ -146,7 +148,6 @@ class ReporteControllerTest {
                 Integer.class, e.estacion, gnv);
         int manguera = Playa.manguera(jdbc, jdbc.queryForObject("SELECT surtidor_id FROM manguera WHERE id = ?",
                 Integer.class, e.manguera), tanque);
-        String operador = Escenario.entrar(mvc, "v.operador");
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":0}"));
         vender(operador, VentaJson.boleta().galones(manguera, "5").pago("EFECTIVO", "10.00"));
@@ -165,7 +166,7 @@ class ReporteControllerTest {
 
     @Test
     void elOperadorNoLeeReportes() throws Exception {
-        mvc.perform(get("/api/v1/reportes/diario").header("Authorization", "Bearer " + Escenario.entrar(mvc, "v.operador")))
+        mvc.perform(get("/api/v1/reportes/diario").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isForbidden());
     }
 

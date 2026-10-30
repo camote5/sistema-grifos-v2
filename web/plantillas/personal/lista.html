@@ -6,15 +6,19 @@
 <div class="encabezado"><div><h1>Personal</h1><p class="suave" style="margin:.25rem 0 0">Los trabajadores y sus cuentas. Un operador necesita su cuenta vinculada a su trabajador para vender.</p></div>
   <div class="acciones">
     <form method="get"><input name="q" value="{{ q }}" placeholder="Buscar por DNI o nombre" style="width:16rem"></form>
-    {% if es_admin %}<a class="boton secundario" href="{% url 'personal:nuevo_usuario' %}">Nueva cuenta</a><a class="boton" href="{% url 'personal:nuevo_trabajador' %}">Nuevo trabajador</a>{% endif %}
+    {% if es_admin %}<a class="boton secundario" href="{% url 'personal:programacion' %}">Programación</a><a class="boton secundario" href="{% url 'personal:anomalias' %}">Anomalías</a><a class="boton secundario" href="{% url 'personal:resumen_csv' %}">CSV de la quincena</a><a class="boton secundario" href="{% url 'personal:nuevo_usuario' %}">Nueva cuenta</a><a class="boton" href="{% url 'personal:nuevo_trabajador' %}">Nuevo trabajador</a>{% endif %}
   </div></div>
 <div class="tabla"><div class="tabla-desplazable"><table>
-  <thead><tr><th>Trabajador</th><th>DNI</th><th>Teléfono</th><th>Ingreso</th><th>Cuenta</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>Trabajador</th><th>DNI</th><th>Teléfono</th><th>Ingreso</th><th>Cuenta</th><th>Estado</th>{% if es_admin %}<th>Hoy</th><th>Quincena · calificación</th><th></th>{% endif %}</tr></thead>
   <tbody>{% for t in trabajadores %}
-  <tr><td><strong>{{ t.nombreCompleto }}</strong></td><td class="cifra">{{ t.dni }}</td><td>{{ t.telefono|default:"—" }}</td><td>{{ t.fechaIngreso|fecha }}</td>
+  <tr><td>{% if es_admin %}<a href="{% url 'personal:ficha' t.id %}"><strong>{{ t.nombreCompleto }}</strong></a>{% else %}<strong>{{ t.nombreCompleto }}</strong>{% endif %}</td><td class="cifra">{{ t.dni }}</td><td>{{ t.telefono|default:"—" }}</td><td>{{ t.fechaIngreso|fecha }}</td>
     <td>{{ t.username|default:"—" }}</td><td>{% if t.activo %}<span class="pastilla verde">Activo</span>{% else %}<span class="pastilla roja">De baja</span>{% endif %}</td>
-    {% if es_admin %}<td><a class="boton pequeno secundario" href="{% url 'personal:trabajador' t.id %}">Editar</a></td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="7" class="suave">No hay trabajadores registrados.</td></tr>{% endfor %}</tbody></table></div></div>
+    {% if es_admin %}
+    {% if t.horas %}<td>{% if t.hoy == "Falta" %}<span class="pastilla roja">Falta</span>{% elif t.hoy == "Con jornada" %}<span class="pastilla azul">Con jornada</span>{% else %}<span class="suave">{{ t.hoy|default:"—" }}</span>{% endif %}</td>
+    <td><span class="pastilla {{ t.horas.calificacion|color_calificacion }}">{{ t.horas.calificacion|calificacion }}</span><br><span class="suave">{{ t.horas.minutosTrabajados|duracion }} · {{ t.horas.diasFaltados }} faltas · {{ t.horas.tardanzas }} tardanzas</span></td>
+    {% else %}<td colspan="2" class="suave">{% if t.administrativo %}Administrativo · sin control de horas{% else %}Sin control de horas{% endif %}</td>{% endif %}
+    <td><a class="boton pequeno secundario" href="{% url 'personal:trabajador' t.id %}">Editar</a></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="9" class="suave">No hay trabajadores registrados.</td></tr>{% endfor %}</tbody></table></div></div>
 {% if es_admin %}
 <h2>Cuentas de acceso</h2>
 <div class="tabla"><div class="tabla-desplazable"><table>

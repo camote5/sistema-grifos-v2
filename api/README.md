@@ -66,6 +66,8 @@ uno de estos prefijos**; si no, solo exigirá sesión iniciada, sin control de r
 | `/api/v1/reportes`, `/api/v1/usuarios`, `POST /api/v1/auth/registro` | ADMIN | ADMIN |
 | `/api/salud`, `POST /api/v1/auth/login` | Público | Público |
 | `POST /api/v1/auth/terminal/operadores`, `POST /api/v1/auth/login-pin` (v2) | Público con credencial de terminal | — |
+| `/api/v1/jornadas/actual/**` (v2, 4.14) | OPERADOR | OPERADOR |
+| `/api/v1/jornadas/**`, `/api/v1/programacion/**`, `/api/v1/personal/**` (v2, 4.14) | ADMIN | ADMIN |
 | Cualquier otra ruta, por ejemplo `/api/v1/auth/yo` | Con sesión | Con sesión |
 
 Sin token, o con un token alterado o vencido, la respuesta es **401**; con un rol sin permiso,
@@ -89,6 +91,10 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `GET /api/v1/eventos?ticket=` (avisos en vivo, SSE) | Ticket vigente | v2, 4.2 |
 | `GET /api/v1/terminales/solicitudes` | ADMIN, DUENO | v2, 4.2 |
 | `POST /api/v1/terminales/sesiones/{id}/aprobar`, `…/rechazar` | ADMIN | v2, 4.2 |
+| `GET /api/v1/jornadas/actual` (contador de la terminal) · `POST /api/v1/jornadas/actual/cierre` («Cerrar turno») | OPERADOR (la suya) | v2, 4.14 |
+| `PUT /api/v1/jornadas/{id}` `{entrada, salida, motivo}` (corrección con motivo) | ADMIN | v2, 4.14 |
+| `GET /api/v1/programacion?desde&hasta` · `GET /api/v1/programacion/turnos` · `PUT /api/v1/programacion` `{trabajadorId, fecha, turnoId, motivo}` (motivo obligatorio en un día pasado) · `POST /api/v1/programacion/copiar-semana` `{desde}` | ADMIN | v2, 4.14 |
+| `GET /api/v1/personal/resumen?desde&hasta` · `GET /api/v1/personal/{trabajadorId}/jornadas` · `GET /api/v1/personal/anomalias` | ADMIN | v2, 4.14 |
 | `GET /api/v1/auth/yo` | Con sesión | GRIFO-18 |
 | `POST /api/v1/auth/registro` | ADMIN | GRIFO-18 |
 | `GET /api/v1/productos?tipo=COMBUSTIBLE&soloActivos=true` | Todos | GRIFO-24 |

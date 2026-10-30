@@ -20,6 +20,7 @@ import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionService;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
+import pe.edu.tecsup.grifo.jornada.JornadaService;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.OcupanteResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SesionResponse;
@@ -27,6 +28,7 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalActualizacion;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 import pe.edu.tecsup.grifo.usuario.Usuario;
+import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /** Terminales registradas, su activación y las sesiones que se abren en ellas (docs/v2/backend.md, 4.1 y 4.2). */
 @Service
@@ -40,11 +42,15 @@ public class TerminalService {
     private final Duration duracionToken;
     private final boolean aprobarIngresos;
     private final ApplicationEventPublisher eventos;
+    private final JornadaService jornadas;
+    private final RegistroDeIngresosRechazados rechazos;
+    private final UsuarioRepository usuarios;
 
     public TerminalService(TerminalRepository terminales, SesionTerminalRepository sesiones,
             EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken,
             @Value("${grifo.terminales.aprobar-ingresos}") boolean aprobarIngresos,
-            ApplicationEventPublisher eventos) {
+            ApplicationEventPublisher eventos, JornadaService jornadas, RegistroDeIngresosRechazados rechazos,
+            UsuarioRepository usuarios) {
         this.terminales = terminales;
         this.sesiones = sesiones;
         this.estaciones = estaciones;
@@ -52,6 +58,9 @@ public class TerminalService {
         this.duracionToken = duracionToken;
         this.aprobarIngresos = aprobarIngresos;
         this.eventos = eventos;
+        this.jornadas = jornadas;
+        this.rechazos = rechazos;
+        this.usuarios = usuarios;
     }
 
     // ---------- administración ----------
@@ -112,21 +121,34 @@ public class TerminalService {
     }
 
     /**
-     * Abre la sesión del usuario en la terminal. Si tenía otra abierta, aquí o en otra terminal,
-     * se cierra antes: un usuario trabaja en un solo lugar a la vez. El ingreso de un operador
-     * queda PENDIENTE hasta que el administrador lo resuelve, y se le avisa en vivo.
+     * Abre la sesión del usuario en la terminal. Una cuenta no tiene dos sesiones vigentes: si ya
+     * tiene una, aquí o en otra terminal, el ingreso se rechaza y queda registrado (4.14); si la que
+     * tenía ya venció, se cierra como VENCIDA. El ingreso de un operador queda PENDIENTE hasta que el
+     * administrador lo resuelve, y se le avisa en vivo. La sesión se suma a la jornada del operador.
+     * El rechazo no marca la transacción: el ingreso con PIN la confirma igual para guardar sus intentos.
      */
-    @Transactional
+    @Transactional(noRollbackFor = AccesoDenegadoException.class)
     public SesionTerminal abrirSesion(Usuario usuario, Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
+        // Primero la cuenta, luego su sesión y su jornada: el mismo orden que el cierre automático.
+        usuarios.bloquear(usuario.getId());
         sesiones.abiertaDe(usuario.getId()).ifPresent(anterior -> {
-            anterior.cerrar(ahora, SesionTerminal.REEMPLAZADA);
+            if (vigente(anterior)) {
+                String motivo = "Tu cuenta ya tiene una sesión abierta en la terminal "
+                        + anterior.getTerminal().getCodigo() + ". Ciérrala o pide al administrador que la libere.";
+                rechazos.registrar(usuario.getId(), terminal.getId(), motivo);
+                throw new AccesoDenegadoException(motivo);
+            }
+            anterior.cerrar(anterior.vencimiento(duracionToken), SesionTerminal.VENCIDA);
             // Se escribe ya: el índice único de sesiones abiertas no admite dos a la vez.
             sesiones.saveAndFlush(anterior);
         });
         boolean pendiente = aprobarIngresos && "OPERADOR".equals(usuario.getRol().getCodigo());
-        SesionTerminal sesion = sesiones.save(new SesionTerminal(usuario, terminal, ahora,
-                pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA));
+        SesionTerminal nueva = new SesionTerminal(usuario, terminal, ahora,
+                pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA);
+        nueva.venceEl(ahora.plus(duracionToken));
+        SesionTerminal sesion = sesiones.save(nueva);
+        jornadas.alAbrirSesion(sesion);
         if (pendiente) {
             eventos.publishEvent(new EventosDeIngreso.Solicitado(SolicitudResponse.de(sesion)));
         }
@@ -155,9 +177,16 @@ public class TerminalService {
         SesionTerminal sesion = pendiente(sesionId);
         String texto = motivo == null || motivo.isBlank() ? null : motivo.trim();
         sesion.rechazar(administrador.usuarioId(), Fechas.ahora(), texto);
+        jornadas.alRechazarSesion(sesion);
         eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
                 SesionTerminal.RECHAZADA, texto));
         return SesionResponse.de(sesion, false);
+    }
+
+    /** Al renovar el token (aprobado el ingreso), la sesión vale la duración completa desde ahora. */
+    @Transactional
+    public void renovarVencimiento(SesionTerminal sesion) {
+        sesiones.findById(sesion.getId()).ifPresent(s -> s.venceEl(Fechas.ahora().plus(duracionToken)));
     }
 
     /** La sesión del token, para renovarlo o para avisar al operador que espera. */
@@ -238,7 +267,7 @@ public class TerminalService {
 
     /** Abierta y con un token que todavía no vence: alguien está trabajando ahí. */
     boolean vigente(SesionTerminal s) {
-        return s.estaAbierta() && s.getInicio().plus(duracionToken).isAfter(Fechas.ahora());
+        return s.estaAbierta() && s.vencimiento(duracionToken).isAfter(Fechas.ahora());
     }
 
     private TerminalResponse respuesta(Terminal terminal) {

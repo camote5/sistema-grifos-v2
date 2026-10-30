@@ -40,3 +40,41 @@ def restablecer_clave(request, id_: int, password: str) -> None:
 
 def asignar_pin(request, id_: int, pin: str) -> None:
     llamar(request, "POST", f"/api/v1/usuarios/{id_}/pin", json={"pin": pin})
+
+
+# ---------- horas del personal (4.14), solo ADMIN ----------
+
+def resumen(request, desde: str, hasta: str) -> list:
+    return llamar(request, "GET", "/api/v1/personal/resumen", params={"desde": desde, "hasta": hasta})
+
+
+def jornadas(request, trabajador_id: int, desde: str, hasta: str) -> list:
+    return llamar(request, "GET", f"/api/v1/personal/{trabajador_id}/jornadas", params={"desde": desde, "hasta": hasta})
+
+
+def anomalias(request, desde: str, hasta: str) -> list:
+    return llamar(request, "GET", "/api/v1/personal/anomalias", params={"desde": desde, "hasta": hasta})
+
+
+def corregir_jornada(request, id_: int, datos: dict) -> dict:
+    return llamar(request, "PUT", f"/api/v1/jornadas/{id_}", json=datos)
+
+
+def programacion(request, desde: str, hasta: str) -> list:
+    return llamar(request, "GET", "/api/v1/programacion", params={"desde": desde, "hasta": hasta})
+
+
+def programar(request, trabajador_id: int, fecha: str, turno_id: int | None, motivo: str | None = None) -> None:
+    """Un día pasado se cambia solo con motivo (queda en el historial)."""
+    cuerpo = {"trabajadorId": trabajador_id, "fecha": fecha, "turnoId": turno_id}
+    if motivo:
+        cuerpo["motivo"] = motivo
+    llamar(request, "PUT", "/api/v1/programacion", json=cuerpo)
+
+
+def turnos(request) -> list:
+    return llamar(request, "GET", "/api/v1/programacion/turnos")
+
+
+def copiar_semana(request, lunes: str) -> list:
+    return llamar(request, "POST", "/api/v1/programacion/copiar-semana", json={"desde": lunes})

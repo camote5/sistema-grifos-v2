@@ -53,3 +53,44 @@ def volumenes(lista, galones=None) -> str:
     if not lista:
         return "0.00 gal"
     return " · ".join(f"{floatformat(v['cantidad'], '2g')} {unidad(v['unidad'])}" for v in lista)
+
+
+@register.filter
+def duracion(minutos) -> str:
+    """Minutos de la API → "8 h 12 min"."""
+    try:
+        total = int(minutos or 0)
+    except (TypeError, ValueError):
+        return ""
+    return f"{total // 60} h {total % 60} min"
+
+
+CALIFICACIONES = {"DESTACADO": ("Puntual y destacado", "verde"), "CON_OBSERVACIONES": ("Con observaciones", "ambar"),
+                  "EN_RIESGO": ("En riesgo", "roja")}
+
+
+@register.filter
+def calificacion(codigo) -> str:
+    return CALIFICACIONES.get(codigo, (codigo or "", ""))[0]
+
+
+@register.filter
+def color_calificacion(codigo) -> str:
+    return CALIFICACIONES.get(codigo, ("", "oscura"))[1]
+
+
+ANOMALIAS = {"SIN_CIERRE": "Cerrada sola", "JORNADA_LARGA": "Más de 16 h", "DESCANSO_CORTO": "Descanso corto",
+             "NO_PROGRAMADA": "Sin programación", "SESION_DOBLE": "Sesión doble"}
+
+
+@register.filter
+def anomalia(tipo) -> str:
+    return ANOMALIAS.get(tipo, tipo or "")
+
+
+CIERRES = {"TRABAJADOR": "Cerrar turno", "ADMINISTRADOR": "Corregida", "SIN_CIERRE": "Cerrada sola"}
+
+
+@register.filter
+def cierre(codigo) -> str:
+    return CIERRES.get(codigo, "Abierta" if not codigo else codigo)

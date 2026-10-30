@@ -10,6 +10,8 @@ Pruebas del panel del administrador y del dueño (prototipo "Panel de control ce
 from decimal import Decimal
 from unittest.mock import patch
 
+import requests
+
 from django.test import SimpleTestCase
 
 from acceso.simulacion import ApiSimulada, con_sesion, respuesta_api
@@ -212,3 +214,37 @@ class ReportesTests(SimpleTestCase):
         contenido = csv.content.decode("utf-8")
         self.assertIn("Gasohol 90,16.000,gal,264.00", contenido)
         self.assertIn("Rosa Quispe,3,264.00,16.000,,,P1", contenido)
+
+
+class AsistenteDelAdministradorTests(SimpleTestCase):
+    """El administrador pregunta al servicio ia/ con el token de su sesión; el dueño no ve la página (4.14)."""
+
+    RESPUESTA = {"respuesta": "Rosa Quispe tiene 1 h 35 min de horas extra en la quincena.", "origen": "modelo",
+                 "herramienta": "asistencia", "verificada": True, "datos": {}}
+
+    def test_el_administrador_pregunta_y_ve_la_respuesta(self):
+        from unittest.mock import MagicMock
+        from django.conf import settings
+        con_sesion(self.client, "ADMIN")
+        self.assertContains(self.client.get("/panel/asistente/"), 'name="pregunta"')
+        ia = MagicMock(return_value=MagicMock(status_code=200, json=MagicMock(return_value=self.RESPUESTA)))
+        with patch("tablero.cliente_api.requests.post", ia):
+            respuesta = self.client.post("/panel/asistente/", {"pregunta": "¿cuántas horas extra tiene Rosa?"})
+        self.assertContains(respuesta, "Rosa Quispe tiene 1 h 35 min de horas extra")
+        self.assertContains(respuesta, "¿cuántas horas extra tiene Rosa?")
+        url, = ia.call_args.args
+        self.assertEqual(url, f"{settings.IA_URL}/api/v1/asistente/preguntar")
+        self.assertEqual(ia.call_args.kwargs["json"], {"pregunta": "¿cuántas horas extra tiene Rosa?"})
+        self.assertEqual(ia.call_args.kwargs["headers"], {"Authorization": f"Bearer {self.client.session['token']}"})
+
+    def test_si_el_asistente_no_responde_se_avisa(self):
+        con_sesion(self.client, "ADMIN")
+        with patch("tablero.cliente_api.requests.post", side_effect=requests.ConnectionError()):
+            respuesta = self.client.post("/panel/asistente/", {"pregunta": "¿quién faltó hoy?"})
+        self.assertContains(respuesta, "El asistente no está disponible")
+
+    def test_el_dueno_no_ve_el_asistente_del_administrador(self):
+        con_sesion(self.client, "DUENO")
+        self.assertEqual(self.client.get("/panel/asistente/").status_code, 403)
+        with patch(API, api_del_resumen()):
+            self.assertNotContains(self.client.get("/panel/"), "/panel/asistente/")

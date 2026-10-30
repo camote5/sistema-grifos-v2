@@ -51,3 +51,14 @@ class PinForm(forms.Form):
     """PIN del operador para entrar a la terminal (docs/v2/backend.md, 4.2)."""
     pin = forms.RegexField(label="PIN nuevo (4 a 6 dígitos)", regex=r"^\d{4,6}$", max_length=6,
                            widget=forms.PasswordInput(attrs={"inputmode": "numeric", "autocomplete": "off"}))
+
+
+class CorreccionForm(forms.Form):
+    """Corrección de una jornada: entrada y salida reales y el motivo, que es obligatorio."""
+    trabajador = forms.IntegerField(widget=forms.HiddenInput)
+    entrada = forms.DateTimeField(label="Entrada", input_formats=["%Y-%m-%dT%H:%M"],
+                                  widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+    salida = forms.DateTimeField(label="Salida", input_formats=["%Y-%m-%dT%H:%M"],
+                                 widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+    motivo = forms.CharField(label="Motivo", max_length=200,
+                             error_messages={"required": "Escribe el motivo de la corrección."})

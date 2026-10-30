@@ -27,3 +27,21 @@ def volumenes(lista: list[dict] | None) -> str:
 
 def hora(fecha) -> str:
     return fecha.strftime("%H:%M") if fecha else ""
+
+
+def duracion(minutos) -> str:
+    """Minutos exactos de la API → "8 h 12 min"."""
+    total = int(minutos or 0)
+    return f"{total // 60} h {total % 60} min"
+
+
+def fecha(texto: str) -> str:
+    """"2026-11-02" → "02/11/2026"."""
+    return f"{texto[8:10]}/{texto[5:7]}/{texto[0:4]}"
+
+
+CALIFICACIONES = {"DESTACADO": "puntual y destacado", "CON_OBSERVACIONES": "con observaciones",
+                  "EN_RIESGO": "en riesgo"}
+ANOMALIAS = {"SIN_CIERRE": "jornada cerrada sola", "JORNADA_LARGA": "jornada de más de 16 h",
+             "DESCANSO_CORTO": "descanso menor a 8 h", "NO_PROGRAMADA": "jornada sin programación",
+             "SESION_DOBLE": "ingreso rechazado por sesión doble"}

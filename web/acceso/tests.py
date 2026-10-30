@@ -113,6 +113,13 @@ class TerminalTests(SimpleTestCase):
         self.assertContains(respuesta, "La activación de este equipo ya no es válida")
         self.assertEqual(respuesta.cookies[settings.TERMINAL_COOKIE].value, "")
 
+    def test_una_sesion_doble_muestra_el_mensaje_de_la_api(self):
+        con_terminal_activada(self.client)
+        problema = {"status": 403, "detail": "Tu cuenta ya tiene una sesión abierta en la terminal 05. "
+                                             "Ciérrala o pide al administrador que la libere."}
+        respuesta = entrar(self.client, ApiSimulada({("POST", "/api/v1/auth/login"): respuesta_api(403, problema)}))
+        self.assertContains(respuesta, "Tu cuenta ya tiene una sesión abierta en la terminal 05")
+
     def test_ya_no_existe_activar_este_equipo(self):
         # El equipo se activa con la solicitud que aprueba el administrador desde su panel (V14).
         con_sesion(self.client, "ADMIN")
@@ -215,6 +222,13 @@ class IngresoConPinTests(SimpleTestCase):
         self.assertContains(respuesta, "PIN incorrecto. Te quedan 4 intentos")
         self.assertContains(respuesta, 'value="4" required checked')
         self.assertNotIn("token", self.client.session)
+
+    def test_una_sesion_doble_con_pin_muestra_el_mensaje_de_la_api(self):
+        problema = {"status": 403, "detail": "Tu cuenta ya tiene una sesión abierta en la terminal 05. "
+                                             "Ciérrala o pide al administrador que la libere."}
+        api = ApiSimulada({("POST", "/api/v1/auth/login-pin"): respuesta_api(403, problema),
+                           ("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, OPERADORES)})
+        self.assertContains(self.marcar(api), "Tu cuenta ya tiene una sesión abierta en la terminal 05")
 
     def test_un_pin_mal_escrito_no_llama_a_la_api(self):
         api = ApiSimulada({("POST", "/api/v1/auth/terminal/operadores"): respuesta_api(200, OPERADORES)})

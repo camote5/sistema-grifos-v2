@@ -22,6 +22,8 @@ public class HistorialConfiguracion {
     public static final String CREAR = "CREAR";
     public static final String MODIFICAR = "MODIFICAR";
     public static final String ELIMINAR = "ELIMINAR";
+    /** Cambios de la programación del personal (4.14): fuera del listado general. */
+    public static final String PROGRAMA = "PROGRAMA";
 
     public record Cambio(Long id, OffsetDateTime fechaHora, String usuario, String entidad, Integer entidadId,
             String accion, String descripcion, JsonNode antes, JsonNode despues) {
@@ -62,7 +64,8 @@ public class HistorialConfiguracion {
                 SELECT h.id, h.fecha_hora, u.username, h.entidad, h.entidad_id, h.accion, h.descripcion,
                        h.antes::text AS antes, h.despues::text AS despues
                 FROM historial_configuracion h JOIN usuario u ON u.id = h.usuario_id
-                WHERE (?::varchar IS NULL OR h.entidad = ?) AND (?::integer IS NULL OR h.entidad_id = ?)
+                WHERE (?::varchar IS NULL AND h.entidad <> 'PROGRAMA' OR h.entidad = ?)
+                  AND (?::integer IS NULL OR h.entidad_id = ?)
                 ORDER BY h.fecha_hora DESC, h.id DESC
                 LIMIT ?""", (rs, n) -> new Cambio(rs.getLong("id"),
                 Fechas.enPeru(rs.getObject("fecha_hora", OffsetDateTime.class)), rs.getString("username"),

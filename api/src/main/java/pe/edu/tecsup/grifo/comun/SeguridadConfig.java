@@ -130,6 +130,12 @@ public class SeguridadConfig {
                                 .hasAnyRole(ADMIN, OPERADOR)
                         .requestMatchers(CAJA).hasRole(ADMIN)
 
+                        // Jornadas (4.14): el operador ve y cierra la suya; el administrador corrige con motivo.
+                        .requestMatchers("/api/v1/jornadas/actual", "/api/v1/jornadas/actual/**").hasRole(OPERADOR)
+                        .requestMatchers("/api/v1/jornadas/**").hasRole(ADMIN)
+                        // Programación, horas del personal y anomalías: solo ADMIN (el dueño no las ve).
+                        .requestMatchers("/api/v1/programacion/**", "/api/v1/personal/**").hasRole(ADMIN)
+
                         // Clientes con crédito: el operador los consulta al vender, el administrador los gestiona.
                         .requestMatchers(HttpMethod.GET, "/api/v1/clientes/**").hasAnyRole(PERSONAS)
                         .requestMatchers("/api/v1/clientes/**").hasRole(ADMIN)

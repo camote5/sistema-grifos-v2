@@ -25,6 +25,8 @@ public class SesionTerminal {
     public static final String REEMPLAZADA = "REEMPLAZADA";
     public static final String CERRADA_ADMIN = "CERRADA_ADMIN";
     public static final String RECHAZADA = "RECHAZADA";
+    /** El token venció sin cerrar la sesión; se cierra al volver a entrar (V16). */
+    public static final String VENCIDA = "VENCIDA";
 
     // Estado del ingreso.
     public static final String PENDIENTE = "PENDIENTE";
@@ -62,6 +64,14 @@ public class SesionTerminal {
     @Column(name = "motivo_rechazo", length = 200)
     private String motivoRechazo;
 
+    /** La jornada a la que pertenece (V16); null si la cuenta no controla horas. */
+    @Column(name = "asistencia_id")
+    private Integer jornadaId;
+
+    /** Hasta cuándo vale su token (V16): se fija al entrar y se mueve al renovarlo. */
+    @Column(name = "vence_en")
+    private OffsetDateTime venceEn;
+
     protected SesionTerminal() {
     }
 
@@ -91,7 +101,7 @@ public class SesionTerminal {
         cerrar(ahora, RECHAZADA);
     }
 
-    void cerrar(OffsetDateTime ahora, String motivo) {
+    public void cerrar(OffsetDateTime ahora, String motivo) {
         this.fin = ahora;
         this.motivoFin = motivo;
     }
@@ -138,5 +148,22 @@ public class SesionTerminal {
 
     public String getMotivoRechazo() {
         return motivoRechazo;
+    }
+
+    void venceEl(OffsetDateTime venceEn) {
+        this.venceEn = venceEn;
+    }
+
+    /** El vencimiento de su token; las sesiones anteriores a V16 vencen a la duración desde su inicio. */
+    public OffsetDateTime vencimiento(java.time.Duration duracionToken) {
+        return venceEn != null ? venceEn : inicio.plus(duracionToken);
+    }
+
+    public Integer getJornadaId() {
+        return jornadaId;
+    }
+
+    public void asignarJornada(Integer jornadaId) {
+        this.jornadaId = jornadaId;
     }
 }

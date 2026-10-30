@@ -3,6 +3,8 @@ Las consultas que puede responder el asistente. Cada una pide los números a la 
 hechos (textos ya formateados) y una respuesta de plantilla armada en código, sin el modelo, que se
 usa si el modelo no está disponible o si su redacción no pasa la verificación.
 """
+import calendar
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -13,7 +15,7 @@ from .api_grifo import ClienteGrifo
 from .merma import Lectura, Movimiento, clasificar
 
 LIMA = ZoneInfo("America/Lima")
-PERIODOS = ("hoy", "ayer", "semana", "mes", "fecha")
+PERIODOS = ("hoy", "ayer", "semana", "mes", "fecha", "quincena")
 
 
 @dataclass
@@ -22,6 +24,7 @@ class Periodo:
     etiqueta: str        # cómo se nombra en la respuesta
     dias: list[date]
     parametro: dict
+    hasta: date | None = None  # fin del periodo de calendario (semana, quincena o mes), aunque no haya llegado
 
 
 @dataclass
@@ -29,6 +32,8 @@ class Resultado:
     herramienta: str
     hechos: dict
     plantilla: str
+    # Con cifras de varias personas la verificación no sabe de quién es cada número: no se redacta.
+    solo_plantilla: bool = False
 
 
 def periodo(nombre: str | None, fecha: str | None = None, hoy: date | None = None) -> Periodo:
@@ -44,11 +49,17 @@ def periodo(nombre: str | None, fecha: str | None = None, hoy: date | None = Non
         lunes = hoy - timedelta(days=hoy.weekday())
         anio, semana, _ = hoy.isocalendar()
         return Periodo("semanal", f"la semana del {lunes:%d/%m/%Y}", [lunes + timedelta(days=i) for i in range((hoy - lunes).days + 1)],
-                       {"semana": f"{anio}-W{semana:02d}"})
+                       {"semana": f"{anio}-W{semana:02d}"}, lunes + timedelta(days=6))
     elif nombre == "mes":
         primero = hoy.replace(day=1)
         return Periodo("mensual", f"el mes de {hoy:%m/%Y}", [primero + timedelta(days=i) for i in range((hoy - primero).days + 1)],
-                       {"mes": f"{hoy:%Y-%m}"})
+                       {"mes": f"{hoy:%Y-%m}"}, hoy.replace(day=calendar.monthrange(hoy.year, hoy.month)[1]))
+    elif nombre == "quincena":
+        # Quincenas del pago: 1–15 y 16–fin de mes (4.14). Solo para las consultas del personal.
+        primero = hoy.replace(day=1 if hoy.day <= 15 else 16)
+        fin = hoy.replace(day=15) if hoy.day <= 15 else hoy.replace(day=calendar.monthrange(hoy.year, hoy.month)[1])
+        return Periodo("quincenal", f"la quincena del {primero:%d/%m} al {fin:%d/%m/%Y}",
+                       [primero + timedelta(days=i) for i in range((hoy - primero).days + 1)], {}, fin)
     else:
         dia = hoy
     etiqueta = "hoy" if dia == hoy else "ayer" if dia == hoy - timedelta(days=1) else f"el {dia:%d/%m/%Y}"
@@ -168,5 +179,89 @@ def _fecha(texto: str) -> datetime:
     return datetime.fromisoformat(texto)
 
 
+# ---------- personal: solo el administrador (4.14) ----------
+
+def _rango(per: Periodo) -> dict:
+    return {"desde": per.dias[0].isoformat(), "hasta": (per.hasta or per.dias[-1]).isoformat()}
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def _de(lista: list[dict], nombre: str | None, campo: str = "nombre") -> list[dict]:
+    """Las filas de la persona nombrada en la pregunta (todas sus palabras en el nombre); sin nombre, todas."""
+    if not nombre:
+        return lista
+    palabras = _sin_tildes(nombre).split()
+    return [f for f in lista if all(p in _sin_tildes(f.get(campo) or "") for p in palabras)]
+
+
+def _nadie(herramienta: str, nombre: str) -> Resultado:
+    """Nunca se responde de otra persona: si el nombre no coincide con nadie, se dice."""
+    return Resultado(herramienta, {"trabajador_buscado": nombre},
+                     f"No encontré a {nombre} entre el personal con horario.", solo_plantilla=True)
+
+
+def asistencia(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    filas = _de(cliente.get("/api/v1/personal/resumen", **_rango(per)), trabajador)
+    if trabajador and not filas:
+        return _nadie("asistencia", trabajador)
+    lista = [{"nombre": f["nombre"], "dias_programados": f["diasProgramados"], "dias_trabajados": f["diasTrabajados"],
+              "faltas": f["diasFaltados"], "horas_trabajadas": formato.duracion(f["minutosTrabajados"]),
+              "horas_programadas": formato.duracion(f["minutosProgramados"]),
+              "horas_extra": formato.duracion(f["minutosExtra"]), "horas_en_falta": formato.duracion(f["minutosFalta"]),
+              "tardanza": formato.duracion(f["minutosTardanza"]), "tardanzas": f["tardanzas"],
+              "promedio_por_dia": formato.duracion(f["promedioMinutosPorDia"]),
+              "calificacion": formato.CALIFICACIONES.get(f["calificacion"], f["calificacion"])} for f in filas]
+    hechos = {"periodo": per.etiqueta, "trabajadores": lista}
+    if not lista:
+        return Resultado("asistencia", hechos, f"No hay personal con horario en {per.etiqueta}.")
+    lineas = [f"{t['nombre']}: {t['dias_trabajados']} de {t['dias_programados']} días, {t['faltas']} faltas, "
+              f"{t['horas_trabajadas']} trabajadas, {t['horas_extra']} extra, {t['horas_en_falta']} en falta, "
+              f"{t['tardanzas']} tardanzas ({t['tardanza']}); {t['calificacion']}" for t in lista]
+    return Resultado("asistencia", hechos, f"Asistencia de {per.etiqueta}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len(lista) > 1)
+
+
+def horario(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    desde = per.dias[0]
+    hasta = per.hasta or desde + timedelta(days=6)  # un día suelto: su semana desde ese día
+    filas = _de(cliente.get("/api/v1/programacion", desde=desde.isoformat(), hasta=hasta.isoformat()), trabajador)
+    if trabajador and not filas:
+        return _nadie("horario", trabajador)
+    lista = [{"nombre": f["nombre"], "dias": [{"fecha": formato.fecha(d["fecha"]), "turno": d["turno"] or "descanso"}
+                                              for d in f["dias"]]} for f in filas]
+    hechos = {"desde": formato.fecha(desde.isoformat()), "hasta": formato.fecha(hasta.isoformat()), "horarios": lista}
+    if not lista:
+        return Resultado("horario", hechos, "No hay personal con horario.")
+    lineas = [f"{h['nombre']}: " + ", ".join(f"{d['fecha']} {d['turno']}" for d in h["dias"]) for h in lista]
+    return Resultado("horario", hechos, f"Horario del {hechos['desde']} al {hechos['hasta']}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len(lista) > 1)
+
+
+def anomalias(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    filas = _de(cliente.get("/api/v1/personal/anomalias", **_rango(per)), trabajador, "trabajador")
+    if trabajador and not filas:
+        # Sin anomalías de esa persona también es una respuesta válida.
+        return Resultado("anomalias", {"periodo": per.etiqueta, "anomalias": []},
+                         f"No hay anomalías de {trabajador} en {per.etiqueta}.", solo_plantilla=True)
+    lista = [{"fecha": formato.fecha(a["fecha"]), "trabajador": a["trabajador"],
+              "tipo": formato.ANOMALIAS.get(a["tipo"], a["tipo"]), "detalle": a["detalle"]} for a in filas]
+    hechos = {"periodo": per.etiqueta, "anomalias": lista}
+    if not lista:
+        return Resultado("anomalias", hechos, f"No hay anomalías del personal en {per.etiqueta}.")
+    lineas = [f"{a['fecha']} {a['trabajador']}: {a['tipo']} ({a['detalle']})" for a in lista]
+    return Resultado("anomalias", hechos, f"Anomalías de {per.etiqueta}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len({a["trabajador"] for a in lista}) > 1)
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma}
+# Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
+HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
+    "horario": horario, "asistencia": asistencia, "anomalias": anomalias}
+
+
+def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:
+    return HERRAMIENTAS | HERRAMIENTAS_ADMIN if rol == "ADMIN" else dict(HERRAMIENTAS)

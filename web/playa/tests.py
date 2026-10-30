@@ -6,6 +6,7 @@ Pruebas de la terminal de playa (prototipo "Terminal de ventas"). Criterios:
    con su detalle y una caída de red se informa sin error 500.
 4. El ticket lleva el QR del comprobante aceptado; uno en cola se imprime sin QR.
 5. El operador entrega su caja declarando el efectivo.
+6. La barra muestra el contador de la jornada; «Cerrar turno» cierra la jornada y vuelve al ingreso (4.14).
 """
 import json
 from decimal import Decimal
@@ -160,3 +161,107 @@ class CodigosDeMangueraTests(SimpleTestCase):
         js = (Path(settings.BASE_DIR) / "estaticos" / "js" / "terminal.js").read_text(encoding="utf-8")
         self.assertIn("m.codigo", js)
         self.assertNotIn('" · manguera " + m.numero', js)
+
+
+JORNADA = {"id": 3, "fecha": "2026-10-30", "turno": "Mañana", "programada": True,
+           "programadoInicio": "2026-10-30T06:00:00-05:00", "programadoFin": "2026-10-30T14:00:00-05:00",
+           "entrada": "2026-10-30T06:20:00-05:00", "salida": None, "minutosTrabajados": 262, "minutosExtra": 0,
+           "minutosFalta": 20, "minutosTardanza": 20, "segundosTrabajados": 15730, "estado": "ABIERTA",
+           "cierre": None, "ahora": "2026-10-30T10:42:10-05:00"}
+
+
+class JornadaTests(SimpleTestCase):
+
+    def setUp(self):
+        con_sesion(self.client, "OPERADOR")
+
+    def test_la_barra_muestra_el_contador_de_la_jornada(self):
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(200, JORNADA)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, 'data-segundos="15730"')
+        self.assertContains(respuesta, "Entrada 06:20")
+        self.assertContains(respuesta, "20 min de tardanza")
+        self.assertContains(respuesta, "Cerrar turno")
+        self.assertContains(respuesta, "js/jornada.js")
+
+    def test_sin_jornada_no_hay_contador(self):
+        problema = {"status": 404, "detail": "No tienes una jornada abierta"}
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(404, problema)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, "Nueva venta")
+        self.assertNotContains(respuesta, "data-segundos")
+
+    def test_cerrar_turno_cierra_la_jornada_y_vuelve_al_ingreso(self):
+        cerrada = dict(JORNADA, estado="CERRADA", cierre="TRABAJADOR", minutosTrabajados=492,
+                       salida="2026-10-30T14:32:00-05:00")
+        api = ApiSimulada({("POST", "/api/v1/jornadas/actual/cierre"): respuesta_api(200, cerrada)})
+        with patch(API, api):
+            respuesta = self.client.post("/playa/cerrar-turno")
+        self.assertNotEqual(api.enviado("POST", "/api/v1/jornadas/actual/cierre"), "no se llamó")
+        self.assertRedirects(respuesta, "/acceso/", fetch_redirect_response=False)
+        self.assertIsNone(self.client.session.get("token"))
+        mensajes = [str(m) for m in respuesta.wsgi_request._messages]
+        self.assertIn("Cerraste tu turno: 8 h 12 min trabajados.", mensajes)
+
+    def test_si_la_api_no_cierra_el_turno_se_queda_en_la_terminal(self):
+        problema = {"status": 404, "detail": "No tienes una jornada abierta"}
+        api = ApiSimulada({("POST", "/api/v1/jornadas/actual/cierre"): respuesta_api(404, problema)})
+        with patch(API, api):
+            respuesta = self.client.post("/playa/cerrar-turno")
+        self.assertRedirects(respuesta, "/playa/", fetch_redirect_response=False)
+        self.assertIsNotNone(self.client.session.get("token"))
+
+    def test_cerrar_turno_exige_post(self):
+        self.assertEqual(self.client.get("/playa/cerrar-turno").status_code, 405)
+
+
+class JornadaEnVivoTests(SimpleTestCase):
+    """Turno largo sin volver a entrar, «extra desde» y salir sin conexión (4.14)."""
+
+    def setUp(self):
+        con_sesion(self.client, "OPERADOR")
+
+    def test_cerca_del_vencimiento_el_token_se_renueva_solo(self):
+        import time
+        sesion = self.client.session
+        sesion["token_vence"] = time.time() + 5 * 60
+        sesion.save()
+        from django.conf import settings
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = sesion.session_key  # sesión en cookie firmada
+        renovado = {"token": "token-renovado", "tipo": "Bearer", "expiraEnSegundos": 28800,
+                    "usuario": {"username": "rosa", "nombre": "Rosa Quispe", "rol": "OPERADOR"}, "terminal": None}
+        api = api_de_la_terminal({("POST", "/api/v1/auth/renovar"): respuesta_api(200, renovado)})
+        with patch(API, api):
+            self.assertEqual(self.client.get("/playa/estado.json").status_code, 200)
+        self.assertEqual(self.client.session["token"], "token-renovado")
+        self.assertGreater(self.client.session["token_vence"], time.time() + 7 * 3600)
+
+    def test_lejos_del_vencimiento_no_se_renueva(self):
+        api = api_de_la_terminal()
+        with patch(API, api):
+            self.client.get("/playa/estado.json")
+        self.assertEqual(api.enviado("POST", "/api/v1/auth/renovar"), "no se llamó")
+
+    def test_pasado_el_fin_del_turno_la_barra_dice_extra_desde(self):
+        despues = dict(JORNADA, ahora="2026-10-30T14:20:00-05:00")
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(200, despues)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, "extra desde las 14:00")
+
+    def test_antes_del_fin_la_barra_sabe_cuando_empieza_el_extra(self):
+        api = api_de_la_terminal({("GET", "/api/v1/jornadas/actual"): respuesta_api(200, JORNADA)})
+        with patch(API, api):
+            respuesta = self.client.get("/playa/")
+        # 10:42:10 → 14:00:00 son 11 870 s: el contador cambia el texto al llegar.
+        self.assertContains(respuesta, 'data-segundos-para-extra="11870"')
+
+    def test_salir_sin_conexion_no_deja_la_sesion_abierta_a_escondidas(self):
+        with patch(API, side_effect=requests.ConnectionError()):
+            respuesta = self.client.post("/acceso/salir/")
+        self.assertRedirects(respuesta, "/playa/", fetch_redirect_response=False)
+        self.assertIsNotNone(self.client.session.get("token"))
+        mensajes = [str(m) for m in respuesta.wsgi_request._messages]
+        self.assertTrue(any("sigue abierta" in m for m in mensajes), mensajes)

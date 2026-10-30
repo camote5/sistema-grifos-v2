@@ -1,0 +1,6 @@
+<form method="get" class="acciones" style="align-items:flex-end">
+  {% for p in periodos %}<a class="boton pequeno secundario" href="?desde={{ p.desde|date:'Y-m-d' }}&hasta={{ p.hasta|date:'Y-m-d' }}">{{ p.nombre }}</a>{% endfor %}
+  <label>Desde <input type="date" name="desde" value="{{ desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+  <button class="boton pequeno" type="submit">Ver</button>
+</form>
