@@ -81,8 +81,9 @@ CREATE TABLE ramal (
 );
 CREATE INDEX ramal_tanque ON ramal (tanque_id);
 
--- Un ramal por cada manguera existente, en orden de tanque y de manguera.
-CREATE TEMPORARY TABLE ramal_inicial ON COMMIT DROP AS
+-- Un ramal por cada manguera existente, en orden de tanque y de manguera. La tabla temporal se
+-- borra a mano (no ON COMMIT DROP): con psql en autocommit, como en el CI, desaparecería al instante.
+CREATE TEMPORARY TABLE ramal_inicial AS
 SELECT m.id AS manguera_id, t.id AS tanque_id, t.estacion_id,
        row_number() OVER (PARTITION BY t.estacion_id, t.producto_id ORDER BY t.id, m.id) AS numero,
        coalesce(p.letra_ramal, 'X' || p.id) AS letra
@@ -93,6 +94,7 @@ ALTER TABLE manguera ADD COLUMN ramal_id int REFERENCES ramal(id);
 UPDATE manguera m SET ramal_id = r.id
 FROM ramal_inicial ri JOIN ramal r ON r.estacion_id = ri.estacion_id AND r.codigo = ri.letra || '-R-' || ri.numero
 WHERE m.id = ri.manguera_id;
+DROP TABLE ramal_inicial;
 ALTER TABLE manguera ALTER COLUMN ramal_id SET NOT NULL;
 -- Un ramal alimenta a lo sumo una manguera activa; desactivar la manguera lo libera.
 CREATE UNIQUE INDEX manguera_ramal_activa ON manguera (ramal_id) WHERE activo;
