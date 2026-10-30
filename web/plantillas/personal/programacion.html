@@ -1,0 +1,29 @@
+{% extends "panel_base.html" %}
+{% load formato %}
+{% block titulo %}Programación{% endblock %}
+{% block miga %}Programación{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Programación de turnos</h1>
+  <p class="suave" style="margin:.25rem 0 0">Semana del {{ lunes|date:"d/m/Y" }} al {{ domingo|date:"d/m/Y" }}. Un día sin turno es descanso; un día ya trabajado no se cambia.</p></div>
+  <div class="acciones">
+    <a class="boton secundario" href="?semana={{ anterior|date:'Y-m-d' }}">‹ Semana anterior</a>
+    <a class="boton secundario" href="?semana={{ siguiente|date:'Y-m-d' }}">Semana siguiente ›</a>
+    <form class="en-linea" method="post" action="{% url 'personal:copiar_semana' %}">{% csrf_token %}
+      <input type="hidden" name="semana" value="{{ lunes|date:'Y-m-d' }}">
+      <button class="boton secundario" type="submit">Copiar semana anterior</button></form>
+  </div></div>
+<form method="post">
+  {% csrf_token %}<input type="hidden" name="semana" value="{{ lunes|date:'Y-m-d' }}">
+  <div class="tabla"><div class="tabla-desplazable"><table>
+    <thead><tr><th>Trabajador</th>{% for f in fechas %}<th>{{ f|date:"D d/m" }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for fila in filas %}
+    <tr><td><a href="{% url 'personal:ficha' fila.trabajadorId %}"><strong>{{ fila.nombre }}</strong></a></td>
+      {% for d in fila.dias %}<td>{% if d.trabajada %}{{ d.turno|default:"Descanso" }}<br><span class="pastilla verde">Ya trabajado</span>{% else %}
+        <select name="c_{{ fila.trabajadorId }}_{{ d.fecha }}" aria-label="{{ fila.nombre }}, {{ d.fecha|fecha }}">
+          <option value="">Descanso</option>
+          {% for id, nombre in turnos %}<option value="{{ id }}"{% if d.turnoId == id %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+        </select>{% endif %}</td>{% endfor %}</tr>
+    {% empty %}<tr><td colspan="8" class="suave">No hay operadores activos con trabajador.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="acciones" style="margin-top:1rem"><button class="boton" type="submit">Guardar programación</button></div>
+</form>
+{% endblock %}

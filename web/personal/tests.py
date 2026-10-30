@@ -2,10 +2,14 @@
 Pruebas de Personal. Criterios: el administrador registra trabajadores y crea la cuenta del
 operador vinculada a su trabajador; los errores de la API van a su campo; el dueño solo consulta
 los trabajadores. El administrador asigna el PIN de la terminal solo en las cuentas de operador.
+Horas del personal (4.14), solo ADMIN: estado de hoy y calificación en la lista, ficha con horario,
+jornadas y resumen del período, corrección de una jornada con motivo, programación semanal, anomalías
+y CSV del resumen.
 """
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
+from django.utils.timezone import localdate
 
 from acceso.simulacion import ApiSimulada, con_sesion, respuesta_api
 
@@ -85,3 +89,150 @@ class PersonalTests(SimpleTestCase):
                            ("GET", "/api/v1/trabajadores"): respuesta_api(200, [TRABAJADOR])})
         with patch(API, api):
             self.assertNotContains(self.client.get("/personal/cuentas/3/"), "PIN de la terminal")
+
+
+RESUMEN = {"trabajadorId": 4, "nombre": "Rosa Quispe", "dni": "70000001", "usuario": "rosa.q", "diasProgramados": 10,
+           "diasTrabajados": 9, "diasFaltados": 1, "minutosProgramados": 4800, "minutosTrabajados": 4350,
+           "minutosExtra": 30, "minutosFalta": 480, "minutosTardanza": 20, "tardanzas": 1,
+           "promedioMinutosPorDia": 483, "calificacion": "CON_OBSERVACIONES"}
+HOY = dict(RESUMEN, diasProgramados=1, diasTrabajados=0, diasFaltados=1, calificacion="CON_OBSERVACIONES")
+ADMINISTRATIVO = dict(TRABAJADOR, id=8, dni="70000008", nombres="Manuel", apellidos="Paz", nombreCompleto="Manuel Paz",
+                      usuarioId=2, username="testmanuel")
+CUENTAS = [{"id": 2, "username": "testmanuel", "rol": "ADMIN", "trabajador": "Manuel Paz", "trabajadorId": 8,
+            "activo": True, "sesion": None},
+           {"id": 9, "username": "rosa.q", "rol": "OPERADOR", "trabajador": "Rosa Quispe", "trabajadorId": 4,
+            "activo": True, "sesion": None}]
+JORNADA = {"id": 31, "trabajadorId": 4, "fecha": "2026-10-02", "turno": "Mañana", "programada": True,
+           "programadoInicio": "2026-10-02T06:00:00-05:00", "programadoFin": "2026-10-02T14:00:00-05:00",
+           "entrada": "2026-10-02T06:20:00-05:00", "salida": "2026-10-02T14:10:00-05:00", "minutosTrabajados": 470,
+           "minutosExtra": 10, "minutosFalta": 20, "minutosTardanza": 20, "segundosTrabajados": 28200,
+           "estado": "CERRADA", "cierre": "SIN_CIERRE", "motivoCorreccion": None, "ahora": "2026-10-30T10:00:00-05:00"}
+SEMANA = [{"trabajadorId": 4, "nombre": "Rosa Quispe", "dias": [
+    {"fecha": f"2026-11-0{d}", "turnoId": 1 if d == 2 else None, "turno": "Mañana" if d == 2 else None,
+     "trabajada": d == 3} for d in range(2, 9)]}]
+
+
+def api_de_personal(extra: dict | None = None) -> ApiSimulada:
+    return ApiSimulada({("GET", "/api/v1/trabajadores"): respuesta_api(200, [TRABAJADOR, ADMINISTRATIVO]),
+                        ("GET", "/api/v1/usuarios"): respuesta_api(200, CUENTAS),
+                        ("GET", "/api/v1/personal/resumen"): respuesta_api(200, [RESUMEN]), **(extra or {})})
+
+
+class HorasDelPersonalTests(SimpleTestCase):
+
+    def setUp(self):
+        con_sesion(self.client, "ADMIN")
+
+    def test_la_lista_muestra_la_calificacion_y_a_los_administrativos_sin_horas(self):
+        api = api_de_personal()
+        with patch(API, api):
+            respuesta = self.client.get("/personal/")
+        self.assertContains(respuesta, "Con observaciones")
+        self.assertContains(respuesta, "Manuel Paz")
+        self.assertContains(respuesta, "Administrativo · sin control de horas")
+        self.assertContains(respuesta, "/personal/trabajadores/4/ficha/")
+        self.assertContains(respuesta, "Programación")
+
+    def test_la_lista_muestra_el_estado_de_hoy(self):
+        hoy = localdate().isoformat()
+
+        class PorFecha(ApiSimulada):
+            def __call__(self, metodo, url, **kwargs):
+                if url.endswith("/api/v1/personal/resumen") and (kwargs.get("params") or {}).get("desde") == hoy \
+                        and kwargs["params"].get("hasta") == hoy:
+                    self.llamadas.append((metodo, "/api/v1/personal/resumen?hoy", None, kwargs.get("params")))
+                    return respuesta_api(200, [HOY])
+                return super().__call__(metodo, url, **kwargs)
+
+        api = PorFecha(api_de_personal().respuestas)
+        with patch(API, api):
+            respuesta = self.client.get("/personal/")
+        self.assertContains(respuesta, "Falta")
+
+    def test_la_ficha_muestra_datos_horario_jornadas_y_resumen_de_la_quincena(self):
+        api = api_de_personal({("GET", "/api/v1/trabajadores/4"): respuesta_api(200, TRABAJADOR),
+                               ("GET", "/api/v1/personal/4/jornadas"): respuesta_api(200, [JORNADA]),
+                               ("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA)})
+        with patch(API, api):
+            respuesta = self.client.get("/personal/trabajadores/4/ficha/?desde=2026-10-01&hasta=2026-10-15")
+        for texto in ("Rosa Quispe", "70000001", "rosa.q", "72 h 30 min", "Con observaciones", "06:20", "14:10",
+                      "Cerrada sola", "20 min", "Mañana"):
+            self.assertContains(respuesta, texto)
+        self.assertEqual(api.parametros("GET", "/api/v1/personal/4/jornadas"),
+                         {"desde": "2026-10-01", "hasta": "2026-10-15"})
+        self.assertEqual(api.parametros("GET", "/api/v1/personal/resumen"), {"desde": "2026-10-01", "hasta": "2026-10-15"})
+
+    def test_la_ficha_por_defecto_es_la_quincena_actual(self):
+        hoy = localdate()
+        desde = hoy.replace(day=1 if hoy.day <= 15 else 16)
+        api = api_de_personal({("GET", "/api/v1/trabajadores/4"): respuesta_api(200, TRABAJADOR),
+                               ("GET", "/api/v1/personal/4/jornadas"): respuesta_api(200, []),
+                               ("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA)})
+        with patch(API, api):
+            self.client.get("/personal/trabajadores/4/ficha/")
+        self.assertEqual(api.parametros("GET", "/api/v1/personal/4/jornadas")["desde"], desde.isoformat())
+
+    def test_corregir_una_jornada_exige_motivo(self):
+        api = ApiSimulada({("PUT", "/api/v1/jornadas/31"): respuesta_api(200, JORNADA)})
+        with patch(API, api):
+            self.client.post("/personal/jornadas/31/corregir/", {"trabajador": "4", "entrada": "2026-10-02T06:20",
+                                                                 "salida": "2026-10-02T14:00", "motivo": ""})
+        self.assertEqual(api.enviado("PUT", "/api/v1/jornadas/31"), "no se llamó")
+        with patch(API, api):
+            respuesta = self.client.post("/personal/jornadas/31/corregir/", {
+                "trabajador": "4", "entrada": "2026-10-02T06:20", "salida": "2026-10-02T14:00",
+                "motivo": "Olvidó cerrar turno"})
+        self.assertEqual(api.enviado("PUT", "/api/v1/jornadas/31"),
+                         {"entrada": "2026-10-02T06:20:00-05:00", "salida": "2026-10-02T14:00:00-05:00",
+                          "motivo": "Olvidó cerrar turno"})
+        self.assertRedirects(respuesta, "/personal/trabajadores/4/ficha/", fetch_redirect_response=False)
+
+    def test_la_cuadricula_semanal_envia_solo_los_dias_cambiados(self):
+        api = ApiSimulada({("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA),
+                           ("PUT", "/api/v1/programacion"): respuesta_api(200)})
+        with patch(API, api):
+            pagina = self.client.get("/personal/programacion/?semana=2026-11-02")
+            self.assertContains(pagina, 'name="c_4_2026-11-04"')
+            self.assertContains(pagina, "Ya trabajado")
+            datos = {f"c_4_2026-11-0{d}": ("1" if d == 2 else "") for d in range(2, 9) if d != 3}
+            datos["c_4_2026-11-05"] = "3"
+            datos["semana"] = "2026-11-02"
+            respuesta = self.client.post("/personal/programacion/", datos)
+        self.assertEqual(api.enviado("PUT", "/api/v1/programacion"),
+                         {"trabajadorId": 4, "fecha": "2026-11-05", "turnoId": 3})
+        self.assertEqual(len([l for l in api.llamadas if l[0] == "PUT"]), 1)
+        self.assertRedirects(respuesta, "/personal/programacion/?semana=2026-11-02", fetch_redirect_response=False)
+
+    def test_copiar_la_semana_anterior(self):
+        api = ApiSimulada({("POST", "/api/v1/programacion/copiar-semana"): respuesta_api(200, SEMANA)})
+        with patch(API, api):
+            self.client.post("/personal/programacion/copiar/", {"semana": "2026-11-02"})
+        self.assertEqual(api.enviado("POST", "/api/v1/programacion/copiar-semana"), {"desde": "2026-11-02"})
+
+    def test_las_anomalias_del_periodo(self):
+        anomalia = {"tipo": "SIN_CIERRE", "trabajadorId": 4, "trabajador": "Rosa Quispe", "fecha": "2026-10-02",
+                    "detalle": "La jornada se cerró sola: no se usó «Cerrar turno»"}
+        api = ApiSimulada({("GET", "/api/v1/personal/anomalias"): respuesta_api(200, [anomalia])})
+        with patch(API, api):
+            respuesta = self.client.get("/personal/anomalias/?desde=2026-10-01&hasta=2026-10-15")
+        self.assertContains(respuesta, "Cerrada sola")
+        self.assertContains(respuesta, "no se usó «Cerrar turno»")
+
+    def test_el_resumen_se_descarga_en_csv(self):
+        with patch(API, api_de_personal()):
+            respuesta = self.client.get("/personal/resumen.csv?desde=2026-10-01&hasta=2026-10-15")
+        self.assertEqual(respuesta["Content-Type"], "text/csv; charset=utf-8")
+        contenido = respuesta.content.decode("utf-8")
+        self.assertIn("70000001", contenido)
+        self.assertIn("4350", contenido)
+        self.assertIn("CON_OBSERVACIONES", contenido)
+
+    def test_el_dueno_no_ve_programacion_ficha_ni_anomalias(self):
+        con_sesion(self.client, "DUENO")
+        with patch(API, api_de_personal()):
+            respuesta = self.client.get("/personal/")
+            self.assertNotContains(respuesta, "Programación")
+            self.assertNotContains(respuesta, "calificación")
+            for ruta in ("/personal/programacion/", "/personal/trabajadores/4/ficha/", "/personal/anomalias/",
+                         "/personal/resumen.csv"):
+                self.assertEqual(self.client.get(ruta).status_code, 403, ruta)
