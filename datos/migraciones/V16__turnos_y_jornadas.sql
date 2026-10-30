@@ -39,6 +39,9 @@ CREATE INDEX ix_asistencia_fecha ON asistencia (fecha);
 
 -- Cada sesión pertenece a una jornada; una sesión cuyo token venció se cierra como VENCIDA.
 ALTER TABLE sesion_terminal ADD COLUMN asistencia_id int REFERENCES asistencia(id);
+-- Hasta cuándo vale su token: inicio + duración, o la hora de /auth/renovar + duración al aprobarse.
+-- Nulo en las sesiones anteriores a V16 (se toma inicio + duración).
+ALTER TABLE sesion_terminal ADD COLUMN vence_en timestamptz;
 CREATE INDEX ix_sesion_terminal_asistencia ON sesion_terminal (asistencia_id);
 ALTER TABLE sesion_terminal DROP CONSTRAINT sesion_terminal_motivo_fin_check;
 ALTER TABLE sesion_terminal ADD CONSTRAINT sesion_terminal_motivo_fin_check

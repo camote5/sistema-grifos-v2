@@ -68,6 +68,10 @@ public class SesionTerminal {
     @Column(name = "asistencia_id")
     private Integer jornadaId;
 
+    /** Hasta cuándo vale su token (V16): se fija al entrar y se mueve al renovarlo. */
+    @Column(name = "vence_en")
+    private OffsetDateTime venceEn;
+
     protected SesionTerminal() {
     }
 
@@ -144,6 +148,15 @@ public class SesionTerminal {
 
     public String getMotivoRechazo() {
         return motivoRechazo;
+    }
+
+    void venceEl(OffsetDateTime venceEn) {
+        this.venceEn = venceEn;
+    }
+
+    /** El vencimiento de su token; las sesiones anteriores a V16 vencen a la duración desde su inicio. */
+    public OffsetDateTime vencimiento(java.time.Duration duracionToken) {
+        return venceEn != null ? venceEn : inicio.plus(duracionToken);
     }
 
     public Integer getJornadaId() {

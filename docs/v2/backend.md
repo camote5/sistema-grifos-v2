@@ -112,8 +112,9 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
    `sid` (sesión). **Una cuenta no tiene dos sesiones vigentes** (4.14): si ya tiene una, aquí o en
    otra terminal, el ingreso se rechaza con 403 («Tu cuenta ya tiene una sesión abierta en la
    terminal 05. Ciérrala o pide al administrador que la libere.») y queda en `ingreso_rechazado`.
-   Una sesión cuyo token venció ya no cuenta: se cierra como `VENCIDA` (fin = inicio + duración del
-   token) y el ingreso sigue. El administrador libera la cuenta con «Sacar al operador».
+   Una sesión cuyo token venció ya no cuenta: se cierra como `VENCIDA` (fin = su vencimiento,
+   `sesion_terminal.vence_en`: inicio + duración del token, o la hora de `/auth/renovar` + duración
+   cuando se aprobó el ingreso) y el ingreso sigue. El administrador libera la cuenta con «Sacar al operador».
 3. Sin terminal registrada, un OPERADOR no puede entrar. ADMIN y DUENO sí.
    - El PIN solo sirve en una terminal activa y solo para un OPERADOR. El administrador lo asigna
      (`POST /usuarios/{id}/pin`); se guarda su hash BCrypt y no se aceptan PIN obvios (todos los
@@ -346,8 +347,8 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
      abierta cuenta hasta ahora o hasta que vence su token); **extra** = lo trabajado fuera del turno
      programado; **tardanza** = si la primera entrada llega más de 15 min tarde, todos los minutos
      desde el inicio (20 tarde = 20 de tardanza); **falta** = minutos programados no trabajados, sin
-     contar los que caen dentro de la tolerancia. Se recalculan al cerrar, al corregir y al consultar
-     la jornada actual.
+     contar los que caen dentro de la tolerancia. Se guardan al cerrar y al corregir; las jornadas
+     abiertas se calculan hasta ahora al consultarlas (la actual, el resumen, la ficha y el asistente).
   4. *Ingreso rechazado* por el administrador (4.2): esa sesión sale de la jornada; si no tenía otra,
      la jornada se descarta.
   5. *Turno olvidado*: cada minuto (`CierreAutomaticoDeJornadas`, `grifo.jornadas.cierre.activo`) se
@@ -381,7 +382,9 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
   `anomalias`. Período `quincena` además de hoy, ayer, semana y mes. El esquema de elección depende
   del rol: el dueño no puede elegir estas consultas y la API igual le responde 403. Las duraciones se
   verifican enteras («1 h 35 min» debe estar tal cual en los datos); si una cifra no cuadra, responde
-  la plantilla. Solo consulta: no programa, no corrige ni cierra nada.
+  la plantilla. Nunca responde de otra persona: si el nombre no coincide con nadie lo dice, y con
+  cifras de varias personas responde la plantilla sin redactar. Solo consulta: no programa, no
+  corrige ni cierra nada.
 
 ## 5. Permisos
 

@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.jornada;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.AfterEach;
@@ -53,5 +54,22 @@ class IngresoRechazadoTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ingreso_rechazado WHERE usuario_id = ? AND terminal_id = ?",
                 Integer.class, e.operador, e.terminal)).isEqualTo(1);
+    }
+
+    /** El PIN es el ingreso de las terminales: su sesión doble responde 403 con el mensaje, no 500. */
+    @Test
+    void unaSesionDobleConPinRespondeElMensajeYQuedaRegistrada() throws Exception {
+        jdbc.update("UPDATE usuario SET pin_hash = ? WHERE id = ?", passwordEncoder.encode("2580"), e.operador);
+        String cuerpo = "{\"terminal\":\"credencial-terminal-de-playa-r\",\"usuarioId\":" + e.operador
+                + ",\"pin\":\"2580\"}";
+        mvc.perform(post("/api/v1/auth/login-pin").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/auth/login-pin").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith(
+                        "Tu cuenta ya tiene una sesión abierta en la terminal R-T1.")));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ingreso_rechazado WHERE usuario_id = ?", Integer.class,
+                e.operador)).isEqualTo(1);
     }
 }

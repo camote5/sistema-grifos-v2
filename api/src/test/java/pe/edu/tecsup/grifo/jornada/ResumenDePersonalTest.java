@@ -108,6 +108,25 @@ class ResumenDePersonalTest {
                 .andExpect(campo(rosa, "diasFaltados").value(Matchers.contains(0)));
     }
 
+    @Test
+    void unaJornadaAbiertaSeResumeEnVivo() throws Exception {
+        OffsetDateTime haceDosHoras = Fechas.ahora().minusHours(2);
+        LocalDate fecha = haceDosHoras.atZoneSameInstant(Fechas.ZONA).toLocalDate();
+        int jornada = jdbc.queryForObject("""
+                INSERT INTO asistencia (trabajador_id, fecha, turno_id, hora_entrada, programada, estado)
+                VALUES (?, ?, 1, ?, false, 'ABIERTA') RETURNING id""", Integer.class, rosa, fecha, haceDosHoras);
+        jdbc.update("INSERT INTO sesion_terminal (usuario_id, terminal_id, inicio, estado, asistencia_id) "
+                + "VALUES (?, ?, ?, 'APROBADA', ?)", e.operador, e.terminal, haceDosHoras, jornada);
+
+        String cuerpo = resumen(fecha.toString(), fecha.toString()).andReturn().getResponse().getContentAsString();
+        java.util.List<Integer> trabajados = JsonPath.read(cuerpo, "$[?(@.trabajadorId == " + rosa + ")].minutosTrabajados");
+        org.assertj.core.api.Assertions.assertThat(trabajados.get(0)).isBetween(119, 121);
+        String jornadas = mvc.perform(get("/api/v1/personal/" + rosa + "/jornadas").param("desde", fecha.toString())
+                .param("hasta", fecha.toString()).header("Authorization", "Bearer " + admin))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat((Integer) JsonPath.read(jornadas, "$[0].minutosExtra")).isBetween(119, 121);
+    }
+
     // ---------- 2. calificación ----------
 
     @Test

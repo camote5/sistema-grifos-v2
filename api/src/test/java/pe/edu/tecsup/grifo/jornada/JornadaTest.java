@@ -122,6 +122,20 @@ class JornadaTest {
         assertThat(trabajados).isBetween(480, 481);
     }
 
+    /** Al aprobarse un ingreso, /auth/renovar da un token de 8 h desde ese momento: la sesión vale hasta entonces. */
+    @Test
+    void trasRenovarElTokenLaSesionSigueVigenteHastaSuNuevoVencimiento() throws Exception {
+        String token = Escenario.entrar(mvc, "v.operador");
+        mvc.perform(post("/api/v1/auth/renovar").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        // La sesión empezó hace 9 h, pero su token se renovó recién: sigue vigente.
+        em.flush();
+        jdbc.update("UPDATE sesion_terminal SET inicio = inicio - interval '9 hours' WHERE usuario_id = ?", e.operador);
+        em.clear();
+
+        login("v.operador").andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value(MENSAJE_DOBLE));
+    }
+
     @Test
     void unIngresoRechazadoNoCuentaYLaJornadaVaciaSeDescarta() throws Exception {
         String respuesta = login("v.operador").andReturn().getResponse().getContentAsString();
@@ -273,8 +287,8 @@ class JornadaTest {
     /** Lleva al pasado la sesión y la jornada del operador, como si hubieran pasado esos minutos. */
     private void retroceder(int minutos) {
         em.flush();
-        jdbc.update("UPDATE sesion_terminal SET inicio = inicio - make_interval(mins => ?) WHERE usuario_id = ?",
-                minutos, e.operador);
+        jdbc.update("UPDATE sesion_terminal SET inicio = inicio - make_interval(mins => ?), "
+                + "vence_en = vence_en - make_interval(mins => ?) WHERE usuario_id = ?", minutos, minutos, e.operador);
         jdbc.update("UPDATE asistencia SET hora_entrada = hora_entrada - make_interval(mins => ?) WHERE trabajador_id = ?",
                 minutos, trabajador);
         em.clear();

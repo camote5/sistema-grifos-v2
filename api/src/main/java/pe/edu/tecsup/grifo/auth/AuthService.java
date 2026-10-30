@@ -129,7 +129,7 @@ public class AuthService {
      * Cuando el administrador aprueba el ingreso, la terminal cambia el token pendiente por uno de
      * trabajo sin que el operador vuelva a escribir su PIN (4.2).
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public TokenResponse renovar(Sesion sesion) {
         if (!sesion.enTerminal()) {
             throw new ReglaDeNegocioException("Solo se renueva el token de una sesión de terminal");
@@ -146,6 +146,7 @@ public class AuthService {
             throw new ReglaDeNegocioException("Tu ingreso aún espera la aprobación del administrador");
         }
         Usuario usuario = actual.getUsuario();
+        terminales.renovarVencimiento(actual);  // la sesión vale lo mismo que el token nuevo (4.14)
         return TokenResponse.bearer(tokens.emitir(usuario, actual), tokens.getDuracion().toSeconds(),
                 UsuarioResponse.de(usuario), TerminalDeSesion.de(actual));
     }

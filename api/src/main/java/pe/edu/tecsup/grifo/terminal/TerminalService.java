@@ -121,8 +121,9 @@ public class TerminalService {
      * tiene una, aquí o en otra terminal, el ingreso se rechaza y queda registrado (4.14); si la que
      * tenía ya venció, se cierra como VENCIDA. El ingreso de un operador queda PENDIENTE hasta que el
      * administrador lo resuelve, y se le avisa en vivo. La sesión se suma a la jornada del operador.
+     * El rechazo no marca la transacción: el ingreso con PIN la confirma igual para guardar sus intentos.
      */
-    @Transactional
+    @Transactional(noRollbackFor = AccesoDenegadoException.class)
     public SesionTerminal abrirSesion(Usuario usuario, Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
         sesiones.abiertaDe(usuario.getId()).ifPresent(anterior -> {
@@ -132,13 +133,15 @@ public class TerminalService {
                 rechazos.registrar(usuario.getId(), terminal.getId(), motivo);
                 throw new AccesoDenegadoException(motivo);
             }
-            anterior.cerrar(anterior.getInicio().plus(duracionToken), SesionTerminal.VENCIDA);
+            anterior.cerrar(anterior.vencimiento(duracionToken), SesionTerminal.VENCIDA);
             // Se escribe ya: el índice único de sesiones abiertas no admite dos a la vez.
             sesiones.saveAndFlush(anterior);
         });
         boolean pendiente = aprobarIngresos && "OPERADOR".equals(usuario.getRol().getCodigo());
-        SesionTerminal sesion = sesiones.save(new SesionTerminal(usuario, terminal, ahora,
-                pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA));
+        SesionTerminal nueva = new SesionTerminal(usuario, terminal, ahora,
+                pendiente ? SesionTerminal.PENDIENTE : SesionTerminal.APROBADA);
+        nueva.venceEl(ahora.plus(duracionToken));
+        SesionTerminal sesion = sesiones.save(nueva);
         jornadas.alAbrirSesion(sesion);
         if (pendiente) {
             eventos.publishEvent(new EventosDeIngreso.Solicitado(SolicitudResponse.de(sesion)));
@@ -172,6 +175,12 @@ public class TerminalService {
         eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
                 SesionTerminal.RECHAZADA, texto));
         return SesionResponse.de(sesion, false);
+    }
+
+    /** Al renovar el token (aprobado el ingreso), la sesión vale la duración completa desde ahora. */
+    @Transactional
+    public void renovarVencimiento(SesionTerminal sesion) {
+        sesiones.findById(sesion.getId()).ifPresent(s -> s.venceEl(Fechas.ahora().plus(duracionToken)));
     }
 
     /** La sesión del token, para renovarlo o para avisar al operador que espera. */
@@ -252,7 +261,7 @@ public class TerminalService {
 
     /** Abierta y con un token que todavía no vence: alguien está trabajando ahí. */
     boolean vigente(SesionTerminal s) {
-        return s.estaAbierta() && s.getInicio().plus(duracionToken).isAfter(Fechas.ahora());
+        return s.estaAbierta() && s.vencimiento(duracionToken).isAfter(Fechas.ahora());
     }
 
     private TerminalResponse respuesta(Terminal terminal) {

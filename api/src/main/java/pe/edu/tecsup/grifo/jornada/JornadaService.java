@@ -167,6 +167,16 @@ public class JornadaService {
         return JornadaResponse.de(jornada, segundos(tramos), ahora);
     }
 
+    /**
+     * Los minutos de una jornada abierta hasta ahora, para los resúmenes en vivo. Se aplican a la
+     * entidad solo para leerlos: quien llama está en una transacción de solo lectura y no se guardan.
+     */
+    long enVivo(Jornada jornada, OffsetDateTime ahora) {
+        List<Tramo> tramos = tramos(jornada, ahora);
+        jornada.aplicar(calcular(jornada, tramos));
+        return segundos(tramos);
+    }
+
     // ---------- apoyo ----------
 
     private Jornada nueva(Integer trabajador, OffsetDateTime ahora) {
@@ -266,7 +276,7 @@ public class JornadaService {
     }
 
     private OffsetDateTime vencimiento(SesionTerminal s) {
-        return s.getInicio().plus(duracionToken);
+        return s.vencimiento(duracionToken);
     }
 
     private boolean vigente(SesionTerminal s, OffsetDateTime ahora) {

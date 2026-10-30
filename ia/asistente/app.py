@@ -69,6 +69,9 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     finally:
         cliente.cerrar()
 
+    if resultado.solo_plantilla:
+        return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
+                       "datos": resultado.hechos}
     try:
         redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos)
     except modelo.ModeloNoDisponible:

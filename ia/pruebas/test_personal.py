@@ -99,6 +99,25 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
         self.assertIn("Rosa Quispe", r["respuesta"])
         self.assertIn("cerró sola", r["respuesta"])
 
+    @patch.object(modelo, "redactar", return_value="Pedro tiene 1 falta y 1 h 35 min de horas extra.")
+    @patch.object(modelo, "elegir", return_value=eleccion("asistencia", trabajador="Pedro"))
+    def test_si_no_hay_nadie_con_ese_nombre_no_se_le_atribuyen_cifras_de_otro(self, redactar, _):
+        self.usar("ADMIN")
+        r = self.preguntar("¿cuántas faltas tiene Pedro?").json()
+        self.assertEqual(r["origen"], "plantilla")
+        self.assertIn("No encontré a Pedro", r["respuesta"])
+        self.assertNotIn("1 h 35 min", r["respuesta"])
+
+    @patch.object(modelo, "redactar", return_value="Rosa Quispe tiene 1 falta y Luis Pari 0 h 10 min extra.")
+    @patch.object(modelo, "elegir", return_value=eleccion("asistencia"))
+    def test_con_varias_personas_responde_la_plantilla_sin_el_modelo(self, elegir, redactar):
+        self.usar("ADMIN")
+        r = self.preguntar("¿cómo va la asistencia de la quincena?").json()
+        self.assertEqual(r["origen"], "plantilla")
+        self.assertIn("Rosa Quispe: 9 de 10 días", r["respuesta"])
+        self.assertIn("Luis Pari: 10 de 10 días", r["respuesta"])
+        redactar.assert_not_called()
+
     @patch.object(modelo, "elegir", return_value=eleccion("asistencia"))
     def test_el_dueno_no_puede_elegir_las_consultas_del_personal(self, *_):
         llamadas = self.usar("DUENO")

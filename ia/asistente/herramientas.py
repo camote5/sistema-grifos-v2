@@ -32,6 +32,8 @@ class Resultado:
     herramienta: str
     hechos: dict
     plantilla: str
+    # Con cifras de varias personas la verificación no sabe de quién es cada número: no se redacta.
+    solo_plantilla: bool = False
 
 
 def periodo(nombre: str | None, fecha: str | None = None, hoy: date | None = None) -> Periodo:
@@ -188,16 +190,23 @@ def _sin_tildes(texto: str) -> str:
 
 
 def _de(lista: list[dict], nombre: str | None, campo: str = "nombre") -> list[dict]:
-    """Las filas de la persona nombrada en la pregunta (todas sus palabras en el nombre); si no, todas."""
+    """Las filas de la persona nombrada en la pregunta (todas sus palabras en el nombre); sin nombre, todas."""
     if not nombre:
         return lista
     palabras = _sin_tildes(nombre).split()
-    elegidas = [f for f in lista if all(p in _sin_tildes(f.get(campo) or "") for p in palabras)]
-    return elegidas or lista
+    return [f for f in lista if all(p in _sin_tildes(f.get(campo) or "") for p in palabras)]
+
+
+def _nadie(herramienta: str, nombre: str) -> Resultado:
+    """Nunca se responde de otra persona: si el nombre no coincide con nadie, se dice."""
+    return Resultado(herramienta, {"trabajador_buscado": nombre},
+                     f"No encontré a {nombre} entre el personal con horario.", solo_plantilla=True)
 
 
 def asistencia(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
     filas = _de(cliente.get("/api/v1/personal/resumen", **_rango(per)), trabajador)
+    if trabajador and not filas:
+        return _nadie("asistencia", trabajador)
     lista = [{"nombre": f["nombre"], "dias_programados": f["diasProgramados"], "dias_trabajados": f["diasTrabajados"],
               "faltas": f["diasFaltados"], "horas_trabajadas": formato.duracion(f["minutosTrabajados"]),
               "horas_programadas": formato.duracion(f["minutosProgramados"]),
@@ -211,31 +220,40 @@ def asistencia(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = Non
     lineas = [f"{t['nombre']}: {t['dias_trabajados']} de {t['dias_programados']} días, {t['faltas']} faltas, "
               f"{t['horas_trabajadas']} trabajadas, {t['horas_extra']} extra, {t['horas_en_falta']} en falta, "
               f"{t['tardanzas']} tardanzas ({t['tardanza']}); {t['calificacion']}" for t in lista]
-    return Resultado("asistencia", hechos, f"Asistencia de {per.etiqueta}: " + "; ".join(lineas) + ".")
+    return Resultado("asistencia", hechos, f"Asistencia de {per.etiqueta}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len(lista) > 1)
 
 
 def horario(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
     desde = per.dias[0]
     hasta = per.hasta or desde + timedelta(days=6)  # un día suelto: su semana desde ese día
     filas = _de(cliente.get("/api/v1/programacion", desde=desde.isoformat(), hasta=hasta.isoformat()), trabajador)
+    if trabajador and not filas:
+        return _nadie("horario", trabajador)
     lista = [{"nombre": f["nombre"], "dias": [{"fecha": formato.fecha(d["fecha"]), "turno": d["turno"] or "descanso"}
                                               for d in f["dias"]]} for f in filas]
     hechos = {"desde": formato.fecha(desde.isoformat()), "hasta": formato.fecha(hasta.isoformat()), "horarios": lista}
     if not lista:
         return Resultado("horario", hechos, "No hay personal con horario.")
     lineas = [f"{h['nombre']}: " + ", ".join(f"{d['fecha']} {d['turno']}" for d in h["dias"]) for h in lista]
-    return Resultado("horario", hechos, f"Horario del {hechos['desde']} al {hechos['hasta']}: " + "; ".join(lineas) + ".")
+    return Resultado("horario", hechos, f"Horario del {hechos['desde']} al {hechos['hasta']}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len(lista) > 1)
 
 
 def anomalias(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
     filas = _de(cliente.get("/api/v1/personal/anomalias", **_rango(per)), trabajador, "trabajador")
+    if trabajador and not filas:
+        # Sin anomalías de esa persona también es una respuesta válida.
+        return Resultado("anomalias", {"periodo": per.etiqueta, "anomalias": []},
+                         f"No hay anomalías de {trabajador} en {per.etiqueta}.", solo_plantilla=True)
     lista = [{"fecha": formato.fecha(a["fecha"]), "trabajador": a["trabajador"],
               "tipo": formato.ANOMALIAS.get(a["tipo"], a["tipo"]), "detalle": a["detalle"]} for a in filas]
     hechos = {"periodo": per.etiqueta, "anomalias": lista}
     if not lista:
         return Resultado("anomalias", hechos, f"No hay anomalías del personal en {per.etiqueta}.")
     lineas = [f"{a['fecha']} {a['trabajador']}: {a['tipo']} ({a['detalle']})" for a in lista]
-    return Resultado("anomalias", hechos, f"Anomalías de {per.etiqueta}: " + "; ".join(lineas) + ".")
+    return Resultado("anomalias", hechos, f"Anomalías de {per.etiqueta}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len({a["trabajador"] for a in lista}) > 1)
 
 
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {

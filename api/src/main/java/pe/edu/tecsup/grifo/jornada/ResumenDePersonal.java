@@ -37,9 +37,11 @@ public class ResumenDePersonal {
     private final ProgramacionTurnoRepository programaciones;
     private final UsuarioRepository usuarios;
     private final JdbcTemplate jdbc;
+    private final JornadaService ciclo;
 
     public ResumenDePersonal(JornadaRepository jornadas, ProgramacionTurnoRepository programaciones,
-            UsuarioRepository usuarios, JdbcTemplate jdbc) {
+            UsuarioRepository usuarios, JdbcTemplate jdbc, JornadaService ciclo) {
+        this.ciclo = ciclo;
         this.jornadas = jornadas;
         this.programaciones = programaciones;
         this.usuarios = usuarios;
@@ -50,7 +52,7 @@ public class ResumenDePersonal {
     public List<ResumenDeTrabajador> resumen(LocalDate desde, LocalDate hasta) {
         Periodo periodo = Periodo.de(desde, hasta);
         OffsetDateTime ahora = Fechas.ahora();
-        Map<Integer, List<Jornada>> porTrabajador = agrupar(jornadas.entre(periodo.desde(), periodo.hasta()));
+        Map<Integer, List<Jornada>> porTrabajador = agrupar(enVivo(jornadas.entre(periodo.desde(), periodo.hasta()), ahora));
         Map<Integer, List<ProgramacionTurno>> programadas = new HashMap<>();
         for (ProgramacionTurno p : programaciones.entre(periodo.desde(), periodo.hasta())) {
             programadas.computeIfAbsent(p.getTrabajador().getId(), k -> new ArrayList<>()).add(p);
@@ -102,7 +104,8 @@ public class ResumenDePersonal {
         Periodo periodo = Periodo.de(desde, hasta);
         OffsetDateTime ahora = Fechas.ahora();
         return jornadas.deTrabajador(trabajadorId, periodo.desde(), periodo.hasta()).stream()
-                .map(j -> JornadaResponse.de(j, j.getMinutosTrabajados() * 60L, ahora))
+                .map(j -> JornadaResponse.de(j, j.estaAbierta() ? ciclo.enVivo(j, ahora) : j.getMinutosTrabajados() * 60L,
+                        ahora))
                 .toList();
     }
 
@@ -165,6 +168,12 @@ public class ResumenDePersonal {
         anomalias.sort(Comparator.comparing(Anomalia::fecha).thenComparing(Anomalia::trabajador)
                 .thenComparing(Anomalia::tipo));
         return anomalias;
+    }
+
+    /** Las jornadas abiertas guardan sus minutos al cerrarse: aquí se calculan hasta ahora. */
+    private List<Jornada> enVivo(List<Jornada> lista, OffsetDateTime ahora) {
+        lista.stream().filter(Jornada::estaAbierta).forEach(j -> ciclo.enVivo(j, ahora));
+        return lista;
     }
 
     private static Map<Integer, List<Jornada>> agrupar(List<Jornada> lista) {
