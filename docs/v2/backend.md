@@ -400,6 +400,12 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
   datos); si una cifra no cuadra, responde la plantilla. Nunca responde de otra persona: si el nombre no coincide con nadie lo dice, y con
   cifras de varias personas responde la plantilla sin redactar. Solo consulta: no programa, no
   corrige ni cierra nada.
+  - **`ventas_operador`** (también solo ADMIN): las ventas de un operador nombrado, leídas de
+    `GET /ventas?fecha=` día por día. Da su **última venta** con fecha y hora, terminal, combustible y
+    cantidad, importe, medio de pago, comprobante y si está anulada, y sus ventas del período
+    (cantidad, total, volumen y medios de pago; las anuladas no suman). Si no vendió en el período,
+    busca la última hasta 31 días atrás. Si el nombre coincide con más de un operador pide precisar,
+    sin nombre pregunta de quién, y sin ventas lo dice con el rango revisado.
 
 ## 5. Permisos
 
