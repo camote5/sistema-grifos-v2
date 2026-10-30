@@ -8,6 +8,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from . import formato
@@ -256,11 +257,90 @@ def anomalias(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None
                      solo_plantilla=len({a["trabajador"] for a in lista}) > 1)
 
 
+# ---------- ventas de un operador: solo el administrador ----------
+
+# Sin ventas en el periodo, la última venta se busca hasta esta cantidad de días hacia atrás.
+DIAS_HACIA_ATRAS = 31
+MEDIOS = {"EFECTIVO": "efectivo", "TARJETA": "tarjeta", "BILLETERA": "billetera digital", "CREDITO": "crédito"}
+
+
+def _ventas_del_dia(cliente: ClienteGrifo, dia: date, operador: str) -> list[dict]:
+    return _de(cliente.get("/api/v1/ventas", fecha=dia.isoformat()), operador, "operadorNombre")
+
+
+def _detalle_de_venta(v: dict) -> dict:
+    comprobante = v.get("comprobante")
+    return {"fecha_hora": f"{formato.fecha(v['fechaHora'])} {v['fechaHora'][11:16]}",
+            "terminal": v["terminalCodigo"],
+            "despachos": [{"combustible": i["producto"], "cantidad": formato.cantidad(i["galones"], i.get("unidad")),
+                           "importe": formato.soles(i["importe"])} for i in v["items"]],
+            "total": formato.soles(v["total"]),
+            "pago": ", ".join(f"{MEDIOS.get(p['medio'], p['medio'].lower())} {formato.soles(p['monto'])}"
+                              for p in v["pagos"]),
+            "comprobante": f"{comprobante['tipoDescripcion']} {comprobante['numeroCompleto']}" if comprobante
+            else "sin comprobante",
+            "anulada": v["estado"] == "ANULADA"}
+
+
+def ventas_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    """Las ventas de un operador en el periodo y su última venta, con el detalle de GET /ventas."""
+    if not trabajador:
+        return Resultado("ventas_operador", {}, "¿De qué operador? Por ejemplo: ¿cuál fue la última venta de "
+                                                "Rosa Quispe?", solo_plantilla=True)
+    del_periodo = [v for dia in per.dias for v in _ventas_del_dia(cliente, dia, trabajador)]
+    nombres = {v["operadorNombre"] for v in del_periodo}
+    ultima = max(del_periodo, key=lambda v: v["fechaHora"], default=None)
+    dia, limite = per.dias[0] - timedelta(days=1), per.dias[-1] - timedelta(days=DIAS_HACIA_ATRAS)
+    while ultima is None and dia > limite:
+        encontradas = _ventas_del_dia(cliente, dia, trabajador)
+        nombres |= {v["operadorNombre"] for v in encontradas}
+        ultima = max(encontradas, key=lambda v: v["fechaHora"], default=None)
+        dia -= timedelta(days=1)
+    if len(nombres) > 1:
+        return Resultado("ventas_operador", {"operadores": sorted(nombres)},
+                         f"Hay más de un operador que coincide con «{trabajador}»: {', '.join(sorted(nombres))}. "
+                         "¿De cuál?", solo_plantilla=True)
+    if ultima is None:
+        return Resultado("ventas_operador", {"trabajador_buscado": trabajador},
+                         f"No encontré ventas de {trabajador} entre el {limite + timedelta(days=1):%d/%m/%Y} "
+                         f"y el {per.dias[-1]:%d/%m/%Y}.", solo_plantilla=True)
+
+    nombre = ultima["operadorNombre"]
+    validas = [v for v in del_periodo if v["estado"] != "ANULADA"]
+    volumen: dict[str, Decimal] = {}
+    medios: dict[str, Decimal] = {}
+    for v in validas:
+        for i in v["items"]:
+            volumen[i.get("unidad") or "GAL"] = volumen.get(i.get("unidad") or "GAL", Decimal(0)) + Decimal(i["galones"])
+        for p in v["pagos"]:
+            medios[p["medio"]] = medios.get(p["medio"], Decimal(0)) + Decimal(p["monto"])
+    hechos = {"operador": nombre, "periodo": per.etiqueta, "ventas_del_periodo": len(validas),
+              "total_del_periodo": formato.soles(sum((Decimal(v["total"]) for v in validas), Decimal(0))),
+              "volumen_del_periodo": formato.volumenes([{"unidad": u, "cantidad": c} for u, c in volumen.items()]),
+              "por_medio_de_pago": {MEDIOS.get(m, m.lower()): formato.soles(x) for m, x in medios.items()},
+              "anuladas_del_periodo": len(del_periodo) - len(validas),
+              "ultima_venta": _detalle_de_venta(ultima)}
+
+    u = hechos["ultima_venta"]
+    despachos = "; ".join(f"{d['combustible']} {d['cantidad']} ({d['importe']})" for d in u["despachos"])
+    partes = [f"La última venta de {nombre} fue el {u['fecha_hora']} en la terminal {u['terminal']}: {despachos}; "
+              f"total {u['total']}, pagado con {u['pago']}, {u['comprobante']}" + (" (anulada)." if u["anulada"] else ".")]
+    if validas:
+        partes.append(f"Ventas de {per.etiqueta}: {len(validas)} por {hechos['total_del_periodo']} "
+                      f"({hechos['volumen_del_periodo']}); por medio de pago: "
+                      + ", ".join(f"{m} {x}" for m, x in hechos["por_medio_de_pago"].items()) + ".")
+    else:
+        partes.append(f"No hubo ventas suyas {per.etiqueta}.")
+    if hechos["anuladas_del_periodo"]:
+        partes.append(f"Anuladas en el periodo: {hechos['anuladas_del_periodo']}.")
+    return Resultado("ventas_operador", hechos, " ".join(partes))
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
-    "horario": horario, "asistencia": asistencia, "anomalias": anomalias}
+    "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador}
 
 
 def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:

@@ -68,11 +68,32 @@ def elegir(pregunta: str, rol: str = "DUENO") -> dict:
     return elegir_por_palabras(pregunta, rol)
 
 
+# Sin modelo, el operador se toma de «venta(s) de Rosa Quispe» o «qué vendió Rosa» (hasta una palabra que no es nombre).
+OPERADOR = re.compile(r"(?:ventas?|vendi[oó])\s+(?:de\s+|por\s+)?([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+){0,3})")
+NO_ES_NOMBRE = {"hoy", "ayer", "esta", "este", "el", "la", "los", "las", "del", "de", "en", "por", "con", "y", "que",
+                "qué", "se", "semana", "mes", "quincena", "total", "cada", "operador", "operadores", "operario",
+                "operarios", "medio", "tipo", "terminal", "isla", "combustible", "gasolina", "diesel", "diésel",
+                "glp", "gnv", "regular", "premium", "galones"}
+
+
+def _operador_nombrado(texto: str) -> str | None:
+    encontrado = OPERADOR.search(texto)
+    palabras = []
+    for palabra in encontrado.group(1).split() if encontrado else []:
+        if palabra in NO_ES_NOMBRE:
+            break
+        palabras.append(palabra)
+    return " ".join(palabras).title() or None
+
+
 def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
-    periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if "ayer" in texto
+    periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
     if rol == "ADMIN":
+        if operador := _operador_nombrado(texto):
+            return {"herramienta": "ventas_operador", "periodo": periodo, "fecha": None, "trabajador": operador,
+                    "por": "palabras"}
         if re.search(r"anomal\w* del personal|sesi[oó]n doble|sin cierre|cerr[oó] sol|descanso", texto):
             return {"herramienta": "anomalias", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
         if re.search(r"horario|programad|turno le toca|qu[eé] turno|descansa", texto):
