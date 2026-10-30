@@ -16,7 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.hibernate.annotations.Generated;
 
-/** Surtidor (dispensador) de una isla: tiene una o más mangueras. */
+/**
+ * Surtidor de una isla: una posición fija S<n>-I<isla> con hasta 6 mangueras, que reserva los números
+ * 6(n−1)+1 a 6n de la isla (docs/v2/backend.md 4.13). Si se cambia el equipo, el nuevo adopta la posición.
+ */
 @Entity
 @Table(name = "surtidor")
 public class Surtidor {
@@ -29,8 +32,12 @@ public class Surtidor {
     @JoinColumn(name = "isla_id", nullable = false)
     private Isla isla;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @Column(nullable = false, length = 20)
     private String codigo;
+
+    /** Número del surtidor en su isla: 1, 2… */
+    @Column(nullable = false)
+    private Short numero;
 
     @Column(nullable = false)
     private boolean activo = true;
@@ -47,9 +54,15 @@ public class Surtidor {
     protected Surtidor() {
     }
 
-    public Surtidor(Isla isla, String codigo) {
+    public Surtidor(Isla isla, short numero) {
         this.isla = isla;
-        this.codigo = codigo;
+        this.numero = numero;
+        this.codigo = "S" + numero + "-I" + isla.codigoCorto();
+    }
+
+    /** Primer número de manguera del bloque de este surtidor en la isla. */
+    public short primerNumeroDeManguera() {
+        return (short) (6 * (numero - 1) + 1);
     }
 
     /** Agrega la manguera a la lista en memoria, para que la respuesta la incluya sin recargar. */
@@ -73,6 +86,10 @@ public class Surtidor {
         return codigo;
     }
 
+    public Short getNumero() {
+        return numero;
+    }
+
     public boolean estaActivo() {
         return activo;
     }
@@ -83,10 +100,5 @@ public class Surtidor {
 
     public OffsetDateTime getCreadoEn() {
         return creadoEn;
-    }
-
-    /** Corrige el código de un surtidor recién registrado (Correcciones). */
-    public void corregir(String codigo) {
-        this.codigo = codigo;
     }
 }

@@ -44,7 +44,7 @@ class UnidadesTests(SimpleTestCase):
         with patch(API, api):
             respuesta = self.client.post("/inventario/tanques/nuevo/", {
                 "codigo": "TQ-9", "unidad": "GAL", "producto": "4", "capacidad": "3000", "nivel_minimo": "600",
-                "nivel_critico": "200"})
+                "nivel_critico": "200", "ramales": "1"})
         self.assertContains(respuesta, "Ese combustible no se vende en gal.", status_code=400)
         self.assertEqual(api.enviado("POST", "/api/v1/tanques"), "no se llamó")
 
@@ -54,7 +54,7 @@ class UnidadesTests(SimpleTestCase):
         with patch(API, api):
             respuesta = self.client.post("/inventario/tanques/nuevo/", {
                 "codigo": "TQ-GNV", "unidad": "M3", "producto": "4", "capacidad": "3000", "nivel_minimo": "600",
-                "nivel_critico": "200"})
+                "nivel_critico": "200", "ramales": "1"})
         self.assertRedirects(respuesta, "/inventario/tanques/", fetch_redirect_response=False)
         self.assertEqual(api.enviado("POST", "/api/v1/tanques")["productoId"], 4)
 

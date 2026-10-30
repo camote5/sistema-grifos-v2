@@ -19,7 +19,7 @@ from acceso.decoradores import requiere_rol
 
 from . import cliente_api
 from .forms import (IslaForm, MangueraForm, PrecioForm, ProductoCorreccionForm, ProductoEdicionForm, ProductoForm,
-                    SurtidorForm, TanqueCorreccionForm, TanqueEdicionForm, TanqueForm, con_unidad)
+                    TanqueCorreccionForm, TanqueEdicionForm, TanqueForm, con_unidad)
 
 
 def _pasar_errores_al_formulario(formulario, error: ErrorApi, campo_conflicto: str | None = None,
@@ -78,19 +78,29 @@ def _pantalla(request: HttpRequest, estado: int = 200, **formularios) -> HttpRes
             surtidor["corregible"] = corregible(surtidor)
             for manguera in surtidor["mangueras"]:
                 manguera["corregible"] = corregible(manguera)
+            surtidor["posiciones"] = _posiciones(isla, surtidor)
+            surtidor["lleno"] = len(surtidor["mangueras"]) >= 6
+        isla["surtidor_siguiente"] = max((s.get("numero") or 0 for s in isla["surtidores"]), default=0) + 1
     es_admin = request.session.get("rol") == "ADMIN"
-    tanques = cliente_api.tanques_para_elegir(request) if es_admin else []
+    ramales = cliente_api.ramales_libres(request) if es_admin else []
     contexto = {
         "islas": islas,
-        "tanques": tanques,
+        "ramales": ramales,
         "form_isla": formularios.get("form_isla") or IslaForm(),
         "isla_siguiente": max((i.get("numero") or 0 for i in islas), default=0) + 1,
         "error_en": formularios.get("error_en"),
         "form_con_error": formularios.get("form_con_error"),
-        "form_surtidor": SurtidorForm(),
-        "form_manguera": MangueraForm(tanques=tanques) if es_admin else None,
+        "form_manguera": MangueraForm(ramales=ramales) if es_admin else None,
     }
     return render(request, "inventario/islas.html", contexto, status=estado)
+
+
+def _posiciones(isla: dict, surtidor: dict) -> list[dict]:
+    """Las 6 posiciones del bloque del surtidor (S2 → 7 a 12), con su manguera o libres (4.13)."""
+    primero = 6 * ((surtidor.get("numero") or 1) - 1) + 1
+    por_numero = {m["numero"]: m for m in surtidor["mangueras"]}
+    isla_corta = str(isla["numero"]) if isla.get("numero") else isla["codigo"].removeprefix("I-")
+    return [{"codigo": f"M-{n}-{isla_corta}", "manguera": por_numero.get(n)} for n in range(primero, primero + 6)]
 
 
 @requiere_rol("ADMIN", "DUENO")
@@ -132,18 +142,17 @@ def cambiar_estado_isla(request: HttpRequest, isla_id: int) -> HttpResponse:
 @require_POST
 @requiere_rol("ADMIN")
 def agregar_surtidor(request: HttpRequest, isla_id: int) -> HttpResponse:
-    formulario = SurtidorForm(request.POST)
-    if formulario.is_valid():
-        try:
-            cliente_api.agregar_surtidor(request, isla_id, formulario.cleaned_data["codigo"])
-        except ErrorApi as error:
-            if error.estado == 401:
-                raise
-            _pasar_errores_al_formulario(formulario, error, "codigo")
-        else:
-            messages.success(request, f"Surtidor {formulario.cleaned_data['codigo'].upper()} agregado.")
-            return redirect("inventario:lista_islas")
-    return _pantalla(request, 400, error_en=("isla", isla_id), form_con_error=formulario)
+    """El surtidor siguiente de la isla, con su bloque de 6 mangueras; el código lo pone la API (4.13)."""
+    try:
+        isla = cliente_api.agregar_surtidor(request, isla_id)
+    except ErrorApi as error:
+        if error.estado == 401:
+            raise
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Surtidor {isla['surtidores'][-1]['codigo']} agregado." if isla.get("surtidores")
+                         else "Surtidor agregado.")
+    return redirect("inventario:lista_islas")
 
 
 @require_POST
@@ -164,19 +173,36 @@ def cambiar_estado_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int
 @require_POST
 @requiere_rol("ADMIN")
 def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int) -> HttpResponse:
-    formulario = MangueraForm(request.POST, tanques=cliente_api.tanques_para_elegir(request))
+    ramales = cliente_api.ramales_libres(request)
+    formulario = MangueraForm(request.POST, ramales=ramales)
     if formulario.is_valid():
         try:
-            cliente_api.agregar_manguera(request, isla_id, surtidor_id, formulario.cleaned_data["numero"],
-                                         formulario.cleaned_data["tanque"])
+            cliente_api.agregar_manguera(request, isla_id, surtidor_id, formulario.cleaned_data["ramal"])
         except ErrorApi as error:
             if error.estado == 401:
                 raise
-            _pasar_errores_al_formulario(formulario, error, "numero")
+            _pasar_errores_al_formulario(formulario, error, "ramal")
         else:
-            messages.success(request, f"Manguera {formulario.cleaned_data['numero']} agregada.")
+            ramal = dict(ramales)[formulario.cleaned_data["ramal"]].split(" · ")[0]
+            messages.success(request, f"Manguera agregada con el ramal {ramal}.")
             return redirect("inventario:lista_islas")
     return _pantalla(request, 400, error_en=("surtidor", surtidor_id), form_con_error=formulario)
+
+
+@require_POST
+@requiere_rol("ADMIN")
+def reasignar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int) -> HttpResponse:
+    """Conecta la manguera a otro ramal (mantenimiento o reconexión); conserva su código (4.13)."""
+    ramales = cliente_api.ramales_libres(request)
+    formulario = MangueraForm(request.POST, ramales=ramales)
+    if not formulario.is_valid():
+        messages.error(request, _primer_error(formulario))
+    else:
+        ramal = formulario.cleaned_data["ramal"]
+        _resultado(request, lambda: cliente_api.actualizar_manguera(request, isla_id, surtidor_id, manguera_id, ramal,
+                                                                    request.POST.get("activo") == "true"),
+                   f"Manguera reasignada al ramal {dict(ramales)[ramal].split(' · ')[0]}.")
+    return redirect("inventario:lista_islas")
 
 
 @require_POST
@@ -185,7 +211,7 @@ def cambiar_estado_manguera(request: HttpRequest, isla_id: int, surtidor_id: int
     activo = request.POST.get("activo") == "true"
     try:
         cliente_api.actualizar_manguera(request, isla_id, surtidor_id, manguera_id,
-                                        int(request.POST.get("tanque_id", 0)), activo)
+                                        int(request.POST.get("ramal_id", 0)), activo)
     except ErrorApi as error:
         if error.estado == 401:
             raise
@@ -219,39 +245,8 @@ def eliminar_isla(request: HttpRequest, isla_id: int) -> HttpResponse:
 
 @require_POST
 @requiere_rol("ADMIN")
-def corregir_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int) -> HttpResponse:
-    formulario = SurtidorForm(request.POST)
-    if not formulario.is_valid():
-        messages.error(request, _primer_error(formulario))
-    else:
-        codigo = formulario.cleaned_data["codigo"]
-        _resultado(request, lambda: cliente_api.cambiar_activo_surtidor(request, isla_id, surtidor_id,
-                                                                        request.POST.get("activo") == "true",
-                                                                        codigo=codigo),
-                   f"Surtidor {codigo.upper()} corregido.")
-    return redirect("inventario:lista_islas")
-
-
-@require_POST
-@requiere_rol("ADMIN")
 def eliminar_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int) -> HttpResponse:
     _resultado(request, lambda: cliente_api.eliminar_surtidor(request, isla_id, surtidor_id), "Surtidor eliminado.")
-    return redirect("inventario:lista_islas")
-
-
-@require_POST
-@requiere_rol("ADMIN")
-def corregir_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int) -> HttpResponse:
-    formulario = MangueraForm(request.POST, tanques=cliente_api.tanques_para_elegir(request))
-    if not formulario.is_valid():
-        messages.error(request, _primer_error(formulario))
-    else:
-        datos = formulario.cleaned_data
-        _resultado(request, lambda: cliente_api.actualizar_manguera(request, isla_id, surtidor_id, manguera_id,
-                                                                    datos["tanque"],
-                                                                    request.POST.get("activo") == "true",
-                                                                    numero=datos["numero"]),
-                   f"Manguera {datos['numero']} corregida.")
     return redirect("inventario:lista_islas")
 
 
@@ -292,7 +287,8 @@ def nuevo_producto(request: HttpRequest) -> HttpResponse:
         datos = formulario.cleaned_data
         try:
             producto = cliente_api.crear_producto(request, datos["codigo"], datos["nombre"], datos["tipo"],
-                                                  datos["unidad"], datos["precio"])
+                                                  datos["unidad"], datos["precio"],
+                                                  datos["letra_ramal"] if datos["tipo"] == "COMBUSTIBLE" else None)
         except ErrorApi as error:
             if error.estado == 401:
                 raise
@@ -378,7 +374,7 @@ def cambiar_precio(request: HttpRequest, producto_id: int) -> HttpResponse:
 # ---------- Tanques (GRIFO-28, sobre la API de GRIFO-23) ----------
 
 CAMPOS_TANQUE = {"productoId": "producto", "capacidadGal": "capacidad", "nivelMinimoGal": "nivel_minimo",
-                 "nivelCriticoGal": "nivel_critico"}
+                 "nivelCriticoGal": "nivel_critico", "ramales": "ramales"}
 
 
 def _combustibles(request: HttpRequest) -> list[tuple[int, str, str]]:
@@ -399,7 +395,7 @@ def nuevo_tanque(request: HttpRequest) -> HttpResponse:
         datos = formulario.cleaned_data
         try:
             tanque = cliente_api.crear_tanque(request, datos["codigo"], datos["producto"], datos["capacidad"],
-                                              datos["nivel_minimo"], datos["nivel_critico"])
+                                              datos["nivel_minimo"], datos["nivel_critico"], datos["ramales"])
         except ErrorApi as error:
             if error.estado == 401:
                 raise
@@ -423,6 +419,9 @@ def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
     inicial = {"nivel_minimo": tanque["nivelMinimoGal"], "nivel_critico": tanque["nivelCriticoGal"],
                "activo": tanque["activo"], "codigo": tanque["codigo"], "producto": tanque["productoId"],
                "capacidad": tanque["capacidadGal"], "unidad": tanque.get("unidad") or "GAL"}
+    ramales = tanque.get("ramales") or []
+    activos = sum(1 for r in ramales if r["activo"])
+    inicial["ramales"] = activos or None
     if corregible(tanque):
         formulario = TanqueCorreccionForm(request.POST or None, initial=inicial, combustibles=_combustibles(request))
     else:
@@ -431,9 +430,12 @@ def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
     if request.method == "POST" and formulario.is_valid():
         datos = formulario.cleaned_data
         try:
+            # La cantidad de ramales solo viaja si cambió (sube); bajarla la rechaza la API.
+            nuevos = datos.get("ramales")
             cliente_api.actualizar_tanque(request, tanque_id, datos["nivel_minimo"], datos["nivel_critico"],
                                           datos["activo"], codigo=datos.get("codigo"),
-                                          producto_id=datos.get("producto"), capacidad=datos.get("capacidad"))
+                                          producto_id=datos.get("producto"), capacidad=datos.get("capacidad"),
+                                          ramales=nuevos if nuevos and nuevos != activos else None)
         except ErrorApi as error:
             if error.estado == 401:
                 raise
@@ -442,9 +444,17 @@ def editar_tanque(request: HttpRequest, tanque_id: int) -> HttpResponse:
             messages.success(request, f"Tanque {tanque['codigo']} actualizado.")
             return redirect("inventario:lista_tanques")
     return render(request, "inventario/tanque_form.html",
-                  {"formulario": formulario, "tanque": tanque, "corregible": corregible(tanque),
+                  {"formulario": formulario, "tanque": tanque, "corregible": corregible(tanque), "ramales": ramales,
                    "unidades": getattr(formulario, "unidades", None)},
                   status=400 if formulario.errors else 200)
+
+
+@require_POST
+@requiere_rol("ADMIN")
+def retirar_ramal(request: HttpRequest, tanque_id: int, ramal_id: int) -> HttpResponse:
+    """Retira un ramal libre: queda inactivo y su número no se reutiliza (4.13)."""
+    _resultado(request, lambda: cliente_api.retirar_ramal(request, tanque_id, ramal_id), "Ramal retirado.")
+    return redirect("inventario:editar_tanque", tanque_id=tanque_id)
 
 
 @require_POST

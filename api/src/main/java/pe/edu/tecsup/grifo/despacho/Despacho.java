@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import pe.edu.tecsup.grifo.isla.Manguera;
+import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.trabajador.Trabajador;
 
 /**
@@ -36,6 +37,11 @@ public class Despacho {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "manguera_id", nullable = false)
     private Manguera manguera;
+
+    /** Tanque del que salió: el de la manguera al venderse. Reasignarla después no lo cambia. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tanque_id", nullable = false, updatable = false)
+    private Tanque tanque;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "trabajador_id", nullable = false)
@@ -63,12 +69,17 @@ public class Despacho {
             BigDecimal galones, BigDecimal precioUnitario, BigDecimal monto, OffsetDateTime sincronizadoEn) {
         this.uuidDispositivo = uuidDispositivo;
         this.manguera = manguera;
+        this.tanque = manguera.getTanque();
         this.trabajador = trabajador;
         this.fechaHora = fechaHora;
         this.galones = galones;
         this.precioUnitario = precioUnitario;
         this.monto = monto;
         this.sincronizadoEn = sincronizadoEn;
+    }
+
+    public Tanque getTanque() {
+        return tanque;
     }
 
     public Long getId() {

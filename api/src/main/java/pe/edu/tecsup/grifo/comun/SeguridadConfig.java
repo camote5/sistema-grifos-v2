@@ -161,9 +161,9 @@ public class SeguridadConfig {
     /** Las personas del grifo; excluye la cuenta de servicio de la IA. */
     static final String[] PERSONAS = {ADMIN, OPERADOR, DUENO};
 
-    /** Empresa, estaciones, productos, precios, tanques e islas. */
+    /** Empresa, estaciones, productos, precios, tanques, ramales e islas. */
     static final String[] CONFIGURACION = {"/api/v1/empresa", "/api/v1/estaciones/**", "/api/v1/productos/**",
-            "/api/v1/tanques/**", "/api/v1/islas/**"};
+            "/api/v1/tanques/**", "/api/v1/ramales/**", "/api/v1/islas/**"};
 
     /** Entradas de combustible y mediciones físicas de los tanques (GRIFO-25, 27). */
     static final String[] INVENTARIO = {"/api/v1/recepciones/**", "/api/v1/mediciones/**"};

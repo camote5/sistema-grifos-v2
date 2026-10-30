@@ -21,7 +21,6 @@ import pe.edu.tecsup.grifo.isla.dto.Solicitudes.IslaRequest;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.MangueraActualizacion;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.MangueraRequest;
 import pe.edu.tecsup.grifo.isla.dto.Solicitudes.SurtidorActualizacion;
-import pe.edu.tecsup.grifo.isla.dto.Solicitudes.SurtidorRequest;
 
 /**
  * Islas, surtidores y mangueras (GRIFO-31). Consultar: cualquier rol, porque el playero elige
@@ -70,9 +69,8 @@ public class IslaController {
 
     @PostMapping("/{id}/surtidores")
     @ResponseStatus(HttpStatus.CREATED)
-    public IslaResponse crearSurtidor(@PathVariable Short id, @Valid @RequestBody SurtidorRequest solicitud,
-            @AuthenticationPrincipal Jwt token) {
-        return servicio.crearSurtidor(id, solicitud, usuarioId(token));
+    public IslaResponse crearSurtidor(@PathVariable Short id, @AuthenticationPrincipal Jwt token) {
+        return servicio.crearSurtidor(id, usuarioId(token));
     }
 
     @PutMapping("/{id}/surtidores/{surtidorId}")

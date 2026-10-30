@@ -99,12 +99,12 @@ public class PanelTerminalService {
                     boolean operativa = operativa(isla, surtidor, m) && precio != null;
                     algunaOperativa |= operativa;
                     mangueras.add(new MangueraDeSurtidor(m.getId(), m.getNumero(), producto.getNombre(), precio,
-                            operativa));
+                            operativa, m.getCodigo()));
                     if (operativa) {
                         combustibles.computeIfAbsent(producto.getId(), id -> new Combustible(id, producto.getCodigo(),
                                 producto.getNombre(), producto.getUnidad(), precio, new ArrayList<>()))
                                 .mangueras().add(new MangueraDeCombustible(m.getId(), m.getNumero(),
-                                        surtidor.getCodigo()));
+                                        surtidor.getCodigo(), m.getCodigo()));
                     }
                 }
                 surtidores.add(new PanelTerminal.Surtidor(surtidor.getId(), surtidor.getCodigo(), isla.getCodigo(),
@@ -147,7 +147,7 @@ public class PanelTerminalService {
         argumentos.add(inicioDelDia);
         jdbc.query("""
                 SELECT DISTINCT ON (m.surtidor_id) m.surtidor_id, d.fecha_hora, p.nombre, p.unidad, d.galones, d.monto
-                FROM despacho d JOIN manguera m ON m.id = d.manguera_id JOIN tanque t ON t.id = m.tanque_id
+                FROM despacho d JOIN manguera m ON m.id = d.manguera_id JOIN tanque t ON t.id = d.tanque_id
                 JOIN producto p ON p.id = t.producto_id
                 WHERE m.surtidor_id IN (""" + marcas + ") AND d.fecha_hora >= ? "
                 + "ORDER BY m.surtidor_id, d.fecha_hora DESC",

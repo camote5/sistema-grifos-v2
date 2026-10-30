@@ -67,14 +67,18 @@ public class Correcciones {
 
     public void puedeEliminarIsla(Short id, String etiqueta, OffsetDateTime creadoEn) {
         puedeModificarIsla(id, etiqueta, creadoEn);
-        sinDependientes(etiqueta, "surtidores", "EXISTS (SELECT 1 FROM surtidor WHERE isla_id = ?)", id);
+        // Toda isla tiene su surtidor S1 (V15): lo que impide quitarla es que tenga mangueras.
+        sinDependientes(etiqueta, "mangueras", "EXISTS (SELECT 1 FROM manguera m JOIN surtidor s ON s.id = m.surtidor_id "
+                + "WHERE s.isla_id = ?)", id);
         sinDependientes(etiqueta, "terminales", "EXISTS (SELECT 1 FROM terminal WHERE isla_id = ?)", id);
     }
 
     /** Una isla numerada se quita con sus dos terminales, si nadie trabajó en ellas ni se activaron (V14). */
     public void puedeEliminarIslaNumerada(Short id, String etiqueta, OffsetDateTime creadoEn) {
         puedeModificarIsla(id, etiqueta, creadoEn);
-        sinDependientes(etiqueta, "surtidores", "EXISTS (SELECT 1 FROM surtidor WHERE isla_id = ?)", id);
+        // Toda isla tiene su surtidor S1 (V15): lo que impide quitarla es que tenga mangueras.
+        sinDependientes(etiqueta, "mangueras", "EXISTS (SELECT 1 FROM manguera m JOIN surtidor s ON s.id = m.surtidor_id "
+                + "WHERE s.isla_id = ?)", id);
         sinDependientes(etiqueta, "terminales activadas o con sesiones", """
                 EXISTS (SELECT 1 FROM terminal t WHERE t.isla_id = ? AND (t.credencial_hash IS NOT NULL
                     OR EXISTS (SELECT 1 FROM sesion_terminal s WHERE s.terminal_id = t.id)
@@ -124,7 +128,9 @@ public class Correcciones {
                 EXISTS (SELECT 1 FROM medicion_tanque WHERE tanque_id %1$s)
                 OR EXISTS (SELECT 1 FROM recepcion_cisterna WHERE tanque_id %1$s)
                 OR EXISTS (SELECT 1 FROM alerta_tanque WHERE tanque_id %1$s)
-                """.formatted(filtro) + " OR " + MOVIMIENTOS_DE_MANGUERAS.formatted("m.tanque_id " + filtro),
+                OR EXISTS (SELECT 1 FROM despacho WHERE tanque_id %1$s)
+                OR EXISTS (SELECT 1 FROM lectura_contometro l JOIN manguera m ON m.id = l.manguera_id
+                           WHERE m.tanque_id %1$s)""".formatted(filtro),
                 id, id, id, id, id);
     }
 

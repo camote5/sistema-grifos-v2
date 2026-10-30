@@ -23,14 +23,15 @@ def _arbol(creado_en: str) -> list[dict]:
         "id": 1, "codigo": "I-01", "nombre": "Isla 1", "activo": True, "creadoEn": creado_en,
         "surtidores": [{
             "id": 10, "codigo": "S-01", "activo": True, "creadoEn": creado_en,
-            "mangueras": [{"id": 100, "numero": 1, "activo": True, "tanqueId": 7, "tanqueCodigo": "TQ-01",
+            "mangueras": [{"id": 100, "numero": 1, "codigo": "M-1-1", "activo": True, "ramalId": 4,
+                           "ramalCodigo": "G-R-1", "tanqueId": 7, "tanqueCodigo": "TQ-01",
                            "productoId": 3, "productoCodigo": "G90", "productoNombre": "Gasohol 90",
                            "creadoEn": creado_en}],
         }],
     }]
 
 
-@patch("inventario.cliente_api.tanques_para_elegir", return_value=TANQUES)
+@patch("inventario.cliente_api.ramales_libres", return_value=TANQUES)
 class CorreccionDeIslasTests(SimpleTestCase):
 
     def setUp(self):
@@ -42,9 +43,10 @@ class CorreccionDeIslasTests(SimpleTestCase):
         with patch(API, ApiSimulada(por_defecto=_arbol(ANTIGUO))):
             antiguo = self.client.get("/inventario/islas/")
         self.assertContains(reciente, "Corregir o eliminar")
-        self.assertContains(reciente, "Corregir o eliminar la manguera 1")
+        self.assertContains(reciente, "Reasignar el ramal de M-1-1 o eliminarla")
         self.assertContains(reciente, "Sí, eliminar")
         self.assertNotContains(antiguo, "Corregir o eliminar")
+        self.assertNotContains(antiguo, "o eliminarla")
         self.assertNotContains(antiguo, "Sí, eliminar")
 
     def test_el_dueno_no_ve_la_correccion(self, _):
@@ -61,13 +63,12 @@ class CorreccionDeIslasTests(SimpleTestCase):
         self.assertRedirects(respuesta, "/inventario/islas/", fetch_redirect_response=False)
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1"), {"nombre": "Isla norte", "activo": True, "codigo": "I-02"})
 
-    def test_corregir_la_manguera_envia_numero_y_tanque(self, _):
+    def test_la_manguera_ya_no_se_corrige_se_reasigna_su_ramal(self, _):
         api = ApiSimulada(por_defecto=_arbol(AHORA)[0])
         with patch(API, api):
-            self.client.post("/inventario/islas/1/surtidores/10/mangueras/100/corregir/",
-                             {"numero": "2", "tanque": "8", "activo": "true"})
+            self.client.post("/inventario/islas/1/surtidores/10/mangueras/100/ramal/", {"ramal": "8", "activo": "true"})
         self.assertEqual(api.enviado("PUT", "/api/v1/islas/1/surtidores/10/mangueras/100"),
-                         {"tanqueId": 8, "activo": True, "numero": 2})
+                         {"ramalId": 8, "activo": True})
 
     def test_activar_o_desactivar_no_envia_datos_de_correccion(self, _):
         api = ApiSimulada(por_defecto=_arbol(AHORA)[0])

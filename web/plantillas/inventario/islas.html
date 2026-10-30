@@ -3,7 +3,7 @@
 {% block miga %}Islas y surtidores{% endblock %}
 {% block contenido %}
 <h1>Islas y surtidores</h1>
-<p class="ayuda">Estructura física del grifo: cada isla tiene surtidores, y cada manguera toma combustible de un tanque.
+<p class="ayuda">Estructura física del grifo: cada isla tiene surtidores (S1-I1, S2-I1…), cada surtidor hasta 6 mangueras (M-1-1…), y cada manguera toma combustible de un ramal de un tanque.
 {% if not es_admin %}Solo el administrador puede hacer cambios.{% endif %}</p>
 
 {% if es_admin %}
@@ -60,26 +60,21 @@
       </form>
       {% endif %}
     </div>
-    {% if es_admin and surtidor.corregible %}
+    {% if es_admin and surtidor.corregible and surtidor.numero != 1 %}
     <details class="correccion">
-      <summary>Corregir o eliminar el surtidor</summary>
-      <form class="acciones" method="post" action="{% url 'inventario:corregir_surtidor' isla.id surtidor.id %}" novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="activo" value="{{ surtidor.activo|yesno:'true,false' }}">
-        <label>Código <input name="codigo" value="{{ surtidor.codigo }}" maxlength="10" required></label>
-        <button class="boton pequeno" type="submit">Guardar corrección</button>
-      </form>
+      <summary>Eliminar el surtidor <span class="ayuda">(solo el último de la isla, sin mangueras y en la primera hora)</span></summary>
       {% url 'inventario:eliminar_surtidor' isla.id surtidor.id as url_eliminar %}
       {% include "inventario/_eliminar.html" with url=url_eliminar que="el surtidor "|add:surtidor.codigo %}
     </details>
     {% endif %}
-    {% if surtidor.mangueras %}
     <div class="tabla-desplazable">
       <table>
-        <tr><th>Manguera</th><th>Producto</th><th>Tanque</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr>
-        {% for manguera in surtidor.mangueras %}
+        <tr><th>Manguera</th><th>Ramal</th><th>Producto</th><th>Tanque</th><th>Estado</th>{% if es_admin %}<th></th>{% endif %}</tr>
+        {% for posicion in surtidor.posiciones %}{% with manguera=posicion.manguera %}
+        {% if manguera %}
         <tr>
-          <td>{{ manguera.numero }}</td>
+          <td>{{ manguera.codigo }}</td>
+          <td>{{ manguera.ramalCodigo }}</td>
           <td>{{ manguera.productoNombre }}</td>
           <td>{{ manguera.tanqueCodigo }}</td>
           <td><span class="etiqueta {{ manguera.activo|yesno:'activo,inactivo' }}">{{ manguera.activo|yesno:"Activa,Inactiva" }}</span></td>
@@ -87,43 +82,49 @@
           <td>
             <form class="en-linea" method="post" action="{% url 'inventario:cambiar_estado_manguera' isla.id surtidor.id manguera.id %}">
               {% csrf_token %}
-              <input type="hidden" name="tanque_id" value="{{ manguera.tanqueId }}">
+              <input type="hidden" name="ramal_id" value="{{ manguera.ramalId }}">
               <input type="hidden" name="activo" value="{{ manguera.activo|yesno:'false,true' }}">
               <button class="boton pequeno {{ manguera.activo|yesno:'peligro,secundario' }}" type="submit">{{ manguera.activo|yesno:"Desactivar,Activar" }}</button>
             </form>
           </td>
           {% endif %}
         </tr>
-        {% if es_admin and manguera.corregible %}
+        {% if es_admin %}
         <tr>
-          <td colspan="5">
+          <td colspan="6">
             <details class="correccion">
-              <summary>Corregir o eliminar la manguera {{ manguera.numero }}</summary>
-              <form class="acciones" method="post" action="{% url 'inventario:corregir_manguera' isla.id surtidor.id manguera.id %}" novalidate>
+              <summary>Reasignar el ramal de {{ manguera.codigo }}{% if manguera.corregible %} o eliminarla{% endif %}</summary>
+              <p class="ayuda">Por mantenimiento o reconexión. La manguera conserva su código; si cambia el combustible, cambia su precio. Las ventas pasadas no cambian.</p>
+              <form class="acciones" method="post" action="{% url 'inventario:reasignar_manguera' isla.id surtidor.id manguera.id %}" novalidate>
                 {% csrf_token %}
                 <input type="hidden" name="activo" value="{{ manguera.activo|yesno:'true,false' }}">
-                <label>Número <input name="numero" type="number" min="1" max="8" value="{{ manguera.numero }}" required></label>
-                <label>Tanque
-                  <select name="tanque">
-                    {% for id, nombre in tanques %}<option value="{{ id }}"{% if id == manguera.tanqueId %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+                <label>Ramal
+                  <select name="ramal">
+                    <option value="">Elige un ramal</option>
+                    {% for id, nombre in ramales %}<option value="{{ id }}">{{ nombre }}</option>{% endfor %}
                   </select>
                 </label>
-                <button class="boton pequeno" type="submit">Guardar corrección</button>
+                <button class="boton pequeno" type="submit">Reasignar</button>
               </form>
+              {% if manguera.corregible %}
               {% url 'inventario:eliminar_manguera' isla.id surtidor.id manguera.id as url_eliminar %}
-              {% include "inventario/_eliminar.html" with url=url_eliminar que="esta manguera" %}
+              {% include "inventario/_eliminar.html" with url=url_eliminar que="la manguera "|add:manguera.codigo %}
+              {% endif %}
             </details>
           </td>
         </tr>
         {% endif %}
-        {% endfor %}
+        {% else %}
+        <tr><td>{{ posicion.codigo }}</td><td colspan="{% if es_admin %}5{% else %}4{% endif %}"><span class="suave">Libre</span></td></tr>
+        {% endif %}
+        {% endwith %}{% endfor %}
       </table>
     </div>
-    {% else %}
-    <p class="ayuda">Sin mangueras.</p>
-    {% endif %}
 
     {% if es_admin %}
+    {% if surtidor.lleno %}
+    <p class="ayuda">El surtidor {{ surtidor.codigo }} tiene sus 6 mangueras.</p>
+    {% else %}
     <details{% if error_en.0 == "surtidor" and error_en.1 == surtidor.id %} open{% endif %}>
       <summary>Agregar manguera</summary>
       <form method="post" action="{% url 'inventario:agregar_manguera' isla.id surtidor.id %}" novalidate>
@@ -137,24 +138,18 @@
       </form>
     </details>
     {% endif %}
+    {% endif %}
   </div>
   {% empty %}
   <p class="ayuda">Esta isla aún no tiene surtidores.</p>
   {% endfor %}
 
   {% if es_admin %}
-  <details{% if error_en.0 == "isla" and error_en.1 == isla.id %} open{% endif %}>
-    <summary>Agregar surtidor</summary>
-    <form method="post" action="{% url 'inventario:agregar_surtidor' isla.id %}" novalidate>
-      {% csrf_token %}
-      {% if error_en.0 == "isla" and error_en.1 == isla.id %}
-        {% include "inventario/_campos.html" with formulario=form_con_error %}
-      {% else %}
-        {% include "inventario/_campos.html" with formulario=form_surtidor %}
-      {% endif %}
-      <button class="boton" type="submit">Agregar surtidor</button>
-    </form>
-  </details>
+  <form class="acciones" method="post" action="{% url 'inventario:agregar_surtidor' isla.id %}">
+    {% csrf_token %}
+    <p class="suave" style="margin:0;flex:1">Un surtidor nuevo reserva 6 números de manguera de la isla.</p>
+    <button class="boton secundario" type="submit">Agregar surtidor S{{ isla.surtidor_siguiente }}</button>
+  </form>
   {% endif %}
 </section>
 {% empty %}

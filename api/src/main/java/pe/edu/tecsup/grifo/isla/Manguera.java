@@ -11,10 +11,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Generated;
+import pe.edu.tecsup.grifo.tanque.Ramal;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 
 /**
- * Manguera de un surtidor. Toma combustible de un tanque, y por eso despacha el producto de
+ * Manguera de un surtidor: posición fija M-<número>-<isla>, con el número dentro del bloque de su
+ * surtidor. Toma combustible de un ramal y, por él, de un tanque; por eso despacha el producto de
  * ese tanque. Cada manguera tiene su propio contómetro (lecturas en GRIFO-32).
  */
 @Entity
@@ -29,11 +31,16 @@ public class Manguera {
     @JoinColumn(name = "surtidor_id", nullable = false)
     private Surtidor surtidor;
 
+    /** Copia del tanque de su ramal (la mantiene la base): lo que vende hoy la manguera. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tanque_id", nullable = false)
     private Tanque tanque;
 
-    /** Número de la manguera dentro de su surtidor: 1, 2, 3… */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "ramal_id", nullable = false)
+    private Ramal ramal;
+
+    /** Número de la manguera en su isla, dentro del bloque de su surtidor (S2 → 7 a 12). */
     @Column(nullable = false)
     private Short numero;
 
@@ -48,14 +55,19 @@ public class Manguera {
     protected Manguera() {
     }
 
-    public Manguera(Surtidor surtidor, Tanque tanque, Short numero) {
+    public Manguera(Surtidor surtidor, Ramal ramal, Short numero) {
         this.surtidor = surtidor;
-        this.tanque = tanque;
         this.numero = numero;
+        conectar(ramal);
     }
 
-    public void actualizar(Tanque tanque, boolean activo) {
-        this.tanque = tanque;
+    /** Conecta la manguera a un ramal: desde ahora vende del tanque de ese ramal. */
+    public void conectar(Ramal ramal) {
+        this.ramal = ramal;
+        this.tanque = ramal.getTanque();
+    }
+
+    public void cambiarActivo(boolean activo) {
         this.activo = activo;
     }
 
@@ -71,6 +83,15 @@ public class Manguera {
         return tanque;
     }
 
+    public Ramal getRamal() {
+        return ramal;
+    }
+
+    /** M-8-6: manguera 8 de la isla 6. */
+    public String getCodigo() {
+        return "M-" + numero + "-" + surtidor.getIsla().codigoCorto();
+    }
+
     public Short getNumero() {
         return numero;
     }
@@ -81,10 +102,5 @@ public class Manguera {
 
     public OffsetDateTime getCreadoEn() {
         return creadoEn;
-    }
-
-    /** Corrige el número de una manguera recién registrada (Correcciones). */
-    public void corregir(Short numero) {
-        this.numero = numero;
     }
 }

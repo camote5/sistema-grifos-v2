@@ -34,6 +34,8 @@ import pe.edu.tecsup.grifo.isla.SurtidorRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.prueba.Acceso;
+import pe.edu.tecsup.grifo.tanque.Ramal;
+import pe.edu.tecsup.grifo.tanque.RamalRepository;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -71,6 +73,8 @@ class LecturaControllerTest {
     @Autowired
     private ProductoRepository productos;
     @Autowired
+    private RamalRepository ramales;
+    @Autowired
     private TanqueRepository tanques;
     @Autowired
     private IslaRepository islas;
@@ -95,8 +99,9 @@ class LecturaControllerTest {
         Tanque tanque = tanques.save(new Tanque(e01(), "T-L-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
         Isla isla = islas.save(new Isla(e01(), "T-L-I", "Isla de prueba"));
-        Surtidor surtidor = surtidores.save(new Surtidor(isla, "T-L-S"));
-        manguera = mangueras.save(new Manguera(surtidor, tanque, (short) 1));
+        Surtidor surtidor = surtidores.save(new Surtidor(isla, (short) 1));
+        manguera = mangueras.save(new Manguera(surtidor, ramales.save(new Ramal(tanque, (short) 1, "TL-R-1")),
+                (short) 1));
     }
 
     // ---------- 1. por manguera, fecha y turno ----------
@@ -107,7 +112,7 @@ class LecturaControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.turno").value("Mañana"))
                 .andExpect(jsonPath("$.isla").value("T-L-I"))
-                .andExpect(jsonPath("$.surtidor").value("T-L-S"))
+                .andExpect(jsonPath("$.surtidor").value("S1-IT-L-I"))
                 .andExpect(jsonPath("$.mangueraNumero").value(1))
                 .andExpect(jsonPath("$.producto").value("Gasohol 90"))
                 .andExpect(jsonPath("$.lecturaInicial").value(1500.25))
@@ -182,7 +187,7 @@ class LecturaControllerTest {
 
     @Test
     void unaMangueraInactivaNoRegistraLecturas() throws Exception {
-        manguera.actualizar(manguera.getTanque(), false);
+        manguera.cambiarActivo(false);
         abrir(operador, manguera.getId(), hoy, MANANA, "1000").andExpect(status().isUnprocessableContent());
     }
 

@@ -15,6 +15,8 @@ import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.tanque.Ramal;
+import pe.edu.tecsup.grifo.tanque.RamalRepository;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 
@@ -40,6 +42,8 @@ class ModeloIslaTest {
     @Autowired
     private ProductoRepository productos;
     @Autowired
+    private RamalRepository ramales;
+    @Autowired
     private EntityManager em;
 
     private Tanque tanqueDiesel;
@@ -51,18 +55,22 @@ class ModeloIslaTest {
                 new BigDecimal("1200"), new BigDecimal("400")));
     }
 
+    private Ramal ramal(int numero) {
+        return ramales.save(new Ramal(tanqueDiesel, (short) numero, "MD-R-" + numero));
+    }
+
     @Test
     void laEstructuraIslaSurtidorMangueraSeGuardaYSeLeeCompleta() {
         Isla isla = islas.save(new Isla(e01(), "M-I1", "Isla norte"));
-        Surtidor surtidor = surtidores.save(new Surtidor(isla, "M-S1"));
-        mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 1));
-        mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 2));
+        Surtidor surtidor = surtidores.save(new Surtidor(isla, (short) 1));
+        mangueras.save(new Manguera(surtidor, ramal(1), (short) 1));
+        mangueras.save(new Manguera(surtidor, ramal(2), (short) 2));
         em.flush();
         em.clear();
 
         Isla leida = islas.findById(isla.getId()).orElseThrow();
 
-        assertThat(leida.getSurtidores()).extracting(Surtidor::getCodigo).containsExactly("M-S1");
+        assertThat(leida.getSurtidores()).extracting(Surtidor::getCodigo).containsExactly("S1-IM-I1");
         assertThat(leida.getSurtidores().getFirst().getMangueras()).extracting(Manguera::getNumero)
                 .containsExactly((short) 1, (short) 2);
     }
@@ -70,8 +78,8 @@ class ModeloIslaTest {
     @Test
     void cadaMangueraIndicaQueProductoDespachaPorSuTanque() {
         Isla isla = islas.save(new Isla(e01(), "M-I2", "Isla sur"));
-        Surtidor surtidor = surtidores.save(new Surtidor(isla, "M-S2"));
-        Manguera manguera = mangueras.save(new Manguera(surtidor, tanqueDiesel, (short) 1));
+        Surtidor surtidor = surtidores.save(new Surtidor(isla, (short) 1));
+        Manguera manguera = mangueras.save(new Manguera(surtidor, ramal(1), (short) 1));
         em.flush();
         em.clear();
 
@@ -84,10 +92,10 @@ class ModeloIslaTest {
 
     @Test
     void laBaseNoPermiteRepetirElNumeroDeMangueraEnUnSurtidor() {
-        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "M-I3", "Isla 3")), "M-S3"));
-        mangueras.saveAndFlush(new Manguera(surtidor, tanqueDiesel, (short) 1));
+        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "M-I3", "Isla 3")), (short) 1));
+        mangueras.saveAndFlush(new Manguera(surtidor, ramal(1), (short) 1));
 
-        assertThatThrownBy(() -> mangueras.saveAndFlush(new Manguera(surtidor, tanqueDiesel, (short) 1)))
+        assertThatThrownBy(() -> mangueras.saveAndFlush(new Manguera(surtidor, ramal(2), (short) 1)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

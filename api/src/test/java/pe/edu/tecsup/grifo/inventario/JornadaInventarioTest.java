@@ -20,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
@@ -83,8 +84,7 @@ class JornadaInventarioTest {
                 + "VALUES ('99999904', 'Prueba', 'Jornada') RETURNING id", Integer.class);
         int isla = jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES ((SELECT id FROM estacion WHERE codigo = 'E01'), 'T-J-I', 'Isla') RETURNING id",
                 Integer.class);
-        int surtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, 'T-J-S') RETURNING id",
-                Integer.class, isla);
+        int surtidor = Playa.surtidor(jdbc, isla);
         manguerasG90 = new int[] {manguera(surtidor, g90, 1), manguera(surtidor, g90, 2)};
         manguerasDb5 = new int[] {manguera(surtidor, db5, 3), manguera(surtidor, db5, 4)};
     }
@@ -159,8 +159,7 @@ class JornadaInventarioTest {
     }
 
     private int manguera(int surtidor, int tanque, int numero) {
-        return jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) VALUES (?, ?, ?) RETURNING id",
-                Integer.class, surtidor, tanque, numero);
+        return Playa.manguera(jdbc, surtidor, tanque);
     }
 
     private void despachar(int manguera, String galones, String hora) {

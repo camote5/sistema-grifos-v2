@@ -33,6 +33,8 @@ import pe.edu.tecsup.grifo.isla.SurtidorRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.prueba.Acceso;
+import pe.edu.tecsup.grifo.tanque.Ramal;
+import pe.edu.tecsup.grifo.tanque.RamalRepository;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 import pe.edu.tecsup.grifo.tanque.TanqueRepository;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
@@ -70,6 +72,8 @@ class CoherenciaLecturasTest {
     @Autowired
     private ProductoRepository productos;
     @Autowired
+    private RamalRepository ramales;
+    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private TanqueRepository tanques;
@@ -95,9 +99,11 @@ class CoherenciaLecturasTest {
         Producto g90 = productos.save(new Producto("T-C-G90", "Gasohol 90", "COMBUSTIBLE", "GAL"));
         Tanque tanque = tanques.save(new Tanque(e01(), "T-C-TQ", g90, new BigDecimal("10000"), new BigDecimal("1500"),
                 new BigDecimal("500")));
-        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "T-C-I", "Isla de prueba")), "T-C-S"));
-        manguera = mangueras.save(new Manguera(surtidor, tanque, (short) 1)).getId();
-        otraManguera = mangueras.save(new Manguera(surtidor, tanque, (short) 2)).getId();
+        Surtidor surtidor = surtidores.save(new Surtidor(islas.save(new Isla(e01(), "T-C-I", "Isla de prueba")), (short) 1));
+        manguera = mangueras.save(new Manguera(surtidor, ramales.save(new Ramal(tanque, (short) 1, "TC-R-1")),
+                (short) 1)).getId();
+        otraManguera = mangueras.save(new Manguera(surtidor, ramales.save(new Ramal(tanque, (short) 2, "TC-R-2")),
+                (short) 2)).getId();
     }
 
     // ---------- 1. no menor que el turno anterior ----------

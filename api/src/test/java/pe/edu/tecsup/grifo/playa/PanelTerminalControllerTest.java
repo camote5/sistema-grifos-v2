@@ -68,7 +68,7 @@ class PanelTerminalControllerTest {
                 .andExpect(jsonPath("$.combustibles[0].precio").value(16.50))
                 .andExpect(jsonPath("$.combustibles[0].mangueras[0].mangueraId").value(e.manguera))
                 .andExpect(jsonPath("$.surtidores.length()").value(1))
-                .andExpect(jsonPath("$.surtidores[0].codigo").value("V-S1"))
+                .andExpect(jsonPath("$.surtidores[0].codigo").value("S1-IV-I1"))
                 .andExpect(jsonPath("$.surtidores[0].estado").value("DISPONIBLE"))
                 .andExpect(jsonPath("$.surtidores[0].ultimoDespacho").isEmpty());
     }

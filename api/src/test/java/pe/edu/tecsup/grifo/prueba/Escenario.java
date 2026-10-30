@@ -101,8 +101,8 @@ public final class Escenario {
                 Integer.class, e.estacion, P + "-TQ", e.producto);
         e.isla = isla(jdbc, e.estacion, P + "-I1");
         e.otraIsla = isla(jdbc, e.estacion, P + "-I2");
-        e.manguera = manguera(jdbc, e.isla, P + "-S1", e.tanque);
-        e.mangueraOtraIsla = manguera(jdbc, e.otraIsla, P + "-S2", e.tanque);
+        e.manguera = Playa.manguera(jdbc, Playa.surtidor(jdbc, e.isla), e.tanque);
+        e.mangueraOtraIsla = Playa.manguera(jdbc, Playa.surtidor(jdbc, e.otraIsla), e.tanque);
         e.terminal = jdbc.queryForObject("INSERT INTO terminal (estacion_id, isla_id, codigo, nombre, credencial_hash, "
                 + "activada_en) VALUES (?, ?, ?, 'Playa 1', ?, now()) RETURNING id", Integer.class, e.estacion,
                 e.isla, P + "-T1", Secretos.sha256(CREDENCIAL_PLAYA + prefijo));
@@ -140,6 +140,7 @@ public final class Escenario {
         jdbc.update("DELETE FROM sesion_terminal WHERE usuario_id IN (" + usuarios + ")");
         jdbc.update("DELETE FROM terminal WHERE id = ?", terminal);
         jdbc.update("DELETE FROM manguera WHERE id IN (?, ?)", manguera, mangueraOtraIsla);
+        jdbc.update("DELETE FROM ramal WHERE tanque_id = ?", tanque);
         jdbc.update("DELETE FROM surtidor WHERE isla_id IN (?, ?)", isla, otraIsla);
         jdbc.update("DELETE FROM isla WHERE id IN (?, ?)", isla, otraIsla);
         jdbc.update("DELETE FROM tanque WHERE id = ?", tanque);
@@ -160,12 +161,5 @@ public final class Escenario {
     private static int isla(JdbcTemplate jdbc, short estacion, String codigo) {
         return jdbc.queryForObject("INSERT INTO isla (estacion_id, codigo, nombre) VALUES (?, ?, 'Isla') RETURNING id",
                 Integer.class, estacion, codigo);
-    }
-
-    private static int manguera(JdbcTemplate jdbc, int isla, String surtidor, int tanque) {
-        int idSurtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, ?) RETURNING id",
-                Integer.class, isla, surtidor);
-        return jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) VALUES (?, ?, 1) RETURNING id",
-                Integer.class, idSurtidor, tanque);
     }
 }

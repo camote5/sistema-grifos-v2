@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.tanque.dto;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,6 +10,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.tanque.Tanque;
 
@@ -42,7 +45,12 @@ public final class TanqueDtos {
             @NotNull(message = "El nivel crítico es obligatorio")
             @DecimalMin(value = "0", message = "El nivel crítico no puede ser negativo")
             @Digits(integer = 9, fraction = 3, message = "El nivel admite hasta 9 enteros y 3 decimales")
-            BigDecimal nivelCriticoGal) {
+            BigDecimal nivelCriticoGal,
+
+            @NotNull(message = "Indica cuántos ramales tiene el tanque")
+            @Min(value = 1, message = "El tanque tiene de 1 a 12 ramales")
+            @Max(value = 12, message = "El tanque tiene de 1 a 12 ramales")
+            Short ramales) {
     }
 
     /**
@@ -71,18 +79,23 @@ public final class TanqueDtos {
             BigDecimal nivelCriticoGal,
 
             @NotNull(message = "Indica si el tanque está activo")
-            Boolean activo) {
+            Boolean activo,
+
+            /** Opcional: cantidad de ramales activos; solo sube (para bajar se retira uno libre). */
+            @Min(value = 1, message = "El tanque tiene de 1 a 12 ramales")
+            @Max(value = 12, message = "El tanque tiene de 1 a 12 ramales")
+            Short ramales) {
     }
 
     public record TanqueResponse(Integer id, Short estacionId, String estacionCodigo, String codigo, Integer productoId, String productoCodigo,
             String productoNombre, BigDecimal capacidadGal, BigDecimal nivelMinimoGal, BigDecimal nivelCriticoGal,
-            boolean activo, OffsetDateTime creadoEn, String unidad) {
+            boolean activo, OffsetDateTime creadoEn, String unidad, List<RamalResponse> ramales) {
 
-        public static TanqueResponse de(Tanque t) {
+        public static TanqueResponse de(Tanque t, List<RamalResponse> ramales) {
             var p = t.getProducto();
             return new TanqueResponse(t.getId(), t.getEstacion().getId(), t.getEstacion().getCodigo(), t.getCodigo(), p.getId(), p.getCodigo(), p.getNombre(),
                     t.getCapacidadGal(), t.getNivelMinimoGal(), t.getNivelCriticoGal(), t.estaActivo(),
-                    Fechas.enPeru(t.getCreadoEn()), p.getUnidad());
+                    Fechas.enPeru(t.getCreadoEn()), p.getUnidad(), ramales);
         }
     }
 }

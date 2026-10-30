@@ -18,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.comun.Secretos;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
@@ -60,7 +61,7 @@ class VentaPorIslaTest {
         String token = entrarConCaja("v.operador", 1);
         vender(token, mangueraIsla2).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
-                        "La manguera 1 del surtidor VP-S2 es de la isla I-02; esta terminal atiende la isla I-01"));
+                        "La manguera 1 del surtidor S1-I2 es de la isla I-02; esta terminal atiende la isla I-01"));
     }
 
     @Test
@@ -82,10 +83,9 @@ class VentaPorIslaTest {
     private int manguera(int numeroDeIsla, String surtidor) {
         int isla = jdbc.queryForObject("SELECT id FROM isla WHERE estacion_id = ? AND numero = ?", Integer.class,
                 e.estacion, numeroDeIsla);
-        int idSurtidor = jdbc.queryForObject("INSERT INTO surtidor (isla_id, codigo) VALUES (?, ?) RETURNING id",
-                Integer.class, isla, surtidor);
-        return jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) VALUES (?, ?, 1) RETURNING id",
-                Integer.class, idSurtidor, e.tanque);
+        int idSurtidor = jdbc.queryForObject("SELECT id FROM surtidor WHERE isla_id = ? AND numero = 1",
+                Integer.class, isla);
+        return Playa.manguera(jdbc, idSurtidor, e.tanque);
     }
 
     private String credencial(int numero) {

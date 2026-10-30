@@ -31,29 +31,36 @@ def eliminar_isla(request: HttpRequest, isla_id: int) -> None:
     llamar(request, "DELETE", f"/api/v1/islas/{isla_id}")
 
 
-def agregar_surtidor(request: HttpRequest, isla_id: int, codigo: str) -> dict:
-    return llamar(request, "POST", f"/api/v1/islas/{isla_id}/surtidores", json={"codigo": codigo})
+def agregar_surtidor(request: HttpRequest, isla_id: int) -> dict:
+    """El surtidor siguiente de la isla (S2-I6); código y bloque de 6 mangueras los pone la API (4.13)."""
+    return llamar(request, "POST", f"/api/v1/islas/{isla_id}/surtidores")
 
 
-def cambiar_activo_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int, activo: bool,
-                            codigo: str | None = None) -> dict:
-    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}",
-                  json=_con_correccion({"activo": activo}, codigo=codigo))
+def cambiar_activo_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int, activo: bool) -> dict:
+    return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}", json={"activo": activo})
 
 
 def eliminar_surtidor(request: HttpRequest, isla_id: int, surtidor_id: int) -> dict:
     return llamar(request, "DELETE", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}")
 
 
-def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, numero: int, tanque_id: int) -> dict:
+def agregar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, ramal_id: int) -> dict:
+    """La manguera toma el primer número libre del bloque de su surtidor (4.13)."""
     return llamar(request, "POST", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}/mangueras",
-                  json={"numero": numero, "tanqueId": tanque_id})
+                  json={"ramalId": ramal_id})
 
 
 def actualizar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int,
-                        tanque_id: int, activo: bool, numero: int | None = None) -> dict:
+                        ramal_id: int, activo: bool) -> dict:
+    """Con otro ramal_id, reasigna la manguera (se permite siempre; conserva su código)."""
     return llamar(request, "PUT", f"/api/v1/islas/{isla_id}/surtidores/{surtidor_id}/mangueras/{manguera_id}",
-                  json=_con_correccion({"tanqueId": tanque_id, "activo": activo}, numero=numero))
+                  json={"ramalId": ramal_id, "activo": activo})
+
+
+def ramales_libres(request: HttpRequest) -> list[tuple[int, str]]:
+    """Ramales libres de la estación como opciones: [(id, "P-R-4 · Premium · tanque 002"), ...]."""
+    ramales = llamar(request, "GET", "/api/v1/ramales", params={"estacionId": _estacion(request), "soloLibres": "true"})
+    return [(r["id"], f"{r['codigo']} · {r['productoNombre']} · tanque {r['tanqueCodigo']}") for r in ramales]
 
 
 def eliminar_manguera(request: HttpRequest, isla_id: int, surtidor_id: int, manguera_id: int) -> dict:
@@ -88,9 +95,11 @@ def historial_precios(request: HttpRequest, producto_id: int) -> list[dict]:
 
 
 def crear_producto(request: HttpRequest, codigo: str, nombre: str, tipo: str, unidad: str,
-                   precio: Decimal | None) -> dict:
-    return llamar(request, "POST", "/api/v1/productos", json={
-        "codigo": codigo, "nombre": nombre, "tipo": tipo, "unidad": unidad, "precio": _numero(precio)})
+                   precio: Decimal | None, letra_ramal: str | None = None) -> dict:
+    """letra_ramal solo para combustibles: la de sus códigos de ramal, P-R-1 (4.13)."""
+    return llamar(request, "POST", "/api/v1/productos", json=_con_correccion({
+        "codigo": codigo, "nombre": nombre, "tipo": tipo, "unidad": unidad, "precio": _numero(precio)},
+        letraRamal=letra_ramal))
 
 
 def actualizar_producto(request: HttpRequest, producto_id: int, nombre: str, activo: bool,
@@ -123,19 +132,23 @@ def buscar_tanque(request: HttpRequest, tanque_id: int) -> dict:
 
 
 def crear_tanque(request: HttpRequest, codigo: str, producto_id: int, capacidad: Decimal, minimo: Decimal,
-                 critico: Decimal) -> dict:
+                 critico: Decimal, ramales: int) -> dict:
     return llamar(request, "POST", "/api/v1/tanques", json={
         "estacionId": _estacion(request), "codigo": codigo, "productoId": producto_id, "capacidadGal": _numero(capacidad),
-        "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico)})
+        "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico), "ramales": ramales})
 
 
 def actualizar_tanque(request: HttpRequest, tanque_id: int, minimo: Decimal, critico: Decimal, activo: bool,
                       codigo: str | None = None, producto_id: int | None = None,
-                      capacidad: Decimal | None = None) -> dict:
-    """codigo, producto_id y capacidad solo al corregir un tanque recién registrado (4.11)."""
+                      capacidad: Decimal | None = None, ramales: int | None = None) -> dict:
+    """codigo, producto_id y capacidad solo al corregir un tanque recién registrado (4.11); ramales solo sube (4.13)."""
     return llamar(request, "PUT", f"/api/v1/tanques/{tanque_id}", json=_con_correccion({
         "nivelMinimoGal": _numero(minimo), "nivelCriticoGal": _numero(critico), "activo": activo},
-        codigo=codigo, productoId=producto_id, capacidadGal=_numero(capacidad)))
+        codigo=codigo, productoId=producto_id, capacidadGal=_numero(capacidad), ramales=ramales))
+
+
+def retirar_ramal(request: HttpRequest, tanque_id: int, ramal_id: int) -> None:
+    llamar(request, "DELETE", f"/api/v1/tanques/{tanque_id}/ramales/{ramal_id}")
 
 
 def eliminar_tanque(request: HttpRequest, tanque_id: int) -> None:

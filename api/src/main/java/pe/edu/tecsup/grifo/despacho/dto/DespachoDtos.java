@@ -21,7 +21,7 @@ public final class DespachoDtos {
             var manguera = d.getManguera();
             var surtidor = manguera.getSurtidor();
             return new DespachoResponse(d.getId(), d.getUuidDispositivo(), manguera.getId(), manguera.getNumero(),
-                    surtidor.getCodigo(), surtidor.getIsla().getCodigo(), manguera.getTanque().getProducto().getNombre(),
+                    surtidor.getCodigo(), surtidor.getIsla().getCodigo(), d.getTanque().getProducto().getNombre(),
                     d.getTrabajador().getId(), d.getTrabajador().nombreCompleto(), Fechas.enPeru(d.getFechaHora()),
                     d.getGalones(), d.getPrecioUnitario(), d.getMonto(), Fechas.enPeru(d.getSincronizadoEn()));
         }

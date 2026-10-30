@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.prueba.Escenario;
@@ -143,8 +144,8 @@ class ReporteControllerTest {
         int tanque = jdbc.queryForObject("INSERT INTO tanque (estacion_id, codigo, producto_id, capacidad_gal, "
                 + "nivel_minimo_gal, nivel_critico_gal) VALUES (?, 'V-TQ-GNV', ?, 3000, 600, 200) RETURNING id",
                 Integer.class, e.estacion, gnv);
-        int manguera = jdbc.queryForObject("INSERT INTO manguera (surtidor_id, tanque_id, numero) "
-                + "SELECT surtidor_id, ?, 2 FROM manguera WHERE id = ? RETURNING id", Integer.class, tanque, e.manguera);
+        int manguera = Playa.manguera(jdbc, jdbc.queryForObject("SELECT surtidor_id FROM manguera WHERE id = ?",
+                Integer.class, e.manguera), tanque);
         String operador = Escenario.entrar(mvc, "v.operador");
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":0}"));
