@@ -103,6 +103,11 @@ public class Usuario {
         return trabajadorId;
     }
 
+    /** La persona vinculada, o null. */
+    public Trabajador getTrabajador() {
+        return trabajador;
+    }
+
     /** El nombre que ven las pantallas: el del trabajador vinculado o, si no tiene, el usuario. */
     public String nombreVisible() {
         return trabajador != null ? trabajador.nombreCompleto() : username;

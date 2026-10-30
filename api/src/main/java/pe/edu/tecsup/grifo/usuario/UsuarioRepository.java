@@ -25,4 +25,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query("SELECT u FROM Usuario u LEFT JOIN FETCH u.trabajador "
             + "WHERE u.rol.codigo = 'OPERADOR' AND u.activo AND u.pinHash IS NOT NULL")
     List<Usuario> operadoresConPin();
+
+    /** Los operadores activos con trabajador: el personal cuyas horas se controlan (4.14). */
+    @Query("SELECT u FROM Usuario u JOIN FETCH u.trabajador t "
+            + "WHERE u.rol.codigo = 'OPERADOR' AND u.activo AND t.activo ORDER BY t.apellidos, t.nombres")
+    List<Usuario> personalConHorario();
 }
