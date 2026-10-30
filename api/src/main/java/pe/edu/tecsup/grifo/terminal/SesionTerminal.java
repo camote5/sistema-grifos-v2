@@ -25,6 +25,8 @@ public class SesionTerminal {
     public static final String REEMPLAZADA = "REEMPLAZADA";
     public static final String CERRADA_ADMIN = "CERRADA_ADMIN";
     public static final String RECHAZADA = "RECHAZADA";
+    /** El token venció sin cerrar la sesión; se cierra al volver a entrar (V16). */
+    public static final String VENCIDA = "VENCIDA";
 
     // Estado del ingreso.
     public static final String PENDIENTE = "PENDIENTE";
@@ -61,6 +63,10 @@ public class SesionTerminal {
 
     @Column(name = "motivo_rechazo", length = 200)
     private String motivoRechazo;
+
+    /** La jornada a la que pertenece (V16); null si la cuenta no controla horas. */
+    @Column(name = "asistencia_id")
+    private Integer jornadaId;
 
     protected SesionTerminal() {
     }
@@ -138,5 +144,13 @@ public class SesionTerminal {
 
     public String getMotivoRechazo() {
         return motivoRechazo;
+    }
+
+    public Integer getJornadaId() {
+        return jornadaId;
+    }
+
+    public void asignarJornada(Integer jornadaId) {
+        this.jornadaId = jornadaId;
     }
 }
