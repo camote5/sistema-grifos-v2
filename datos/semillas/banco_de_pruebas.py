@@ -47,7 +47,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -75,6 +76,12 @@ CLIENTES = [  # RUC ficticio con dígito verificador válido, razón social, lí
     ("20607654329", "Agrícola del Sur de Prueba E.I.R.L.", Decimal("2500.00")),
 ]
 TERMINAL = 12  # número de la terminal de pruebas; su isla es la I-06
+LIMA = ZoneInfo("America/Lima")
+
+
+def hoy_en_lima() -> date:
+    """La fecha de la estación, aunque el equipo que corre el cargador esté en otra zona horaria."""
+    return datetime.now(LIMA).date()
 
 
 class ErrorApi(Exception):
@@ -274,7 +281,7 @@ class Banco:
     def programar(self, operadores: list[dict]) -> None:
         """Turnos rotando, con un descanso por semana, desde hoy hasta el domingo de la semana siguiente."""
         trabajadores = {u["id"]: u.get("trabajadorId") for u in self.get("/api/v1/usuarios")}
-        hoy = date.today()
+        hoy = hoy_en_lima()
         fin = hoy - timedelta(days=hoy.weekday()) + timedelta(days=13)
         asignados = 0
         for i, operador in enumerate(operadores):
@@ -294,7 +301,7 @@ class Banco:
 
     def liberar(self, operador: dict) -> None:
         """«Sacar al operador»: cierra las sesiones abiertas de su cuenta (hoy o ayer)."""
-        for dia in (date.today(), date.today() - timedelta(days=1)):
+        for dia in (hoy_en_lima(), hoy_en_lima() - timedelta(days=1)):
             for sesion in self.get(f"/api/v1/terminales/sesiones?fecha={dia.isoformat()}&usuarioId={operador['id']}"):
                 if sesion.get("fin") is None:
                     self.post(f"/api/v1/terminales/sesiones/{sesion['id']}/cerrar")

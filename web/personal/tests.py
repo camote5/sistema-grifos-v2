@@ -236,3 +236,39 @@ class HorasDelPersonalTests(SimpleTestCase):
             for ruta in ("/personal/programacion/", "/personal/trabajadores/4/ficha/", "/personal/anomalias/",
                          "/personal/resumen.csv"):
                 self.assertEqual(self.client.get(ruta).status_code, 403, ruta)
+
+
+class CorreccionesDelPanelTests(SimpleTestCase):
+
+    def setUp(self):
+        con_sesion(self.client, "ADMIN")
+
+    def test_un_periodo_invalido_muestra_el_error_sin_caerse(self):
+        problema = {"status": 422, "detail": "La fecha final no puede ser anterior a la inicial"}
+        api = api_de_personal({("GET", "/api/v1/personal/resumen"): respuesta_api(422, problema),
+                               ("GET", "/api/v1/personal/anomalias"): respuesta_api(422, problema),
+                               ("GET", "/api/v1/personal/4/jornadas"): respuesta_api(422, problema),
+                               ("GET", "/api/v1/trabajadores/4"): respuesta_api(200, TRABAJADOR),
+                               ("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA)})
+        with patch(API, api):
+            for ruta in ("/personal/", "/personal/anomalias/", "/personal/trabajadores/4/ficha/"):
+                respuesta = self.client.get(ruta + "?desde=2026-10-15&hasta=2026-10-01")
+                self.assertContains(respuesta, "La fecha final no puede ser anterior a la inicial", msg_prefix=ruta)
+
+    def test_los_turnos_de_la_cuadricula_vienen_de_la_api(self):
+        turnos = [{"id": 1, "nombre": "Mañana", "horaInicio": "06:00:00", "horaFin": "14:00:00"},
+                  {"id": 7, "nombre": "Refuerzo", "horaInicio": "10:00:00", "horaFin": "18:00:00"}]
+        api = ApiSimulada({("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA),
+                           ("GET", "/api/v1/programacion/turnos"): respuesta_api(200, turnos)})
+        with patch(API, api):
+            respuesta = self.client.get("/personal/programacion/?semana=2026-11-02")
+        self.assertContains(respuesta, '<option value="7">Refuerzo 10:00–18:00</option>')
+
+    def test_un_dia_pasado_se_cambia_con_el_motivo(self):
+        api = ApiSimulada({("GET", "/api/v1/programacion"): respuesta_api(200, SEMANA),
+                           ("PUT", "/api/v1/programacion"): respuesta_api(200)})
+        with patch(API, api):
+            self.client.post("/personal/programacion/", {"semana": "2026-11-02", "c_4_2026-11-02": "",
+                                                         "motivo": "Descanso médico"})
+        self.assertEqual(api.enviado("PUT", "/api/v1/programacion"),
+                         {"trabajadorId": 4, "fecha": "2026-11-02", "turnoId": None, "motivo": "Descanso médico"})

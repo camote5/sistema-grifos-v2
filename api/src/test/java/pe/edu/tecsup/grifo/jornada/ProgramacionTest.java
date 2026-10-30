@@ -120,6 +120,28 @@ class ProgramacionTest {
                 .contains("Descanso médico con certificado");
     }
 
+    /** El dueño no ve los cambios de la programación del personal en el historial de cambios (4.14). */
+    @Test
+    void elDuenoNoVeLaProgramacionEnElHistorial() throws Exception {
+        LocalDate ayer = LocalDate.now(Fechas.ZONA).minusDays(1);
+        mvc.perform(put("/api/v1/programacion").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"trabajadorId\":" + trabajador + ",\"fecha\":\"" + ayer + "\",\"turnoId\":1,"
+                                + "\"motivo\":\"Cubrió un turno no programado\"}"))
+                .andExpect(status().isOk());
+        String dueno = Escenario.entrar(mvc, "v.dueno");
+        mvc.perform(get("/api/v1/historial-configuracion").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.entidad == 'PROGRAMA')]").isEmpty());
+        mvc.perform(get("/api/v1/historial-configuracion").param("entidad", "PROGRAMA")
+                .header("Authorization", "Bearer " + dueno)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/historial-configuracion").param("entidad", "PROGRAMA")
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.entidad == 'PROGRAMA')].descripcion")
+                        .value(Matchers.contains(Matchers.containsString("Cubrió un turno no programado"))));
+    }
+
     @Test
     void losTurnosDeLaCuadriculaLosDaLaApi() throws Exception {
         mvc.perform(get("/api/v1/programacion/turnos").header("Authorization", "Bearer " + admin))

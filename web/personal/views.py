@@ -18,7 +18,7 @@ from acceso.cliente_api import ErrorApi
 from acceso.decoradores import requiere_rol
 
 from . import cliente_api
-from .forms import TURNOS, ClaveForm, CorreccionForm, PinForm, TrabajadorForm, UsuarioForm
+from .forms import ClaveForm, CorreccionForm, PinForm, TrabajadorForm, UsuarioForm
 
 
 def _pasar_errores(formulario, error: ErrorApi) -> None:
@@ -58,6 +58,15 @@ def _periodos_rapidos() -> list[dict]:
             {"nombre": "Mes", "desde": hoy.replace(day=1), "hasta": fin_de_mes}]
 
 
+def _o_aviso(request: HttpRequest, consulta, vacio):
+    """Un período que la API rechaza (fechas al revés o demasiado largo) se avisa sin caer la página."""
+    try:
+        return consulta()
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        return vacio
+
+
 def _estado_de_hoy(fila: dict | None) -> str | None:
     if not fila:
         return None
@@ -76,9 +85,9 @@ def lista(request: HttpRequest) -> HttpResponse:
     usuarios = cliente_api.usuarios(request) if es_admin else []
     if es_admin:
         desde, hasta = _periodo(request)
-        resumen = {f["trabajadorId"]: f for f in cliente_api.resumen(request, desde, hasta)}
+        resumen = {f["trabajadorId"]: f for f in _o_aviso(request, lambda: cliente_api.resumen(request, desde, hasta), [])}
         hoy = localdate().isoformat()
-        de_hoy = {f["trabajadorId"]: f for f in cliente_api.resumen(request, hoy, hoy)}
+        de_hoy = {f["trabajadorId"]: f for f in _o_aviso(request, lambda: cliente_api.resumen(request, hoy, hoy), [])}
         administrativos = {u["trabajadorId"] for u in usuarios if u.get("rol") == "ADMIN" and u.get("trabajadorId")}
         for t in trabajadores:
             t["horas"] = resumen.get(t["id"])
@@ -93,8 +102,9 @@ def ficha(request: HttpRequest, id_: int) -> HttpResponse:
     """Datos, horario de los próximos 7 días, jornadas y resumen del período de un trabajador."""
     desde, hasta = _periodo(request)
     persona = cliente_api.trabajador(request, id_)
-    resumen = next((f for f in cliente_api.resumen(request, desde, hasta) if f["trabajadorId"] == id_), None)
-    jornadas = cliente_api.jornadas(request, id_, desde, hasta)
+    resumen = next((f for f in _o_aviso(request, lambda: cliente_api.resumen(request, desde, hasta), [])
+                    if f["trabajadorId"] == id_), None)
+    jornadas = _o_aviso(request, lambda: cliente_api.jornadas(request, id_, desde, hasta), [])
     hoy = localdate()
     proximos = next((f["dias"] for f in cliente_api.programacion(request, hoy.isoformat(),
                                                                  (hoy + timedelta(days=6)).isoformat())
@@ -154,7 +164,8 @@ def programacion(request: HttpRequest) -> HttpResponse:
                 if elegido == dia["turnoId"]:
                     continue
                 try:
-                    cliente_api.programar(request, fila["trabajadorId"], dia["fecha"], elegido)
+                    cliente_api.programar(request, fila["trabajadorId"], dia["fecha"], elegido,
+                                          request.POST.get("motivo", "").strip() or None)
                     cambios += 1
                 except ErrorApi as error:
                     errores += 1
@@ -166,7 +177,9 @@ def programacion(request: HttpRequest) -> HttpResponse:
         return redirect(f"{reverse('personal:programacion')}?semana={lunes.isoformat()}")
     return render(request, "personal/programacion.html", {
         "filas": filas, "lunes": lunes, "domingo": domingo, "anterior": lunes - timedelta(days=7),
-        "siguiente": lunes + timedelta(days=7), "turnos": TURNOS,
+        "siguiente": lunes + timedelta(days=7),
+        "turnos": [(t["id"], f"{t['nombre']} {t['horaInicio'][:5]}–{t['horaFin'][:5]}")
+                   for t in _o_aviso(request, lambda: cliente_api.turnos(request), [])],
         "fechas": [lunes + timedelta(days=i) for i in range(7)], "seccion": "programacion"})
 
 
@@ -187,7 +200,8 @@ def copiar_semana(request: HttpRequest) -> HttpResponse:
 def anomalias(request: HttpRequest) -> HttpResponse:
     desde, hasta = _periodo(request)
     return render(request, "personal/anomalias.html", {
-        "anomalias": cliente_api.anomalias(request, desde, hasta), "desde": desde, "hasta": hasta,
+        "anomalias": _o_aviso(request, lambda: cliente_api.anomalias(request, desde, hasta), []),
+        "desde": desde, "hasta": hasta,
         "periodos": _periodos_rapidos(), "seccion": "personal"})
 
 
@@ -203,7 +217,7 @@ def resumen_csv(request: HttpRequest) -> HttpResponse:
     escritor.writerow(["Trabajador", "DNI", "Usuario", "Días programados", "Días trabajados", "Días faltados",
                        "Min. programados", "Min. trabajados", "Min. extra", "Min. en falta", "Min. de tardanza",
                        "Tardanzas", "Promedio min/día", "Calificación"])
-    for f in cliente_api.resumen(request, desde, hasta):
+    for f in _o_aviso(request, lambda: cliente_api.resumen(request, desde, hasta), []):
         escritor.writerow([f["nombre"], f["dni"], f["usuario"], f["diasProgramados"], f["diasTrabajados"],
                            f["diasFaltados"], f["minutosProgramados"], f["minutosTrabajados"], f["minutosExtra"],
                            f["minutosFalta"], f["minutosTardanza"], f["tardanzas"], f["promedioMinutosPorDia"],

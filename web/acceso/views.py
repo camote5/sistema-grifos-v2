@@ -12,6 +12,8 @@ activar el equipo, o el operador sin PIN).
 El ingreso del operador espera la aprobación del administrador: la terminal muestra una pantalla
 de espera y, con el aviso en vivo de la API, entra sola o vuelve al inicio con el motivo del rechazo.
 """
+import time
+
 from django.conf import settings
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -112,8 +114,9 @@ def _guardar_sesion(request: HttpRequest, respuesta: dict) -> None:
     request.session["pendiente"] = (respuesta.get("terminal") or {}).get("estado") == "PENDIENTE"
     if usuario["rol"] in {"ADMIN", "DUENO"}:
         _cargar_estaciones(request)
-    # La sesión del panel vence junto con el token de la API (8 horas).
+    # La sesión del panel vence junto con el token de la API (8 horas); la terminal lo renueva antes.
     request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
+    request.session["token_vence"] = time.time() + int(respuesta["expiraEnSegundos"])
 
 
 def _tras_ingresar(request: HttpRequest) -> HttpResponse:
@@ -283,8 +286,15 @@ def cerrar_sesion(request: HttpRequest) -> HttpResponse:
     if request.session.get("token"):
         try:
             cliente_api.cerrar_sesion(request)
-        except (ErrorApi, ApiNoDisponible):
-            pass  # igual se cierra la sesión del panel; el token vence solo
+        except ApiNoDisponible:
+            if request.session.get("terminal"):
+                # Una cuenta tiene una sola sesión vigente (4.14): si la API no se enteró, la cuenta
+                # quedaría bloqueada hasta 8 h. El operador sigue dentro y vuelve a intentarlo.
+                messages.error(request, "Sin conexión con el servidor: tu sesión sigue abierta en la terminal. "
+                                        "Vuelve a intentar salir en un momento.")
+                return redirect("playa:terminal")
+        except ErrorApi:
+            pass  # el token ya no valía: la sesión de la API ya está cerrada
     request.session.flush()
     messages.success(request, "Cerraste sesión.")
     return redirect("acceso:iniciar_sesion")

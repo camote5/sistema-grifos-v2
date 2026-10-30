@@ -64,9 +64,16 @@ def programacion(request, desde: str, hasta: str) -> list:
     return llamar(request, "GET", "/api/v1/programacion", params={"desde": desde, "hasta": hasta})
 
 
-def programar(request, trabajador_id: int, fecha: str, turno_id: int | None) -> None:
-    llamar(request, "PUT", "/api/v1/programacion", json={"trabajadorId": trabajador_id, "fecha": fecha,
-                                                         "turnoId": turno_id})
+def programar(request, trabajador_id: int, fecha: str, turno_id: int | None, motivo: str | None = None) -> None:
+    """Un día pasado se cambia solo con motivo (queda en el historial)."""
+    cuerpo = {"trabajadorId": trabajador_id, "fecha": fecha, "turnoId": turno_id}
+    if motivo:
+        cuerpo["motivo"] = motivo
+    llamar(request, "PUT", "/api/v1/programacion", json=cuerpo)
+
+
+def turnos(request) -> list:
+    return llamar(request, "GET", "/api/v1/programacion/turnos")
 
 
 def copiar_semana(request, lunes: str) -> list:

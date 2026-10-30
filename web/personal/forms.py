@@ -1,8 +1,5 @@
 from django import forms
 
-# Los turnos de V1 (fijos): el panel solo los muestra.
-TURNOS = [(1, "Mañana 06–14"), (2, "Tarde 14–22"), (3, "Noche 22–06")]
-
 ROLES = [("OPERADOR", "Operador de playa"), ("ADMIN", "Administrador"), ("DUENO", "Dueño"),
          ("REPORTES", "Servicio de reportes (IA)")]
 

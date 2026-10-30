@@ -18,8 +18,15 @@
     return (n < 10 ? "0" : "") + n;
   }
 
+  var paraExtra = parseInt(caja.dataset.segundosParaExtra, 10);
+  var turno = document.getElementById("jornada-turno");
+
   function pintar() {
     var s = segundos();
+    if (turno && paraExtra && Math.floor((Date.now() - inicio) / 1000) >= paraExtra) {
+      turno.textContent = " · extra desde las " + caja.dataset.fin;
+      paraExtra = 0;
+    }
     contador.textContent = dos(Math.floor(s / 3600)) + ":" + dos(Math.floor(s / 60) % 60) + ":" + dos(s % 60);
   }
 

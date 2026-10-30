@@ -47,11 +47,6 @@ ALTER TABLE sesion_terminal DROP CONSTRAINT sesion_terminal_motivo_fin_check;
 ALTER TABLE sesion_terminal ADD CONSTRAINT sesion_terminal_motivo_fin_check
     CHECK (motivo_fin IN ('SALIDA', 'REEMPLAZADA', 'CERRADA_ADMIN', 'RECHAZADA', 'VENCIDA'));
 
--- Cambiar la programación de un día pasado (una falta justificada) queda en el historial de cambios.
-ALTER TABLE historial_configuracion DROP CONSTRAINT historial_configuracion_entidad_check;
-ALTER TABLE historial_configuracion ADD CONSTRAINT historial_configuracion_entidad_check
-    CHECK (entidad IN ('ISLA', 'SURTIDOR', 'MANGUERA', 'TANQUE', 'PRODUCTO', 'PROGRAMA'));
-
 -- Ingresos rechazados porque la cuenta ya tenía una sesión vigente (anomalía).
 CREATE TABLE ingreso_rechazado (
     id          serial PRIMARY KEY,

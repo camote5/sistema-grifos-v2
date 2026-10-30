@@ -4,6 +4,8 @@ entrega su caja. La pantalla se arma en el navegador (estaticos/js/terminal.js) 
 la API, que pide a estas vistas: el navegador nunca habla directo con la API ni ve el token.
 """
 import json
+import time
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 import segno
@@ -13,12 +15,15 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
+from acceso import cliente_api as acceso_api
 from acceso.cliente_api import ApiNoDisponible, ErrorApi
 from acceso.decoradores import requiere_rol
 
 from . import cliente_api
 
 QUIENES_VENDEN = ("OPERADOR", "ADMIN")
+# El token se renueva cuando le quedan menos de 15 minutos: un turno largo no obliga a volver a entrar.
+MARGEN_DE_RENOVACION = 15 * 60
 
 
 def _json(datos, estado: int = 200) -> JsonResponse:
@@ -44,7 +49,18 @@ def _jornada(request: HttpRequest) -> dict | None:
         jornada = cliente_api.jornada(request)
     except (ErrorApi, ApiNoDisponible):
         return None
-    return jornada if isinstance(jornada, dict) and jornada.get("estado") == "ABIERTA" else None
+    if not isinstance(jornada, dict) or jornada.get("estado") != "ABIERTA":
+        return None
+    # Cuándo empieza el extra: la barra lo dice y el contador cambia el texto al llegar (4.14).
+    if jornada.get("programada") and jornada.get("programadoFin") and jornada.get("ahora"):
+        restan = (datetime.fromisoformat(jornada["programadoFin"])
+                  - datetime.fromisoformat(jornada["ahora"])).total_seconds()
+        jornada["fin_hhmm"] = jornada["programadoFin"][11:16]
+        if restan <= 0:
+            jornada["extra_desde"] = jornada["fin_hhmm"]
+        else:
+            jornada["segundos_para_extra"] = int(restan)
+    return jornada
 
 
 def _duracion(minutos: int) -> str:
@@ -62,10 +78,25 @@ def terminal(request: HttpRequest) -> HttpResponse:
     return render(request, "playa/terminal.html", {"estado": estado, "panel": estado["panel"], "jornada": jornada})
 
 
+def _renovar_si_vence(request: HttpRequest) -> None:
+    """Mientras la terminal está abierta, pide un token nuevo antes de que venza el actual (4.14)."""
+    vence = request.session.get("token_vence")
+    if not vence or vence - time.time() > MARGEN_DE_RENOVACION:
+        return
+    try:
+        respuesta = acceso_api.renovar(request)
+    except (ErrorApi, ApiNoDisponible):
+        return  # se reintenta en el siguiente refresco
+    request.session["token"] = respuesta["token"]
+    request.session["token_vence"] = time.time() + int(respuesta["expiraEnSegundos"])
+    request.session.set_expiry(int(respuesta["expiraEnSegundos"]))
+
+
 @require_GET
 @requiere_rol(*QUIENES_VENDEN)
 def estado(request: HttpRequest) -> JsonResponse:
-    """Lo que la terminal refresca cada 10 segundos."""
+    """Lo que la terminal refresca cada 10 segundos; de paso renueva el token si está por vencer."""
+    _renovar_si_vence(request)
     try:
         return _json(_estado(request))
     except (ErrorApi, ApiNoDisponible) as error:

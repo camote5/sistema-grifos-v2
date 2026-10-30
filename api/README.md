@@ -93,7 +93,7 @@ Sin token, o con un token alterado o vencido, la respuesta es **401**; con un ro
 | `POST /api/v1/terminales/sesiones/{id}/aprobar`, `…/rechazar` | ADMIN | v2, 4.2 |
 | `GET /api/v1/jornadas/actual` (contador de la terminal) · `POST /api/v1/jornadas/actual/cierre` («Cerrar turno») | OPERADOR (la suya) | v2, 4.14 |
 | `PUT /api/v1/jornadas/{id}` `{entrada, salida, motivo}` (corrección con motivo) | ADMIN | v2, 4.14 |
-| `GET /api/v1/programacion?desde&hasta` · `PUT /api/v1/programacion` `{trabajadorId, fecha, turnoId}` · `POST /api/v1/programacion/copiar-semana` `{desde}` | ADMIN | v2, 4.14 |
+| `GET /api/v1/programacion?desde&hasta` · `GET /api/v1/programacion/turnos` · `PUT /api/v1/programacion` `{trabajadorId, fecha, turnoId, motivo}` (motivo obligatorio en un día pasado) · `POST /api/v1/programacion/copiar-semana` `{desde}` | ADMIN | v2, 4.14 |
 | `GET /api/v1/personal/resumen?desde&hasta` · `GET /api/v1/personal/{trabajadorId}/jornadas` · `GET /api/v1/personal/anomalias` | ADMIN | v2, 4.14 |
 | `GET /api/v1/auth/yo` | Con sesión | GRIFO-18 |
 | `POST /api/v1/auth/registro` | ADMIN | GRIFO-18 |

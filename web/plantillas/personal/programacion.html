@@ -24,6 +24,9 @@
           {% for id, nombre in turnos %}<option value="{{ id }}"{% if d.turnoId == id %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
         </select>{% endif %}</td>{% endfor %}</tr>
     {% empty %}<tr><td colspan="8" class="suave">No hay operadores activos con trabajador.</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="acciones" style="margin-top:1rem"><button class="boton" type="submit">Guardar programación</button></div>
+  <div class="acciones" style="margin-top:1rem;align-items:flex-end">
+    <label style="flex:1">Motivo (solo para cambiar días pasados, por ejemplo un descanso médico)
+      <input name="motivo" maxlength="200" placeholder="Descanso médico con certificado"></label>
+    <button class="boton" type="submit">Guardar programación</button></div>
 </form>
 {% endblock %}

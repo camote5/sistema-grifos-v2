@@ -11,8 +11,8 @@
   <span class="pastilla verde" id="estado-api"><span class="punto"></span> Conectado</span>
   <span class="reloj" id="reloj">--:--:--</span>
   {% if jornada %}
-  <div class="jornada" id="jornada" data-segundos="{{ jornada.segundosTrabajados }}">
-    <span class="suave">Entrada {{ jornada.entrada|slice:"11:16" }}{% if jornada.programada %} · turno hasta {{ jornada.programadoFin|slice:"11:16" }}{% else %} · sin turno programado: todo es extra{% endif %}{% if jornada.minutosTardanza %} · {{ jornada.minutosTardanza }} min de tardanza{% endif %}</span>
+  <div class="jornada" id="jornada" data-segundos="{{ jornada.segundosTrabajados }}"{% if jornada.segundos_para_extra %} data-segundos-para-extra="{{ jornada.segundos_para_extra }}" data-fin="{{ jornada.fin_hhmm }}"{% endif %}>
+    <span class="suave">Entrada {{ jornada.entrada|slice:"11:16" }}<span id="jornada-turno">{% if jornada.extra_desde %} · extra desde las {{ jornada.extra_desde }}{% elif jornada.programada %} · turno hasta {{ jornada.fin_hhmm }}{% else %} · sin turno programado: todo es extra{% endif %}</span>{% if jornada.minutosTardanza %} · {{ jornada.minutosTardanza }} min de tardanza{% endif %}</span>
     <strong class="cifra" id="jornada-contador" title="Horas trabajadas en esta jornada">--:--:--</strong>
   </div>
   <form class="en-linea" method="post" action="{% url 'playa:cerrar_turno' %}" id="cerrar-turno">

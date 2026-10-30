@@ -111,7 +111,7 @@ public class ProgramacionService {
             String despues = nuevo == null ? "Descanso" : nuevo.getNombre();
             Map<String, Object> de = new LinkedHashMap<>(Map.of("fecha", cambio.fecha().toString(), "turno", antes));
             Map<String, Object> a = new LinkedHashMap<>(Map.of("fecha", cambio.fecha().toString(), "turno", despues));
-            historial.registrar(administrador.usuarioId(), "PROGRAMA", cambio.trabajadorId(),
+            historial.registrar(administrador.usuarioId(), HistorialConfiguracion.PROGRAMA, cambio.trabajadorId(),
                     HistorialConfiguracion.MODIFICAR, "Programación de " + persona.nombreVisible() + " del "
                             + cambio.fecha() + ": " + antes + " → " + despues + ". Motivo: " + motivo, de, a);
         }

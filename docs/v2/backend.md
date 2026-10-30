@@ -330,47 +330,62 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
 - **Programación** (`programacion_turno`, única por trabajador y fecha): el administrador asigna a cada
   trabajador Mañana (06–14), Tarde (14–22), Noche (22–06) o descanso, día por día
   (`PUT /programacion {trabajadorId, fecha, turnoId|null}`), y copia una semana a la siguiente
-  (`POST /programacion/copiar-semana {desde}`, un lunes). No se cambia un día pasado ni uno con
-  jornada. El personal con horario son las cuentas OPERADOR activas con trabajador activo. La fecha
+  (`POST /programacion/copiar-semana {desde}`, un lunes). No se cambia un día con jornada. Un día
+  pasado sin jornada (por ejemplo una falta justificada) se cambia solo con `motivo`, y queda en el
+  historial de cambios como entidad `PROGRAMA` (V17; solo el administrador lo ve, con `entidad=PROGRAMA`).
+  Los turnos de la cuadrícula los da `GET /programacion/turnos`. El personal con horario son las cuentas OPERADOR activas con trabajador activo. La fecha
   de un turno Noche es la del día en que empieza.
 - **Jornada** (tabla `asistencia`): un turno trabajado. Se guarda por trabajador (la persona).
   1. *Abrir*: al iniciar sesión un OPERADOR con trabajador (PIN o contraseña, aunque el ingreso quede
      pendiente) se abre su jornada si no tiene una abierta. Toma el turno programado de ayer o de
      hoy cuya ventana contiene la hora (desde 2 h antes del inicio hasta el fin) y que aún no tiene
-     jornada; si no hay, es **no programada** con el turno de la hora: todo lo trabajado es extra.
+     jornada; si caben dos, el de inicio más cercano a la entrada. Si no hay, es **no programada** con
+     el turno de la hora: todo lo trabajado es extra.
      Si ya tiene una abierta (volvió a entrar o cambió de terminal), la sesión se le suma
      (`sesion_terminal.asistencia_id`). Un ADMIN en una terminal no abre jornada.
   2. *Cerrar*: «Cerrar turno» en la terminal (`POST /jornadas/actual/cierre`) cierra la sesión
      (`SALIDA`) y la jornada (`cierre = TRABAJADOR`). «Salir» no cierra la jornada. Para volver a
      trabajar se abre una jornada nueva.
   3. *Minutos* (`CalculoDeJornada`, exactos y truncados): **trabajado** = suma de las sesiones (una
-     abierta cuenta hasta ahora o hasta que vence su token); **extra** = lo trabajado fuera del turno
+     abierta cuenta hasta ahora o hasta que vence su token; un ingreso que terminó sin que el
+     administrador lo aprobara no cuenta); **extra** = lo trabajado fuera del turno
      programado; **tardanza** = si la primera entrada llega más de 15 min tarde, todos los minutos
      desde el inicio (20 tarde = 20 de tardanza); **falta** = minutos programados no trabajados, sin
      contar los que caen dentro de la tolerancia. Se guardan al cerrar y al corregir; las jornadas
-     abiertas se calculan hasta ahora al consultarlas (la actual, el resumen, la ficha y el asistente).
+     abiertas se calculan hasta ahora al consultarlas (la actual, el resumen, la ficha y el asistente),
+     y en ellas la falta solo cuenta el turno hasta ahora: lo que aún no llega no se faltó.
   4. *Ingreso rechazado* por el administrador (4.2): esa sesión sale de la jornada; si no tenía otra,
      la jornada se descarta.
   5. *Turno olvidado*: cada minuto (`CierreAutomaticoDeJornadas`, `grifo.jornadas.cierre.activo`) se
-     cierra sola (`SIN_CIERRE`) la jornada sin sesiones vigentes 2 h después del fin programado (o de
-     su última sesión, si no era programada); la salida es el fin de la última sesión y las abiertas
-     se cierran `VENCIDA`.
+     cierra sola (`SIN_CIERRE`) la jornada sin sesiones vigentes 2 h después del fin programado (si no
+     era programada, del fin del turno de su hora o de su última sesión, lo que sea más tarde); la
+     salida es el fin de la última sesión y las abiertas se cierran `VENCIDA`. Cada jornada va en su
+     propia transacción, en el mismo orden de bloqueo que un ingreso (cuenta, sesión, jornada); si la
+     cuenta está entrando en ese momento, se salta (`SKIP LOCKED`) y ese ingreso la revisa. Dos
+     ingresos a la vez de la misma cuenta se atienden uno tras otro: entra uno y el otro recibe el 403.
   6. *Corrección* (`PUT /jornadas/{id} {entrada, salida, motivo}`, ADMIN): el motivo es obligatorio;
      quedan `cerrada_por`, `motivo_correccion` y `cierre = ADMINISTRADOR`. Las sesiones se recortan a
      ese rango y la primera y la última se estiran hasta él; los minutos se recalculan. No se corrige
      una jornada con una sesión vigente ni con una salida futura.
 - **Terminal**: `GET /jornadas/actual` (OPERADOR; 404 si no tiene jornada) devuelve la jornada con
-  `segundosTrabajados` y la hora del servidor; la barra muestra la entrada, el turno, la tardanza y un
-  contador que corre cada segundo, y el botón «Cerrar turno» con confirmación.
+  `segundosTrabajados` y la hora del servidor; la barra muestra la entrada, el turno («turno hasta las
+  14:00» y, pasado el fin, «extra desde las 14:00»), la tardanza y un contador que corre cada segundo,
+  y el botón «Cerrar turno» con confirmación. Mientras la terminal está abierta, su refresco renueva el
+  token cuando le quedan menos de 15 minutos (`/auth/renovar`): un turno largo no obliga a volver a
+  entrar. Si al «Salir» no hay conexión con la API, el operador sigue dentro y se le pide reintentar
+  (si no, su cuenta quedaría ocupada hasta que venza).
 - **Resumen por período** (`GET /personal/resumen?desde&hasta`, por defecto la quincena actual: 1–15
   o 16–fin de mes; hasta 93 días): por trabajador, días programados, trabajados y faltados; minutos
-  programados (de los turnos ya terminados), trabajados, extra, en falta (un día faltado suma todos
+  programados (de los turnos terminados y, del que está en curso, hasta ahora), trabajados, extra, en falta (un día faltado suma todos
   sus minutos), de tardanza; tardanzas; promedio por día trabajado, y **calificación**: `DESTACADO`
   (0 faltas, 0 tardanzas y trabajado ≥ programado), `CON_OBSERVACIONES` (hasta 1 falta y hasta 2
   tardanzas), `EN_RIESGO` (más). Un día programado sin jornada es falta solo cuando ya terminó su
-  turno. `GET /personal/{trabajadorId}/jornadas?desde&hasta` lista sus jornadas.
+  turno y si ninguna jornada le corresponde: la de ese turno, o una no programada que se cruza con su
+  horario (otra jornada del mismo día fuera del turno no la oculta).
+  `GET /personal/{trabajadorId}/jornadas?desde&hasta` lista sus jornadas.
 - **Anomalías** (`GET /personal/anomalias?desde&hasta`): `SIN_CIERRE`, `JORNADA_LARGA` (más de 16 h),
-  `DESCANSO_CORTO` (menos de 8 h desde la jornada anterior), `NO_PROGRAMADA` y `SESION_DOBLE`
+  `DESCANSO_CORTO` (menos de 8 h desde la jornada anterior, aunque sea del día previo al período),
+  `NO_PROGRAMADA` y `SESION_DOBLE`
   (de `ingreso_rechazado`, que se escribe en una transacción propia tras el rechazo).
 - **Panel** (solo ADMIN): Personal con el estado de hoy y la calificación de la quincena (los
   administrativos aparecen sin control de horas), ficha de cada trabajador (datos, horario de 7 días,
@@ -381,8 +396,8 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
   para ADMIN: `horario` (programación), `asistencia` (el resumen por período, también por persona) y
   `anomalias`. Período `quincena` además de hoy, ayer, semana y mes. El esquema de elección depende
   del rol: el dueño no puede elegir estas consultas y la API igual le responde 403. Las duraciones se
-  verifican enteras («1 h 35 min» debe estar tal cual en los datos); si una cifra no cuadra, responde
-  la plantilla. Nunca responde de otra persona: si el nombre no coincide con nadie lo dice, y con
+  verifican enteras, también escritas en palabras («1 hora y 35 minutos» debe ser una duración de los
+  datos); si una cifra no cuadra, responde la plantilla. Nunca responde de otra persona: si el nombre no coincide con nadie lo dice, y con
   cifras de varias personas responde la plantilla sin redactar. Solo consulta: no programa, no
   corrige ni cierra nada.
 
@@ -416,7 +431,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
-| Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
+| Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
