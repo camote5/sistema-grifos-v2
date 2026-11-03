@@ -74,7 +74,13 @@ public class EmisorComprobantes {
             return;
         }
         try {
-            tx.executeWithoutResult(estado -> firmarSiFalta(id));
+            // Primero se bloquea la fila: la cola (SKIP LOCKED) la salta mientras se firma, o se espera a
+            // que la cola termine y se encuentra el archivo que ya firmó. Sin esto chocan (interbloqueo,
+            // clave duplicada o el estado pisado de vuelta a PENDIENTE).
+            tx.executeWithoutResult(estado -> {
+                comprobantes.paraActualizar(id).orElseThrow();
+                firmarSiFalta(id);
+            });
         } catch (RuntimeException error) {
             LOG.warn("No se pudo firmar el comprobante {}: {}", id, error.getMessage());
         }

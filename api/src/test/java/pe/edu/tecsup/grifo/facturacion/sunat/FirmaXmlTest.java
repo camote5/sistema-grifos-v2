@@ -61,6 +61,15 @@ class FirmaXmlTest {
         assertThat(new Xml(firmado).texto("//cac:AccountingCustomerParty//cbc:RegistrationName")).isEqualTo(nombre);
     }
 
+    /** Un certificado que vence con la API encendida no firma más: SUNAT rechazaría todo (2327). */
+    @Test
+    void noFirmaConUnCertificadoQueYaVencio() {
+        java.time.Instant despues = firma.certificado().getNotAfter().toInstant().plusSeconds(60);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> firma.firmar(XmlUbl.generar(Documentos.boleta()), despues))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("venció");
+    }
+
     @Test
     void alterarElXmlRompeLaFirma() throws Exception {
         byte[] firmado = firma.firmar(XmlUbl.generar(Documentos.boleta())).xml();

@@ -73,6 +73,19 @@ final class FirmaXml {
     }
 
     Firma firmar(byte[] xml) {
+        return firmar(xml, java.time.Instant.now());
+    }
+
+    /**
+     * Se verifica la vigencia en cada firma: si el certificado vence con la API encendida, SUNAT
+     * rechazaría todo (2327). Así el comprobante queda sin firmar y en cola, con su alerta.
+     */
+    Firma firmar(byte[] xml, java.time.Instant ahora) {
+        try {
+            certificado.checkValidity(java.util.Date.from(ahora));
+        } catch (java.security.cert.CertificateException error) {
+            throw new IllegalStateException("El certificado digital venció o aún no es válido", error);
+        }
         try {
             DocumentBuilderFactory fabrica = DocumentBuilderFactory.newInstance();
             fabrica.setNamespaceAware(true);

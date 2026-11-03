@@ -203,7 +203,12 @@ al OSE (RS 044-2019 solo obliga a principales contribuyentes con ingresos ≥ 30
   (registrado previamente) → **en duda** (`en_duda_desde`): sigue ENVIADO y vigente para su venta y
   se resuelve consultando el CDR (`getStatusCdr`, `GRIFO_SUNAT_URL_CONSULTA`, solo en producción);
   sin consulta, espera sin reenviarse y aparece en las alertas.
-- Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta.
+- Las boletas y sus notas no se consultan (`getStatusCdr` solo atiende facturas y sus notas, por
+  confirmar en producción): tras una falla se reenvían con el mismo XML, que el beta acepta.
+- Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta. La
+  vigencia se revisa en cada firma: si vence con la API encendida, deja de firmar en vez de recibir
+  rechazos de SUNAT.
+- La firma al vender bloquea la fila del comprobante, así la cola no lo toma a la vez.
 - Variables: `GRIFO_SUNAT_URL` (beta por defecto), `GRIFO_SUNAT_URL_CONSULTA`, `GRIFO_SUNAT_USUARIO`
   y `GRIFO_SUNAT_CLAVE` (beta: `MODDATOS`), `GRIFO_SUNAT_CERTIFICADO` (ruta del `.p12`, fuera del
   repositorio) y `GRIFO_SUNAT_CERTIFICADO_CLAVE`. Certificado de prueba para el beta:

@@ -136,15 +136,25 @@ class ProveedorSunatTest {
     @Test
     void consultaConCdrLoTraduce() {
         sunat.consultaConCdr("0", "aceptada");
-        Respuesta r = proveedor().consultar("03", "B001", 4);
+        Respuesta r = proveedor().consultar("01", "F001", 312);
         assertThat(r.resultado()).isEqualTo(Resultado.ACEPTADO);
         assertThat(r.cdr()).isNotNull();
+    }
+
+    /** getStatusCdr solo atiende facturas y sus notas: una boleta no se consulta y se reenvía igual. */
+    @Test
+    void lasBoletasNoSeConsultan() {
+        sunat.consultaConCdr("0", "aceptada");
+        assertThat(proveedor().consultar("03", "B001", 4).resultado()).isEqualTo(Resultado.NO_DISPONIBLE);
+        assertThat(proveedor().consultar("07", "BC01", 1).resultado()).isEqualTo(Resultado.NO_DISPONIBLE);
+        assertThat(sunat.pedidos()).isEmpty();
+        assertThat(proveedor().consultar("07", "FC01", 1).resultado()).isEqualTo(Resultado.ACEPTADO);
     }
 
     @Test
     void consultaQueNoLoTieneEsNoExiste() {
         sunat.consultaSinCdr("0011", "El comprobante de pago electronico no existe");
-        assertThat(proveedor().consultar("03", "B001", 4).resultado()).isEqualTo(Resultado.NO_EXISTE);
+        assertThat(proveedor().consultar("01", "F001", 312).resultado()).isEqualTo(Resultado.NO_EXISTE);
     }
 
     @Test

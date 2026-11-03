@@ -102,7 +102,10 @@ public class ProveedorSunat implements ProveedorElectronico {
 
     @Override
     public Respuesta consultar(String tipo, String serie, int numero) {
-        if (config.urlConsulta() == null || config.urlConsulta().isBlank()) {
+        // getStatusCdr solo atiende facturas y sus notas (serie F): una boleta o su nota se reenvía (el
+        // mismo XML; el beta acepta el reenvío idéntico) en vez de quedar esperando una consulta imposible.
+        if (config.urlConsulta() == null || config.urlConsulta().isBlank() || "03".equals(tipo)
+                || serie.toUpperCase().startsWith("B")) {
             return Respuesta.noDisponible();
         }
         String ruc = rucEmisor.get();

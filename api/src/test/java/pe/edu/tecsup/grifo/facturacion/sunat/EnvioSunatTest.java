@@ -161,8 +161,8 @@ class EnvioSunatTest {
     @Test
     void enDudaSeResuelveConLaConsulta() throws Exception {
         SUNAT.responderFalla("soap-env:Client.1033", "El comprobante fue registrado previamente con otros datos");
-        SUNAT.consultaConCdr("0", "La Boleta ha sido aceptada");
-        long id = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
+        SUNAT.consultaConCdr("0", "La Factura ha sido aceptada");
+        long id = comprobanteDe(venderFactura().andExpect(status().isCreated()).andReturn());
         esperar(() -> "ACEPTADO".equals(estado(id)), Duration.ofSeconds(10));
         assertThat(jdbc.queryForObject("SELECT en_duda_desde IS NULL FROM comprobante WHERE id = ?", Boolean.class, id))
                 .isTrue();
@@ -184,10 +184,54 @@ class EnvioSunatTest {
         assertThat(SUNAT.enviosDe(nombre + ".zip")).isEqualTo(1);
     }
 
+    /**
+     * La cola corre mientras se vende y firma: nunca dos envíos del mismo comprobante, ni un estado
+     * pisado (de vuelta a PENDIENTE con intentos en 0) por la firma de la venta.
+     */
+    @Test
+    void laColaYLaFirmaAlVenderNoChocan() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean seguir = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicReference<Throwable> fallaDeLaCola = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread cola = new Thread(() -> {
+            while (seguir.get()) {
+                try {
+                    emisor.procesarCola();
+                } catch (Throwable error) {
+                    fallaDeLaCola.compareAndSet(null, error);
+                }
+            }
+        });
+        cola.start();
+        List<Long> ids = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 15; i++) {
+                ids.add(comprobanteDe(vender().andExpect(status().isCreated()).andReturn()));
+            }
+            esperar(() -> ids.stream().allMatch(id -> "ACEPTADO".equals(estado(id))), Duration.ofSeconds(20));
+        } finally {
+            seguir.set(false);
+            cola.join();
+        }
+        assertThat(fallaDeLaCola.get()).isNull();
+        for (long id : ids) {
+            String nombre = jdbc.queryForObject("SELECT nombre FROM comprobante_archivo WHERE comprobante_id = ?",
+                    String.class, id);
+            assertThat(SUNAT.enviosDe(nombre + ".zip")).as("envíos de " + nombre).isEqualTo(1);
+        }
+    }
+
     private org.springframework.test.web.servlet.ResultActions vender() throws Exception {
         return mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VentaJson.boleta().galones(e.manguera, "2").pago("EFECTIVO", "33.00").json()));
+    }
+
+    /** Solo las facturas y sus notas se consultan en SUNAT (getStatusCdr). */
+    private org.springframework.test.web.servlet.ResultActions venderFactura() throws Exception {
+        return mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VentaJson.factura("20601234565", "Transportes Andinos de Prueba S.A.C.")
+                        .galones(e.manguera, "2").pago("EFECTIVO", "33.00").json()));
     }
 
     private static long comprobanteDe(MvcResult venta) throws Exception {
