@@ -69,6 +69,8 @@ class EnvioSunatTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private EmisorComprobantes emisor;
+    @Autowired
+    private pe.edu.tecsup.grifo.facturacion.ComprobanteService comprobantes;
 
     private Escenario e;
     private String operador;
@@ -218,6 +220,21 @@ class EnvioSunatTest {
                     String.class, id);
             assertThat(SUNAT.enviosDe(nombre + ".zip")).as("envíos de " + nombre).isEqualTo(1);
         }
+    }
+
+    /** Reintentar mientras otro hilo está enviando a SUNAT daría un segundo envío en paralelo. */
+    @Test
+    void reintentarNoDuplicaUnEnvioEnCurso() throws Exception {
+        SUNAT.demorar(Duration.ofSeconds(3));
+        long id = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
+        esperar(() -> "ENVIADO".equals(estado(id)), Duration.ofSeconds(5));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> comprobantes.reintentar(id))
+                .isInstanceOf(pe.edu.tecsup.grifo.comun.ReglaDeNegocioException.class)
+                .hasMessageContaining("se está enviando");
+        esperar(() -> "ACEPTADO".equals(estado(id)), Duration.ofSeconds(10));
+        String nombre = jdbc.queryForObject("SELECT nombre FROM comprobante_archivo WHERE comprobante_id = ?",
+                String.class, id);
+        assertThat(SUNAT.enviosDe(nombre + ".zip")).isEqualTo(1);
     }
 
     private org.springframework.test.web.servlet.ResultActions vender() throws Exception {

@@ -13,10 +13,14 @@ public final class EnviosSunatDtos {
      * @param enDuda no se sabe si SUNAT los recibió; se resuelven consultando
      * @param sinFirmar en cola sin XML firmado (solo con el envío directo a SUNAT)
      * @param vencenPronto en cola o rechazados con menos de 24 horas para su plazo de envío
+     * @param vencidos en cola o rechazados cuyo plazo de envío ya pasó
+     * @param rechazadosSinResolver todos los rechazados, de cualquier fecha
+     * @param faltanDatosEmpresa sin los datos de la empresa no se puede emitir nada
      */
     public record EnviosSunatResponse(long enCola, OffsetDateTime colaDesde, long enDuda, long sinFirmar,
-            List<PorVencer> vencenPronto, List<Rechazo> rechazadosRecientes, OffsetDateTime certificadoVence,
-            boolean faltaCertificado) {
+            List<PorVencer> vencenPronto, List<PorVencer> vencidos, List<Rechazo> rechazadosRecientes,
+            long rechazadosSinResolver, OffsetDateTime certificadoVence, boolean faltaCertificado,
+            boolean faltanDatosEmpresa) {
     }
 
     public record PorVencer(Long id, String numeroCompleto, String tipoDescripcion, OffsetDateTime fechaEmision,

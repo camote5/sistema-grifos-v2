@@ -66,6 +66,20 @@ class XmlUblTest {
     }
 
     @Test
+    void ubigeoYTasaDelEmisor() throws Exception {
+        Xml x = xml(Documentos.boleta());
+        assertThat(x.texto("//cac:AccountingSupplierParty//cac:RegistrationAddress/cbc:ID")).isEqualTo("150101");
+        assertThat(x.texto("//cac:InvoiceLine/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:Percent"))
+                .isEqualTo("18.00");
+        DocumentoElectronico b = Documentos.boleta();
+        DocumentoElectronico otraTasa = new DocumentoElectronico(b.emisor(), b.tipo(), b.serie(), b.numero(),
+                b.fechaEmision(), b.cliente(), b.moneda(), b.gravada(), b.igv(), b.total(), b.lineas(), null,
+                new BigDecimal("0.10"));
+        assertThat(xml(otraTasa).texto("//cac:InvoiceLine/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:Percent"))
+                .isEqualTo("10.00");
+    }
+
+    @Test
     void nombreSinCerosALaIzquierda() {
         assertThat(XmlUbl.nombre(Documentos.boleta())).isEqualTo("20600000005-03-B001-4");
         assertThat(XmlUbl.nombre(Documentos.factura())).isEqualTo("20600000005-01-F001-312");

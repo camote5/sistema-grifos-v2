@@ -132,12 +132,20 @@ public class ProveedorSunat implements ProveedorElectronico {
     }
 
     @Override
+    public java.time.Duration tiempoMaximo() {
+        return config.tiempoConexion().plus(config.tiempoRespuesta()).multipliedBy(3);
+    }
+
+    @Override
     public boolean faltaCertificado() {
         return firma == null;
     }
 
-    /** CDR: 0 aceptado (con notas, observado); cualquier otro código, rechazado. */
+    /** CDR: 0 aceptado (con notas, observado); sin código, temporal; cualquier otro código, rechazado. */
     static Respuesta traducir(Cdr cdr, byte[] zip, String hash, String qr) {
+        if (cdr.codigo().isBlank()) {
+            return Respuesta.errorTemporal("SUNAT devolvió un CDR sin código");
+        }
         if ("0".equals(cdr.codigo())) {
             Resultado resultado = cdr.notas().isEmpty() ? Resultado.ACEPTADO : Resultado.OBSERVADO;
             String mensaje = cdr.notas().isEmpty() ? cdr.descripcion() : String.join("; ", cdr.notas());

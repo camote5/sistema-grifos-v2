@@ -52,6 +52,17 @@ class ComprobanteEnDudaTest {
     }
 
     @Test
+    void rechazadoGuardaLosEnlaces() {
+        Comprobante c = boleta();
+        c.reclamar(T0, Duration.ofSeconds(30));
+        c.registrar(new Respuesta(Resultado.RECHAZADO, "2335", "alterado", null, null, null, "/xml", "/cdr", null),
+                T0.plusMinutes(1));
+        assertThat(c.getEstado()).isEqualTo(Comprobante.RECHAZADO);
+        assertThat(c.getEnlaceXml()).isEqualTo("/xml");
+        assertThat(c.getEnlaceCdr()).isEqualTo("/cdr");
+    }
+
+    @Test
     void firmadoGuardaHashYQrSinCambiarElEstado() {
         Comprobante c = boleta();
         c.firmado("H1", "QR1");

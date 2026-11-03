@@ -113,9 +113,18 @@ class EnviosSunatTest {
         long boleta = vender();
         long rechazada = vender();
         long enDuda = vender();
+        long vencida = vender();
+        long rechazadaAntigua = vender();
+        // Emitida al mediodía de hace 3 días (hora de Lima): su plazo vence a la medianoche de hoy.
+        String haceTresDias = "(date_trunc('day', now() AT TIME ZONE 'America/Lima') - interval '3 days' "
+                + "+ interval '12 hours') AT TIME ZONE 'America/Lima'";
         jdbc.update("UPDATE comprobante SET tipo = '01', cliente_tipo_doc = '6', cliente_num_doc = '20601234565', "
                 + "cliente_nombre = 'Transportes Andinos', estado = 'PENDIENTE', "
-                + "fecha_emision = now() - interval '3 days 1 hour' WHERE id = ?", factura);
+                + "fecha_emision = " + haceTresDias + " WHERE id = ?", factura);
+        jdbc.update("UPDATE comprobante SET estado = 'PENDIENTE', fecha_emision = now() - interval '10 days' "
+                + "WHERE id = ?", vencida);
+        jdbc.update("UPDATE comprobante SET estado = 'RECHAZADO', codigo_respuesta = '2335', "
+                + "fecha_emision = now() - interval '20 days' WHERE id = ?", rechazadaAntigua);
         jdbc.update("UPDATE comprobante SET estado = 'PENDIENTE' WHERE id = ?", boleta);
         jdbc.update("UPDATE comprobante SET estado = 'RECHAZADO', codigo_respuesta = '2017', "
                 + "mensaje_respuesta = 'El numero de RUC del receptor no es valido', "
@@ -124,12 +133,16 @@ class EnviosSunatTest {
 
         mvc.perform(get(BASE + "/envios?estacionId=" + e.estacion).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.enCola").value(3))
+                .andExpect(jsonPath("$.enCola").value(4))
                 .andExpect(jsonPath("$.enDuda").value(1))
                 .andExpect(jsonPath("$.sinFirmar").value(0))
                 .andExpect(jsonPath("$.faltaCertificado").value(false))
                 .andExpect(jsonPath("$.vencenPronto.length()").value(1))
                 .andExpect(jsonPath("$.vencenPronto[0].id").value(factura))
+                .andExpect(jsonPath("$.vencidos.length()").value(1))
+                .andExpect(jsonPath("$.vencidos[0].id").value(vencida))
+                .andExpect(jsonPath("$.rechazadosSinResolver").value(2))
+                .andExpect(jsonPath("$.faltanDatosEmpresa").value(false))
                 .andExpect(jsonPath("$.rechazadosRecientes.length()").value(1))
                 .andExpect(jsonPath("$.rechazadosRecientes[0].codigo").value("2017"))
                 .andExpect(jsonPath("$.rechazadosRecientes[0].mensaje")

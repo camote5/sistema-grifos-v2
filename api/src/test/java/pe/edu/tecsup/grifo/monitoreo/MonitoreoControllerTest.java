@@ -144,7 +144,7 @@ class MonitoreoControllerTest {
         comprobanteEnCola("fecha_emision = now() - interval '8 days', estado = 'ENVIADO', en_duda_desde = now()");
         estacion()
                 .andExpect(jsonPath("$.alertas",
-                        Matchers.hasItem("1 comprobante(s) vencen su plazo de envío a SUNAT en menos de 24 horas")))
+                        Matchers.hasItem("1 comprobante(s) ya vencieron su plazo de envío a SUNAT")))
                 .andExpect(jsonPath("$.alertas",
                         Matchers.hasItem("1 comprobante(s) en duda ante SUNAT: no se pudo confirmar si llegaron")))
                 .andExpect(jsonPath("$.alertas", Matchers.not(Matchers.hasItem(Matchers.containsString("certificado")))));

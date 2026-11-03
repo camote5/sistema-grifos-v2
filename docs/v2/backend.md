@@ -208,7 +208,10 @@ al OSE (RS 044-2019 solo obliga a principales contribuyentes con ingresos ≥ 30
 - Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta. La
   vigencia se revisa en cada firma: si vence con la API encendida, deja de firmar en vez de recibir
   rechazos de SUNAT.
-- La firma al vender bloquea la fila del comprobante, así la cola no lo toma a la vez.
+- La firma al vender bloquea la fila del comprobante, así la cola no lo toma a la vez. La espera entre
+  reintentos nunca es menor que lo que puede durar un intento (consulta, envío y consulta), y
+  "Reintentar" no se acepta mientras el comprobante se está enviando.
+- El XML lleva el ubigeo de la empresa y la tasa del IGV configurada (`grifo.facturacion.tasa-igv`).
 - Variables: `GRIFO_SUNAT_URL` (beta por defecto), `GRIFO_SUNAT_URL_CONSULTA`, `GRIFO_SUNAT_USUARIO`
   y `GRIFO_SUNAT_CLAVE` (beta: `MODDATOS`), `GRIFO_SUNAT_CERTIFICADO` (ruta del `.p12`, fuera del
   repositorio) y `GRIFO_SUNAT_CERTIFICADO_CLAVE`. Certificado de prueba para el beta:
@@ -256,8 +259,9 @@ Se consulta cada 10–15 s.
 ven en su panel. El dueño también puede cambiar precios desde la app.
 
 **Alertas de los envíos a SUNAT** (`GET /comprobantes/envios`): comprobantes sin enviar desde hace
-más de 1 hora, que vencen su plazo en menos de 24 horas, en duda, sin firmar, y certificado digital
-por vencer (30 días) o ausente.
+más de 1 hora, que vencen su plazo en menos de 24 horas, que ya lo vencieron, en duda, sin firmar,
+faltan los datos de la empresa, y certificado digital por vencer (30 días) o ausente. El resumen
+cuenta además todos los rechazados sin resolver.
 
 **Lo que no hace el sistema:** no lee los surtidores en vivo. El estado de un surtidor es
 `DISPONIBLE` o `FUERA_DE_SERVICIO` y su actividad es la del último despacho registrado.

@@ -77,11 +77,17 @@ public class MonitoreoService {
         if (!e.vencenPronto().isEmpty()) {
             alertas.add(e.vencenPronto().size() + " comprobante(s) vencen su plazo de envío a SUNAT en menos de 24 horas");
         }
+        if (!e.vencidos().isEmpty()) {
+            alertas.add(e.vencidos().size() + " comprobante(s) ya vencieron su plazo de envío a SUNAT");
+        }
         if (e.enDuda() > 0) {
             alertas.add(e.enDuda() + " comprobante(s) en duda ante SUNAT: no se pudo confirmar si llegaron");
         }
         if (e.sinFirmar() > 0) {
             alertas.add(e.sinFirmar() + " comprobante(s) sin firmar: revisa el certificado digital");
+        }
+        if (e.faltanDatosEmpresa()) {
+            alertas.add("Faltan los datos de la empresa emisora: no se pueden emitir comprobantes");
         }
         if (e.faltaCertificado()) {
             alertas.add("No hay certificado digital válido: los comprobantes no se pueden firmar");

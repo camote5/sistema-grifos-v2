@@ -104,6 +104,11 @@ class PermisosPorRolTest {
             "POST,   /api/v1/cajas/1/cierre, ADMIN,    PERMITIDO",
             "GET,    /api/v1/comprobantes, OPERADOR, PERMITIDO",
             "POST,   /api/v1/comprobantes/1/nota-credito, OPERADOR, DENEGADO",
+            // Envíos a SUNAT y descargas del XML y del CDR: el administrador y el dueño.
+            "GET,    /api/v1/comprobantes/envios, OPERADOR, DENEGADO",
+            "GET,    /api/v1/comprobantes/envios, DUENO,    PERMITIDO",
+            "GET,    /api/v1/comprobantes/1/xml,  OPERADOR, DENEGADO",
+            "GET,    /api/v1/comprobantes/1/cdr,  OPERADOR, DENEGADO",
             // Clientes: el operador consulta, el administrador gestiona.
             "GET,    /api/v1/clientes,    OPERADOR, PERMITIDO",
             "POST,   /api/v1/clientes,    OPERADOR, DENEGADO",

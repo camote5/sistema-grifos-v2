@@ -28,6 +28,7 @@ import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Resultado;
 @EnabledIfEnvironmentVariable(named = "GRIFO_SUNAT_BETA", matches = "1")
 class SunatBetaManualTest {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SunatBetaManualTest.class);
     private static final long PAUSA = 3000;
 
     @Test
@@ -44,26 +45,26 @@ class SunatBetaManualTest {
                 new DatosCliente(DocumentoCliente.RUC, "20601234565", "Transportes Andinos de Prueba S.A.C.",
                         "Av. Industrial 450, Arequipa"),
                 "PEN", Documentos.d("42.37"), Documentos.d("7.63"), Documentos.d("50.00"),
-                List.of(Documentos.regular()), null);
+                List.of(Documentos.regular()), null, Documentos.TASA);
         DocumentoElectronico boleta = new DocumentoElectronico(Documentos.EMISOR, "03", "B001", numero, ahora,
                 DatosCliente.SIN_DOCUMENTO, "PEN", Documentos.d("42.37"), Documentos.d("7.63"),
-                Documentos.d("50.00"), List.of(Documentos.regular()), null);
+                Documentos.d("50.00"), List.of(Documentos.regular()), null, Documentos.TASA);
         DocumentoElectronico nota = new DocumentoElectronico(Documentos.EMISOR, "07", "BC01", numero, ahora,
                 DatosCliente.SIN_DOCUMENTO, "PEN", Documentos.d("42.37"), Documentos.d("7.63"),
                 Documentos.d("50.00"), List.of(Documentos.regular()),
-                new Referencia("03", "B001", numero, "01", "Anulación de la operación"));
+                new Referencia("03", "B001", numero, "01", "Anulación de la operación"), Documentos.TASA);
 
         for (DocumentoElectronico doc : List.of(factura, boleta, nota)) {
             Thread.sleep(PAUSA);
             Firmado firmado = sunat.firmar(doc);
             Respuesta respuesta = sunat.enviarFirmado(doc, firmado);
-            System.out.printf("SUNAT beta %s: %s %s — %s%n", firmado.nombre(), respuesta.resultado(),
+            LOG.info("SUNAT beta {}: {} {} — {}", firmado.nombre(), respuesta.resultado(),
                     respuesta.codigo(), respuesta.mensaje());
             assertThat(respuesta.resultado()).isIn(Resultado.ACEPTADO, Resultado.OBSERVADO);
             if (doc == boleta) {
                 Thread.sleep(PAUSA);
                 Respuesta reenvio = sunat.enviarFirmado(doc, firmado);
-                System.out.printf("SUNAT beta reenvío idéntico %s: %s %s — %s%n", firmado.nombre(),
+                LOG.info("SUNAT beta reenvío idéntico {}: {} {} — {}", firmado.nombre(),
                         reenvio.resultado(), reenvio.codigo(), reenvio.mensaje());
             }
         }

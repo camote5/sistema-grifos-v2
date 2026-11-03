@@ -36,12 +36,13 @@ final class XmlUbl {
     static final String CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
     static final String EXT = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
     private static final String DS = "http://www.w3.org/2000/09/xmldsig#";
-    private static final String TASA_IGV = "18.00";
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final Document xml;
     private final String moneda;
+    /** La tasa del IGV configurada, en porcentaje: 0.18 → "18.00". */
+    private String tasa;
 
     private XmlUbl(Document xml, String moneda) {
         this.xml = xml;
@@ -106,6 +107,7 @@ final class XmlUbl {
             cbc(pago, "ID", "FormaPago");
             cbc(pago, "PaymentMeansID", "Contado");
         }
+        tasa = doc.tasaIgv().movePointRight(2).setScale(2, RoundingMode.HALF_UP).toPlainString();
         impuesto(raiz, doc.gravada(), doc.igv(), false);
         Element totales = cac(raiz, "LegalMonetaryTotal");
         monto(totales, "LineExtensionAmount", doc.gravada());
@@ -145,6 +147,9 @@ final class XmlUbl {
         Element legal = cac(parte, "PartyLegalEntity");
         cbc(legal, "RegistrationName", emisor.razonSocial());
         Element direccion = cac(legal, "RegistrationAddress");
+        if (emisor.ubigeo() != null) {
+            cbc(direccion, "ID", emisor.ubigeo()).setAttribute("schemeName", "Ubigeos");
+        }
         cbc(direccion, "AddressTypeCode", emisor.codigoEstablecimiento());
         String linea = emisor.direccionEstablecimiento() != null ? emisor.direccionEstablecimiento()
                 : emisor.direccionFiscal();
@@ -167,7 +172,7 @@ final class XmlUbl {
         monto(subtotal, "TaxAmount", igv);
         Element categoria = cac(subtotal, "TaxCategory");
         if (conAfectacion) {
-            cbc(categoria, "Percent", TASA_IGV);
+            cbc(categoria, "Percent", tasa);
             cbc(categoria, "TaxExemptionReasonCode", "10");  // gravado, operación onerosa (catálogo 07)
         }
         Element esquema = cac(categoria, "TaxScheme");

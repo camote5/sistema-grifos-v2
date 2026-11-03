@@ -12,8 +12,9 @@ from asistente import app as servicio
 from asistente import herramientas, modelo
 from asistente.api_grifo import ClienteGrifo
 
-VACIO = {"enCola": 0, "colaDesde": None, "enDuda": 0, "sinFirmar": 0, "vencenPronto": [],
-         "rechazadosRecientes": [], "certificadoVence": None, "faltaCertificado": False}
+VACIO = {"enCola": 0, "colaDesde": None, "enDuda": 0, "sinFirmar": 0, "vencenPronto": [], "vencidos": [],
+         "rechazadosRecientes": [], "rechazadosSinResolver": 0, "certificadoVence": None,
+         "faltaCertificado": False, "faltanDatosEmpresa": False}
 CON_PENDIENTES = VACIO | {
     "enCola": 3, "colaDesde": "2026-11-01T10:15:00-05:00", "enDuda": 1,
     "vencenPronto": [{"id": 9, "numeroCompleto": "F001-00000312", "tipoDescripcion": "FACTURA",
@@ -52,6 +53,25 @@ class EnviosSunatTests(unittest.TestCase):
     def test_todo_enviado(self):
         r = herramientas.envios_sunat(cliente_con(VACIO), herramientas.periodo("hoy"))
         self.assertEqual(r.plantilla, "Todos los comprobantes están enviados a SUNAT.")
+
+    def test_vencidos_rechazados_y_certificado(self):
+        e = VACIO | {"enCola": 1, "colaDesde": "2026-10-20T08:00:00-05:00",
+                     "vencidos": [{"id": 3, "numeroCompleto": "B001-00000003", "tipoDescripcion": "BOLETA",
+                                   "fechaEmision": "2026-10-20T08:00:00-05:00", "venceEn": "2026-10-28T00:00:00-05:00",
+                                   "estado": "PENDIENTE"}],
+                     "rechazadosSinResolver": 4, "certificadoVence": "2026-11-20T10:00:00-05:00",
+                     "faltanDatosEmpresa": True}
+        r = herramientas.envios_sunat(cliente_con(e), herramientas.periodo("hoy"))
+        self.assertIn("Ya vencieron su plazo de envío: B001-00000003", r.plantilla)
+        self.assertIn("4 rechazado(s) por SUNAT sin resolver", r.plantilla)
+        self.assertIn("Faltan los datos de la empresa emisora", r.plantilla)
+        self.assertIn("El certificado digital vence el 20/11/2026", r.plantilla)
+
+    def test_todo_enviado_dice_cuando_vence_el_certificado(self):
+        r = herramientas.envios_sunat(cliente_con(VACIO | {"certificadoVence": "2027-11-03T16:39:47-05:00"}),
+                                      herramientas.periodo("hoy"))
+        self.assertEqual(r.plantilla, "Todos los comprobantes están enviados a SUNAT. "
+                                      "El certificado digital vence el 03/11/2027.")
 
     def test_por_numero(self):
         llamadas = []

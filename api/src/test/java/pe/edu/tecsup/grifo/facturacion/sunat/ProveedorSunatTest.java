@@ -128,6 +128,18 @@ class ProveedorSunatTest {
     }
 
     @Test
+    void cdrSinCodigoEsTemporal() {
+        sunat.responderCdr("", "", List.of());
+        assertThat(enviar().resultado()).isEqualTo(Resultado.ERROR_TEMPORAL);
+    }
+
+    /** Consulta, envío y otra consulta: lo más que puede tardar un intento contra SUNAT. */
+    @Test
+    void tiempoMaximoDeUnIntento() {
+        assertThat(proveedor().tiempoMaximo()).isEqualTo(Duration.ofSeconds(12));
+    }
+
+    @Test
     void consultaSinServicioEsNoDisponible() {
         ProveedorSunat p = new ProveedorSunat(config("", certificado.toString(), CLAVE), () -> "20600000005");
         assertThat(p.consultar("03", "B001", 4).resultado()).isEqualTo(Resultado.NO_DISPONIBLE);

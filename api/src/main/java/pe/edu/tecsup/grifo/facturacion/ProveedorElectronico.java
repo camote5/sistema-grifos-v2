@@ -37,6 +37,11 @@ public interface ProveedorElectronico {
         return Optional.empty();
     }
 
+    /** Lo más que puede durar un intento (consulta, envío y consulta); cero si es instantáneo. */
+    default java.time.Duration tiempoMaximo() {
+        return java.time.Duration.ZERO;
+    }
+
     /** Usa certificado y no tiene uno válido: no puede firmar. */
     default boolean faltaCertificado() {
         return false;

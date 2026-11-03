@@ -448,27 +448,40 @@ def envios_sunat(cliente: ClienteGrifo, per: Periodo, comprobante: str | None = 
               "sin_firmar": e["sinFirmar"],
               "vencen_pronto": [{"comprobante": v["numeroCompleto"], "vence": _fecha_hora(v["venceEn"])}
                                 for v in e["vencenPronto"]],
+              "vencidos": [{"comprobante": v["numeroCompleto"], "vencio": _fecha_hora(v["venceEn"])}
+                           for v in e.get("vencidos", [])],
               "rechazados_recientes": [{"comprobante": r["numeroCompleto"], "codigo": r.get("codigo"),
                                         "mensaje": r.get("mensaje")} for r in e["rechazadosRecientes"]],
+              "rechazados_sin_resolver": e.get("rechazadosSinResolver", 0),
+              "faltan_datos_empresa": e.get("faltanDatosEmpresa", False),
               "certificado_vence": _fecha_hora(e.get("certificadoVence")),
               "falta_certificado": e["faltaCertificado"]}
     partes = []
     if hechos["en_cola"]:
         partes.append(f"Hay {hechos['en_cola']} comprobante(s) sin confirmar por SUNAT desde el {hechos['cola_desde']}"
                       + (f", {hechos['en_duda']} en duda" if hechos["en_duda"] else "") + ".")
+    if hechos["vencidos"]:
+        partes.append("Ya vencieron su plazo de envío: " + "; ".join(
+            f"{v['comprobante']} (venció el {v['vencio']})" for v in hechos["vencidos"]) + ".")
     if hechos["vencen_pronto"]:
         partes.append("Vencen su plazo de envío pronto: " + "; ".join(
             f"{v['comprobante']} (vence el {v['vence']})" for v in hechos["vencen_pronto"]) + ".")
     if hechos["rechazados_recientes"]:
         partes.append("Rechazados en los últimos 7 días: " + "; ".join(
             f"{r['comprobante']} ({r['codigo']}: {r['mensaje']})" for r in hechos["rechazados_recientes"]) + ".")
+    if hechos["rechazados_sin_resolver"]:
+        partes.append(f"En total hay {hechos['rechazados_sin_resolver']} rechazado(s) por SUNAT sin resolver.")
+    if hechos["faltan_datos_empresa"]:
+        partes.append("Faltan los datos de la empresa emisora: no se pueden emitir comprobantes.")
     if hechos["sin_firmar"]:
         partes.append(f"{hechos['sin_firmar']} comprobante(s) sin firmar.")
     if hechos["falta_certificado"]:
         partes.append("No hay certificado digital válido: los comprobantes no se pueden firmar.")
+    certificado = (f" El certificado digital vence el {hechos['certificado_vence'][:10]}."
+                   if hechos["certificado_vence"] and not hechos["falta_certificado"] else "")
     if not partes:
-        return Resultado("envios_sunat", hechos, "Todos los comprobantes están enviados a SUNAT.")
-    return Resultado("envios_sunat", hechos, " ".join(partes))
+        return Resultado("envios_sunat", hechos, "Todos los comprobantes están enviados a SUNAT." + certificado)
+    return Resultado("envios_sunat", hechos, " ".join(partes) + certificado)
 
 
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {

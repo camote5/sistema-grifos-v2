@@ -183,6 +183,8 @@ public class Comprobante {
             }
             case RECHAZADO -> {
                 this.estado = RECHAZADO;
+                this.enlaceXml = respuesta.enlaceXml();
+                this.enlaceCdr = respuesta.enlaceCdr();
                 this.respondidoEn = ahora;
                 this.enDudaDesde = null;
             }

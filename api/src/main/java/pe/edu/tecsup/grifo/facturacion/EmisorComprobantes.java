@@ -43,6 +43,13 @@ public class EmisorComprobantes {
         return Duration.ofSeconds(Math.min(segundos, 3600));
     }
 
+    /** Nunca menos que lo que puede durar un intento (más un margen): así la cola no lo reclama a mitad. */
+    static Duration espera(int intento, Duration tiempoMaximo) {
+        Duration minima = tiempoMaximo.isZero() ? Duration.ZERO : tiempoMaximo.plusSeconds(15);
+        Duration base = espera(intento);
+        return base.compareTo(minima) >= 0 ? base : minima;
+    }
+
     private final ComprobanteRepository comprobantes;
     private final EmpresaRepository empresas;
     private final ProveedorElectronico proveedor;
@@ -141,7 +148,7 @@ public class EmisorComprobantes {
             return null;
         }
         boolean yaEnviado = Comprobante.ENVIADO.equals(comprobante.getEstado());
-        comprobante.reclamar(ahora, espera(comprobante.getIntentos() + 1));
+        comprobante.reclamar(ahora, espera(comprobante.getIntentos() + 1, proveedor.tiempoMaximo()));
         DocumentoElectronico documento = documento(comprobante);
         Firmado firmado = null;
         String sinFirma = null;
@@ -217,7 +224,7 @@ public class EmisorComprobantes {
         }
         Estacion estacion = c.getSerieComprobante().getEstacion();
         Emisor emisor = new Emisor(empresa.getRuc(), empresa.getRazonSocial(), empresa.getNombreComercial(),
-                empresa.getDireccionFiscal(), estacion.getCodigoSunat(), estacion.getDireccion());
+                empresa.getDireccionFiscal(), estacion.getCodigoSunat(), estacion.getDireccion(), empresa.getUbigeo());
         List<Linea> lineas = c.getVenta().getDetalles().stream().map(d -> {
             Montos.Desglose montos = Montos.desglosar(d.getImporte(), config.tasaIgv());
             String unidad = switch (d.getProducto().getUnidad()) {  // catálogo 03 de SUNAT
@@ -235,6 +242,6 @@ public class EmisorComprobantes {
                         c.getMotivoDescripcion());
         return new DocumentoElectronico(emisor, c.getTipo(), c.getSerie(), c.getNumero(),
                 Fechas.enPeru(c.getFechaEmision()), c.cliente(), "PEN", c.getGravada(), c.getIgv(), c.getTotal(),
-                lineas, referencia);
+                lineas, referencia, config.tasaIgv());
     }
 }
