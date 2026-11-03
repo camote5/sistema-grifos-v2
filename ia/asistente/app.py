@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from . import config, modelo
 from .api_grifo import ClienteGrifo, ErrorApi
-from .herramientas import HERRAMIENTAS, HERRAMIENTAS_ADMIN, LIMA, herramientas_de, periodo
+from .herramientas import HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, LIMA, herramientas_de, periodo
 from .verificacion import no_respaldados
 
 ROLES = {"DUENO", "ADMIN"}
@@ -62,6 +62,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         per = periodo(nombre_periodo, eleccion.get("fecha"))
         if nombre in HERRAMIENTAS_ADMIN:
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
+        elif nombre in HERRAMIENTAS_COMPROBANTE:
+            resultado = disponibles[nombre](cliente, per, eleccion.get("comprobante"))
         else:
             resultado = disponibles[nombre](cliente, per)
     except ErrorApi as error:
