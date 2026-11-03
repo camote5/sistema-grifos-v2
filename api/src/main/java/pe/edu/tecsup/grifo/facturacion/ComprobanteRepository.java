@@ -18,6 +18,9 @@ public interface ComprobanteRepository extends JpaRepository<Comprobante, Long> 
             WHERE c.venta.id = :ventaId AND c.tipo IN ('01', '03') AND c.estado <> 'RECHAZADO'""")
     Optional<Comprobante> vigenteDeVenta(Long ventaId);
 
+    @Query("SELECT c FROM Comprobante c WHERE c.serie = :serie AND c.numero = :numero ORDER BY c.id DESC")
+    List<Comprobante> porNumero(String serie, Integer numero);
+
     @Query("SELECT c FROM Comprobante c WHERE c.venta.id = :ventaId ORDER BY c.id")
     List<Comprobante> deVenta(Long ventaId);
 

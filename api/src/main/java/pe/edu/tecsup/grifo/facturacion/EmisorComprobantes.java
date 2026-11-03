@@ -186,9 +186,16 @@ public class EmisorComprobantes {
                     comprobante.getHash(), comprobante.getQr(), respuesta.enlacePdf(), respuesta.enlaceXml(),
                     respuesta.enlaceCdr(), respuesta.cdr());
         }
-        if (respuesta.cdr() != null) {
-            byte[] cdr = respuesta.cdr();
-            archivos.findById(id).ifPresent(archivo -> archivo.guardarCdr(cdr, ahora));
+        ArchivoComprobante archivo = archivos.findById(id).orElse(null);
+        if (archivo != null) {
+            if (respuesta.cdr() != null) {
+                archivo.guardarCdr(respuesta.cdr(), ahora);
+            }
+            // Los archivos se descargan de la API (GET /comprobantes/{id}/xml y /cdr), no del proveedor.
+            String base = "/api/v1/comprobantes/" + id;
+            respuesta = new Respuesta(respuesta.resultado(), respuesta.codigo(), respuesta.mensaje(), respuesta.hash(),
+                    respuesta.qr(), respuesta.enlacePdf(), base + "/xml",
+                    archivo.getCdr() != null ? base + "/cdr" : null, respuesta.cdr());
         }
         comprobante.registrar(respuesta, ahora);
         if (comprobante.esValidoAnteSunat() && comprobante.getReferencia() != null) {

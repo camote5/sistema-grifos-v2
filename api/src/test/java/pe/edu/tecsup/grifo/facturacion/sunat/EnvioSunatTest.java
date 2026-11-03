@@ -132,6 +132,10 @@ class EnvioSunatTest {
         assertThat(SUNAT.xmlRecibidos(archivo.get("nombre") + ".zip")).singleElement().isEqualTo(guardado);
         assertThat(new Xml(guardado).texto("//ds:DigestValue"))
                 .isEqualTo(jdbc.queryForObject("SELECT hash FROM comprobante WHERE id = ?", String.class, id));
+        assertThat(jdbc.queryForObject("SELECT enlace_xml FROM comprobante WHERE id = ?", String.class, id))
+                .isEqualTo("/api/v1/comprobantes/" + id + "/xml");
+        assertThat(jdbc.queryForObject("SELECT enlace_cdr FROM comprobante WHERE id = ?", String.class, id))
+                .isEqualTo("/api/v1/comprobantes/" + id + "/cdr");
     }
 
     @Test

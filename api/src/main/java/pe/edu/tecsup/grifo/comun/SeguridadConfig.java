@@ -124,6 +124,9 @@ public class SeguridadConfig {
                         // Caja, ventas y comprobantes. El operador abre su caja y vende; el
                         // administrador cierra cajas, anula y reintenta envíos. Cada servicio limita
                         // al operador a lo suyo.
+                        // Envíos a SUNAT y descargas del XML y del CDR: solo el administrador y el dueño.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/comprobantes/envios", "/api/v1/comprobantes/*/xml",
+                                "/api/v1/comprobantes/*/cdr").hasAnyRole(ADMIN, DUENO)
                         .requestMatchers(HttpMethod.GET, CAJA).hasAnyRole(PERSONAS)
                         .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas", "/api/v1/cajas/*/movimientos",
                                 "/api/v1/cajas/actual/entrega")
