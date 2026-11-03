@@ -117,4 +117,36 @@ class MonitoreoControllerTest {
         mvc.perform(get("/api/v1/monitoreo/estaciones").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isForbidden());
     }
+
+    // ---------- alertas de los envíos a SUNAT (docs/v2/backend.md 4.8) ----------
+
+    private void comprobanteEnCola(String cambio) {
+        jdbc.update("UPDATE comprobante SET " + cambio + " WHERE estado IN ('PENDIENTE', 'ENVIADO') AND serie_id IN "
+                + "(SELECT id FROM serie_comprobante WHERE estacion_id = ?)", e.estacion);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions estacion() throws Exception {
+        return mvc.perform(get("/api/v1/monitoreo/estaciones/" + e.estacion).header("Authorization", "Bearer " + dueno));
+    }
+
+    @Test
+    void laColaSoloAlertaDespuesDeUnaHora() throws Exception {
+        comprobanteEnCola("fecha_emision = now() - interval '40 minutes'");
+        estacion().andExpect(jsonPath("$.alertas", Matchers.not(Matchers.hasItem(Matchers.containsString("sin enviar")))));
+
+        comprobanteEnCola("fecha_emision = now() - interval '61 minutes'");
+        estacion().andExpect(jsonPath("$.alertas",
+                Matchers.hasItem("1 comprobante(s) sin enviar a SUNAT desde hace más de 1 hora")));
+    }
+
+    @Test
+    void alertaDePlazoYDeDuda() throws Exception {
+        comprobanteEnCola("fecha_emision = now() - interval '8 days', estado = 'ENVIADO', en_duda_desde = now()");
+        estacion()
+                .andExpect(jsonPath("$.alertas",
+                        Matchers.hasItem("1 comprobante(s) vencen su plazo de envío a SUNAT en menos de 24 horas")))
+                .andExpect(jsonPath("$.alertas",
+                        Matchers.hasItem("1 comprobante(s) en duda ante SUNAT: no se pudo confirmar si llegaron")))
+                .andExpect(jsonPath("$.alertas", Matchers.not(Matchers.hasItem(Matchers.containsString("certificado")))));
+    }
 }
