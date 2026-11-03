@@ -50,7 +50,7 @@ public class VentaController {
         Sesion sesion = Sesion.de(token);
         VentaService.Registro registro = servicio.registrar(solicitud, sesion);
         if (registro.nueva() && config.envioInmediato() && registro.comprobanteId() != null) {
-            emisor.intentar(registro.comprobanteId());
+            emisor.programar(registro.comprobanteId());
         }
         return ResponseEntity.status(registro.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(servicio.buscar(registro.ventaId(), sesion));

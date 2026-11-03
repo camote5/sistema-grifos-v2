@@ -93,6 +93,7 @@ public final class SunatDePrueba implements AutoCloseable {
         enviosPorNombre.clear();
         xmlPorNombre.clear();
         demora = Duration.ZERO;
+        consulta = new Salida(500, falla("soap-env:Client.0100", "Sin respuesta configurada"));
     }
 
     public void consultaConCdr(String codigo, String descripcion) {

@@ -57,7 +57,7 @@ public class ComprobanteController {
         Sesion sesion = Sesion.de(token);
         Long nota = servicio.anularConNotaDeCredito(id, solicitud.motivo(), solicitud.descripcion(), sesion);
         if (config.envioInmediato()) {
-            emisor.intentar(nota);
+            emisor.programar(nota);
         }
         return servicio.buscar(nota, sesion);
     }
@@ -65,7 +65,7 @@ public class ComprobanteController {
     @PostMapping("/{id}/reintentar")
     public ComprobanteResponse reintentar(@PathVariable Long id, @AuthenticationPrincipal Jwt token) {
         servicio.reintentar(id);
-        emisor.intentar(id);
+        emisor.programar(id);
         return servicio.buscar(id, Sesion.de(token));
     }
 }
