@@ -125,6 +125,9 @@ public class Comprobante {
     @Column(name = "creado_por", nullable = false)
     private Integer creadoPor;
 
+    @Column(name = "en_duda_desde")
+    private OffsetDateTime enDudaDesde;
+
     protected Comprobante() {
     }
 
@@ -176,15 +179,27 @@ public class Comprobante {
                 this.enlaceXml = respuesta.enlaceXml();
                 this.enlaceCdr = respuesta.enlaceCdr();
                 this.respondidoEn = ahora;
+                this.enDudaDesde = null;
             }
             case RECHAZADO -> {
                 this.estado = RECHAZADO;
                 this.respondidoEn = ahora;
+                this.enDudaDesde = null;
+            }
+            case EN_DUDA -> {
+                // Sigue ENVIADO: en cola y vigente para su venta; la consulta a SUNAT lo resuelve.
+                this.enDudaDesde = enDudaDesde != null ? enDudaDesde : ahora;
             }
             default -> {
                 // ERROR_TEMPORAL o NO_EXISTE: sigue en cola; proximoIntento ya quedó al reclamarlo.
             }
         }
+    }
+
+    /** Firmado en GRIFO al vender: el ticket ya lleva el hash y el QR reales, antes de enviarlo. */
+    void firmado(String hash, String qr) {
+        this.hash = hash;
+        this.qr = qr;
     }
 
     /** Lo anula una nota de crédito aceptada. */
@@ -204,6 +219,15 @@ public class Comprobante {
     /** Lo que aparece impreso: B001-00000123. */
     public String numeroCompleto() {
         return serie + "-" + String.format("%08d", numero);
+    }
+
+    /** No se sabe si SUNAT lo recibió (docs/v2/backend.md 4.4). */
+    public boolean enDuda() {
+        return enDudaDesde != null;
+    }
+
+    public OffsetDateTime getEnDudaDesde() {
+        return enDudaDesde;
     }
 
     public boolean esValidoAnteSunat() {

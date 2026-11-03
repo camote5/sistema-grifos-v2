@@ -31,8 +31,8 @@ class GrifoApiApplicationTests {
                 Integer.class);
         // 28 de la V1, más empresa, estacion, terminal y sesion_terminal (V2), serie_comprobante (V3)
         // analisis_ia (V4), documento_verificado (V8), historial_configuracion (V10), solicitud_activacion (V14),
-        // programacion_turno e ingreso_rechazado (V16).
-        assertThat(tablas).isEqualTo(40);
+        // programacion_turno e ingreso_rechazado (V16), comprobante_archivo (V18).
+        assertThat(tablas).isEqualTo(41);
 
         Integer roles = jdbc.queryForObject("select count(*) from rol", Integer.class);
         assertThat(roles).isEqualTo(4);
