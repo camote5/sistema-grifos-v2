@@ -25,6 +25,8 @@ public class DevolucionCredito {
 
     public static final String PENDIENTE = "PENDIENTE";
     public static final String REGISTRADA = "REGISTRADA";
+    /** Se anuló el pago que la sostenía: la venta anulada volvió a bajar la deuda de su mes. */
+    public static final String CANCELADA = "CANCELADA";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -73,11 +75,21 @@ public class DevolucionCredito {
         if (REGISTRADA.equals(estado)) {
             throw new ReglaDeNegocioException("La devolución " + id + " ya está registrada");
         }
+        if (CANCELADA.equals(estado)) {
+            throw new ReglaDeNegocioException("La devolución " + id + " se canceló al anular su pago");
+        }
         this.estado = REGISTRADA;
         this.medioPago = medioPago;
         this.referencia = referencia;
         this.registradaPor = por;
         this.devueltaEn = ahora;
+    }
+
+    public void cancelar() {
+        if (!PENDIENTE.equals(estado)) {
+            throw new IllegalStateException("Solo se cancela una devolución pendiente");
+        }
+        this.estado = CANCELADA;
     }
 
     public Integer getId() {

@@ -9,6 +9,8 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -137,13 +139,42 @@ public class CuentaCreditoService {
         PagoCliente pago = pagoDe(clienteId, pagoId);
         OffsetDateTime ahora = Fechas.ahora();
         pago.anular(motivo.trim(), sesion.usuarioId(), ahora);
+        Map<LocalDate, BigDecimal> anuladoPorMes = new TreeMap<>();
         for (MovimientoCredito aplicado : movimientos.aplicacionesDe(pagoId)) {
             libro.registrar(new MovimientoCredito(cliente, aplicado.getPeriodo(), MovimientoCredito.ANULACION_PAGO,
                     aplicado.getMonto(), null, pago, ahora, sesion.usuarioId()));
+            anuladoPorMes.merge(aplicado.getPeriodo(), aplicado.getMonto(), BigDecimal::add);
         }
         cliente.ajustarSaldo(pago.getMonto());
+        cancelarDevolucionesSinPago(cliente, pago, anuladoPorMes, ahora, sesion.usuarioId());
         estados.revisarTrasAnularPago(cliente, hoy(), ahora);
         return respuesta(pago);
+    }
+
+    /**
+     * Una devolución pendiente existe porque un pago cubría la venta anulada. Si ese pago se anula, lo que deja
+     * de estar pagado en el mes ya no se devuelve: pasa a bajar la deuda como anulación. Lo que sigue cubierto
+     * por otros pagos queda como una devolución pendiente nueva.
+     */
+    private void cancelarDevolucionesSinPago(Cliente cliente, PagoCliente pago, Map<LocalDate, BigDecimal> anuladoPorMes,
+            OffsetDateTime ahora, Integer por) {
+        for (DevolucionCredito devolucion : devoluciones.pendientesDe(cliente.getId())) {
+            LocalDate mes = LibroCredito.periodoDe(devolucion.getVenta().getFechaHora());
+            BigDecimal sinPago = anuladoPorMes.getOrDefault(mes, BigDecimal.ZERO);
+            if (sinPago.signum() == 0) {
+                continue;
+            }
+            BigDecimal cancelado = sinPago.min(devolucion.getMonto());
+            devolucion.cancelar();
+            libro.registrar(new MovimientoCredito(cliente, mes, MovimientoCredito.ANULACION, cancelado,
+                    devolucion.getVenta(), pago, ahora, por));
+            cliente.ajustarSaldo(cancelado.negate());
+            BigDecimal sigue = devolucion.getMonto().subtract(cancelado);
+            if (sigue.signum() > 0) {
+                devoluciones.save(new DevolucionCredito(cliente, devolucion.getVenta(), sigue, ahora));
+            }
+            anuladoPorMes.put(mes, sinPago.subtract(cancelado));
+        }
     }
 
     @Transactional

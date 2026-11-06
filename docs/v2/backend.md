@@ -483,7 +483,11 @@ Diseño en `docs/superpowers/specs/2026-11-06-lineas-de-credito-design.md`; cód
   (PDF, JPG o PNG hasta 5 MB, verificados por su contenido). Se aplican al mes más antiguo primero. No
   hay saldo a favor: un pago mayor que la deuda se rechaza. Un pago no se edita: se anula con motivo.
 - **Anular una venta a crédito** (nota de crédito): baja lo pendiente de su mes; lo ya pagado queda como
-  **devolución** que el administrador registra (medio, referencia, documentos).
+  **devolución** que el administrador registra (medio, referencia, documentos). Si después se anula el
+  pago que cubría esa venta, la devolución pendiente se **cancela** (V20) y su monto vuelve a bajar la
+  deuda del mes, hasta lo que ese pago dejó sin pagar.
+- **Límite:** cambiarlo desde la línea o desde la ficha del cliente deja historial. Toda escritura de la
+  fila del cliente (venta, pago, corte, ficha) la bloquea primero, para no pisar el saldo de otra.
 - **Estado de cuenta** (`GET /clientes/{id}/cuenta?mes=AAAA-MM`) con los comprobantes del mes, sus
   pagos y devoluciones, y **descarga** en zip por día, semana o mes
   (`GET /clientes/{id}/comprobantes/descarga?desde=&hasta=`, hasta 31 días): XML, CDR y `resumen.csv`.

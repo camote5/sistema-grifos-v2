@@ -56,7 +56,7 @@
 <h3>Devoluciones</h3>
 <div class="tabla"><table><thead><tr><th>Comprobante anulado</th><th class="numero">Monto</th><th>Estado</th><th>Documentos</th><th></th></tr></thead><tbody>
   {% for d in cuenta.devoluciones %}<tr><td class="cifra">{{ d.comprobante|default:"" }}</td><td class="numero">S/ {{ d.monto|floatformat:2 }}</td>
-    <td>{% if d.estado == "REGISTRADA" %}<span class="pastilla verde">Devuelta</span> {{ d.medio|title }} {{ d.referencia|default:"" }}{% else %}<span class="pastilla ambar">Por devolver</span>{% endif %}</td>
+    <td>{% if d.estado == "REGISTRADA" %}<span class="pastilla verde">Devuelta</span> {{ d.medio|title }} {{ d.referencia|default:"" }}{% elif d.estado == "CANCELADA" %}<span class="pastilla">Cancelada: se anuló el pago</span>{% else %}<span class="pastilla ambar">Por devolver</span>{% endif %}</td>
     <td>{% for a in d.adjuntos %}<a href="{% url 'configuracion:credito_documento' cliente.id a.id %}">{{ a.nombre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
     <td>{% if es_admin %}{% if d.estado == "PENDIENTE" %}<details><summary class="boton pequeno">Registrar</summary>
       <form class="tarjeta blanca" method="post" action="{% url 'configuracion:credito_devolucion' cliente.id d.id %}">{% csrf_token %}<input type="hidden" name="mes" value="{{ mes }}"><select name="medio">{% for clave, nombre in medios %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}</select><input name="referencia" maxlength="50" placeholder="Referencia"><button class="boton pequeno" type="submit">Registrar devolución</button></form></details>{% endif %}

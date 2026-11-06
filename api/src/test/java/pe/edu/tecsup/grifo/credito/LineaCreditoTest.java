@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.credito;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -176,5 +177,20 @@ class LineaCreditoTest {
         mvc.perform(get("/api/v1/monitoreo/estaciones/" + e.estacion).header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.alertas",
                         Matchers.hasItem(Matchers.matchesPattern("\\d+ línea\\(s\\) de crédito suspendida\\(s\\) por falta de pago"))));
+    }
+
+    @Test
+    void cambiarElLimiteDesdeLaFichaQuedaEnElHistorial() throws Exception {
+        mvc.perform(put("/api/v1/clientes/" + cliente).header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"razonSocial\":\"Taxis de Prueba S.A.C.\",\"limiteCredito\":2000,\"activo\":true}"))
+                .andExpect(status().isOk());
+        sincronizar();
+        assertThat(jdbc.queryForMap("SELECT limite_anterior, limite_nuevo, motivo, por IS NOT NULL AS con_autor "
+                + "FROM historial_linea_credito WHERE cliente_id = ?", cliente))
+                .containsEntry("limite_anterior", new java.math.BigDecimal("1000.00"))
+                .containsEntry("limite_nuevo", new java.math.BigDecimal("2000.00"))
+                .containsEntry("motivo", "Cambio desde la ficha del cliente")
+                .containsEntry("con_autor", true);
     }
 }

@@ -101,6 +101,21 @@ class AnulacionACreditoTest {
         sincronizar();
     }
 
+    /** Anula el último pago registrado (la transferencia rebotó). */
+    private void anularUltimoPago() throws Exception {
+        int pago = jdbc.queryForObject("SELECT max(id) FROM pago_cliente WHERE cliente_id = ?", Integer.class, cliente);
+        mvc.perform(post("/api/v1/clientes/" + cliente + "/pagos/" + pago + "/anular")
+                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivo\":\"La transferencia rebotó\"}"))
+                .andExpect(status().isOk());
+        sincronizar();
+    }
+
+    private BigDecimal porDevolver() {
+        return jdbc.queryForObject("SELECT coalesce(sum(monto), 0) FROM devolucion_credito WHERE cliente_id = ? "
+                + "AND estado = 'PENDIENTE'", BigDecimal.class, cliente);
+    }
+
     private BigDecimal saldo() {
         return jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente);
     }
@@ -159,5 +174,33 @@ class AnulacionACreditoTest {
         mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mes).header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$.devoluciones[0].estado").value("REGISTRADA"))
                 .andExpect(jsonPath("$.devoluciones[0].referencia").value("DEV-1"));
+    }
+
+    @Test
+    void anularElPagoCancelaLaDevolucionQueSostenia() throws Exception {
+        vender("100.00");
+        long factura = vender("50.00");
+        pagar("150.00");
+        anular(factura);  // el mes estaba pagado: 50 por devolver
+        anularUltimoPago();
+        // Sin pago, la venta anulada vuelve a bajar la deuda: se deben solo los 100 consumidos.
+        assertThat(saldo()).isEqualByComparingTo("100.00");
+        assertThat(porDevolver()).isEqualByComparingTo("0.00");
+        assertThat(jdbc.queryForObject("SELECT estado FROM devolucion_credito WHERE cliente_id = ?", String.class,
+                cliente)).isEqualTo("CANCELADA");
+        assertThat(jdbc.queryForObject("SELECT sum(monto) FROM movimiento_credito WHERE cliente_id = ? "
+                + "AND tipo = 'ANULACION'", BigDecimal.class, cliente)).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void anularUnPagoMenorQueLaDevolucionSoloCancelaLoAnulado() throws Exception {
+        vender("50.00");
+        long factura = vender("100.00");
+        pagar("140.00");
+        pagar("10.00");
+        anular(factura);  // 100 por devolver
+        anularUltimoPago();  // rebota el de 10: de los 100, 10 ya no se pagaron
+        assertThat(saldo()).isEqualByComparingTo("0.00");
+        assertThat(porDevolver()).isEqualByComparingTo("90.00");
     }
 }

@@ -217,6 +217,31 @@ class LineaDeCreditoPanelTests(SimpleTestCase):
         self.assertIn(("POST", "/api/v1/clientes/3/pagos/9/documentos"), [(m, r) for m, r, _, _ in api.llamadas])
         self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
 
+    def test_si_el_adjunto_falla_avisa_que_el_pago_si_quedo_registrado(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0]),
+                               ("POST", "/api/v1/clientes/3/pagos/9/documentos"): respuesta_api(
+                                   422, {"detail": "El archivo no es un PDF, JPG ni PNG"})})
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        archivo = SimpleUploadedFile("firmado.pdf", b"MZ", content_type="application/pdf")
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "EFECTIVO", "archivo": archivo, "mes": "2026-11"}, follow=True)
+        self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
+        self.assertContains(respuesta, "firmado.pdf no se adjuntó: El archivo no es un PDF, JPG ni PNG")
+
+    def test_un_adjunto_de_mas_de_5_mb_no_se_envia_y_el_pago_queda(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0])})
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        archivo = SimpleUploadedFile("grande.pdf", b"%PDF" + b"0" * (5 * 1024 * 1024), content_type="application/pdf")
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "EFECTIVO", "archivo": archivo, "mes": "2026-11"}, follow=True)
+        self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
+        self.assertContains(respuesta, "grande.pdf no se adjuntó: pesa más de 5 MB")
+        self.assertNotIn(("POST", "/api/v1/clientes/3/pagos/9/documentos"), [(m, r) for m, r, _, _ in api.llamadas])
+
     def test_el_dueno_ve_pero_no_registra_pagos(self):
         con_sesion(self.client, "DUENO")
         api = _api_de_credito()

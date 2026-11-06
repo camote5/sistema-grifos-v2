@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.cliente;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -10,6 +11,9 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.UnidadVenta;
+import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.credito.HistorialLinea;
+import pe.edu.tecsup.grifo.credito.HistorialLineaRepository;
 import pe.edu.tecsup.grifo.credito.UnidadCliente;
 import pe.edu.tecsup.grifo.credito.UnidadClienteRepository;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
@@ -29,10 +33,12 @@ public class ClienteService {
 
     private final ClienteRepository clientes;
     private final VerificacionDocumentos verificacion;
+    private final HistorialLineaRepository historial;
 
     public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion,
-            UnidadClienteRepository unidades) {
+            UnidadClienteRepository unidades, HistorialLineaRepository historial) {
         this.unidades = unidades;
+        this.historial = historial;
         this.clientes = clientes;
         this.verificacion = verificacion;
     }
@@ -125,8 +131,16 @@ public class ClienteService {
     }
 
     @Transactional
-    public ClienteResponse actualizar(Integer id, ClienteActualizacion cambios) {
-        Cliente cliente = obtener(id);
+    public ClienteResponse actualizar(Integer id, ClienteActualizacion cambios, Integer por) {
+        // Con bloqueo: sin él, guardar la ficha pisaría el saldo o el estado que una venta, un pago o el corte
+        // acaban de cambiar.
+        Cliente cliente = clientes.paraActualizar(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cliente " + id));
+        BigDecimal limiteAnterior = cliente.getLimiteCredito();
+        if (limiteAnterior.compareTo(cambios.limiteCredito()) != 0) {
+            historial.save(new HistorialLinea(cliente, null, null, limiteAnterior, cambios.limiteCredito().setScale(2),
+                    "Cambio desde la ficha del cliente", por, Fechas.ahora()));
+        }
         cliente.actualizar(cambios.razonSocial().trim(), vacioANulo(cambios.direccion()),
                 vacioANulo(cambios.telefono()), vacioANulo(cambios.email()), cambios.limiteCredito(), cambios.activo());
         return ClienteResponse.de(cliente);

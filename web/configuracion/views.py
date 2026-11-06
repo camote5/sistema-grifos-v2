@@ -272,6 +272,10 @@ def credito_linea(request: HttpRequest, id_: int) -> HttpResponse:
     return _a_credito(id_)
 
 
+# Lo mismo que acepta la API; un archivo mayor lo corta el servidor con un 413 sin mensaje en español.
+MAXIMO_ADJUNTO = 5 * 1024 * 1024
+
+
 @requiere_rol("ADMIN")
 @require_POST
 def credito_pago(request: HttpRequest, id_: int) -> HttpResponse:
@@ -279,12 +283,19 @@ def credito_pago(request: HttpRequest, id_: int) -> HttpResponse:
              "referencia": _texto(request, "referencia"), "observacion": _texto(request, "observacion")}
     try:
         pago = cliente_api.pagar(request, id_, datos)
-        for archivo in request.FILES.getlist("archivo"):
-            cliente_api.adjuntar(request, id_, "pagos", pago["id"], archivo)
     except ErrorApi as error:
         messages.error(request, str(error))
-    else:
-        messages.success(request, f"Pago de S/ {Decimal(datos['monto']):.2f} registrado.")
+        return _a_credito(id_, request.POST.get("mes"))
+    messages.success(request, f"Pago de S/ {Decimal(datos['monto']):.2f} registrado.")
+    # El pago ya quedó: un adjunto que falla se avisa aparte, para que no se vuelva a registrar el pago.
+    for archivo in request.FILES.getlist("archivo"):
+        if archivo.size > MAXIMO_ADJUNTO:
+            messages.error(request, f"{archivo.name} no se adjuntó: pesa más de 5 MB. Puedes adjuntarlo después.")
+            continue
+        try:
+            cliente_api.adjuntar(request, id_, "pagos", pago["id"], archivo)
+        except ErrorApi as error:
+            messages.error(request, f"{archivo.name} no se adjuntó: {error}. Puedes adjuntarlo después.")
     return _a_credito(id_, request.POST.get("mes"))
 
 

@@ -74,11 +74,13 @@ public class LineaCreditoService {
         }
         OffsetDateTime ahora = Fechas.ahora();
         int suspendidas = 0;
-        for (Cliente c : clientes.findAll()) {
-            if (!c.estaActivo() || !Cliente.LINEA_ACTIVA.equals(c.getEstadoLinea())) {
+        // Solo ids: si la entidad se cargara antes del bloqueo, Hibernate la reusaría con el saldo de antes de
+        // una venta que confirmó mientras se esperaba, y al suspender lo escribiría encima.
+        for (Integer id : clientes.idsConLineaActiva()) {
+            Cliente bloqueado = clientes.paraActualizar(id).orElseThrow();
+            if (!bloqueado.estaActivo() || !Cliente.LINEA_ACTIVA.equals(bloqueado.getEstadoLinea())) {
                 continue;
             }
-            Cliente bloqueado = clientes.paraActualizar(c.getId()).orElseThrow();
             if (estados.suspenderSiDebe(bloqueado, hoy, ahora)) {
                 suspendidas++;
             }
