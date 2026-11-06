@@ -20,6 +20,7 @@ import java.util.UUID;
 import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
+import pe.edu.tecsup.grifo.credito.UnidadCliente;
 import pe.edu.tecsup.grifo.terminal.Terminal;
 
 /**
@@ -52,6 +53,13 @@ public class Venta {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;
+
+    /** La unidad (placa) de una empresa con línea de crédito y su kilometraje al cargar. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "unidad_id")
+    private UnidadCliente unidad;
+
+    private Integer kilometraje;
 
     @Column(name = "fecha_hora", nullable = false)
     private OffsetDateTime fechaHora;
@@ -98,6 +106,19 @@ public class Venta {
         this.subtotal = subtotal;
         this.igv = igv;
         this.total = total;
+    }
+
+    public void asignarUnidad(UnidadCliente unidad, Integer kilometraje) {
+        this.unidad = unidad;
+        this.kilometraje = kilometraje;
+    }
+
+    public UnidadCliente getUnidad() {
+        return unidad;
+    }
+
+    public Integer getKilometraje() {
+        return kilometraje;
     }
 
     void agregar(VentaDetalle detalle) {
