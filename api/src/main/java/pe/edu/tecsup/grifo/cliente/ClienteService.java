@@ -9,6 +9,9 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
+import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.UnidadVenta;
+import pe.edu.tecsup.grifo.credito.UnidadCliente;
+import pe.edu.tecsup.grifo.credito.UnidadClienteRepository;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
@@ -22,10 +25,14 @@ import pe.edu.tecsup.grifo.facturacion.DocumentoCliente;
 @Service
 public class ClienteService {
 
+    private final UnidadClienteRepository unidades;
+
     private final ClienteRepository clientes;
     private final VerificacionDocumentos verificacion;
 
-    public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion) {
+    public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion,
+            UnidadClienteRepository unidades) {
+        this.unidades = unidades;
         this.clientes = clientes;
         this.verificacion = verificacion;
     }
@@ -61,7 +68,7 @@ public class ClienteService {
         }
         if (!valido) {
             return new DocumentoConsultado(tipo.name(), limpio, false, null, null, null, null, null, null, null, null,
-                    null);
+                    null, null, null, List.of());
         }
         boolean esRuc = tipo == DocumentoCliente.RUC;
         String entidad = esRuc ? "SUNAT" : "RENIEC";
@@ -81,7 +88,10 @@ public class ClienteService {
         String direccion = v.direccion() != null ? v.direccion() : credito != null ? credito.getDireccion() : null;
         return new DocumentoConsultado(tipo.name(), limpio, v.estado() != Estado.NO_EXISTE && !inactivo, nombre,
                 direccion, fuente, credito == null ? null : credito.getId(), credito == null ? null : credito.disponible(),
-                v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje);
+                v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje,
+                credito == null ? null : credito.getEstadoLinea(), credito == null ? null : credito.getEstadoMotivo(),
+                credito == null ? List.of() : unidades.deCliente(credito.getId()).stream().filter(UnidadCliente::estaActiva)
+                        .map(u -> new UnidadVenta(u.getId(), u.getPlaca(), u.getDescripcion())).toList());
     }
 
     @Transactional(readOnly = true)

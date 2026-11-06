@@ -21,6 +21,9 @@ import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.credito.LibroCredito;
+import pe.edu.tecsup.grifo.credito.UnidadCliente;
+import pe.edu.tecsup.grifo.credito.UnidadService;
 import pe.edu.tecsup.grifo.despacho.Despacho;
 import pe.edu.tecsup.grifo.despacho.DespachoRepository;
 import pe.edu.tecsup.grifo.documento.VerificacionDocumentos;
@@ -70,12 +73,14 @@ public class VentaService {
     private final ComprobanteRepository comprobantes;
     private final ConfiguracionFacturacion config;
     private final VerificacionDocumentos verificacion;
+    private final UnidadService unidades;
+    private final LibroCredito libro;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
             ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
-            VerificacionDocumentos verificacion) {
+            VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -88,6 +93,8 @@ public class VentaService {
         this.comprobantes = comprobantes;
         this.config = config;
         this.verificacion = verificacion;
+        this.unidades = unidades;
+        this.libro = libro;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -142,7 +149,13 @@ public class VentaService {
             clienteCredito = clientes.paraActualizar(solicitud.clienteCreditoId())
                     .orElseThrow(() -> new RecursoNoEncontradoException(
                             "No existe el cliente " + solicitud.clienteCreditoId()));
-            clienteCredito.cargar(aCredito);
+            if (!TipoComprobante.FACTURA.name().equals(solicitud.comprobante())) {
+                throw new ReglaDeNegocioException("Una venta a crédito se emite con factura");
+            }
+            if (!Cliente.LINEA_ACTIVA.equals(clienteCredito.getEstadoLinea())) {
+                throw new ReglaDeNegocioException("La línea de crédito de " + clienteCredito.getRazonSocial() + " está "
+                        + clienteCredito.getEstadoLinea().toLowerCase() + ": " + clienteCredito.getEstadoMotivo());
+            }
             datos = new DatosCliente(DocumentoCliente.RUC, clienteCredito.getRuc(), clienteCredito.getRazonSocial(),
                     clienteCredito.getDireccion());
         } else {
@@ -150,6 +163,26 @@ public class VentaService {
                 throw new ReglaDeNegocioException("El cliente de crédito solo se indica con un pago a CREDITO");
             }
             datos = datosDe(solicitud.cliente());
+        }
+
+        // 2b. Empresa con línea de crédito: placa del padrón y kilometraje con cualquier medio de pago; los
+        // combustibles permitidos, los topes y el disponible se validan sobre la parte a crédito.
+        Cliente empresa = clienteCredito != null ? clienteCredito : empresaConLinea(datos);
+        UnidadCliente unidad = null;
+        if (empresa != null) {
+            if (solicitud.unidadId() == null) {
+                throw new ReglaDeNegocioException("Elige la placa de la unidad de " + empresa.getRazonSocial());
+            }
+            unidad = unidades.paraVender(empresa, solicitud.unidadId());
+            if (solicitud.kilometraje() == null || solicitud.kilometraje() < 0) {
+                throw new ReglaDeNegocioException("Indica el kilometraje");
+            }
+            if (clienteCredito != null) {
+                validarLimites(unidad, lineas, aCredito, ahora);
+                clienteCredito.cargar(aCredito);
+            }
+        } else if (solicitud.unidadId() != null || solicitud.kilometraje() != null) {
+            throw new ReglaDeNegocioException("La placa y el kilometraje solo van con una empresa con línea de crédito");
         }
 
         // 3. Documento verificado con RENIEC o SUNAT y reglas del comprobante.
@@ -160,13 +193,49 @@ public class VentaService {
         // 4. Venta, detalle, pagos y comprobante con su número.
         Venta venta = new Venta(solicitud.uuid(), caja, terminal, clienteCredito, ahora, suma.gravada(), suma.igv(),
                 total);
+        if (unidad != null) {
+            venta.asignarUnidad(unidad, solicitud.kilometraje());
+        }
         lineas.forEach(d -> venta.agregar(new VentaDetalle(venta, d)));
         solicitud.pagos().forEach(p -> venta.agregar(new PagoVenta(venta, p.medio(),
                 p.monto().setScale(2, RoundingMode.UNNECESSARY), vacioANulo(p.referencia()))));
         ventas.save(venta);
+        if (clienteCredito != null) {
+            libro.consumo(clienteCredito, venta, aCredito, ahora);
+        }
         Comprobante comprobante = emision.emitir(venta, tipo, datos, caja.getEstacion().getId(), sesion.usuarioId(),
                 ahora);
         return new Registro(venta.getId(), comprobante.getId(), true);
+    }
+
+    /** La empresa con línea de crédito de un RUC, si la tiene (aunque la línea esté suspendida). */
+    private Cliente empresaConLinea(DatosCliente datos) {
+        if (datos == null || datos.tipo() != DocumentoCliente.RUC || datos.numero() == null) {
+            return null;
+        }
+        return clientes.findByRuc(datos.numero()).filter(Cliente::estaActivo).orElse(null);
+    }
+
+    /** Capa 2: combustibles permitidos, tope por carga y tope del día de la unidad, sobre la parte a crédito. */
+    private void validarLimites(UnidadCliente unidad, List<Despacho> lineas, BigDecimal aCredito, OffsetDateTime ahora) {
+        for (Despacho d : lineas) {
+            if (!unidad.puedeCargar(d.getTanque().getProducto())) {
+                throw new ReglaDeNegocioException("La placa " + unidad.getPlaca() + " no puede cargar "
+                        + d.getTanque().getProducto().getNombre());
+            }
+        }
+        if (unidad.getTopePorCarga() != null && aCredito.compareTo(unidad.getTopePorCarga()) > 0) {
+            throw new ReglaDeNegocioException("El tope por carga de " + unidad.getPlaca() + " es S/ "
+                    + unidad.getTopePorCarga().setScale(2).toPlainString());
+        }
+        if (unidad.getTopePorDia() != null) {
+            BigDecimal cargado = libro.consumoDelDia(unidad.getId(), ahora.atZoneSameInstant(Fechas.ZONA).toLocalDate());
+            if (cargado.add(aCredito).compareTo(unidad.getTopePorDia()) > 0) {
+                BigDecimal quedan = unidad.getTopePorDia().subtract(cargado).max(BigDecimal.ZERO).setScale(2);
+                throw new ReglaDeNegocioException("A " + unidad.getPlaca() + " le quedan S/ " + quedan.toPlainString()
+                        + " de su tope del día");
+            }
+        }
     }
 
     @Transactional(readOnly = true)

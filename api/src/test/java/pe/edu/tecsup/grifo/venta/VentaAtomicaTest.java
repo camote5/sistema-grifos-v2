@@ -65,6 +65,7 @@ class VentaAtomicaTest {
 
     @AfterEach
     void limpiar() {
+        jdbc.update("DELETE FROM unidad_cliente WHERE cliente_id IN (SELECT id FROM cliente WHERE ruc = ?)", RUC_CLIENTE);
         jdbc.update("DELETE FROM cliente WHERE ruc = ?", RUC_CLIENTE);
         e.limpiar(jdbc);
     }
@@ -85,9 +86,11 @@ class VentaAtomicaTest {
     void siElCreditoNoAlcanzaNoQuedaNadaYElSaldoNoCambia() throws Exception {
         int cliente = jdbc.queryForObject("INSERT INTO cliente (ruc, razon_social, limite_credito) "
                 + "VALUES (?, 'Transportes Atómicos SAC', 100) RETURNING id", Integer.class, RUC_CLIENTE);
+        int unidad = jdbc.queryForObject("INSERT INTO unidad_cliente (cliente_id, placa) VALUES (?, 'ATO001') "
+                + "RETURNING id", Integer.class, cliente);
 
         vender(VentaJson.factura(RUC_CLIENTE, "Transportes Atómicos SAC").galones(e.manguera, "10")
-                        .pago("CREDITO", "165.00").aCreditoDe(cliente))
+                        .pago("CREDITO", "165.00").aCreditoDe(cliente).unidad(unidad, 1000))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "El crédito disponible de Transportes Atómicos SAC es S/ 100.00; la venta a crédito es de S/ 165.00"));
