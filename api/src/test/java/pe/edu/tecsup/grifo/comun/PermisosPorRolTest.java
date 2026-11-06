@@ -111,6 +111,10 @@ class PermisosPorRolTest {
             "GET,    /api/v1/comprobantes/1/cdr,  OPERADOR, DENEGADO",
             // Clientes: el operador consulta, el administrador gestiona.
             "GET,    /api/v1/clientes,    OPERADOR, PERMITIDO",
+            // Líneas de crédito: el padrón de unidades lo gestiona el administrador; el dueño consulta.
+            "GET,    /api/v1/clientes/1/unidades, OPERADOR, DENEGADO",
+            "GET,    /api/v1/clientes/1/unidades, DUENO,    PERMITIDO",
+            "POST,   /api/v1/clientes/1/unidades, DUENO,    DENEGADO",
             "POST,   /api/v1/clientes,    OPERADOR, DENEGADO",
             "POST,   /api/v1/clientes,    ADMIN,    PERMITIDO",
             // Terminales: el dueño consulta, el administrador gestiona.
