@@ -117,6 +117,31 @@ class VentaTests(SimpleTestCase):
         self.assertEqual(respuesta.json()["nombre"], "Transportes SAC")
 
 
+class EmpresaConLineaEnLaTerminalTests(SimpleTestCase):
+    """Con el RUC de una empresa con línea de crédito, placa y kilometraje son obligatorios (capas 1 a 3)."""
+
+    def test_la_terminal_trae_los_campos_de_placa_y_kilometraje(self):
+        con_sesion(self.client, "OPERADOR")
+        with patch(API, api_de_la_terminal()):
+            respuesta = self.client.get("/playa/")
+        self.assertContains(respuesta, 'id="datos-flota" class="flota oculto"')
+        self.assertContains(respuesta, 'id="placa"')
+        self.assertContains(respuesta, 'id="kilometraje"')
+
+    def test_el_ticket_muestra_placa_y_kilometraje(self):
+        con_sesion(self.client, "OPERADOR")
+        con_placa = dict(VENTA, placa="ABC123", kilometraje=120500)
+        with patch(API, ApiSimulada({("GET", "/api/v1/ventas/9"): respuesta_api(200, con_placa)})):
+            respuesta = self.client.get("/playa/ticket/9/")
+        self.assertContains(respuesta, "Placa: ABC123 · Km: 120500")
+
+    def test_el_ticket_sin_placa_no_la_muestra(self):
+        con_sesion(self.client, "OPERADOR")
+        with patch(API, ApiSimulada({("GET", "/api/v1/ventas/9"): respuesta_api(200, VENTA)})):
+            respuesta = self.client.get("/playa/ticket/9/")
+        self.assertNotContains(respuesta, "Placa:")
+
+
 class TicketYEntregaTests(SimpleTestCase):
 
     def test_el_ticket_aceptado_lleva_qr_y_hash(self):

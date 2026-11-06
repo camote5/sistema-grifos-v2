@@ -13,6 +13,7 @@
   Fecha: {{ venta.fechaHora|slice:":10" }} {{ venta.fechaHora|slice:"11:19" }}<br>
   Estación: {{ venta.estacionCodigo }} · Terminal {{ venta.terminalCodigo }}<br>
   Atendió: {{ venta.operadorNombre }}<br>
+  {% if venta.placa %}Placa: {{ venta.placa }} · Km: {{ venta.kilometraje }}<br>{% endif %}
   {% if comprobante.clienteNumeroDocumento %}{{ comprobante.clienteTipoDocumento }}: {{ comprobante.clienteNumeroDocumento }}<br>{{ comprobante.clienteNombre }}<br>{% endif %}
   <hr>
   <table>
