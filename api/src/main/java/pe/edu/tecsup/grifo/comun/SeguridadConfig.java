@@ -183,7 +183,9 @@ public class SeguridadConfig {
 
     /** Cajas de los operadores, ventas y comprobantes electrónicos (v2). */
     /** Lo de las líneas de crédito bajo un cliente (docs/v2/backend.md 4.15). */
-    static final String[] CREDITO = {"/api/v1/clientes/*/unidades", "/api/v1/clientes/*/unidades/**"};
+    static final String[] CREDITO = {"/api/v1/clientes/*/unidades", "/api/v1/clientes/*/unidades/**",
+        "/api/v1/clientes/*/periodos", "/api/v1/clientes/*/cuenta", "/api/v1/clientes/*/pagos",
+        "/api/v1/clientes/*/pagos/**", "/api/v1/clientes/*/documentos/**"};
     static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
 
     /**

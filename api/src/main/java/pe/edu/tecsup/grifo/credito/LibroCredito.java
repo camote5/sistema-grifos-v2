@@ -3,10 +3,14 @@ package pe.edu.tecsup.grifo.credito;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PeriodoCredito;
 import pe.edu.tecsup.grifo.venta.Venta;
 
 /**
@@ -41,5 +45,45 @@ public class LibroCredito {
                 SELECT coalesce(sum(p.monto), 0) FROM pago_venta p JOIN venta v ON v.id = p.venta_id
                 WHERE v.unidad_id = ? AND p.medio_pago = 'CREDITO' AND v.estado <> 'ANULADA'
                   AND v.fecha_hora >= ? AND v.fecha_hora < ?""", BigDecimal.class, unidadId, desde, desde.plusDays(1));
+    }
+
+    /** Los meses de la línea, del más antiguo al más nuevo, con lo cargado, lo pagado y lo pendiente. */
+    public List<PeriodoCredito> periodos(Integer clienteId) {
+        Map<LocalDate, BigDecimal[]> porMes = new TreeMap<>();
+        for (MovimientoCredito m : movimientos.porCliente(clienteId)) {
+            BigDecimal[] sumas = porMes.computeIfAbsent(m.getPeriodo(),
+                    mes -> new BigDecimal[] {BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)});
+            switch (m.getTipo()) {
+                case MovimientoCredito.SALDO_INICIAL, MovimientoCredito.CONSUMO -> sumas[0] = sumas[0].add(m.getMonto());
+                case MovimientoCredito.ANULACION -> sumas[0] = sumas[0].subtract(m.getMonto());
+                case MovimientoCredito.PAGO -> sumas[1] = sumas[1].add(m.getMonto());
+                case MovimientoCredito.ANULACION_PAGO -> sumas[1] = sumas[1].subtract(m.getMonto());
+                default -> throw new IllegalStateException("Movimiento desconocido " + m.getTipo());
+            }
+        }
+        return porMes.entrySet().stream().map(e -> {
+            BigDecimal cargado = e.getValue()[0];
+            BigDecimal pagado = e.getValue()[1];
+            BigDecimal pendiente = cargado.subtract(pagado);
+            String estado = pendiente.signum() == 0 && cargado.signum() > 0 ? "PAGADO"
+                    : pagado.signum() > 0 && pendiente.signum() > 0 ? "PARCIAL" : "PENDIENTE";
+            return new PeriodoCredito(e.getKey(), cargado, pagado, pendiente, estado);
+        }).toList();
+    }
+
+    /** Lo que se debe de los meses anteriores a {@code mes}: si es más que cero, la línea está en falta. */
+    public BigDecimal pendienteAntesDe(Integer clienteId, LocalDate mes) {
+        return periodos(clienteId).stream().filter(p -> p.mes().isBefore(mes)).map(PeriodoCredito::pendiente)
+                .filter(p -> p.signum() > 0).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** El mes más antiguo con deuda antes de {@code mes}, o null. */
+    public LocalDate primerMesEnFaltaAntesDe(Integer clienteId, LocalDate mes) {
+        return periodos(clienteId).stream().filter(p -> p.mes().isBefore(mes) && p.pendiente().signum() > 0)
+                .map(PeriodoCredito::mes).findFirst().orElse(null);
+    }
+
+    public void registrar(MovimientoCredito movimiento) {
+        movimientos.save(movimiento);
     }
 }

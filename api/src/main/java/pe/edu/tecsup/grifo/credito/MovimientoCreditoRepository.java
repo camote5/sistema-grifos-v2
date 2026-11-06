@@ -8,4 +8,7 @@ public interface MovimientoCreditoRepository extends JpaRepository<MovimientoCre
 
     @Query("SELECT m FROM MovimientoCredito m WHERE m.cliente.id = :clienteId ORDER BY m.periodo, m.id")
     List<MovimientoCredito> porCliente(Integer clienteId);
+
+    @Query("SELECT m FROM MovimientoCredito m WHERE m.pago.id = :pagoId AND m.tipo = 'PAGO' ORDER BY m.periodo")
+    List<MovimientoCredito> aplicacionesDe(Integer pagoId);
 }
