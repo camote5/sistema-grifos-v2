@@ -83,11 +83,13 @@ public final class ClienteDtos {
     }
 
     public record ClienteResponse(Integer id, String ruc, String razonSocial, String direccion, String telefono,
-            String email, BigDecimal limiteCredito, BigDecimal saldoPendiente, BigDecimal disponible, boolean activo) {
+            String email, BigDecimal limiteCredito, BigDecimal saldoPendiente, BigDecimal disponible, boolean activo,
+            String estadoLinea) {
 
         public static ClienteResponse de(Cliente c) {
             return new ClienteResponse(c.getId(), c.getRuc(), c.getRazonSocial(), c.getDireccion(), c.getTelefono(),
-                    c.getEmail(), c.getLimiteCredito(), c.getSaldoPendiente(), c.disponible(), c.estaActivo());
+                    c.getEmail(), c.getLimiteCredito(), c.getSaldoPendiente(), c.disponible().max(BigDecimal.ZERO),
+                    c.estaActivo(), c.getEstadoLinea());
         }
     }
 }
