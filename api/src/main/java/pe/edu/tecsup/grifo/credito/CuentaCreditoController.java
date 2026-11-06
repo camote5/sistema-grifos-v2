@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.AdjuntoResponse;
+import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.DevolucionRegistro;
+import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.DevolucionResponse;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.EstadoDeCuenta;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.MotivoRequest;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PagoCreditoResponse;
@@ -66,6 +68,19 @@ public class CuentaCreditoController {
     public AdjuntoResponse adjuntar(@PathVariable Integer clienteId, @PathVariable Integer pagoId,
             @RequestPart("archivo") MultipartFile archivo, @AuthenticationPrincipal Jwt token) {
         return servicio.adjuntarAPago(clienteId, pagoId, archivo, Sesion.de(token));
+    }
+
+    @PostMapping("/devoluciones/{devolucionId}/registrar")
+    public DevolucionResponse registrarDevolucion(@PathVariable Integer clienteId, @PathVariable Integer devolucionId,
+            @Valid @RequestBody DevolucionRegistro datos, @AuthenticationPrincipal Jwt token) {
+        return servicio.registrarDevolucion(clienteId, devolucionId, datos.medio(), datos.referencia(), Sesion.de(token));
+    }
+
+    @PostMapping(value = "/devoluciones/{devolucionId}/documentos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public AdjuntoResponse adjuntarADevolucion(@PathVariable Integer clienteId, @PathVariable Integer devolucionId,
+            @RequestPart("archivo") MultipartFile archivo, @AuthenticationPrincipal Jwt token) {
+        return servicio.adjuntarADevolucion(clienteId, devolucionId, archivo, Sesion.de(token));
     }
 
     @GetMapping("/documentos/{documentoId}")

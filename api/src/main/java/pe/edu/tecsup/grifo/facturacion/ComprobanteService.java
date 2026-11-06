@@ -21,6 +21,7 @@ import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.credito.LibroCredito;
 import pe.edu.tecsup.grifo.estacion.EmpresaRepository;
 import pe.edu.tecsup.grifo.facturacion.dto.ComprobanteDtos.ComprobanteResponse;
 import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.EnviosSunatResponse;
@@ -47,11 +48,12 @@ public class ComprobanteService {
     private final ConfiguracionSunat sunat;
     private final ProveedorElectronico proveedor;
     private final EmpresaRepository empresas;
+    private final LibroCredito libro;
 
     public ComprobanteService(ComprobanteRepository comprobantes, SerieComprobanteRepository series,
             Correlativos correlativos, VentaRepository ventas, ClienteRepository clientes,
             ArchivoComprobanteRepository archivos, JdbcTemplate jdbc, ConfiguracionSunat sunat,
-            ProveedorElectronico proveedor, EmpresaRepository empresas) {
+            ProveedorElectronico proveedor, EmpresaRepository empresas, LibroCredito libro) {
         this.comprobantes = comprobantes;
         this.series = series;
         this.correlativos = correlativos;
@@ -62,6 +64,7 @@ public class ComprobanteService {
         this.sunat = sunat;
         this.proveedor = proveedor;
         this.empresas = empresas;
+        this.libro = libro;
     }
 
     /** Crea la factura o boleta de la venta, en su misma transacción (la llama VentaService). */
@@ -109,7 +112,7 @@ public class ComprobanteService {
         venta.anular(sesion.usuarioId(), descripcion.trim(), ahora);
         BigDecimal credito = venta.montoACredito();
         if (credito.signum() > 0 && venta.getCliente() != null) {
-            clientes.paraActualizar(venta.getCliente().getId()).orElseThrow().abonar(credito);
+            libro.anularConsumo(clientes.paraActualizar(venta.getCliente().getId()).orElseThrow(), venta, credito, ahora);
         }
         return nota.getId();
     }

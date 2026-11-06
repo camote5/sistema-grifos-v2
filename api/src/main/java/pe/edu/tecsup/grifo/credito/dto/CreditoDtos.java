@@ -74,6 +74,16 @@ public final class CreditoDtos {
             String observacion) {
     }
 
+    public record DevolucionRegistro(
+            @NotBlank(message = "Indica el medio de pago")
+            @Pattern(regexp = "EFECTIVO|TARJETA|TRANSFERENCIA|BILLETERA|DEPOSITO",
+                    message = "El medio de pago debe ser EFECTIVO, TARJETA, TRANSFERENCIA, BILLETERA o DEPOSITO")
+            String medio,
+
+            @Size(max = 50, message = "La referencia admite hasta 50 caracteres")
+            String referencia) {
+    }
+
     public record MotivoRequest(
             @NotBlank(message = "Indica el motivo")
             @Size(max = 200, message = "El motivo admite hasta 200 caracteres")

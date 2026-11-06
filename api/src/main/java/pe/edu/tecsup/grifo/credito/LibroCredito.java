@@ -22,10 +22,33 @@ public class LibroCredito {
 
     private final MovimientoCreditoRepository movimientos;
     private final JdbcTemplate jdbc;
+    private final DevolucionCreditoRepository devoluciones;
 
-    public LibroCredito(MovimientoCreditoRepository movimientos, JdbcTemplate jdbc) {
+    public LibroCredito(MovimientoCreditoRepository movimientos, JdbcTemplate jdbc,
+            DevolucionCreditoRepository devoluciones) {
         this.movimientos = movimientos;
         this.jdbc = jdbc;
+        this.devoluciones = devoluciones;
+    }
+
+    /**
+     * Anula la parte a crédito de una venta (nota de crédito). Sin saldo a favor: baja lo pendiente de su
+     * mes y lo que ya estaba pagado queda como devolución que el administrador registra.
+     */
+    public void anularConsumo(Cliente cliente, Venta venta, BigDecimal monto, OffsetDateTime ahora) {
+        LocalDate periodo = periodoDe(venta.getFechaHora());
+        BigDecimal pendiente = periodos(cliente.getId()).stream().filter(p -> p.mes().equals(periodo))
+                .map(PeriodoCredito::pendiente).findFirst().orElse(BigDecimal.ZERO).max(BigDecimal.ZERO);
+        BigDecimal baja = monto.min(pendiente);
+        if (baja.signum() > 0) {
+            movimientos.save(new MovimientoCredito(cliente, periodo, MovimientoCredito.ANULACION, baja, venta, null,
+                    ahora, null));
+            cliente.ajustarSaldo(baja.negate());
+        }
+        BigDecimal aDevolver = monto.subtract(baja);
+        if (aDevolver.signum() > 0) {
+            devoluciones.save(new DevolucionCredito(cliente, venta, aDevolver, ahora));
+        }
     }
 
     /** El período de una fecha: el día 1 de su mes en hora de Lima (23:59 del día 30 es de ese mes). */

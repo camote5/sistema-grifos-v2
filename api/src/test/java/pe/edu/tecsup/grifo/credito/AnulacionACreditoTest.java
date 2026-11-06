@@ -1,0 +1,163 @@
+package pe.edu.tecsup.grifo.credito;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.facturacion.PseSimulado;
+import pe.edu.tecsup.grifo.prueba.Escenario;
+import pe.edu.tecsup.grifo.prueba.VentaJson;
+
+/**
+ * Anular con nota de crédito una venta a crédito (opción B, sin saldo a favor): baja lo pendiente de su
+ * mes y el resto queda como devolución que el administrador registra.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class AnulacionACreditoTest {
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private PseSimulado pse;
+    @PersistenceContext
+    private EntityManager em;
+
+    private Escenario e;
+    private String operador;
+    private String admin;
+    private int cliente;
+    private int unidad;
+
+    @BeforeEach
+    void preparar() throws Exception {
+        pse.reiniciar();
+        e = Escenario.preparar(jdbc, passwordEncoder);
+        operador = Escenario.entrar(mvc, "v.operador");
+        admin = Escenario.entrar(mvc, "v.admin");
+        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":100}"));
+        cliente = jdbc.queryForObject("INSERT INTO cliente (ruc, razon_social, limite_credito) VALUES "
+                + "('20601234565', 'Taxis de Prueba S.A.C.', 1000) RETURNING id", Integer.class);
+        unidad = jdbc.queryForObject("INSERT INTO unidad_cliente (cliente_id, placa) VALUES (?, 'ABC123') RETURNING id",
+                Integer.class, cliente);
+    }
+
+    @AfterEach
+    void reiniciarPse() {
+        pse.reiniciar();
+    }
+
+    private void sincronizar() {
+        em.flush();
+        em.clear();
+    }
+
+    /** Vende a crédito y devuelve el id de su factura. */
+    private long vender(String importe) throws Exception {
+        String venta = mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VentaJson.factura("20601234565", "Taxis de Prueba S.A.C.").importe(e.manguera, importe)
+                                .pago("CREDITO", importe).aCreditoDe(cliente).unidad(unidad, 1000).json()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        sincronizar();
+        return ((Number) JsonPath.read(venta, "$.comprobante.id")).longValue();
+    }
+
+    private void pagar(String monto) throws Exception {
+        mvc.perform(post("/api/v1/clientes/" + cliente + "/pagos").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"monto\":" + monto + ",\"medio\":\"EFECTIVO\"}"))
+                .andExpect(status().isCreated());
+        sincronizar();
+    }
+
+    private void anular(long factura) throws Exception {
+        mvc.perform(post("/api/v1/comprobantes/" + factura + "/nota-credito").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivo\":\"01\",\"descripcion\":\"Carga duplicada\"}"))
+                .andExpect(status().isCreated());
+        sincronizar();
+    }
+
+    private BigDecimal saldo() {
+        return jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente);
+    }
+
+    private long devoluciones() {
+        return jdbc.queryForObject("SELECT count(*) FROM devolucion_credito WHERE cliente_id = ?", Long.class, cliente);
+    }
+
+    @Test
+    void anularVentaDeUnPeriodoPendienteBajaLaDeuda() throws Exception {
+        vender("60.00");
+        long factura = vender("40.00");
+        anular(factura);
+        assertThat(saldo()).isEqualByComparingTo("60.00");
+        assertThat(devoluciones()).isZero();
+        assertThat(jdbc.queryForObject("SELECT monto FROM movimiento_credito WHERE cliente_id = ? AND tipo = 'ANULACION'",
+                BigDecimal.class, cliente)).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void anularVentaDeUnPeriodoPagadoCreaDevolucion() throws Exception {
+        long factura = vender("40.00");
+        pagar("40.00");
+        anular(factura);
+        assertThat(saldo()).isEqualByComparingTo("0.00");
+        assertThat(jdbc.queryForObject("SELECT monto FROM devolucion_credito WHERE cliente_id = ? AND estado = 'PENDIENTE'",
+                BigDecimal.class, cliente)).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void anularConPeriodoParcialParteYParte() throws Exception {
+        long factura = vender("40.00");
+        pagar("30.00");
+        anular(factura);
+        assertThat(saldo()).isEqualByComparingTo("0.00");
+        assertThat(jdbc.queryForObject("SELECT monto FROM movimiento_credito WHERE cliente_id = ? AND tipo = 'ANULACION'",
+                BigDecimal.class, cliente)).isEqualByComparingTo("10.00");
+        assertThat(jdbc.queryForObject("SELECT monto FROM devolucion_credito WHERE cliente_id = ?", BigDecimal.class,
+                cliente)).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void registrarDevolucion() throws Exception {
+        long factura = vender("40.00");
+        pagar("40.00");
+        anular(factura);
+        int devolucion = jdbc.queryForObject("SELECT id FROM devolucion_credito WHERE cliente_id = ?", Integer.class, cliente);
+        mvc.perform(post("/api/v1/clientes/" + cliente + "/devoluciones/" + devolucion + "/registrar")
+                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"medio\":\"TRANSFERENCIA\",\"referencia\":\"DEV-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("REGISTRADA"));
+        sincronizar();
+        String mes = jdbc.queryForObject("SELECT to_char(periodo, 'YYYY-MM') FROM movimiento_credito WHERE cliente_id = ? "
+                + "LIMIT 1", String.class, cliente);
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mes).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.devoluciones[0].estado").value("REGISTRADA"))
+                .andExpect(jsonPath("$.devoluciones[0].referencia").value("DEV-1"));
+    }
+}

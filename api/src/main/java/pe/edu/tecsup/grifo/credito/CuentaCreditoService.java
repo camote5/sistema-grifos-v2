@@ -145,6 +145,29 @@ public class CuentaCreditoService {
                 sesion.usuarioId(), Fechas.ahora())));
     }
 
+    @Transactional
+    public DevolucionResponse registrarDevolucion(Integer clienteId, Integer devolucionId, String medio,
+            String referencia, Sesion sesion) {
+        DevolucionCredito devolucion = devolucionDe(clienteId, devolucionId);
+        devolucion.registrar(medio, vacioANulo(referencia), sesion.usuarioId(), Fechas.ahora());
+        return respuesta(devolucion);
+    }
+
+    @Transactional
+    public AdjuntoResponse adjuntarADevolucion(Integer clienteId, Integer devolucionId, MultipartFile archivo,
+            Sesion sesion) {
+        DevolucionCredito devolucion = devolucionDe(clienteId, devolucionId);
+        byte[] contenido = Adjuntos.leer(archivo);
+        String tipo = Adjuntos.validar(archivo, contenido);
+        return respuesta(adjuntos.save(new DocumentoAdjunto(null, devolucion, Adjuntos.nombre(archivo), tipo, contenido,
+                sesion.usuarioId(), Fechas.ahora())));
+    }
+
+    private DevolucionCredito devolucionDe(Integer clienteId, Integer devolucionId) {
+        return devoluciones.findById(devolucionId).filter(d -> d.getCliente().getId().equals(clienteId))
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la devolución " + devolucionId));
+    }
+
     @Transactional(readOnly = true)
     public DocumentoAdjunto documento(Integer clienteId, Integer documentoId) {
         return adjuntos.findById(documentoId)
