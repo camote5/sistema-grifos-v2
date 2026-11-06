@@ -5,6 +5,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,6 +17,7 @@ import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.facturacion.DocumentoElectronico.Emisor;
 import pe.edu.tecsup.grifo.facturacion.DocumentoElectronico.Linea;
 import pe.edu.tecsup.grifo.facturacion.DocumentoElectronico.Referencia;
+import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Firmado;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Respuesta;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Resultado;
 
@@ -40,19 +43,69 @@ public class EmisorComprobantes {
         return Duration.ofSeconds(Math.min(segundos, 3600));
     }
 
+    /** Nunca menos que lo que puede durar un intento (más un margen): así la cola no lo reclama a mitad. */
+    static Duration espera(int intento, Duration tiempoMaximo) {
+        Duration minima = tiempoMaximo.isZero() ? Duration.ZERO : tiempoMaximo.plusSeconds(15);
+        Duration base = espera(intento);
+        return base.compareTo(minima) >= 0 ? base : minima;
+    }
+
     private final ComprobanteRepository comprobantes;
     private final EmpresaRepository empresas;
     private final ProveedorElectronico proveedor;
     private final TransactionTemplate tx;
     private final ConfiguracionFacturacion config;
+    private final ArchivoComprobanteRepository archivos;
+    private final TaskExecutor segundoPlano;
 
     public EmisorComprobantes(ComprobanteRepository comprobantes, EmpresaRepository empresas,
-            ProveedorElectronico proveedor, PlatformTransactionManager transacciones, ConfiguracionFacturacion config) {
+            ProveedorElectronico proveedor, PlatformTransactionManager transacciones, ConfiguracionFacturacion config,
+            ArchivoComprobanteRepository archivos, @Qualifier("applicationTaskExecutor") TaskExecutor segundoPlano) {
         this.comprobantes = comprobantes;
         this.empresas = empresas;
         this.proveedor = proveedor;
         this.tx = new TransactionTemplate(transacciones);
         this.config = config;
+        this.archivos = archivos;
+        this.segundoPlano = segundoPlano;
+    }
+
+    /**
+     * Tras guardar la venta o la nota. Con un proveedor que firma en GRIFO (SUNAT directo), firma ahora
+     * (el ticket sale con el hash y el QR reales) y envía en segundo plano: la venta nunca espera a SUNAT
+     * ni falla por la firma; si algo falla, la cola reintenta. Con el simulador, envía aquí mismo.
+     */
+    public void programar(Long id) {
+        if (!proveedor.firmaLocal()) {
+            intentar(id);
+            return;
+        }
+        try {
+            // Primero se bloquea la fila: la cola (SKIP LOCKED) la salta mientras se firma, o se espera a
+            // que la cola termine y se encuentra el archivo que ya firmó. Sin esto chocan (interbloqueo,
+            // clave duplicada o el estado pisado de vuelta a PENDIENTE).
+            tx.executeWithoutResult(estado -> {
+                comprobantes.paraActualizar(id).orElseThrow();
+                firmarSiFalta(id);
+            });
+        } catch (RuntimeException error) {
+            LOG.warn("No se pudo firmar el comprobante {}: {}", id, error.getMessage());
+        }
+        segundoPlano.execute(() -> intentar(id));
+    }
+
+    /** Firma una sola vez: el XML guardado es el que se envía en cada intento. Devuelve el archivo. */
+    private ArchivoComprobante firmarSiFalta(Long id) {
+        return archivos.findById(id).orElseGet(() -> {
+            Comprobante comprobante = comprobantes.findById(id).orElseThrow();
+            DocumentoElectronico documento = documento(comprobante);
+            if (documento == null) {
+                throw new IllegalStateException("Faltan los datos de la empresa emisora (PUT /api/v1/empresa)");
+            }
+            Firmado firmado = proveedor.firmar(documento);
+            comprobante.firmado(firmado.hash(), firmado.qr());
+            return archivos.save(ArchivoComprobante.de(id, firmado, Fechas.ahora()));
+        });
     }
 
     /** Intenta enviar un comprobante si está en cola y ya le toca. Si otro proceso lo tiene, no hace nada. */
@@ -65,7 +118,7 @@ public class EmisorComprobantes {
         try {
             respuesta = envio.documento() == null
                     ? Respuesta.errorTemporal("Faltan los datos de la empresa emisora (PUT /api/v1/empresa)")
-                    : enviar(envio);
+                    : envio.sinFirma() != null ? Respuesta.errorTemporal(envio.sinFirma()) : enviar(envio);
         } catch (RuntimeException error) {
             LOG.warn("Falló el envío del comprobante {}", id, error);
             respuesta = Respuesta.errorTemporal("Error al enviar: " + error.getMessage());
@@ -81,7 +134,9 @@ public class EmisorComprobantes {
         return pendientes.size();
     }
 
-    private record Envio(boolean yaEnviadoAntes, DocumentoElectronico documento) {
+    /** firmado: el XML guardado (solo si el proveedor firma en GRIFO); sinFirma: por qué no se pudo firmar. */
+    private record Envio(boolean yaEnviadoAntes, boolean enDuda, DocumentoElectronico documento, Firmado firmado,
+            String sinFirma) {
     }
 
     private Envio reclamar(Long id) {
@@ -93,24 +148,69 @@ public class EmisorComprobantes {
             return null;
         }
         boolean yaEnviado = Comprobante.ENVIADO.equals(comprobante.getEstado());
-        comprobante.reclamar(ahora, espera(comprobante.getIntentos() + 1));
-        return new Envio(yaEnviado, documento(comprobante));
+        comprobante.reclamar(ahora, espera(comprobante.getIntentos() + 1, proveedor.tiempoMaximo()));
+        DocumentoElectronico documento = documento(comprobante);
+        Firmado firmado = null;
+        String sinFirma = null;
+        if (proveedor.firmaLocal() && documento != null) {
+            try {
+                ArchivoComprobante archivo = firmarSiFalta(id);
+                firmado = new Firmado(archivo.getNombre(), archivo.getXml(), comprobante.getHash(), comprobante.getQr());
+            } catch (RuntimeException error) {
+                sinFirma = "No se pudo firmar: " + error.getMessage();
+            }
+        }
+        return new Envio(yaEnviado, comprobante.enDuda(), documento, firmado, sinFirma);
     }
 
+    /**
+     * Si ya se envió antes, primero se consulta para no duplicarlo. Un comprobante en duda (SUNAT dice
+     * que ya lo tiene) solo se resuelve consultando: sin servicio de consulta, espera y no se reenvía.
+     */
     private Respuesta enviar(Envio envio) {
         DocumentoElectronico doc = envio.documento();
         if (envio.yaEnviadoAntes()) {
             Respuesta consulta = proveedor.consultar(doc.tipo(), doc.serie(), doc.numero());
-            if (consulta.resultado() != Resultado.NO_EXISTE) {
+            if (consulta.resultado() == Resultado.NO_DISPONIBLE && envio.enDuda()) {
+                return Respuesta.enDuda(null, "En duda ante SUNAT: no hay servicio de consulta para confirmarlo");
+            }
+            if (consulta.resultado() != Resultado.NO_EXISTE && consulta.resultado() != Resultado.NO_DISPONIBLE) {
                 return consulta;
             }
         }
-        return proveedor.enviar(doc);
+        Respuesta respuesta = envio.firmado() != null ? proveedor.enviarFirmado(doc, envio.firmado())
+                : proveedor.enviar(doc);
+        if (respuesta.resultado() == Resultado.EN_DUDA) {
+            Respuesta consulta = proveedor.consultar(doc.tipo(), doc.serie(), doc.numero());
+            if (consulta.resultado() == Resultado.ACEPTADO || consulta.resultado() == Resultado.OBSERVADO
+                    || consulta.resultado() == Resultado.RECHAZADO) {
+                return consulta;
+            }
+        }
+        return respuesta;
     }
 
     private void registrar(Long id, Respuesta respuesta) {
         Comprobante comprobante = comprobantes.paraActualizar(id).orElseThrow();
-        comprobante.registrar(respuesta, Fechas.ahora());
+        OffsetDateTime ahora = Fechas.ahora();
+        if (respuesta.hash() == null && comprobante.getHash() != null) {
+            // La consulta a SUNAT no trae el hash: se conserva el de la firma (el del ticket).
+            respuesta = new Respuesta(respuesta.resultado(), respuesta.codigo(), respuesta.mensaje(),
+                    comprobante.getHash(), comprobante.getQr(), respuesta.enlacePdf(), respuesta.enlaceXml(),
+                    respuesta.enlaceCdr(), respuesta.cdr());
+        }
+        ArchivoComprobante archivo = archivos.findById(id).orElse(null);
+        if (archivo != null) {
+            if (respuesta.cdr() != null) {
+                archivo.guardarCdr(respuesta.cdr(), ahora);
+            }
+            // Los archivos se descargan de la API (GET /comprobantes/{id}/xml y /cdr), no del proveedor.
+            String base = "/api/v1/comprobantes/" + id;
+            respuesta = new Respuesta(respuesta.resultado(), respuesta.codigo(), respuesta.mensaje(), respuesta.hash(),
+                    respuesta.qr(), respuesta.enlacePdf(), base + "/xml",
+                    archivo.getCdr() != null ? base + "/cdr" : null, respuesta.cdr());
+        }
+        comprobante.registrar(respuesta, ahora);
         if (comprobante.esValidoAnteSunat() && comprobante.getReferencia() != null) {
             comprobante.getReferencia().anular();
         }
@@ -124,7 +224,7 @@ public class EmisorComprobantes {
         }
         Estacion estacion = c.getSerieComprobante().getEstacion();
         Emisor emisor = new Emisor(empresa.getRuc(), empresa.getRazonSocial(), empresa.getNombreComercial(),
-                empresa.getDireccionFiscal(), estacion.getCodigoSunat(), estacion.getDireccion());
+                empresa.getDireccionFiscal(), estacion.getCodigoSunat(), estacion.getDireccion(), empresa.getUbigeo());
         List<Linea> lineas = c.getVenta().getDetalles().stream().map(d -> {
             Montos.Desglose montos = Montos.desglosar(d.getImporte(), config.tasaIgv());
             String unidad = switch (d.getProducto().getUnidad()) {  // catálogo 03 de SUNAT
@@ -142,6 +242,6 @@ public class EmisorComprobantes {
                         c.getMotivoDescripcion());
         return new DocumentoElectronico(emisor, c.getTipo(), c.getSerie(), c.getNumero(),
                 Fechas.enPeru(c.getFechaEmision()), c.cliente(), "PEN", c.getGravada(), c.getIgv(), c.getTotal(),
-                lineas, referencia);
+                lineas, referencia, config.tasaIgv());
     }
 }

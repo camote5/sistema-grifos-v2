@@ -3,7 +3,10 @@ package pe.edu.tecsup.grifo.facturacion;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,9 +17,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.facturacion.dto.ComprobanteDtos.ComprobanteResponse;
 import pe.edu.tecsup.grifo.facturacion.dto.ComprobanteDtos.NotaCreditoRequest;
+import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.EnviosSunatResponse;
 
 /**
  * Comprobantes electrónicos. Consultar: las personas del grifo (el operador, los de sus ventas).
@@ -40,8 +45,41 @@ public class ComprobanteController {
     @GetMapping
     public List<ComprobanteResponse> listar(@RequestParam(required = false) LocalDate fecha,
             @RequestParam(required = false) String estado, @RequestParam(required = false) String tipo,
-            @RequestParam(required = false) Short estacionId, @AuthenticationPrincipal Jwt token) {
+            @RequestParam(required = false) Short estacionId, @RequestParam(required = false) String numero,
+            @AuthenticationPrincipal Jwt token) {
+        if (numero != null && !numero.isBlank()) {
+            return servicio.porNumero(numero, Sesion.de(token));
+        }
         return servicio.listar(fecha, estado, tipo, estacionId, Sesion.de(token));
+    }
+
+    /** Cola, dudas, plazos por vencer y rechazos de los envíos a SUNAT: ADMIN y DUENO. */
+    @GetMapping("/envios")
+    public EnviosSunatResponse envios(@RequestParam(required = false) Short estacionId) {
+        return servicio.envios(estacionId);
+    }
+
+    /** El XML firmado tal como se envió a SUNAT: ADMIN y DUENO. */
+    @GetMapping("/{id}/xml")
+    public ResponseEntity<byte[]> xml(@PathVariable Long id) {
+        ArchivoComprobante archivo = servicio.archivo(id);
+        return descarga(archivo.getXml(), archivo.getNombre() + ".xml", MediaType.APPLICATION_XML);
+    }
+
+    /** La constancia de recepción (CDR) de SUNAT: ADMIN y DUENO. */
+    @GetMapping("/{id}/cdr")
+    public ResponseEntity<byte[]> cdr(@PathVariable Long id) {
+        ArchivoComprobante archivo = servicio.archivo(id);
+        if (archivo.getCdr() == null) {
+            throw new RecursoNoEncontradoException("El comprobante " + id + " todavía no tiene CDR de SUNAT");
+        }
+        return descarga(archivo.getCdr(), "R-" + archivo.getNombre() + ".zip", MediaType.parseMediaType("application/zip"));
+    }
+
+    private static ResponseEntity<byte[]> descarga(byte[] contenido, String nombre, MediaType tipo) {
+        return ResponseEntity.ok().contentType(tipo)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + nombre + "\"")
+                .body(contenido);
     }
 
     @GetMapping("/{id}")
@@ -57,7 +95,7 @@ public class ComprobanteController {
         Sesion sesion = Sesion.de(token);
         Long nota = servicio.anularConNotaDeCredito(id, solicitud.motivo(), solicitud.descripcion(), sesion);
         if (config.envioInmediato()) {
-            emisor.intentar(nota);
+            emisor.programar(nota);
         }
         return servicio.buscar(nota, sesion);
     }
@@ -65,7 +103,7 @@ public class ComprobanteController {
     @PostMapping("/{id}/reintentar")
     public ComprobanteResponse reintentar(@PathVariable Long id, @AuthenticationPrincipal Jwt token) {
         servicio.reintentar(id);
-        emisor.intentar(id);
+        emisor.programar(id);
         return servicio.buscar(id, Sesion.de(token));
     }
 }

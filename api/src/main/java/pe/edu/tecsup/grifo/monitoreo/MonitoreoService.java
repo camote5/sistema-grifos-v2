@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.caja.CajaService;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.facturacion.ComprobanteService;
+import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.EnviosSunatResponse;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.comun.Volumen;
@@ -44,7 +46,7 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 public class MonitoreoService {
 
     /** Un comprobante que lleva más que esto en cola merece una alerta. */
-    static final Duration COLA_DEMORADA = Duration.ofMinutes(30);
+    static final Duration COLA_DEMORADA = Duration.ofMinutes(60);
     /** Una caja abierta más tiempo que esto probablemente se olvidó cerrar. */
     static final Duration CAJA_LARGA = Duration.ofHours(12);
     static final String[] MEDIOS = {"EFECTIVO", "TARJETA", "BILLETERA", "CREDITO"};
@@ -56,15 +58,46 @@ public class MonitoreoService {
     private final StockService stock;
     private final JdbcTemplate jdbc;
     private final EntityManager em;
+    private final ComprobanteService envios;
 
     public MonitoreoService(EstacionService estaciones, CajaService cajas, TerminalService terminales,
-            StockService stock, JdbcTemplate jdbc, EntityManager em) {
+            StockService stock, JdbcTemplate jdbc, EntityManager em, ComprobanteService envios) {
         this.estaciones = estaciones;
         this.cajas = cajas;
         this.terminales = terminales;
         this.stock = stock;
         this.jdbc = jdbc;
         this.em = em;
+        this.envios = envios;
+    }
+
+    /** Plazos por vencer, dudas, firmas y certificado de los envíos a SUNAT (docs/v2/backend.md 4.8). */
+    static List<String> alertasDeEnvio(EnviosSunatResponse e) {
+        List<String> alertas = new ArrayList<>();
+        if (!e.vencenPronto().isEmpty()) {
+            alertas.add(e.vencenPronto().size() + " comprobante(s) vencen su plazo de envío a SUNAT en menos de 24 horas");
+        }
+        if (!e.vencidos().isEmpty()) {
+            alertas.add(e.vencidos().size() + " comprobante(s) ya vencieron su plazo de envío a SUNAT");
+        }
+        if (e.enDuda() > 0) {
+            alertas.add(e.enDuda() + " comprobante(s) en duda ante SUNAT: no se pudo confirmar si llegaron");
+        }
+        if (e.sinFirmar() > 0) {
+            alertas.add(e.sinFirmar() + " comprobante(s) sin firmar: revisa el certificado digital");
+        }
+        if (e.faltanDatosEmpresa()) {
+            alertas.add("Faltan los datos de la empresa emisora: no se pueden emitir comprobantes");
+        }
+        if (e.faltaCertificado()) {
+            alertas.add("No hay certificado digital válido: los comprobantes no se pueden firmar");
+        } else if (e.certificadoVence() != null) {
+            long dias = Duration.between(Fechas.ahora(), e.certificadoVence()).toDays();
+            if (dias <= 30) {
+                alertas.add("El certificado digital vence en " + Math.max(dias, 0) + " día(s)");
+            }
+        }
+        return alertas;
     }
 
     @Transactional(readOnly = true)
@@ -145,8 +178,9 @@ public class MonitoreoService {
             alertas.add(comprobantes.rechazadosHoy() + " comprobante(s) rechazado(s) hoy");
         }
         if (comprobantes.colaDesde() != null && comprobantes.colaDesde().plus(COLA_DEMORADA).isBefore(ahora)) {
-            alertas.add(comprobantes.enCola() + " comprobante(s) sin enviar a SUNAT desde hace más de 30 minutos");
+            alertas.add(comprobantes.enCola() + " comprobante(s) sin enviar a SUNAT desde hace más de 1 hora");
         }
+        alertas.addAll(alertasDeEnvio(envios.envios(id)));
         abiertas.stream().filter(c -> c.desde().plus(CAJA_LARGA).isBefore(ahora))
                 .forEach(c -> alertas.add("La caja de " + c.operadorNombre() + " lleva más de 12 horas abierta"));
         if (porCerrar > 0) {

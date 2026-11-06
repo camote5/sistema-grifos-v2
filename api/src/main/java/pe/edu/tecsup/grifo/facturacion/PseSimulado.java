@@ -59,7 +59,7 @@ public class PseSimulado implements ProveedorElectronico {
         Respuesta respuesta;
         if (modo == Modo.RECHAZAR) {
             respuesta = new Respuesta(Resultado.RECHAZADO, "2800", "Rechazo simulado del PSE", null, null, null, null,
-                    null);
+                    null, null);
         } else {
             String hash = Base64.getEncoder().encodeToString(
                     Secretos.sha256(clave + "|" + doc.total() + "|" + doc.fechaEmision()).substring(0, 30).getBytes());
@@ -70,7 +70,7 @@ public class PseSimulado implements ProveedorElectronico {
             String base = "https://pse.simulado.local/" + doc.emisor().ruc() + "-" + clave;
             respuesta = new Respuesta(Resultado.ACEPTADO, "0", "La " + descripcion(doc.tipo()) + " "
                     + doc.numeroCompleto() + " ha sido aceptada", hash, qr, base + ".pdf", base + ".xml",
-                    base + "-cdr.zip");
+                    base + "-cdr.zip", null);
         }
         recibidos.put(clave, respuesta);
         return respuesta;

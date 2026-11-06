@@ -9,17 +9,18 @@ from pathlib import Path
 import httpx
 
 from . import config
-from .herramientas import HERRAMIENTAS, PERIODOS, herramientas_de
+from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
 ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
-        "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, "fuera_de_alcance"]},
+        "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, "fuera_de_alcance"]},
         "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
+        "comprobante": {"type": ["string", "null"]},
     },
-    "required": ["herramienta", "periodo", "fecha"],
+    "required": ["herramienta", "periodo", "fecha", "comprobante"],
 }
 
 
@@ -77,6 +78,9 @@ NO_ES_NOMBRE = {"hoy", "ayer", "esta", "este", "el", "la", "los", "las", "del", 
 # Y de «inicio de sesión de Rosa», «sesiones de Rosa», «cuándo entró hoy Rosa», «ingresó Rosa», «se conectó Rosa».
 SESION = re.compile(r"\b(?:sesi[oó]n(?:es)?|ingres[oó]|entr[oó]|conect[oó]|login)\s+(?:(?:de|del|hoy|ayer|a|al|la)\s+)*"
                     r"([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+){0,3})")
+# Un comprobante por su número: «F001-312», «b001-00000004». Se devuelve sin ceros: «F001-312».
+COMPROBANTE = re.compile(r"\b([fb][a-z0-9]{3})\s*-\s*0*(\d{1,8})\b")
+SUNAT = re.compile(r"sunat|comprobantes? (sin enviar|en cola|en duda|rechazad)|plazo de env|certificado digital")
 NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
 
 
@@ -108,6 +112,12 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         if re.search(r"asistencia|falt[oóa]|tardanza|tarde|horas|extra|puntual|destacad|quincena|trabaj", texto):
             return {"herramienta": "asistencia", "periodo": periodo, "fecha": None, "trabajador": None,
                     "por": "palabras"}
+    numero = COMPROBANTE.search(texto)
+    if numero or SUNAT.search(texto):
+        eleccion = {"herramienta": "envios_sunat", "periodo": periodo, "fecha": None,
+                    "comprobante": f"{numero.group(1).upper()}-{int(numero.group(2))}" if numero else None,
+                    "por": "palabras"}
+        return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
     if periodo == "quincena":
         periodo = "mes"
     if re.search(r"merma|p[eé]rdid|fuga|robo|hurto|evapora|anomal|descalibr|faltante", texto):

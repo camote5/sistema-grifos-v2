@@ -10,11 +10,11 @@ import java.util.List;
  */
 public record DocumentoElectronico(Emisor emisor, String tipo, String serie, int numero, OffsetDateTime fechaEmision,
         DatosCliente cliente, String moneda, BigDecimal gravada, BigDecimal igv, BigDecimal total, List<Linea> lineas,
-        Referencia referencia) {
+        Referencia referencia, BigDecimal tasaIgv) {
 
     /** La empresa y el establecimiento (estación) que emite. */
     public record Emisor(String ruc, String razonSocial, String nombreComercial, String direccionFiscal,
-            String codigoEstablecimiento, String direccionEstablecimiento) {
+            String codigoEstablecimiento, String direccionEstablecimiento, String ubigeo) {
     }
 
     /**

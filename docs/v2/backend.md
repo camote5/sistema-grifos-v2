@@ -188,6 +188,44 @@ combinarse; deben sumar exactamente el total y no repetir medio.
   desarrollo y pruebas; el adaptador del PSE real (por ejemplo Nubefact) se agrega cuando se elija
   y se tenga su documentación y cuenta de pruebas.
 
+**Envío directo a SUNAT (SEE-Del Contribuyente, `GRIFO_PSE=sunat`).** Para una empresa no obligada
+al OSE (RS 044-2019 solo obliga a principales contribuyentes con ingresos ≥ 300 UIT). Diseño en
+`docs/superpowers/specs/2026-11-03-emisor-see-sunat-design.md`; código en `facturacion/sunat/`.
+- **Al vender** se arma el XML UBL 2.1 (factura y boleta: `Invoice`; nota: `CreditNote`) y se
+  **firma** con el certificado de la empresa (XMLDSig, RSA-SHA256). El hash (`DigestValue`) y el QR
+  salen de esa firma, así que el ticket se imprime completo sin esperar a SUNAT. El envío va **en
+  segundo plano**: la venta nunca espera a SUNAT ni falla por la firma. Con el simulador nada de esto
+  cambia (envío al instante).
+- El XML firmado se guarda una vez (`comprobante_archivo`, V18) y **cada reintento envía ese mismo
+  archivo**. También se guarda el CDR. Descargas: `GET /comprobantes/{id}/xml` y `/cdr` (ADMIN y DUENO).
+- Respuestas: CDR 0 sin notas → ACEPTADO; con notas (4000+) → OBSERVADO; CDR o Fault 1000–3999 →
+  RECHAZADO; Fault 0100–0999, HTTP sin SOAP o sin respuesta → sigue en cola. Fault **1033**
+  (registrado previamente) → **en duda** (`en_duda_desde`): sigue ENVIADO y vigente para su venta y
+  se resuelve consultando el CDR (`getStatusCdr`, `GRIFO_SUNAT_URL_CONSULTA`, solo en producción);
+  sin consulta, espera sin reenviarse y aparece en las alertas.
+- Las boletas y sus notas no se consultan (`getStatusCdr` solo atiende facturas y sus notas, por
+  confirmar en producción): tras una falla se reenvían con el mismo XML, que el beta acepta.
+- Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta. La
+  vigencia se revisa en cada firma: si vence con la API encendida, deja de firmar en vez de recibir
+  rechazos de SUNAT.
+- La firma al vender bloquea la fila del comprobante, así la cola no lo toma a la vez. La espera entre
+  reintentos nunca es menor que lo que puede durar un intento (consulta, envío y consulta), y
+  "Reintentar" no se acepta mientras el comprobante se está enviando.
+- El XML lleva el ubigeo de la empresa y la tasa del IGV configurada (`grifo.facturacion.tasa-igv`).
+- Variables: `GRIFO_SUNAT_URL` (beta por defecto), `GRIFO_SUNAT_URL_CONSULTA`, `GRIFO_SUNAT_USUARIO`
+  y `GRIFO_SUNAT_CLAVE` (beta: `MODDATOS`), `GRIFO_SUNAT_CERTIFICADO` (ruta del `.p12`, fuera del
+  repositorio) y `GRIFO_SUNAT_CERTIFICADO_CLAVE`. Certificado de prueba para el beta:
+  `keytool -genkeypair -alias grifo -keyalg RSA -keysize 2048 -storetype PKCS12 -dname "CN=GRIFO PRUEBA"
+  -validity 365 -keystore ~/grifo-prueba.p12`.
+- Plazos de envío para las alertas: factura y su nota 3 días, boleta y su nota 7 días, contados desde
+  el día siguiente a la emisión (`grifo.sunat.plazo-*`).
+- **Probado contra el beta real** (03/11/2026, `SunatBetaManualTest`, con `GRIFO_SUNAT_BETA=1`): factura,
+  boleta y nota de crédito ACEPTADAS; un **reenvío idéntico** también responde ACEPTADO. El número va
+  sin ceros a la izquierda (`B001-4`, archivo `RUC-03-B001-4.zip`). El beta responde **HTTP 401** a
+  envíos seguidos (menos de ~3 s entre uno y otro): esos quedan en cola y se reintentan.
+- Por ahora toda factura declara forma de pago **Contado**: faltan las cuotas y fechas de pago de
+  las facturas a crédito.
+
 ### 4.5 Anulación
 Solo con **nota de crédito** (tipo 07), hecha por el administrador sobre un comprobante aceptado.
 En una transacción: se crea la nota en `PENDIENTE` con su serie (`BC..` para boletas, `FC..` para
@@ -219,6 +257,11 @@ Se consulta cada 10–15 s.
 **Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
 (`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
 ven en su panel. El dueño también puede cambiar precios desde la app.
+
+**Alertas de los envíos a SUNAT** (`GET /comprobantes/envios`): comprobantes sin enviar desde hace
+más de 1 hora, que vencen su plazo en menos de 24 horas, que ya lo vencieron, en duda, sin firmar,
+faltan los datos de la empresa, y certificado digital por vencer (30 días) o ausente. El resumen
+cuenta además todos los rechazados sin resolver.
 
 **Lo que no hace el sistema:** no lee los surtidores en vivo. El estado de un surtidor es
 `DISPONIBLE` o `FUERA_DE_SERVICIO` y su actividad es la del último despacho registrado.
@@ -289,6 +332,10 @@ El dueño pregunta en el chat de la app; responde el servicio `ia/` con un model
      recepciones** (por ejemplo, de madrugada).
 4. El modelo redacta con esos datos y **cada número de la respuesta se verifica** contra ellos; si
    uno no coincide, o si el modelo no está disponible, se responde una plantilla armada en código.
+
+Consulta `envios_sunat` (dueño y administrador): comprobantes en cola, en duda, por vencer su plazo
+y rechazados con su motivo, el certificado, o el estado de uno por su número ("¿por qué rechazaron la
+F001-312?"), desde `GET /comprobantes/envios` y `GET /comprobantes?numero=`.
 
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
@@ -459,7 +506,9 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 ## 7. Pendiente
 
 **Del backend:**
-- Adaptador del PSE real (por ejemplo Nubefact) cuando se contrate; hoy está el simulador.
+- Envío directo a SUNAT hecho (4.4). Falta: resumen diario y comunicación de baja de boletas,
+  confirmar en producción los códigos de `getStatusCdr`, forma de pago a crédito (cuotas) en
+  facturas, y un adaptador de OSE si la empresa queda obligada.
 - Confirmar con una consulta real de Decolecta cómo responde a un documento inexistente (hoy 404,
   400 y 422 se toman como inexistente) y los valores de estado y condición del RUC.
 - Reemitir un comprobante rechazado y cambiar una boleta por factura después de la venta.

@@ -416,6 +416,74 @@ def sesiones_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | Non
     return Resultado("sesiones_operador", hechos, " ".join(partes))
 
 
+# ---------- envíos de comprobantes a SUNAT: dueño y administrador ----------
+
+ESTADOS = {"PENDIENTE": "en cola", "ENVIADO": "enviado, esperando respuesta", "ACEPTADO": "aceptado",
+           "OBSERVADO": "aceptado con observaciones", "RECHAZADO": "rechazado", "ANULADO": "anulado"}
+
+
+def _fecha_hora(texto: str | None) -> str | None:
+    return f"{formato.fecha(texto)} {texto[11:16]}" if texto else None
+
+
+def envios_sunat(cliente: ClienteGrifo, per: Periodo, comprobante: str | None = None) -> Resultado:
+    """Cola, dudas, plazos por vencer y rechazos de los envíos a SUNAT, o el estado de un comprobante."""
+    if comprobante:
+        encontrados = cliente.get("/api/v1/comprobantes", numero=comprobante)
+        if not encontrados:
+            return Resultado("envios_sunat", {"comprobante_buscado": comprobante},
+                             f"No encontré el comprobante {comprobante}.", solo_plantilla=True)
+        c = encontrados[0]
+        hechos = {"comprobante": c["numeroCompleto"], "tipo": c["tipoDescripcion"].replace("_", " ").lower(),
+                  "emision": _fecha_hora(c["fechaEmision"]), "estado": ESTADOS.get(c["estado"], c["estado"].lower()),
+                  "codigo_sunat": c.get("codigoRespuesta"), "mensaje_sunat": c.get("mensajeRespuesta")}
+        plantilla = f"El comprobante {hechos['comprobante']} ({hechos['emision']}) está {hechos['estado']}"
+        if hechos["mensaje_sunat"]:
+            codigo = f" {hechos['codigo_sunat']}" if hechos["codigo_sunat"] else ""
+            plantilla += f"; SUNAT respondió{codigo}: {hechos['mensaje_sunat']}"
+        return Resultado("envios_sunat", hechos, plantilla + ".")
+
+    e = cliente.get("/api/v1/comprobantes/envios")
+    hechos = {"en_cola": e["enCola"], "cola_desde": _fecha_hora(e.get("colaDesde")), "en_duda": e["enDuda"],
+              "sin_firmar": e["sinFirmar"],
+              "vencen_pronto": [{"comprobante": v["numeroCompleto"], "vence": _fecha_hora(v["venceEn"])}
+                                for v in e["vencenPronto"]],
+              "vencidos": [{"comprobante": v["numeroCompleto"], "vencio": _fecha_hora(v["venceEn"])}
+                           for v in e.get("vencidos", [])],
+              "rechazados_recientes": [{"comprobante": r["numeroCompleto"], "codigo": r.get("codigo"),
+                                        "mensaje": r.get("mensaje")} for r in e["rechazadosRecientes"]],
+              "rechazados_sin_resolver": e.get("rechazadosSinResolver", 0),
+              "faltan_datos_empresa": e.get("faltanDatosEmpresa", False),
+              "certificado_vence": _fecha_hora(e.get("certificadoVence")),
+              "falta_certificado": e["faltaCertificado"]}
+    partes = []
+    if hechos["en_cola"]:
+        partes.append(f"Hay {hechos['en_cola']} comprobante(s) sin confirmar por SUNAT desde el {hechos['cola_desde']}"
+                      + (f", {hechos['en_duda']} en duda" if hechos["en_duda"] else "") + ".")
+    if hechos["vencidos"]:
+        partes.append("Ya vencieron su plazo de envío: " + "; ".join(
+            f"{v['comprobante']} (venció el {v['vencio']})" for v in hechos["vencidos"]) + ".")
+    if hechos["vencen_pronto"]:
+        partes.append("Vencen su plazo de envío pronto: " + "; ".join(
+            f"{v['comprobante']} (vence el {v['vence']})" for v in hechos["vencen_pronto"]) + ".")
+    if hechos["rechazados_recientes"]:
+        partes.append("Rechazados en los últimos 7 días: " + "; ".join(
+            f"{r['comprobante']} ({r['codigo']}: {r['mensaje']})" for r in hechos["rechazados_recientes"]) + ".")
+    if hechos["rechazados_sin_resolver"]:
+        partes.append(f"En total hay {hechos['rechazados_sin_resolver']} rechazado(s) por SUNAT sin resolver.")
+    if hechos["faltan_datos_empresa"]:
+        partes.append("Faltan los datos de la empresa emisora: no se pueden emitir comprobantes.")
+    if hechos["sin_firmar"]:
+        partes.append(f"{hechos['sin_firmar']} comprobante(s) sin firmar.")
+    if hechos["falta_certificado"]:
+        partes.append("No hay certificado digital válido: los comprobantes no se pueden firmar.")
+    certificado = (f" El certificado digital vence el {hechos['certificado_vence'][:10]}."
+                   if hechos["certificado_vence"] and not hechos["falta_certificado"] else "")
+    if not partes:
+        return Resultado("envios_sunat", hechos, "Todos los comprobantes están enviados a SUNAT." + certificado)
+    return Resultado("envios_sunat", hechos, " ".join(partes) + certificado)
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
@@ -424,5 +492,10 @@ HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
     "sesiones_operador": sesiones_operador}
 
 
+# Dueño y administrador. Reciben además el número del comprobante, si se dijo.
+HERRAMIENTAS_COMPROBANTE: dict[str, Callable[..., Resultado]] = {"envios_sunat": envios_sunat}
+
+
 def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:
-    return HERRAMIENTAS | HERRAMIENTAS_ADMIN if rol == "ADMIN" else dict(HERRAMIENTAS)
+    return (HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE | HERRAMIENTAS_ADMIN if rol == "ADMIN"
+            else HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE)
