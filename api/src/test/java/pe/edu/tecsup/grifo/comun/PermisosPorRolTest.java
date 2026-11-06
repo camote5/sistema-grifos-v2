@@ -115,6 +115,12 @@ class PermisosPorRolTest {
             "GET,    /api/v1/clientes/1/unidades, OPERADOR, DENEGADO",
             "GET,    /api/v1/clientes/1/unidades, DUENO,    PERMITIDO",
             "POST,   /api/v1/clientes/1/unidades, DUENO,    DENEGADO",
+            "GET,    /api/v1/clientes/1/linea, OPERADOR, DENEGADO",
+            "GET,    /api/v1/clientes/1/linea, DUENO,    PERMITIDO",
+            "POST,   /api/v1/clientes/1/linea, DUENO,    DENEGADO",
+            "GET,    /api/v1/clientes/1/periodos, DUENO, PERMITIDO",
+            "POST,   /api/v1/clientes/1/pagos, DUENO,    DENEGADO",
+            "POST,   /api/v1/clientes/1/pagos, OPERADOR, DENEGADO",
             "POST,   /api/v1/clientes,    OPERADOR, DENEGADO",
             "POST,   /api/v1/clientes,    ADMIN,    PERMITIDO",
             // Terminales: el dueño consulta, el administrador gestiona.

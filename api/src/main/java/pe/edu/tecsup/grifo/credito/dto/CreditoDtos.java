@@ -84,6 +84,28 @@ public final class CreditoDtos {
             String referencia) {
     }
 
+    /** estado o limite (o ambos), siempre con motivo. */
+    public record LineaRequest(
+            @Pattern(regexp = "ACTIVA|SUSPENDIDA|DESHABILITADA", message = "El estado debe ser ACTIVA, SUSPENDIDA o DESHABILITADA")
+            String estado,
+
+            @DecimalMin(value = "0.00", message = "El límite no puede ser negativo")
+            @Digits(integer = 10, fraction = 2, message = "El límite admite hasta 2 decimales")
+            BigDecimal limite,
+
+            @NotBlank(message = "Indica el motivo")
+            @Size(max = 200, message = "El motivo admite hasta 200 caracteres")
+            String motivo) {
+    }
+
+    public record HistorialResponse(String estadoAnterior, String estadoNuevo, BigDecimal limiteAnterior,
+            BigDecimal limiteNuevo, String motivo, boolean porSistema, Integer usuarioId, OffsetDateTime en) {
+    }
+
+    public record LineaResponse(BigDecimal limite, BigDecimal deuda, BigDecimal disponible, String estado, String motivo,
+            boolean porSistema, OffsetDateTime desde, List<HistorialResponse> historial) {
+    }
+
     public record MotivoRequest(
             @NotBlank(message = "Indica el motivo")
             @Size(max = 200, message = "El motivo admite hasta 200 caracteres")

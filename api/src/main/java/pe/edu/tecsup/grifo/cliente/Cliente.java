@@ -156,6 +156,11 @@ public class Cliente {
         this.estadoDesde = ahora;
     }
 
+    /** El administrador cambia el límite (con motivo e historial); puede quedar por debajo de la deuda. */
+    public void cambiarLimite(BigDecimal limite) {
+        this.limiteCredito = limite;
+    }
+
     /** Sube o baja la deuda por un pago, su anulación o la anulación de una venta. */
     public void ajustarSaldo(BigDecimal diferencia) {
         saldoPendiente = saldoPendiente.add(diferencia);

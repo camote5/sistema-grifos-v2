@@ -185,7 +185,8 @@ public class SeguridadConfig {
     /** Lo de las líneas de crédito bajo un cliente (docs/v2/backend.md 4.15). */
     static final String[] CREDITO = {"/api/v1/clientes/*/unidades", "/api/v1/clientes/*/unidades/**",
         "/api/v1/clientes/*/periodos", "/api/v1/clientes/*/cuenta", "/api/v1/clientes/*/pagos",
-        "/api/v1/clientes/*/pagos/**", "/api/v1/clientes/*/documentos/**", "/api/v1/clientes/*/devoluciones/**"};
+        "/api/v1/clientes/*/pagos/**", "/api/v1/clientes/*/documentos/**", "/api/v1/clientes/*/devoluciones/**",
+        "/api/v1/clientes/*/linea"};
     static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
 
     /**
