@@ -1,11 +1,17 @@
 package pe.edu.tecsup.grifo.credito;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,6 +29,7 @@ import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.EstadoDeCuenta;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PagoCreditoResponse;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PagoRequest;
 import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PeriodoCredito;
+import pe.edu.tecsup.grifo.facturacion.ArchivoComprobanteRepository;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
 import pe.edu.tecsup.grifo.venta.Venta;
@@ -42,10 +49,13 @@ public class CuentaCreditoService {
     private final DevolucionCreditoRepository devoluciones;
     private final ComprobanteRepository comprobantes;
     private final EstadosDeLinea estados;
+    private final ArchivoComprobanteRepository archivos;
 
     public CuentaCreditoService(ClienteRepository clientes, LibroCredito libro, MovimientoCreditoRepository movimientos,
             PagoClienteRepository pagos, DocumentoAdjuntoRepository adjuntos, DevolucionCreditoRepository devoluciones,
-            ComprobanteRepository comprobantes, EstadosDeLinea estados) {
+            ComprobanteRepository comprobantes, EstadosDeLinea estados,
+            ArchivoComprobanteRepository archivos) {
+        this.archivos = archivos;
         this.clientes = clientes;
         this.libro = libro;
         this.movimientos = movimientos;
@@ -174,6 +184,60 @@ public class CuentaCreditoService {
                 .filter(d -> (d.getPago() != null && d.getPago().getCliente().getId().equals(clienteId))
                         || (d.getDevolucion() != null && d.getDevolucion().getCliente().getId().equals(clienteId)))
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el documento " + documentoId));
+    }
+
+    /**
+     * Un zip con los comprobantes de las ventas a crédito de la empresa en [desde, hasta] (días de Lima):
+     * por cada factura y su nota de crédito, su XML firmado y su CDR si existen, y un resumen CSV.
+     */
+    @Transactional(readOnly = true)
+    public byte[] descarga(Integer clienteId, LocalDate desde, LocalDate hasta) {
+        cliente(clienteId);
+        if (hasta.isBefore(desde) || ChronoUnit.DAYS.between(desde, hasta) + 1 > 31) {
+            throw new ReglaDeNegocioException("El rango de la descarga es de un día a un mes (hasta 31 días)");
+        }
+        StringBuilder csv = new StringBuilder("fecha;comprobante;tipo;placa;kilometraje;combustibles;total;a_credito;"
+                + "estado_sunat\n");
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(salida)) {
+            for (Venta venta : movimientos.ventasACredito(clienteId, desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
+                    hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime())) {
+                String combustibles = venta.getDetalles().stream().map(d -> d.getProducto().getNombre()).distinct()
+                        .collect(Collectors.joining(", "));
+                for (Comprobante c : comprobantes.deVenta(venta.getId())) {
+                    csv.append(String.join(";", Fechas.enPeru(c.getFechaEmision()).toString(), c.numeroCompleto(),
+                            "07".equals(c.getTipo()) ? "NOTA_CREDITO" : "01".equals(c.getTipo()) ? "FACTURA" : "BOLETA",
+                            venta.getUnidad() == null ? "" : venta.getUnidad().getPlaca(),
+                            venta.getKilometraje() == null ? "" : venta.getKilometraje().toString(), combustibles,
+                            c.getTotal().toPlainString(), venta.montoACredito().setScale(2).toPlainString(), c.getEstado()))
+                            .append('\n');
+                    archivos.findById(c.getId()).ifPresent(a -> {
+                        agregar(zip, a.getNombre() + ".xml", a.getXml());
+                        if (a.getCdr() != null) {
+                            agregar(zip, "R-" + a.getNombre() + ".zip", a.getCdr());
+                        }
+                    });
+                }
+            }
+            agregar(zip, "resumen.csv", csv.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException error) {
+            throw new IllegalStateException("No se pudo armar la descarga", error);
+        }
+        return salida.toByteArray();
+    }
+
+    private static void agregar(ZipOutputStream zip, String nombre, byte[] contenido) {
+        try {
+            zip.putNextEntry(new ZipEntry(nombre));
+            zip.write(contenido);
+            zip.closeEntry();
+        } catch (IOException error) {
+            throw new IllegalStateException("No se pudo armar la descarga", error);
+        }
+    }
+
+    public String ruc(Integer clienteId) {
+        return cliente(clienteId).getRuc();
     }
 
     // ---------- apoyo ----------

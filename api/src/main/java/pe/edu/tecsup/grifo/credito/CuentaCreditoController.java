@@ -1,8 +1,9 @@
 package pe.edu.tecsup.grifo.credito;
 
-import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -81,6 +82,17 @@ public class CuentaCreditoController {
     public AdjuntoResponse adjuntarADevolucion(@PathVariable Integer clienteId, @PathVariable Integer devolucionId,
             @RequestPart("archivo") MultipartFile archivo, @AuthenticationPrincipal Jwt token) {
         return servicio.adjuntarADevolucion(clienteId, devolucionId, archivo, Sesion.de(token));
+    }
+
+    /** Los comprobantes de un día, semana o mes (el panel arma desde y hasta), en un zip. */
+    @GetMapping("/comprobantes/descarga")
+    public ResponseEntity<byte[]> descarga(@PathVariable Integer clienteId, @RequestParam LocalDate desde,
+            @RequestParam LocalDate hasta) {
+        byte[] zip = servicio.descarga(clienteId, desde, hasta);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + servicio.ruc(clienteId) + "-" + desde
+                        + "-" + hasta + ".zip\"")
+                .body(zip);
     }
 
     @GetMapping("/documentos/{documentoId}")

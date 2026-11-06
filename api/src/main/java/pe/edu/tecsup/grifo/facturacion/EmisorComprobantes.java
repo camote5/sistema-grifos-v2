@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.facturacion;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.slf4j.Logger;
@@ -218,11 +220,11 @@ public class EmisorComprobantes {
 
     /** Una factura con parte a crédito: una cuota por esa parte, al día 1 del mes siguiente (hora de Lima). */
     private static DocumentoElectronico.FormaPago formaPago(Comprobante c) {
-        java.math.BigDecimal aCredito = c.getVenta().montoACredito();
+        BigDecimal aCredito = c.getVenta().montoACredito();
         if (!"01".equals(c.getTipo()) || aCredito.signum() <= 0) {
             return null;
         }
-        java.time.LocalDate vence = c.getFechaEmision().atZoneSameInstant(Fechas.ZONA).toLocalDate()
+        LocalDate vence = c.getFechaEmision().atZoneSameInstant(Fechas.ZONA).toLocalDate()
                 .withDayOfMonth(1).plusMonths(1);
         return new DocumentoElectronico.FormaPago(aCredito.setScale(2), vence);
     }
