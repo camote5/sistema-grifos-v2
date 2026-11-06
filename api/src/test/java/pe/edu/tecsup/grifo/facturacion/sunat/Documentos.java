@@ -33,26 +33,26 @@ final class Documentos {
 
     static DocumentoElectronico boleta() {
         return new DocumentoElectronico(EMISOR, "03", "B001", 4, FECHA, DatosCliente.SIN_DOCUMENTO, "PEN",
-                d("42.37"), d("7.63"), d("50.00"), List.of(regular()), null, TASA);
+                d("42.37"), d("7.63"), d("50.00"), List.of(regular()), null, TASA, null);
     }
 
     static DocumentoElectronico boletaA(String nombreCliente) {
         return new DocumentoElectronico(EMISOR, "03", "B001", 5, FECHA,
                 new DatosCliente(DocumentoCliente.DNI, "71990001", nombreCliente, null), "PEN", d("42.37"),
-                d("7.63"), d("50.00"), List.of(regular()), null, TASA);
+                d("7.63"), d("50.00"), List.of(regular()), null, TASA, null);
     }
 
     static DocumentoElectronico factura() {
         return new DocumentoElectronico(EMISOR, "01", "F001", 312, FECHA,
                 new DatosCliente(DocumentoCliente.RUC, "20601234565", "Transportes Andinos de Prueba S.A.C.",
                         "Av. Industrial 450, Arequipa"),
-                "PEN", d("42.37"), d("7.63"), d("50.00"), List.of(regular()), null, TASA);
+                "PEN", d("42.37"), d("7.63"), d("50.00"), List.of(regular()), null, TASA, null);
     }
 
     static DocumentoElectronico notaDeBoleta() {
         return new DocumentoElectronico(EMISOR, "07", "BC01", 1, FECHA, DatosCliente.SIN_DOCUMENTO, "PEN",
                 d("42.37"), d("7.63"), d("50.00"), List.of(regular()),
-                new Referencia("03", "B001", 4, "01", "Anulación de la operación"), TASA);
+                new Referencia("03", "B001", 4, "01", "Anulación de la operación"), TASA, null);
     }
 
     /** GNV en m³ y Regular por importe: los céntimos de cada línea redondean por separado. */
@@ -62,6 +62,6 @@ final class Documentos {
         Linea regular = new Linea("002", "Regular", "GLL", d("1.595"), d("17.711864"), d("20.90"), d("28.25"),
                 d("5.08"), d("33.33"));
         return new DocumentoElectronico(EMISOR, "03", "B001", 6, FECHA, DatosCliente.SIN_DOCUMENTO, "PEN",
-                d("38.53"), d("6.93"), d("45.46"), List.of(gnv, regular), null, TASA);
+                d("38.53"), d("6.93"), d("45.46"), List.of(gnv, regular), null, TASA, null);
     }
 }

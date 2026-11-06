@@ -10,7 +10,14 @@ import java.util.List;
  */
 public record DocumentoElectronico(Emisor emisor, String tipo, String serie, int numero, OffsetDateTime fechaEmision,
         DatosCliente cliente, String moneda, BigDecimal gravada, BigDecimal igv, BigDecimal total, List<Linea> lineas,
-        Referencia referencia, BigDecimal tasaIgv) {
+        Referencia referencia, BigDecimal tasaIgv, FormaPago formaPago) {
+
+    /**
+     * Factura con parte a crédito: el monto pendiente y una cuota que vence el día 1 del mes siguiente
+     * (docs/v2/backend.md 4.15). null = Contado.
+     */
+    public record FormaPago(BigDecimal montoPendiente, java.time.LocalDate vencimiento) {
+    }
 
     /** La empresa y el establecimiento (estación) que emite. */
     public record Emisor(String ruc, String razonSocial, String nombreComercial, String direccionFiscal,

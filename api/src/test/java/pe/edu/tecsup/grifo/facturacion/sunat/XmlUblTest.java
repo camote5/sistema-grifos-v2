@@ -52,6 +52,31 @@ class XmlUblTest {
     }
 
     @Test
+    void facturaACreditoDeclaraLaCuota() throws Exception {
+        DocumentoElectronico f = Documentos.factura();
+        DocumentoElectronico aCredito = new DocumentoElectronico(f.emisor(), f.tipo(), f.serie(), f.numero(),
+                f.fechaEmision(), f.cliente(), f.moneda(), f.gravada(), f.igv(), f.total(), f.lineas(), null,
+                f.tasaIgv(), new DocumentoElectronico.FormaPago(new BigDecimal("33.00"),
+                        java.time.LocalDate.of(2026, 12, 1)));
+        Xml x = xml(aCredito);
+        assertThat(x.cuenta("/inv:Invoice/cac:PaymentTerms")).isEqualTo(2);
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[1]/cbc:ID")).isEqualTo("FormaPago");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[1]/cbc:PaymentMeansID")).isEqualTo("Credito");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[1]/cbc:Amount")).isEqualTo("33.00");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[1]/cbc:Amount/@currencyID")).isEqualTo("PEN");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[2]/cbc:PaymentMeansID")).isEqualTo("Cuota001");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[2]/cbc:Amount")).isEqualTo("33.00");
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms[2]/cbc:PaymentDueDate")).isEqualTo("2026-12-01");
+    }
+
+    @Test
+    void facturaAlContadoSigueIgual() throws Exception {
+        Xml x = xml(Documentos.factura());
+        assertThat(x.cuenta("/inv:Invoice/cac:PaymentTerms")).isEqualTo(1);
+        assertThat(x.texto("/inv:Invoice/cac:PaymentTerms/cbc:PaymentMeansID")).isEqualTo("Contado");
+    }
+
+    @Test
     void notaDeCreditoReferenciaAlOriginal() throws Exception {
         Xml x = xml(Documentos.notaDeBoleta());
         assertThat(x.cuenta("/cn:CreditNote")).isEqualTo(1);
@@ -74,7 +99,7 @@ class XmlUblTest {
         DocumentoElectronico b = Documentos.boleta();
         DocumentoElectronico otraTasa = new DocumentoElectronico(b.emisor(), b.tipo(), b.serie(), b.numero(),
                 b.fechaEmision(), b.cliente(), b.moneda(), b.gravada(), b.igv(), b.total(), b.lineas(), null,
-                new BigDecimal("0.10"));
+                new BigDecimal("0.10"), null);
         assertThat(xml(otraTasa).texto("//cac:InvoiceLine/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:Percent"))
                 .isEqualTo("10.00");
     }

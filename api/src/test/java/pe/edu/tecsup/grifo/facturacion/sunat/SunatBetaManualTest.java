@@ -45,16 +45,21 @@ class SunatBetaManualTest {
                 new DatosCliente(DocumentoCliente.RUC, "20601234565", "Transportes Andinos de Prueba S.A.C.",
                         "Av. Industrial 450, Arequipa"),
                 "PEN", Documentos.d("42.37"), Documentos.d("7.63"), Documentos.d("50.00"),
-                List.of(Documentos.regular()), null, Documentos.TASA);
+                List.of(Documentos.regular()), null, Documentos.TASA, null);
         DocumentoElectronico boleta = new DocumentoElectronico(Documentos.EMISOR, "03", "B001", numero, ahora,
                 DatosCliente.SIN_DOCUMENTO, "PEN", Documentos.d("42.37"), Documentos.d("7.63"),
-                Documentos.d("50.00"), List.of(Documentos.regular()), null, Documentos.TASA);
+                Documentos.d("50.00"), List.of(Documentos.regular()), null, Documentos.TASA, null);
         DocumentoElectronico nota = new DocumentoElectronico(Documentos.EMISOR, "07", "BC01", numero, ahora,
                 DatosCliente.SIN_DOCUMENTO, "PEN", Documentos.d("42.37"), Documentos.d("7.63"),
                 Documentos.d("50.00"), List.of(Documentos.regular()),
-                new Referencia("03", "B001", numero, "01", "Anulación de la operación"), Documentos.TASA);
+                new Referencia("03", "B001", numero, "01", "Anulación de la operación"), Documentos.TASA, null);
 
-        for (DocumentoElectronico doc : List.of(factura, boleta, nota)) {
+        DocumentoElectronico facturaACredito = new DocumentoElectronico(Documentos.EMISOR, "01", "F001", numero + 1,
+                ahora, factura.cliente(), "PEN", Documentos.d("42.37"), Documentos.d("7.63"), Documentos.d("50.00"),
+                List.of(Documentos.regular()), null, Documentos.TASA, new DocumentoElectronico.FormaPago(
+                        Documentos.d("50.00"), ahora.toLocalDate().withDayOfMonth(1).plusMonths(1)));
+
+        for (DocumentoElectronico doc : List.of(factura, facturaACredito, boleta, nota)) {
             Thread.sleep(PAUSA);
             Firmado firmado = sunat.firmar(doc);
             Respuesta respuesta = sunat.enviarFirmado(doc, firmado);

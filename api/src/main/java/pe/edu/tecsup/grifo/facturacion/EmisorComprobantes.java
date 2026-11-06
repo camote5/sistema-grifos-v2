@@ -216,6 +216,17 @@ public class EmisorComprobantes {
         }
     }
 
+    /** Una factura con parte a crédito: una cuota por esa parte, al día 1 del mes siguiente (hora de Lima). */
+    private static DocumentoElectronico.FormaPago formaPago(Comprobante c) {
+        java.math.BigDecimal aCredito = c.getVenta().montoACredito();
+        if (!"01".equals(c.getTipo()) || aCredito.signum() <= 0) {
+            return null;
+        }
+        java.time.LocalDate vence = c.getFechaEmision().atZoneSameInstant(Fechas.ZONA).toLocalDate()
+                .withDayOfMonth(1).plusMonths(1);
+        return new DocumentoElectronico.FormaPago(aCredito.setScale(2), vence);
+    }
+
     /** Arma el documento desde lo guardado. Sin datos de la empresa no se puede emitir. */
     private DocumentoElectronico documento(Comprobante c) {
         Empresa empresa = empresas.unica().orElse(null);
@@ -242,6 +253,6 @@ public class EmisorComprobantes {
                         c.getMotivoDescripcion());
         return new DocumentoElectronico(emisor, c.getTipo(), c.getSerie(), c.getNumero(),
                 Fechas.enPeru(c.getFechaEmision()), c.cliente(), "PEN", c.getGravada(), c.getIgv(), c.getTotal(),
-                lineas, referencia, config.tasaIgv());
+                lineas, referencia, config.tasaIgv(), formaPago(c));
     }
 }
