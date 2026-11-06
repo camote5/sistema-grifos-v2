@@ -88,8 +88,13 @@ consumos con documentos completos, y que un tercero no pueda cargar a cuenta de 
 
 ### 6.2 Período mensual y corte del día 1
 
-- El **período** es el mes calendario (hora de Lima). El estado de cuenta de un período lista sus
-  ventas a crédito (con su comprobante, placa y kilometraje), los pagos aplicados y el saldo.
+- El **período** es el mes calendario, en hora de Lima: desde el **día 1 a las 00:00** hasta el **último
+  día del mes** (termina a las 00:00 del día 1 siguiente). Es igual para todas las líneas. El estado de
+  cuenta de un período lista sus ventas a crédito (con su comprobante, placa y kilometraje), los pagos
+  aplicados y el saldo.
+- **Una línea nueva a mitad de mes** (por ejemplo, registrada el día 15) empieza en el **período del mes
+  en curso**, desde su fecha de registro, y se paga el día 1 siguiente como cualquier otra. No hay
+  períodos de días distintos por cliente.
 - Estado del período: `PENDIENTE` (nada pagado), `PARCIAL` (pagado una parte), `PAGADO` (cubierto).
 - Los pagos se aplican a los períodos más antiguos primero. Al registrar un pago, `saldo_pendiente`
   baja y el **disponible sube de inmediato** (no espera al día 1).
