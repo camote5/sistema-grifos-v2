@@ -60,9 +60,10 @@ public class LibroCredito {
         if (meses.stream().anyMatch(p -> p.mes().equals(mesDeLaVenta))) {
             return mesDeLaVenta;
         }
-        return movimientos.porCliente(cliente.getId()).stream()
-                .filter(m -> MovimientoCredito.SALDO_INICIAL.equals(m.getTipo())).map(MovimientoCredito::getPeriodo)
-                .findFirst().orElse(mesDeLaVenta);
+        movimientos.flush();
+        LocalDate saldoInicial = jdbc.queryForObject("SELECT min(periodo) FROM movimiento_credito WHERE cliente_id = ? "
+                + "AND tipo = 'SALDO_INICIAL'", LocalDate.class, cliente.getId());
+        return saldoInicial != null ? saldoInicial : mesDeLaVenta;
     }
 
     /** El período de una fecha: el día 1 de su mes en hora de Lima (23:59 del día 30 es de ese mes). */
@@ -84,20 +85,27 @@ public class LibroCredito {
                   AND v.fecha_hora >= ? AND v.fecha_hora < ?""", BigDecimal.class, unidadId, desde, desde.plusDays(1));
     }
 
-    /** Los meses de la línea, del más antiguo al más nuevo, con lo cargado, lo pagado y lo pendiente. */
+    /**
+     * Los meses de la línea, del más antiguo al más nuevo, con lo cargado, lo pagado y lo pendiente. La base
+     * suma los movimientos por mes y tipo: con años de historial no se cargan todos en memoria.
+     */
     public List<PeriodoCredito> periodos(Integer clienteId) {
+        movimientos.flush(); // la consulta va por JDBC: que vea los movimientos de esta transacción
         Map<LocalDate, BigDecimal[]> porMes = new TreeMap<>();
-        for (MovimientoCredito m : movimientos.porCliente(clienteId)) {
-            BigDecimal[] sumas = porMes.computeIfAbsent(m.getPeriodo(),
-                    mes -> new BigDecimal[] {BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)});
-            switch (m.getTipo()) {
-                case MovimientoCredito.SALDO_INICIAL, MovimientoCredito.CONSUMO -> sumas[0] = sumas[0].add(m.getMonto());
-                case MovimientoCredito.ANULACION -> sumas[0] = sumas[0].subtract(m.getMonto());
-                case MovimientoCredito.PAGO -> sumas[1] = sumas[1].add(m.getMonto());
-                case MovimientoCredito.ANULACION_PAGO -> sumas[1] = sumas[1].subtract(m.getMonto());
-                default -> throw new IllegalStateException("Movimiento desconocido " + m.getTipo());
-            }
-        }
+        jdbc.query("SELECT periodo, tipo, sum(monto) AS total FROM movimiento_credito WHERE cliente_id = ? "
+                + "GROUP BY periodo, tipo", fila -> {
+                    BigDecimal[] sumas = porMes.computeIfAbsent(fila.getObject("periodo", LocalDate.class),
+                            mes -> new BigDecimal[] {BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)});
+                    BigDecimal monto = fila.getBigDecimal("total");
+                    String tipo = fila.getString("tipo");
+                    switch (tipo) {
+                        case MovimientoCredito.SALDO_INICIAL, MovimientoCredito.CONSUMO -> sumas[0] = sumas[0].add(monto);
+                        case MovimientoCredito.ANULACION -> sumas[0] = sumas[0].subtract(monto);
+                        case MovimientoCredito.PAGO -> sumas[1] = sumas[1].add(monto);
+                        case MovimientoCredito.ANULACION_PAGO -> sumas[1] = sumas[1].subtract(monto);
+                        default -> throw new IllegalStateException("Movimiento desconocido " + tipo);
+                    }
+                }, clienteId);
         return porMes.entrySet().stream().map(e -> {
             BigDecimal cargado = e.getValue()[0];
             BigDecimal pagado = e.getValue()[1];

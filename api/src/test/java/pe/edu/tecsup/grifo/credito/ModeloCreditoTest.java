@@ -53,4 +53,11 @@ class ModeloCreditoTest {
         assertThat(jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class,
                 cliente.getId())).isEqualByComparingTo("101.00");
     }
+
+    @Test
+    void v21CreaElIndiceDeUnidadYElUuidDePago() {
+        assertThat(jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE indexname IN "
+                + "('ix_venta_unidad_fecha', 'ux_pago_cliente_uuid')", String.class))
+                .containsExactlyInAnyOrder("ix_venta_unidad_fecha", "ux_pago_cliente_uuid");
+    }
 }
