@@ -201,6 +201,14 @@ class VentaACreditoTest {
     }
 
     @Test
+    void consultaDeDocumentoNoMuestraDisponibleNegativo() throws Exception {
+        jdbc.update("UPDATE cliente SET saldo_pendiente = 1200 WHERE id = ?", cliente);
+        mvc.perform(get("/api/v1/clientes/documento/" + RUC).header("Authorization", "Bearer " + operador))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creditoDisponible").value(0.0));
+    }
+
+    @Test
     void consultaDeDocumentoTraeEstadoYPlacas() throws Exception {
         mvc.perform(get("/api/v1/clientes/documento/" + RUC).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())

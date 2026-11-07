@@ -1,9 +1,11 @@
 package pe.edu.tecsup.grifo.credito;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -90,8 +92,8 @@ public class CuentaCreditoController {
             @RequestParam LocalDate hasta) {
         byte[] zip = servicio.descarga(clienteId, desde, hasta);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + servicio.ruc(clienteId) + "-" + desde
-                        + "-" + hasta + ".zip\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        adjunto(servicio.ruc(clienteId) + "-" + desde + "-" + hasta + ".zip"))
                 .body(zip);
     }
 
@@ -99,7 +101,14 @@ public class CuentaCreditoController {
     public ResponseEntity<byte[]> documento(@PathVariable Integer clienteId, @PathVariable Integer documentoId) {
         DocumentoAdjunto d = servicio.documento(clienteId, documentoId);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(d.getTipoContenido()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + d.getNombre() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, adjunto(d.getNombre()))
                 .body(d.getContenido());
+    }
+
+    /** Un nombre ASCII va tal cual; otro (raya larga, tildes, emojis) va codificado en UTF-8 (RFC 6266). */
+    static String adjunto(String nombre) {
+        ContentDisposition.Builder cabecera = ContentDisposition.attachment();
+        boolean ascii = nombre.chars().allMatch(c -> c >= 0x20 && c < 0x7f);
+        return (ascii ? cabecera.filename(nombre) : cabecera.filename(nombre, StandardCharsets.UTF_8)).build().toString();
     }
 }

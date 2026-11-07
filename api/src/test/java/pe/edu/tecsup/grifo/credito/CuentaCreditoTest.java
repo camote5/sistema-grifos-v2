@@ -227,6 +227,20 @@ class CuentaCreditoTest {
     }
 
     @Test
+    void documentoConNombreFueraDeLatin1SeDescargaConSuNombre() throws Exception {
+        int pago = pagoCualquiera();
+        String creado = adjuntar(pago, new MockMultipartFile("archivo", "constancia\u2013pago.pdf", "application/pdf",
+                "%PDF-1.4 constancia".getBytes())).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString();
+        int doc = JsonPath.read(creado, "$.id");
+        String cabecera = mvc.perform(get("/api/v1/clientes/" + cliente + "/documentos/" + doc)
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("Content-Disposition");
+        assertThat(cabecera).contains("filename*=UTF-8''constancia%E2%80%93pago.pdf");
+    }
+
+    @Test
     void adjuntoQueNoEsPdfSeRechaza() throws Exception {
         int pago = pagoCualquiera();
         adjuntar(pago, new MockMultipartFile("archivo", "contrato.pdf", "application/pdf", "MZ\u0090\u0000".getBytes()))
