@@ -153,8 +153,10 @@ public class VentaService {
                 throw new ReglaDeNegocioException("Una venta a crédito se emite con factura");
             }
             if (!Cliente.LINEA_ACTIVA.equals(clienteCredito.getEstadoLinea())) {
+                String motivo = clienteCredito.getEstadoMotivo();
                 throw new ReglaDeNegocioException("La línea de crédito de " + clienteCredito.getRazonSocial() + " está "
-                        + clienteCredito.getEstadoLinea().toLowerCase() + ": " + clienteCredito.getEstadoMotivo());
+                        + clienteCredito.getEstadoLinea().toLowerCase()
+                        + (motivo == null || motivo.isBlank() ? "" : ": " + motivo));
             }
             datos = new DatosCliente(DocumentoCliente.RUC, clienteCredito.getRuc(), clienteCredito.getRazonSocial(),
                     clienteCredito.getDireccion());
@@ -165,24 +167,21 @@ public class VentaService {
             datos = datosDe(solicitud.cliente());
         }
 
-        // 2b. Empresa con línea de crédito: placa del padrón y kilometraje con cualquier medio de pago; los
-        // combustibles permitidos, los topes y el disponible se validan sobre la parte a crédito.
-        Cliente empresa = clienteCredito != null ? clienteCredito : empresaConLinea(datos);
+        // 2b. Venta a crédito: placa del padrón y kilometraje, combustibles permitidos, topes y disponible. Al
+        // contado, una empresa con línea es un cliente más: su deuda o su línea no frenan la venta del momento.
         UnidadCliente unidad = null;
-        if (empresa != null) {
+        if (clienteCredito != null) {
             if (solicitud.unidadId() == null) {
-                throw new ReglaDeNegocioException("Elige la placa de la unidad de " + empresa.getRazonSocial());
+                throw new ReglaDeNegocioException("Elige la placa de la unidad de " + clienteCredito.getRazonSocial());
             }
-            unidad = unidades.paraVender(empresa, solicitud.unidadId());
+            unidad = unidades.paraVender(clienteCredito, solicitud.unidadId());
             if (solicitud.kilometraje() == null || solicitud.kilometraje() < 0) {
                 throw new ReglaDeNegocioException("Indica el kilometraje");
             }
-            if (clienteCredito != null) {
-                validarLimites(unidad, lineas, aCredito, ahora);
-                clienteCredito.cargar(aCredito);
-            }
+            validarLimites(unidad, lineas, aCredito, ahora);
+            clienteCredito.cargar(aCredito);
         } else if (solicitud.unidadId() != null || solicitud.kilometraje() != null) {
-            throw new ReglaDeNegocioException("La placa y el kilometraje solo van con una empresa con línea de crédito");
+            throw new ReglaDeNegocioException("La placa y el kilometraje solo van con una venta a crédito");
         }
 
         // 3. Documento verificado con RENIEC o SUNAT y reglas del comprobante.
@@ -208,15 +207,7 @@ public class VentaService {
         return new Registro(venta.getId(), comprobante.getId(), true);
     }
 
-    /** La empresa con línea de crédito de un RUC, si la tiene (aunque la línea esté suspendida). */
-    private Cliente empresaConLinea(DatosCliente datos) {
-        if (datos == null || datos.tipo() != DocumentoCliente.RUC || datos.numero() == null) {
-            return null;
-        }
-        return clientes.findByRuc(datos.numero()).filter(Cliente::estaActivo).orElse(null);
-    }
-
-    /** Capa 2: combustibles permitidos, tope por carga y tope del día de la unidad, sobre la parte a crédito. */
+    /** Capa 2: combustibles permitidos, tope por carga y tope del día de la unidad, sobre lo cargado a crédito. */
     private void validarLimites(UnidadCliente unidad, List<Despacho> lineas, BigDecimal aCredito, OffsetDateTime ahora) {
         for (Despacho d : lineas) {
             if (!unidad.puedeCargar(d.getTanque().getProducto())) {
@@ -305,7 +296,14 @@ public class VentaService {
         return manguera;
     }
 
-    /** Los pagos suman exactamente el total y no repiten medio. Devuelve lo pagado a crédito. */
+    private static boolean aCreditoEnLista(List<PagoRequest> pagos) {
+        return pagos.stream().anyMatch(p -> "CREDITO".equals(p.medio()));
+    }
+
+    /**
+     * Los pagos suman exactamente el total y no repiten medio; un pago a crédito va solo, por el total.
+     * Devuelve lo pagado a crédito.
+     */
     private static BigDecimal validarPagos(List<PagoRequest> pagos, BigDecimal total) {
         Set<String> medios = new HashSet<>();
         BigDecimal suma = BigDecimal.ZERO;
@@ -318,6 +316,9 @@ public class VentaService {
             if ("CREDITO".equals(pago.medio())) {
                 aCredito = pago.monto();
             }
+        }
+        if (aCreditoEnLista(pagos) && pagos.size() > 1) {
+            throw new ReglaDeNegocioException("Una venta a crédito se paga entera a crédito");
         }
         if (suma.compareTo(total) != 0) {
             throw new ReglaDeNegocioException("Los pagos suman S/ " + suma.setScale(2).toPlainString()

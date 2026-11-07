@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import pe.edu.tecsup.grifo.auth.CredencialesInvalidasException;
 import pe.edu.tecsup.grifo.auth.UsuarioDuplicadoException;
@@ -74,6 +75,14 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
                 "Revisa los campos marcados");
         problema.setProperty("errores", errores);
         return ResponseEntity.badRequest().body(problema);
+    }
+
+    /** Tomcat corta un archivo de más de 5 MB (spring.servlet.multipart.max-file-size) antes del controlador. */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e,
+            HttpHeaders cabeceras, HttpStatusCode estado, WebRequest peticion) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .body(problema(HttpStatus.CONTENT_TOO_LARGE, "Archivo muy grande", "El archivo pesa más de 5 MB"));
     }
 
     private static ProblemDetail problema(HttpStatus estado, String titulo, String detalle) {

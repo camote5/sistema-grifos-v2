@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
@@ -122,6 +123,57 @@ class AnulacionACreditoTest {
 
     private long devoluciones() {
         return jdbc.queryForObject("SELECT count(*) FROM devolucion_credito WHERE cliente_id = ?", Long.class, cliente);
+    }
+
+    /**
+     * Una venta a crédito de antes de V19: su mes no tiene movimientos, porque V19 dejó toda la deuda vieja
+     * como saldo inicial del mes del despliegue (el actual en la prueba).
+     */
+    private long ventaDeAntesDeV19(String importe, String saldoInicial) throws Exception {
+        long factura = vender(importe);
+        long venta = jdbc.queryForObject("SELECT venta_id FROM comprobante WHERE id = ?", Long.class, factura);
+        jdbc.update("DELETE FROM movimiento_credito WHERE venta_id = ?", venta);
+        jdbc.update("UPDATE venta SET fecha_hora = fecha_hora - interval '1 month' WHERE id = ?", venta);
+        jdbc.update("INSERT INTO movimiento_credito (cliente_id, periodo, tipo, monto, fecha) VALUES "
+                + "(?, ?, 'SALDO_INICIAL', ?, now())", cliente, LibroCredito.periodoDe(Fechas.ahora()),
+                new BigDecimal(saldoInicial));
+        jdbc.update("UPDATE cliente SET saldo_pendiente = ? WHERE id = ?", new BigDecimal(saldoInicial), cliente);
+        return factura;
+    }
+
+    @Test
+    void anularVentaDeAntesDeV19BajaElSaldoInicial() throws Exception {
+        long factura = ventaDeAntesDeV19("80.00", "300.00");
+        anular(factura);
+        assertThat(saldo()).isEqualByComparingTo("220.00");
+        assertThat(devoluciones()).isZero();
+        assertThat(jdbc.queryForObject("SELECT periodo FROM movimiento_credito WHERE cliente_id = ? AND tipo = 'ANULACION'",
+                java.time.LocalDate.class, cliente)).isEqualTo(LibroCredito.periodoDe(Fechas.ahora()));
+    }
+
+    @Test
+    void anularVentaDeAntesDeV19ConSaldoInicialPagadoEnParte() throws Exception {
+        long factura = ventaDeAntesDeV19("80.00", "300.00");
+        pagar("250.00");
+        anular(factura);
+        assertThat(saldo()).isEqualByComparingTo("0.00");
+        assertThat(jdbc.queryForObject("SELECT monto FROM movimiento_credito WHERE cliente_id = ? AND tipo = 'ANULACION'",
+                BigDecimal.class, cliente)).isEqualByComparingTo("50.00");
+        assertThat(porDevolver()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void devolucionDeUnaVentaDeAntesDeV19SeVeEnElMesDelSaldoInicialYSeCancelaConSuPago() throws Exception {
+        long factura = ventaDeAntesDeV19("80.00", "300.00");
+        pagar("250.00");
+        anular(factura);
+        String mes = LibroCredito.periodoDe(Fechas.ahora()).toString().substring(0, 7);
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mes).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.devoluciones[0].monto").value(30.00));
+        anularUltimoPago();
+        assertThat(porDevolver()).isEqualByComparingTo("0.00");
+        assertThat(saldo()).isEqualByComparingTo("220.00");
     }
 
     @Test

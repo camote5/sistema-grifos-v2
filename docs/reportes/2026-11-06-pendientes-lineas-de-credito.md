@@ -28,11 +28,26 @@ Ninguno de los menores mueve dinero de forma incorrecta. La mayoría son mensaje
 
 Estado de cada punto. Se actualiza en este archivo hasta que todo quede cerrado.
 
-| # | Estado | Siguiente paso |
+Actualizado el 07/11/26 en la rama `api/v2-credito-contado-y-pendientes`
+(`docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-design.md`).
+
+| # | Estado | Commit |
 | --- | --- | --- |
-| 1–13 | Abiertos | Corregir en una rama aparte después de fusionar la de crédito |
-| R1, R2 | Por confirmar con el usuario | Decidir si la regla de placa con cualquier medio de pago se mantiene |
-| E1 | Ambiental | Reiniciar Docker Desktop antes de correr la suite |
+| 1 | Cerrado: la anulación baja el saldo inicial | `e8fee9e` |
+| 2 | Cerrado | `98d25ed` |
+| 3 | Cerrado | `eaa24ef` |
+| 4 | Cerrado: un nombre no ASCII va como `filename*=UTF-8''` | `98d25ed` |
+| 5 | Cerrado: 413 en español, probado con el servidor real | `98d25ed` |
+| 6 | Cerrado: columnas `cantidad` y `unidad` | `58265fa` |
+| 7 | Cerrado | `4a311fd` |
+| 8 | Cerrado: índice en V21 y suma por mes en la base | `ef528a5` |
+| 9 | Cerrado | `58265fa` |
+| 10 | Cerrado: `aplicadoAlMes` en la API y en el panel | `58265fa`, `4a311fd` |
+| 11 | Cerrado: la terminal pide la flota solo a crédito | `1abd87b` |
+| 12 | Cerrado | `98d25ed` |
+| 13 | Cerrado: botón desactivado y `uuid` por formulario (V21) | `eaf8175`, `4a311fd` |
+| R1, R2 | Ya no aplican: al contado no se piden placa ni km (regla del 07/11/26) | `eaa24ef`, `1abd87b` |
+| E1 | Ambiental, sigue igual | Reiniciar Docker Desktop antes de correr la suite |
 
 ## Errores menores
 

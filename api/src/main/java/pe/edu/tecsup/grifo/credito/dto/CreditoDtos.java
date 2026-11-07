@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import pe.edu.tecsup.grifo.credito.UnidadCliente;
 import pe.edu.tecsup.grifo.producto.Producto;
 
@@ -71,7 +72,10 @@ public final class CreditoDtos {
             String referencia,
 
             @Size(max = 200, message = "La observación admite hasta 200 caracteres")
-            String observacion) {
+            String observacion,
+
+            /** Opcional: el mismo uuid otra vez (doble envío del formulario) devuelve el pago ya registrado. */
+            UUID uuid) {
     }
 
     public record DevolucionRegistro(
@@ -120,7 +124,13 @@ public final class CreditoDtos {
 
     public record PagoCreditoResponse(Integer id, OffsetDateTime fecha, BigDecimal monto, String medio,
             String referencia, String observacion, boolean anulado, String anuladoMotivo, List<AdjuntoResponse> adjuntos,
-            List<Aplicacion> aplicado) {
+            List<Aplicacion> aplicado, BigDecimal aplicadoAlMes) {
+
+        /** El mismo pago con lo aplicado a un mes del estado de cuenta (null en las demás respuestas). */
+        public PagoCreditoResponse conAplicadoAlMes(BigDecimal monto) {
+            return new PagoCreditoResponse(id, fecha, this.monto, medio, referencia, observacion, anulado, anuladoMotivo,
+                    adjuntos, aplicado, monto);
+        }
     }
 
     public record DevolucionResponse(Integer id, Long ventaId, String comprobante, BigDecimal monto, String estado,

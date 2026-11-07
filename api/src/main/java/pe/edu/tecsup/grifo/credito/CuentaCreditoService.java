@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.credito;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -10,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -34,7 +36,9 @@ import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PeriodoCredito;
 import pe.edu.tecsup.grifo.facturacion.ArchivoComprobanteRepository;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
+import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.venta.Venta;
+import pe.edu.tecsup.grifo.venta.VentaDetalle;
 
 /**
  * Estado de cuenta por mes, cobranzas y sus documentos (docs/v2/backend.md 4.15). No hay saldo a favor:
@@ -93,19 +97,36 @@ public class CuentaCreditoService {
                 pagosDelMes.add(m.getPago().getId());
             }
         }
+        // Un pago repartido entre meses aparece en cada uno con lo que se aplicó a ese mes.
         List<PagoCreditoResponse> pagosRespuesta = pagos.deCliente(clienteId).stream()
-                .filter(p -> pagosDelMes.contains(p.getId())).map(this::respuesta).toList();
+                .filter(p -> pagosDelMes.contains(p.getId()))
+                .map(p -> respuesta(p).conAplicadoAlMes(movimientos.aplicacionesDe(p.getId()).stream()
+                        .filter(m -> m.getPeriodo().equals(periodo)).map(MovimientoCredito::getMonto)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2)))
+                .toList();
         List<DevolucionResponse> devolucionesDelMes = devoluciones.deCliente(clienteId).stream()
-                .filter(d -> LibroCredito.periodoDe(d.getVenta().getFechaHora()).equals(periodo))
+                .filter(d -> libro.periodoDeLaVenta(cliente, d.getVenta()).equals(periodo))
                 .map(this::respuesta).toList();
         return new EstadoDeCuenta(periodo, resumen.estado(), resumen.cargado(), resumen.pagado(), resumen.pendiente(),
                 cliente.getSaldoPendiente(), disponible(cliente), cargos, pagosRespuesta, devolucionesDelMes);
     }
 
+    /** Un pago registrado: {@code nuevo} es false si el mismo uuid ya estaba (doble envío del formulario). */
+    public record RegistroDePago(PagoCreditoResponse pago, boolean nuevo) {
+    }
+
     @Transactional
-    public PagoCreditoResponse registrarPago(Integer clienteId, PagoRequest datos, Sesion sesion) {
+    public RegistroDePago registrarPago(Integer clienteId, PagoRequest datos, Sesion sesion) {
         Cliente cliente = clientes.paraActualizar(clienteId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cliente " + clienteId));
+        // Después del bloqueo del cliente: dos envíos a la vez se ordenan y el segundo encuentra el primero.
+        if (datos.uuid() != null) {
+            Optional<PagoCliente> previo = pagos.findByUuid(datos.uuid())
+                    .filter(p -> p.getCliente().getId().equals(clienteId));
+            if (previo.isPresent()) {
+                return new RegistroDePago(respuesta(previo.get()), false);
+            }
+        }
         BigDecimal monto = datos.monto().setScale(2);
         if (monto.compareTo(cliente.getSaldoPendiente()) > 0) {
             throw new ReglaDeNegocioException("El pago supera la deuda (S/ "
@@ -113,7 +134,7 @@ public class CuentaCreditoService {
         }
         OffsetDateTime ahora = Fechas.ahora();
         PagoCliente pago = pagos.save(new PagoCliente(cliente, ahora, monto, datos.medio(), vacioANulo(datos.referencia()),
-                vacioANulo(datos.observacion()), sesion.usuarioId()));
+                vacioANulo(datos.observacion()), sesion.usuarioId(), datos.uuid()));
         BigDecimal restante = monto;
         for (PeriodoCredito periodo : libro.periodos(clienteId)) {
             if (restante.signum() == 0) {
@@ -129,7 +150,7 @@ public class CuentaCreditoService {
         }
         cliente.ajustarSaldo(monto.negate());
         estados.revisarTrasPago(cliente, hoy(), ahora);
-        return respuesta(pago);
+        return new RegistroDePago(respuesta(pago), true);
     }
 
     @Transactional
@@ -159,7 +180,7 @@ public class CuentaCreditoService {
     private void cancelarDevolucionesSinPago(Cliente cliente, PagoCliente pago, Map<LocalDate, BigDecimal> anuladoPorMes,
             OffsetDateTime ahora, Integer por) {
         for (DevolucionCredito devolucion : devoluciones.pendientesDe(cliente.getId())) {
-            LocalDate mes = LibroCredito.periodoDe(devolucion.getVenta().getFechaHora());
+            LocalDate mes = libro.periodoDeLaVenta(cliente, devolucion.getVenta());
             BigDecimal sinPago = anuladoPorMes.getOrDefault(mes, BigDecimal.ZERO);
             if (sinPago.signum() == 0) {
                 continue;
@@ -189,7 +210,9 @@ public class CuentaCreditoService {
     @Transactional
     public DevolucionResponse registrarDevolucion(Integer clienteId, Integer devolucionId, String medio,
             String referencia, Sesion sesion) {
-        DevolucionCredito devolucion = devolucionDe(clienteId, devolucionId);
+        DevolucionCredito devolucion = devoluciones.paraActualizar(devolucionId)
+                .filter(d -> d.getCliente().getId().equals(clienteId))
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la devolución " + devolucionId));
         devolucion.registrar(medio, vacioANulo(referencia), sesion.usuarioId(), Fechas.ahora());
         return respuesta(devolucion);
     }
@@ -227,20 +250,24 @@ public class CuentaCreditoService {
         if (hasta.isBefore(desde) || ChronoUnit.DAYS.between(desde, hasta) + 1 > 31) {
             throw new ReglaDeNegocioException("El rango de la descarga es de un día a un mes (hasta 31 días)");
         }
-        StringBuilder csv = new StringBuilder("fecha;comprobante;tipo;placa;kilometraje;combustibles;total;a_credito;"
-                + "estado_sunat\n");
+        StringBuilder csv = new StringBuilder("fecha;comprobante;tipo;placa;kilometraje;combustibles;cantidad;unidad;total;"
+                + "a_credito;estado_sunat\n");
         ByteArrayOutputStream salida = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(salida)) {
             for (Venta venta : movimientos.ventasACredito(clienteId, desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
                     hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime())) {
                 String combustibles = venta.getDetalles().stream().map(d -> d.getProducto().getNombre()).distinct()
                         .collect(Collectors.joining(", "));
+                String cantidad = venta.getDetalles().stream().map(VentaDetalle::getCantidad)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(3, RoundingMode.HALF_UP).toPlainString();
+                String unidad = venta.getDetalles().isEmpty() ? ""
+                        : Producto.simbolo(venta.getDetalles().get(0).getProducto().getUnidad());
                 for (Comprobante c : comprobantes.deVenta(venta.getId())) {
                     csv.append(String.join(";", Fechas.enPeru(c.getFechaEmision()).toString(), c.numeroCompleto(),
                             "07".equals(c.getTipo()) ? "NOTA_CREDITO" : "01".equals(c.getTipo()) ? "FACTURA" : "BOLETA",
                             venta.getUnidad() == null ? "" : venta.getUnidad().getPlaca(),
                             venta.getKilometraje() == null ? "" : venta.getKilometraje().toString(), combustibles,
-                            c.getTotal().toPlainString(), venta.montoACredito().setScale(2).toPlainString(), c.getEstado()))
+                            cantidad, unidad, c.getTotal().toPlainString(), venta.montoACredito().setScale(2).toPlainString(), c.getEstado()))
                             .append('\n');
                     archivos.findById(c.getId()).ifPresent(a -> {
                         agregar(zip, a.getNombre() + ".xml", a.getXml());
@@ -301,7 +328,7 @@ public class CuentaCreditoService {
                 .map(m -> new Aplicacion(m.getPeriodo(), m.getMonto())).toList();
         return new PagoCreditoResponse(p.getId(), Fechas.enPeru(p.getFechaHora()), p.getMonto(), p.getMedioPago(),
                 p.getReferencia(), p.getObservacion(), p.estaAnulado(), p.getAnuladoMotivo(),
-                adjuntos.dePago(p.getId()).stream().map(this::respuesta).toList(), aplicado);
+                adjuntos.dePago(p.getId()).stream().map(this::respuesta).toList(), aplicado, null);
     }
 
     DevolucionResponse respuesta(DevolucionCredito d) {

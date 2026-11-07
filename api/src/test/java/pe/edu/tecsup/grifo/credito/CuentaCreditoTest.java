@@ -135,6 +135,54 @@ class CuentaCreditoTest {
     }
 
     @Test
+    void pagoRepartidoMuestraLoAplicadoEnCadaMes() throws Exception {
+        consumo(mesPasado, "300.00");
+        consumo(esteMes, "200.00");
+        pagar("500.00").andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mesPasado.toString().substring(0, 7))
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagos[0].monto").value(500.00))
+                .andExpect(jsonPath("$.pagos[0].aplicadoAlMes").value(300.00));
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + esteMes.toString().substring(0, 7))
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagos[0].aplicadoAlMes").value(200.00));
+    }
+
+    private ResultActions pagarConUuid(String monto, String uuid) throws Exception {
+        ResultActions r = mvc.perform(post("/api/v1/clientes/" + cliente + "/pagos").header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"monto\":" + monto + ",\"medio\":\"EFECTIVO\",\"uuid\":\"" + uuid + "\"}"));
+        sincronizar();
+        return r;
+    }
+
+    @Test
+    void pagoRepetidoConElMismoUuidSeRegistraUnaVez() throws Exception {
+        consumo(esteMes, "300.00");
+        String uuid = "7d3f6a1e-2b4c-4e8f-9a1b-3c5d7e9f1a2b";
+        String primero = pagarConUuid("100.00", uuid).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String segundo = pagarConUuid("100.00", uuid).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(segundo, "$.id")).isEqualTo(JsonPath.read(primero, "$.id"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pago_cliente WHERE cliente_id = ?", Long.class, cliente))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente))
+                .isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void pagoSinUuidSigueFuncionando() throws Exception {
+        consumo(esteMes, "300.00");
+        pagar("100.00").andExpect(status().isCreated());
+        pagar("100.00").andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pago_cliente WHERE cliente_id = ?", Long.class, cliente))
+                .isEqualTo(2L);
+    }
+
+    @Test
     void pagoMayorQueLaDeudaSeRechaza() throws Exception {
         consumo(esteMes, "100.00");
         pagar("100.01").andExpect(status().isUnprocessableContent())
@@ -224,6 +272,20 @@ class CuentaCreditoTest {
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"contrato.pdf\""))
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(bajado).isEqualTo(pdf);
+    }
+
+    @Test
+    void documentoConNombreFueraDeLatin1SeDescargaConSuNombre() throws Exception {
+        int pago = pagoCualquiera();
+        String creado = adjuntar(pago, new MockMultipartFile("archivo", "constancia\u2013pago.pdf", "application/pdf",
+                "%PDF-1.4 constancia".getBytes())).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString();
+        int doc = JsonPath.read(creado, "$.id");
+        String cabecera = mvc.perform(get("/api/v1/clientes/" + cliente + "/documentos/" + doc)
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("Content-Disposition");
+        assertThat(cabecera).contains("filename*=UTF-8''constancia%E2%80%93pago.pdf");
     }
 
     @Test

@@ -24,8 +24,9 @@ import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
 
 /**
- * La venta con una empresa con línea de crédito (capas 1 a 3): siempre factura a crédito, placa del
- * padrón y kilometraje con cualquier medio de pago, línea activa, combustible permitido y topes.
+ * La venta con una empresa con línea de crédito (capas 1 a 3): a crédito, siempre factura, un solo pago
+ * por el total, placa del padrón, kilometraje, línea activa, combustible permitido y topes. Al contado es
+ * una venta normal: sin placa ni kilometraje, sin importar la línea ni la deuda.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -153,16 +154,42 @@ class VentaACreditoTest {
     }
 
     @Test
-    void conElRucDeUnaEmpresaConLineaLaPlacaEsObligatoriaAlContado() throws Exception {
+    void alContadoUnaEmpresaConLineaVendeSinPlaca() throws Exception {
+        jdbc.update("UPDATE cliente SET estado_linea = 'DESHABILITADA', estado_motivo = 'Contrato terminado', "
+                + "saldo_pendiente = 900 WHERE id = ?", cliente);
+        jdbc.update("UPDATE unidad_cliente SET activa = false WHERE cliente_id = ?", cliente);
         vender(VentaJson.factura(RUC, RAZON).importe(e.manguera, "50.00").pago("EFECTIVO", "50.00"))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("Elige la placa de la unidad de " + RAZON));
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente))
+                .isEqualByComparingTo("900.00");
+    }
+
+    @Test
+    void alContadoNoSeIndicaPlaca() throws Exception {
         vender(VentaJson.factura(RUC, RAZON).importe(e.manguera, "50.00").pago("EFECTIVO", "50.00")
                 .unidad(unidad, 2000))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.placa").value("ABC123"));
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("La placa y el kilometraje solo van con una venta a crédito"));
+    }
+
+    @Test
+    void creditoMezcladoConOtroMedioSeRechaza() throws Exception {
+        vender(VentaJson.factura(RUC, RAZON).importe(e.manguera, "50.00").pago("CREDITO", "30.00")
+                .pago("EFECTIVO", "20.00").aCreditoDe(cliente).unidad(unidad, 1000))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Una venta a crédito se paga entera a crédito"));
+        vender(facturaACredito("50.00").pago("EFECTIVO", "0.00").unidad(unidad, 1000))
+                .andExpect(status().is4xxClientError());
         assertThat(jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente))
                 .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void lineaSuspendidaSinMotivoNoDiceNull() throws Exception {
+        jdbc.update("UPDATE cliente SET estado_linea = 'SUSPENDIDA', estado_motivo = NULL WHERE id = ?", cliente);
+        vender(facturaACredito("33.00").unidad(unidad, 1000))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("La línea de crédito de " + RAZON + " está suspendida"));
     }
 
     @Test
@@ -170,7 +197,15 @@ class VentaACreditoTest {
         vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "20.00").unidad(unidad, 10))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail")
-                        .value("La placa y el kilometraje solo van con una empresa con línea de crédito"));
+                        .value("La placa y el kilometraje solo van con una venta a crédito"));
+    }
+
+    @Test
+    void consultaDeDocumentoNoMuestraDisponibleNegativo() throws Exception {
+        jdbc.update("UPDATE cliente SET saldo_pendiente = 1200 WHERE id = ?", cliente);
+        mvc.perform(get("/api/v1/clientes/documento/" + RUC).header("Authorization", "Bearer " + operador))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creditoDisponible").value(0.0));
     }
 
     @Test

@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 
@@ -57,12 +58,16 @@ public class PagoCliente {
     @Column(name = "anulado_en")
     private OffsetDateTime anuladoEn;
 
+    /** El del formulario que lo registró, si lo trajo: un segundo envío igual no crea otro pago. */
+    private UUID uuid;
+
     protected PagoCliente() {
     }
 
     public PagoCliente(Cliente cliente, OffsetDateTime fechaHora, BigDecimal monto, String medioPago,
-            String referencia, String observacion, Integer registradoPor) {
+            String referencia, String observacion, Integer registradoPor, UUID uuid) {
         this.cliente = cliente;
+        this.uuid = uuid;
         this.fechaHora = fechaHora;
         this.monto = monto;
         this.medioPago = medioPago;

@@ -93,7 +93,7 @@ public class ClienteService {
         String nombre = v.nombre() != null ? v.nombre() : credito != null ? credito.getRazonSocial() : null;
         String direccion = v.direccion() != null ? v.direccion() : credito != null ? credito.getDireccion() : null;
         return new DocumentoConsultado(tipo.name(), limpio, v.estado() != Estado.NO_EXISTE && !inactivo, nombre,
-                direccion, fuente, credito == null ? null : credito.getId(), credito == null ? null : credito.disponible(),
+                direccion, fuente, credito == null ? null : credito.getId(), credito == null ? null : credito.disponible().max(BigDecimal.ZERO),
                 v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje,
                 credito == null ? null : credito.getEstadoLinea(), credito == null ? null : credito.getEstadoMotivo(),
                 credito == null ? List.of() : unidades.deCliente(credito.getId()).stream().filter(UnidadCliente::estaActiva)
