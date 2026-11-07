@@ -4,13 +4,15 @@ de la empresa emisora. Consultar: administrador y dueño; cambiar: administrador
 bloquea estaciones).
 """
 import calendar
+import re
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from acceso.cliente_api import ErrorApi
@@ -236,10 +238,13 @@ MEDIOS_COBRO = [("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia"), ("
                 ("TARJETA", "Tarjeta"), ("BILLETERA", "Billetera digital")]
 
 
+MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
 def _a_credito(id_: int, mes: str | None = None) -> HttpResponse:
     destino = redirect("configuracion:credito", id_=id_)
     if mes:
-        destino["Location"] += f"?mes={mes}"
+        destino["Location"] += "?" + urlencode({"mes": mes})
     return destino
 
 
@@ -251,12 +256,17 @@ def _texto(request: HttpRequest, campo: str) -> str | None:
 @requiere_rol("ADMIN", "DUENO")
 def credito(request: HttpRequest, id_: int) -> HttpResponse:
     mes = request.GET.get("mes") or None
+    if mes and not MES.match(mes):
+        messages.error(request, "El mes debe tener la forma AAAA-MM: se muestra el mes actual.")
+        mes = None
     cuenta = cliente_api.cuenta(request, id_, mes)
     return render(request, "configuracion/linea_credito.html", {
         "cliente": cliente_api.cliente(request, id_), "linea": cliente_api.linea(request, id_), "cuenta": cuenta,
         "periodos": cliente_api.periodos(request, id_), "unidades": cliente_api.unidades(request, id_),
         "productos": cliente_api.productos(request), "estados": ESTADOS_LINEA, "medios": MEDIOS_COBRO,
-        "mes": str(cuenta.get("mes", ""))[:7], "hoy": date.today().isoformat(), "seccion": "clientes"})
+        "mes": str(cuenta.get("mes", ""))[:7], "hoy": date.today().isoformat(), "seccion": "clientes",
+        # Un uuid por formulario de pago: un doble envío lo registra la API una sola vez.
+        "uuid_pago": uuid.uuid4()})
 
 
 @requiere_rol("ADMIN")
@@ -281,6 +291,8 @@ MAXIMO_ADJUNTO = 5 * 1024 * 1024
 def credito_pago(request: HttpRequest, id_: int) -> HttpResponse:
     datos = {"monto": _texto(request, "monto"), "medio": _texto(request, "medio"),
              "referencia": _texto(request, "referencia"), "observacion": _texto(request, "observacion")}
+    if _texto(request, "uuid"):
+        datos["uuid"] = _texto(request, "uuid")
     try:
         pago = cliente_api.pagar(request, id_, datos)
     except ErrorApi as error:
@@ -342,9 +354,13 @@ def credito_devolucion(request: HttpRequest, id_: int, devolucion_id: int) -> Ht
 @requiere_rol("ADMIN")
 @require_POST
 def credito_unidad(request: HttpRequest, id_: int, unidad_id: int | None = None) -> HttpResponse:
+    productos = request.POST.getlist("productos")
+    if not all(p.isdigit() for p in productos):
+        messages.error(request, "Elige los combustibles de la lista.")
+        return _a_credito(id_)
     datos = {"placa": _texto(request, "placa"), "descripcion": _texto(request, "descripcion"),
              "topePorCarga": _texto(request, "topePorCarga"), "topePorDia": _texto(request, "topePorDia"),
-             "productos": [int(p) for p in request.POST.getlist("productos")],
+             "productos": [int(p) for p in productos],
              "activa": request.POST.get("activa", "1") == "1"}
     try:
         unidad = cliente_api.guardar_unidad(request, id_, unidad_id, datos)
@@ -364,7 +380,11 @@ def _archivo(contenido: bytes, cabeceras: dict) -> HttpResponse:
 
 @requiere_rol("ADMIN", "DUENO")
 def credito_documento(request: HttpRequest, id_: int, documento_id: int) -> HttpResponse:
-    return _archivo(*cliente_api.documento(request, id_, documento_id))
+    try:
+        return _archivo(*cliente_api.documento(request, id_, documento_id))
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        return _a_credito(id_)
 
 
 @requiere_rol("ADMIN", "DUENO")

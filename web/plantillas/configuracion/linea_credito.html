@@ -42,7 +42,7 @@
 <div class="tabla"><div class="tabla-desplazable"><table>
   <thead><tr><th>Fecha</th><th class="numero">Monto</th><th>Medio</th><th>Referencia</th><th>Documentos</th><th></th></tr></thead>
   <tbody>{% for p in cuenta.pagos %}
-  <tr><td class="cifra">{{ p.fecha|slice:':16'|cut:'T' }}</td><td class="numero">S/ {{ p.monto|floatformat:2 }}</td><td>{{ p.medio|title }}</td><td>{{ p.referencia|default:"" }}{% if p.anulado %} <span class="pastilla oscura">Anulado: {{ p.anuladoMotivo }}</span>{% endif %}</td>
+  <tr><td class="cifra">{{ p.fecha|slice:':16'|cut:'T' }}</td><td class="numero">S/ {{ p.aplicadoAlMes|default:p.monto|floatformat:2 }}{% if p.aplicadoAlMes is not None and p.aplicadoAlMes != p.monto %}<br><span class="suave">de S/ {{ p.monto|floatformat:2 }}</span>{% endif %}</td><td>{{ p.medio|title }}</td><td>{{ p.referencia|default:"" }}{% if p.anulado %} <span class="pastilla oscura">Anulado: {{ p.anuladoMotivo }}</span>{% endif %}</td>
     <td>{% for d in p.adjuntos %}<a href="{% url 'configuracion:credito_documento' cliente.id d.id %}">{{ d.nombre }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="suave">—</span>{% endfor %}</td>
     <td>{% if es_admin and not p.anulado %}
       <details><summary class="boton pequeno secundario">Adjuntar</summary>
@@ -66,8 +66,8 @@
 
 <div class="rejilla dos" style="margin-top:1.5rem">
   {% if es_admin %}
-  <form class="tarjeta blanca" method="post" enctype="multipart/form-data" action="{% url 'configuracion:credito_pago' cliente.id %}">{% csrf_token %}
-    <h3 style="margin-top:0">Registrar pago</h3><input type="hidden" name="mes" value="{{ mes }}">
+  <form class="tarjeta blanca" method="post" enctype="multipart/form-data" action="{% url 'configuracion:credito_pago' cliente.id %}" onsubmit="this.querySelector('[type=submit]').disabled = true">{% csrf_token %}
+    <h3 style="margin-top:0">Registrar pago</h3><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="uuid" value="{{ uuid_pago }}">
     <div class="rejilla dos">
       <div class="campo"><label>Monto (S/)</label><input name="monto" inputmode="decimal" required placeholder="{{ linea.deuda|floatformat:2 }}"></div>
       <div class="campo"><label>Medio</label><select name="medio">{% for clave, nombre in medios %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}</select></div>

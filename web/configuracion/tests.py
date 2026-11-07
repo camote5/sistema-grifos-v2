@@ -276,6 +276,59 @@ class LineaDeCreditoPanelTests(SimpleTestCase):
         self.assertEqual(api.parametros("GET", "/api/v1/clientes/3/comprobantes/descarga"),
                          {"desde": "2026-11-02", "hasta": "2026-11-08"})
 
+    def test_mes_invalido_muestra_mensaje_y_no_falla(self):
+        con_sesion(self.client, "ADMIN")
+        for mes in ("2026-13", "abc"):
+            api = _api_de_credito()
+            with patch(API, api):
+                respuesta = self.client.get(f"/configuracion/clientes/3/credito/?mes={mes}")
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertContains(respuesta, "El mes debe tener la forma AAAA-MM")
+            self.assertIsNone(api.parametros("GET", "/api/v1/clientes/3/cuenta"))
+
+    def test_documento_que_no_existe_vuelve_con_mensaje(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("GET", "/api/v1/clientes/3/documentos/99"): respuesta_api(
+            404, {"detail": "No existe el documento 99"})})
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/clientes/3/credito/documentos/99/", follow=True)
+        self.assertContains(respuesta, "No existe el documento 99")
+
+    def test_producto_no_numerico_en_la_placa_da_mensaje(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito()
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/unidades/", {
+                "placa": "XYZ999", "productos": ["abc"]}, follow=True)
+        self.assertContains(respuesta, "Elige los combustibles de la lista")
+        self.assertEqual(api.enviado("POST", "/api/v1/clientes/3/unidades"), "no se llamó")
+
+    def test_redireccion_codifica_el_mes(self):
+        from configuracion.views import _a_credito
+        self.assertTrue(_a_credito(3, "2026-11&x=1")["Location"].endswith("?mes=2026-11%26x%3D1"))
+
+    def test_pagos_del_mes_muestran_lo_aplicado(self):
+        con_sesion(self.client, "ADMIN")
+        pago = dict(CUENTA["pagos"][0], monto=500, aplicadoAlMes=300)
+        api = _api_de_credito({("GET", "/api/v1/clientes/3/cuenta"): respuesta_api(200, dict(CUENTA, pagos=[pago]))})
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/clientes/3/credito/?mes=2026-11")
+        self.assertContains(respuesta, "S/ 300.00")
+        self.assertContains(respuesta, "de S/ 500.00")
+
+    def test_el_pago_envia_el_uuid_del_formulario(self):
+        import re
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0])})
+        with patch(API, api):
+            pagina = self.client.get("/configuracion/clientes/3/credito/").content.decode()
+            otra = self.client.get("/configuracion/clientes/3/credito/").content.decode()
+            self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "EFECTIVO", "uuid": "7d3f6a1e-2b4c-4e8f-9a1b-3c5d7e9f1a2b"})
+        patron = r'<input type="hidden" name="uuid" value="([0-9a-f-]{36})">'
+        self.assertNotEqual(re.search(patron, pagina).group(1), re.search(patron, otra).group(1))
+        self.assertEqual(api.enviado("POST", "/api/v1/clientes/3/pagos")["uuid"], "7d3f6a1e-2b4c-4e8f-9a1b-3c5d7e9f1a2b")
+
     def test_la_lista_de_clientes_muestra_la_linea_suspendida(self):
         con_sesion(self.client, "ADMIN")
         with patch(API, ApiSimulada({("GET", "/api/v1/clientes"): respuesta_api(200, [CLIENTE])})):
