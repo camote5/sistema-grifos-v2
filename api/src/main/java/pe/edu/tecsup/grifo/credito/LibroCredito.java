@@ -36,8 +36,9 @@ public class LibroCredito {
      * mes y lo que ya estaba pagado queda como devolución que el administrador registra.
      */
     public void anularConsumo(Cliente cliente, Venta venta, BigDecimal monto, OffsetDateTime ahora) {
-        LocalDate periodo = periodoDe(venta.getFechaHora());
-        BigDecimal pendiente = periodos(cliente.getId()).stream().filter(p -> p.mes().equals(periodo))
+        List<PeriodoCredito> meses = periodos(cliente.getId());
+        LocalDate periodo = periodoDeLaAnulacion(cliente, periodoDe(venta.getFechaHora()), meses);
+        BigDecimal pendiente = meses.stream().filter(p -> p.mes().equals(periodo))
                 .map(PeriodoCredito::pendiente).findFirst().orElse(BigDecimal.ZERO).max(BigDecimal.ZERO);
         BigDecimal baja = monto.min(pendiente);
         if (baja.signum() > 0) {
@@ -49,6 +50,19 @@ public class LibroCredito {
         if (aDevolver.signum() > 0) {
             devoluciones.save(new DevolucionCredito(cliente, venta, aDevolver, ahora));
         }
+    }
+
+    /**
+     * El mes de la venta, salvo que no tenga movimientos: es una venta de antes de V19, cuya deuda quedó en el
+     * saldo inicial del mes del despliegue, y la anulación baja ese saldo.
+     */
+    private LocalDate periodoDeLaAnulacion(Cliente cliente, LocalDate mesDeLaVenta, List<PeriodoCredito> meses) {
+        if (meses.stream().anyMatch(p -> p.mes().equals(mesDeLaVenta))) {
+            return mesDeLaVenta;
+        }
+        return movimientos.porCliente(cliente.getId()).stream()
+                .filter(m -> MovimientoCredito.SALDO_INICIAL.equals(m.getTipo())).map(MovimientoCredito::getPeriodo)
+                .findFirst().orElse(mesDeLaVenta);
     }
 
     /** El período de una fecha: el día 1 de su mes en hora de Lima (23:59 del día 30 es de ese mes). */
