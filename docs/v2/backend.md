@@ -460,8 +460,10 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
     terminales. Si no inició sesión en el período, busca la última hasta 31 días atrás, con las
     mismas reglas de nombre que `ventas_operador`.
 
-### 4.15 Líneas de crédito para empresas clientes (V19)
-Diseño en `docs/superpowers/specs/2026-11-06-lineas-de-credito-design.md`; código en `api/.../credito/`.
+### 4.15 Líneas de crédito para empresas clientes (V19 a V21)
+Diseño en `docs/superpowers/specs/2026-11-06-lineas-de-credito-design.md` y, para el contado y los
+pendientes, `docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-design.md`; código en
+`api/.../credito/`.
 
 - **Línea:** el administrador asigna a una empresa (por su RUC) un límite. Toda la flota consume hasta
   agotarlo; el disponible baja en tiempo real. Estados: `ACTIVA`, `SUSPENDIDA` (temporal, manual o por
@@ -473,24 +475,32 @@ Diseño en `docs/superpowers/specs/2026-11-06-lineas-de-credito-design.md`; cód
   que deba algo de meses anteriores. Corre una vez por mes (`corte_credito`), también tras un reinicio.
   Pagar todo reactiva la línea solo si la suspendió el sistema; el administrador puede reactivarla a
   mano (vale hasta el corte siguiente).
-- **Venta (capas de seguridad 1 a 3):** con el RUC de una empresa con línea, la placa debe estar en su
-  **padrón** (`/clientes/{id}/unidades`) y el **kilometraje** es obligatorio, con cualquier medio de pago.
-  A crédito, además: siempre **factura**, línea activa, combustibles permitidos de la unidad, **tope por
-  carga** y **tope por día** (sobre la parte a crédito) y disponible. El ticket imprime placa y km.
+- **Venta a crédito (capas de seguridad 1 a 3):** un solo pago `CREDITO` por el total (no se mezcla con
+  otro medio: «Una venta a crédito se paga entera a crédito»), siempre **factura**, línea activa, placa
+  del **padrón** (`/clientes/{id}/unidades`), **kilometraje**, combustibles permitidos de la unidad,
+  **tope por carga**, **tope por día** y disponible. El ticket imprime placa y km.
+- **Al contado** una empresa con línea es un cliente más (regla del 07/11/2026): no se piden placa ni
+  kilometraje, y la deuda, la línea suspendida o deshabilitada o la falta de placas no frenan la venta.
+  Placa y km solo van con una venta a crédito; si llegan al contado, la venta se rechaza.
 - **Factura a crédito ante SUNAT:** forma de pago `Credito` con el monto pendiente y una cuota
   (`Cuota001`) que vence el día 1 del mes siguiente. Aceptada por el beta el 06/11/2026.
 - **Pagos** (`POST /clientes/{id}/pagos`): monto, medio, referencia y documentos firmados opcionales
   (PDF, JPG o PNG hasta 5 MB, verificados por su contenido). Se aplican al mes más antiguo primero. No
   hay saldo a favor: un pago mayor que la deuda se rechaza. Un pago no se edita: se anula con motivo.
+  Con `uuid` (el panel manda uno por formulario, V21) el mismo pago enviado dos veces se registra una vez:
+  la segunda respuesta es 200 con el pago ya registrado. Un adjunto de más de 5 MB responde 413 en español.
 - **Anular una venta a crédito** (nota de crédito): baja lo pendiente de su mes; lo ya pagado queda como
   **devolución** que el administrador registra (medio, referencia, documentos). Si después se anula el
   pago que cubría esa venta, la devolución pendiente se **cancela** (V20) y su monto vuelve a bajar la
-  deuda del mes, hasta lo que ese pago dejó sin pagar.
+  deuda del mes, hasta lo que ese pago dejó sin pagar. Una venta de antes de V19 (su mes no tiene
+  movimientos) baja el **saldo inicial** del mes del despliegue.
 - **Límite:** cambiarlo desde la línea o desde la ficha del cliente deja historial. Toda escritura de la
   fila del cliente (venta, pago, corte, ficha) la bloquea primero, para no pisar el saldo de otra.
 - **Estado de cuenta** (`GET /clientes/{id}/cuenta?mes=AAAA-MM`) con los comprobantes del mes, sus
-  pagos y devoluciones, y **descarga** en zip por día, semana o mes
-  (`GET /clientes/{id}/comprobantes/descarga?desde=&hasta=`, hasta 31 días): XML, CDR y `resumen.csv`.
+  pagos (`aplicadoAlMes`: lo que un pago repartido entre meses aplicó a ese mes) y devoluciones, y
+  **descarga** en zip por día, semana o mes (`GET /clientes/{id}/comprobantes/descarga?desde=&hasta=`,
+  hasta 31 días): XML, CDR y `resumen.csv` (con la cantidad y su unidad). La deuda por mes se suma en la
+  base, y el tope del día por placa usa el índice `venta (unidad_id, fecha_hora)` (V21).
 - **Panel:** Clientes → Línea (`/configuracion/clientes/{id}/credito/`). **Alerta** en el monitoreo:
   líneas suspendidas por falta de pago.
 - Permisos: consultar, ADMIN y DUENO; gestionar, ADMIN. El operador solo ve la línea al consultar un RUC.
