@@ -3,6 +3,8 @@ Configuración: estaciones (con su bloqueo remoto), terminales, clientes con cr�
 de la empresa emisora. Consultar: administrador y dueño; cambiar: administrador (el dueño también
 bloquea estaciones).
 """
+import calendar
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
@@ -225,3 +227,164 @@ def cliente(request: HttpRequest, id_: int | None = None) -> HttpResponse:
     return render(request, "configuracion/formulario.html", {
         "formulario": formulario, "seccion": "clientes", "volver": "configuracion:clientes",
         "titulo": actual["razonSocial"] if actual else "Nuevo cliente con crédito"})
+
+
+# ---------- líneas de crédito (docs/v2/backend.md 4.15) ----------
+
+ESTADOS_LINEA = {"ACTIVA": "Activa", "SUSPENDIDA": "Suspendida", "DESHABILITADA": "Deshabilitada"}
+MEDIOS_COBRO = [("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia"), ("DEPOSITO", "Depósito"),
+                ("TARJETA", "Tarjeta"), ("BILLETERA", "Billetera digital")]
+
+
+def _a_credito(id_: int, mes: str | None = None) -> HttpResponse:
+    destino = redirect("configuracion:credito", id_=id_)
+    if mes:
+        destino["Location"] += f"?mes={mes}"
+    return destino
+
+
+def _texto(request: HttpRequest, campo: str) -> str | None:
+    valor = (request.POST.get(campo) or "").strip()
+    return valor or None
+
+
+@requiere_rol("ADMIN", "DUENO")
+def credito(request: HttpRequest, id_: int) -> HttpResponse:
+    mes = request.GET.get("mes") or None
+    cuenta = cliente_api.cuenta(request, id_, mes)
+    return render(request, "configuracion/linea_credito.html", {
+        "cliente": cliente_api.cliente(request, id_), "linea": cliente_api.linea(request, id_), "cuenta": cuenta,
+        "periodos": cliente_api.periodos(request, id_), "unidades": cliente_api.unidades(request, id_),
+        "productos": cliente_api.productos(request), "estados": ESTADOS_LINEA, "medios": MEDIOS_COBRO,
+        "mes": str(cuenta.get("mes", ""))[:7], "hoy": date.today().isoformat(), "seccion": "clientes"})
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_linea(request: HttpRequest, id_: int) -> HttpResponse:
+    datos = {"estado": _texto(request, "estado"), "limite": _texto(request, "limite"), "motivo": _texto(request, "motivo")}
+    try:
+        cliente_api.cambiar_linea(request, id_, datos)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Línea de crédito actualizada.")
+    return _a_credito(id_)
+
+
+# Lo mismo que acepta la API; un archivo mayor lo corta el servidor con un 413 sin mensaje en español.
+MAXIMO_ADJUNTO = 5 * 1024 * 1024
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_pago(request: HttpRequest, id_: int) -> HttpResponse:
+    datos = {"monto": _texto(request, "monto"), "medio": _texto(request, "medio"),
+             "referencia": _texto(request, "referencia"), "observacion": _texto(request, "observacion")}
+    try:
+        pago = cliente_api.pagar(request, id_, datos)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        return _a_credito(id_, request.POST.get("mes"))
+    messages.success(request, f"Pago de S/ {Decimal(datos['monto']):.2f} registrado.")
+    # El pago ya quedó: un adjunto que falla se avisa aparte, para que no se vuelva a registrar el pago.
+    for archivo in request.FILES.getlist("archivo"):
+        if archivo.size > MAXIMO_ADJUNTO:
+            messages.error(request, f"{archivo.name} no se adjuntó: pesa más de 5 MB. Puedes adjuntarlo después.")
+            continue
+        try:
+            cliente_api.adjuntar(request, id_, "pagos", pago["id"], archivo)
+        except ErrorApi as error:
+            messages.error(request, f"{archivo.name} no se adjuntó: {error}. Puedes adjuntarlo después.")
+    return _a_credito(id_, request.POST.get("mes"))
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_anular_pago(request: HttpRequest, id_: int, pago_id: int) -> HttpResponse:
+    try:
+        cliente_api.anular_pago(request, id_, pago_id, request.POST.get("motivo", "").strip())
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Pago anulado: la deuda volvió a subir.")
+    return _a_credito(id_, request.POST.get("mes"))
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_adjunto(request: HttpRequest, id_: int, de: str, registro_id: int) -> HttpResponse:
+    if de not in ("pagos", "devoluciones"):
+        return redirect("configuracion:credito", id_=id_)
+    try:
+        for archivo in request.FILES.getlist("archivo"):
+            cliente_api.adjuntar(request, id_, de, registro_id, archivo)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Documento adjuntado.")
+    return _a_credito(id_, request.POST.get("mes"))
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_devolucion(request: HttpRequest, id_: int, devolucion_id: int) -> HttpResponse:
+    try:
+        cliente_api.registrar_devolucion(request, id_, devolucion_id, {"medio": _texto(request, "medio"),
+                                                                       "referencia": _texto(request, "referencia")})
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Devolución registrada.")
+    return _a_credito(id_, request.POST.get("mes"))
+
+
+@requiere_rol("ADMIN")
+@require_POST
+def credito_unidad(request: HttpRequest, id_: int, unidad_id: int | None = None) -> HttpResponse:
+    datos = {"placa": _texto(request, "placa"), "descripcion": _texto(request, "descripcion"),
+             "topePorCarga": _texto(request, "topePorCarga"), "topePorDia": _texto(request, "topePorDia"),
+             "productos": [int(p) for p in request.POST.getlist("productos")],
+             "activa": request.POST.get("activa", "1") == "1"}
+    try:
+        unidad = cliente_api.guardar_unidad(request, id_, unidad_id, datos)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Placa {unidad['placa']} guardada.")
+    return _a_credito(id_)
+
+
+def _archivo(contenido: bytes, cabeceras: dict) -> HttpResponse:
+    respuesta = HttpResponse(contenido, content_type=cabeceras.get("Content-Type", "application/octet-stream"))
+    if cabeceras.get("Content-Disposition"):
+        respuesta["Content-Disposition"] = cabeceras["Content-Disposition"]
+    return respuesta
+
+
+@requiere_rol("ADMIN", "DUENO")
+def credito_documento(request: HttpRequest, id_: int, documento_id: int) -> HttpResponse:
+    return _archivo(*cliente_api.documento(request, id_, documento_id))
+
+
+@requiere_rol("ADMIN", "DUENO")
+def credito_descarga(request: HttpRequest, id_: int) -> HttpResponse:
+    """Los comprobantes del día, la semana (lunes a domingo) o el mes de la fecha elegida."""
+    try:
+        fecha = date.fromisoformat(request.GET.get("fecha") or date.today().isoformat())
+    except ValueError:
+        fecha = date.today()
+    rango = request.GET.get("rango", "dia")
+    if rango == "mes":
+        desde = fecha.replace(day=1)
+        hasta = fecha.replace(day=calendar.monthrange(fecha.year, fecha.month)[1])
+    elif rango == "semana":
+        desde = fecha - timedelta(days=fecha.weekday())
+        hasta = desde + timedelta(days=6)
+    else:
+        desde = hasta = fecha
+    try:
+        return _archivo(*cliente_api.descarga(request, id_, desde.isoformat(), hasta.isoformat()))
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        return _a_credito(id_)

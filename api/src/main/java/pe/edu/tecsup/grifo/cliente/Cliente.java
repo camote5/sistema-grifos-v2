@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 
 /**
@@ -44,6 +45,27 @@ public class Cliente {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** ACTIVA, SUSPENDIDA (temporal) o DESHABILITADA (permanente): solo una línea activa vende a crédito. */
+    @Column(name = "estado_linea", nullable = false, length = 13)
+    private String estadoLinea = LINEA_ACTIVA;
+
+    @Column(name = "estado_motivo", length = 200)
+    private String estadoMotivo;
+
+    /** Quién cambió el estado; null si fue el sistema (corte mensual o pago). */
+    @Column(name = "estado_por")
+    private Integer estadoPor;
+
+    @Column(name = "estado_desde", nullable = false)
+    private OffsetDateTime estadoDesde = pe.edu.tecsup.grifo.comun.Fechas.ahora();
+
+    @Column(name = "estado_por_sistema", nullable = false)
+    private boolean estadoPorSistema;
+
+    public static final String LINEA_ACTIVA = "ACTIVA";
+    public static final String LINEA_SUSPENDIDA = "SUSPENDIDA";
+    public static final String LINEA_DESHABILITADA = "DESHABILITADA";
 
     protected Cliente() {
     }
@@ -123,5 +145,44 @@ public class Cliente {
 
     public boolean estaActivo() {
         return activo;
+    }
+
+    /** Cambia el estado de la línea; el historial lo escribe quien llama. */
+    public void cambiarEstado(String nuevo, String motivo, Integer por, boolean porSistema, OffsetDateTime ahora) {
+        this.estadoLinea = nuevo;
+        this.estadoMotivo = motivo;
+        this.estadoPor = por;
+        this.estadoPorSistema = porSistema;
+        this.estadoDesde = ahora;
+    }
+
+    /** El administrador cambia el límite (con motivo e historial); puede quedar por debajo de la deuda. */
+    public void cambiarLimite(BigDecimal limite) {
+        this.limiteCredito = limite;
+    }
+
+    /** Sube o baja la deuda por un pago, su anulación o la anulación de una venta. */
+    public void ajustarSaldo(BigDecimal diferencia) {
+        saldoPendiente = saldoPendiente.add(diferencia);
+    }
+
+    public String getEstadoLinea() {
+        return estadoLinea;
+    }
+
+    public String getEstadoMotivo() {
+        return estadoMotivo;
+    }
+
+    public Integer getEstadoPor() {
+        return estadoPor;
+    }
+
+    public OffsetDateTime getEstadoDesde() {
+        return estadoDesde;
+    }
+
+    public boolean isEstadoPorSistema() {
+        return estadoPorSistema;
     }
 }

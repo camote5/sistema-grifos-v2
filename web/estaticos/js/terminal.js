@@ -145,7 +145,7 @@
     $("total-boton").firstChild.textContent = soles(r.centimos / 100) + " ";
     var listo = r.valido && venta.mangueraId && !venta.enviando && !estado.panel.estacionBloqueada &&
       (venta.comprobante !== "FACTURA" || (venta.documento && venta.documento.valido && venta.documento.tipoDocumento === "RUC" &&
-        venta.documento.verificacion !== "SIN_SERVICIO"));
+        venta.documento.verificacion !== "SIN_SERVICIO")) && flotaCompleta();
     $("generar").disabled = !listo;
   }
 
@@ -157,11 +157,20 @@
       b.classList.toggle("elegida", b.dataset.comprobante === venta.comprobante);
     });
     var doc = venta.documento;
-    var credito = doc && doc.clienteCreditoId;
+    var empresa = doc && doc.clienteCreditoId;
+    // Crédito solo con la línea activa; la venta a crédito es siempre factura.
+    var credito = empresa && doc.lineaEstado === "ACTIVA";
     document.querySelector('[data-medio="CREDITO"]').classList.toggle("oculto", !credito);
     $("ayuda-credito").classList.toggle("oculto", !credito);
     if (credito) { $("ayuda-credito").textContent = "Crédito disponible: " + soles(doc.creditoDisponible); }
     if (!credito && venta.medio === "CREDITO") { venta.medio = "EFECTIVO"; }
+    if (venta.medio === "CREDITO" && venta.comprobante !== "FACTURA") {
+      venta.comprobante = "FACTURA";
+      document.querySelectorAll("[data-comprobante]").forEach(function (b) {
+        b.classList.toggle("elegida", b.dataset.comprobante === venta.comprobante);
+      });
+    }
+    pintarFlota(doc);
     $("documento").placeholder = venta.comprobante === "FACTURA" ? "RUC del cliente" : "DNI o RUC (opcional)";
     var marca = $("estado-documento");
     if (!doc) { marca.textContent = ""; marca.className = "estado-doc"; }
@@ -177,6 +186,35 @@
     $("nombre-cliente").classList.toggle("oculto", !pideNombre);
     $("aviso-documento").textContent = doc && doc.mensaje ? doc.mensaje : "";
     $("aviso-documento").classList.toggle("oculto", !(doc && doc.mensaje));
+  }
+
+  /** Empresa con línea de crédito: placa del padrón y kilometraje obligatorios (capas 1 a 3). */
+  function pintarFlota(doc) {
+    var empresa = doc && doc.clienteCreditoId;
+    $("datos-flota").classList.toggle("oculto", !empresa);
+    var aviso = empresa && doc.lineaEstado && doc.lineaEstado !== "ACTIVA"
+      ? "Línea de crédito " + doc.lineaEstado.toLowerCase() + (doc.lineaMotivo ? ": " + doc.lineaMotivo : "") + ". Solo al contado."
+      : empresa && !(doc.unidades || []).length ? "La empresa no tiene placas autorizadas: pide al administrador que las registre." : "";
+    $("aviso-linea").textContent = aviso;
+    $("aviso-linea").classList.toggle("oculto", !aviso);
+    var select = $("placa");
+    var clave = empresa ? doc.numero : "";
+    if (select.dataset.empresa !== clave) {
+      select.dataset.empresa = clave;
+      select.length = 1;
+      (empresa ? doc.unidades || [] : []).forEach(function (u) {
+        var opcion = document.createElement("option");
+        opcion.value = u.id;
+        opcion.textContent = u.placa + (u.descripcion ? " · " + u.descripcion : "");
+        select.appendChild(opcion);
+      });
+    }
+  }
+
+  function flotaCompleta() {
+    var d = venta.documento;
+    if (!(d && d.clienteCreditoId)) { return true; }
+    return $("placa").value !== "" && /^\d{1,9}$/.test($("kilometraje").value.trim());
   }
 
   function pintarActividad() {
@@ -287,6 +325,11 @@
   document.querySelectorAll("[data-comprobante]").forEach(function (b) {
     b.addEventListener("click", function () { venta.comprobante = b.dataset.comprobante; pintarPagoYComprobante(); pintarMonto(); });
   });
+  $("placa").addEventListener("change", pintarMonto);
+  $("kilometraje").addEventListener("input", function () {
+    this.value = this.value.replace(/\D/g, "");
+    pintarMonto();
+  });
   $("documento").addEventListener("input", function () {
     var n = this.value.replace(/\D/g, "");
     this.value = n;
@@ -329,6 +372,10 @@
     if (d && d.valido) {
       cuerpo.cliente = { tipoDocumento: d.tipoDocumento, numero: d.numero, nombre: d.nombre || $("nombre-cliente").value.trim() || null };
       if (venta.medio === "CREDITO") { cuerpo.clienteCreditoId = d.clienteCreditoId; }
+      if (d.clienteCreditoId) {
+        cuerpo.unidadId = parseInt($("placa").value, 10);
+        cuerpo.kilometraje = parseInt($("kilometraje").value.trim(), 10);
+      }
     }
     return cuerpo;
   }
@@ -392,6 +439,7 @@
     venta.mangueraId = anterior.mangueraId;
     $("documento").value = "";
     $("nombre-cliente").value = "";
+    $("kilometraje").value = "";
     ocultarError();
     pintarTodo();
   });

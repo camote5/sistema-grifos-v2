@@ -97,7 +97,12 @@ public final class VentaDtos {
 
             @NotEmpty(message = "Indica cómo se pagó")
             @Size(max = 4, message = "Una venta admite hasta 4 pagos")
-            List<@Valid @NotNull PagoRequest> pagos) {
+            List<@Valid @NotNull PagoRequest> pagos,
+
+            /** Unidad del padrón y kilometraje: obligatorios con el RUC de una empresa con línea de crédito. */
+            Integer unidadId,
+
+            Integer kilometraje) {
     }
 
     public record ItemResponse(Long despachoId, Integer mangueraId, Short mangueraNumero, String surtidor,
@@ -126,7 +131,7 @@ public final class VentaDtos {
             String operadorNombre,
             Integer clienteCreditoId, BigDecimal gravada, BigDecimal igv, BigDecimal total, String estado,
             OffsetDateTime anuladaEn, String motivoAnulacion, List<ItemResponse> items, List<PagoResponse> pagos,
-            ComprobanteResponse comprobante) {
+            ComprobanteResponse comprobante, String placa, Integer kilometraje) {
 
         public static VentaResponse de(Venta v, ComprobanteResponse comprobante) {
             var caja = v.getCaja();
@@ -136,7 +141,8 @@ public final class VentaDtos {
                     caja.getOperador().getUsername(), caja.getOperador().nombreVisible(), v.getCliente() == null ? null : v.getCliente().getId(),
                     v.getSubtotal(), v.getIgv(), v.getTotal(), v.getEstado(), Fechas.enPeru(v.getAnuladaEn()),
                     v.getMotivoAnulacion(), v.getDetalles().stream().map(ItemResponse::de).toList(),
-                    v.getPagos().stream().map(PagoResponse::de).toList(), comprobante);
+                    v.getPagos().stream().map(PagoResponse::de).toList(), comprobante,
+                    v.getUnidad() == null ? null : v.getUnidad().getPlaca(), v.getKilometraje());
         }
     }
 }

@@ -3,6 +3,8 @@ package pe.edu.tecsup.grifo.cliente;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +18,7 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
+import pe.edu.tecsup.grifo.comun.Sesion;
 
 /** Clientes con crédito. Consultar: las personas del grifo. Registrar y editar: ADMIN. */
 @RestController
@@ -51,7 +54,8 @@ public class ClienteController {
     }
 
     @PutMapping("/{id}")
-    public ClienteResponse actualizar(@PathVariable Integer id, @Valid @RequestBody ClienteActualizacion cambios) {
-        return servicio.actualizar(id, cambios);
+    public ClienteResponse actualizar(@PathVariable Integer id, @Valid @RequestBody ClienteActualizacion cambios,
+            @AuthenticationPrincipal Jwt token) {
+        return servicio.actualizar(id, cambios, Sesion.de(token).usuarioId());
     }
 }

@@ -320,3 +320,8 @@ td.numero, th.numero { text-align: right; font-variant-numeric: tabular-nums; }
   .chat-tarjetas { grid-template-columns: 1fr; }
   .burbuja { max-width: 88%; }
 }
+
+/* Terminal: placa y kilometraje de una empresa con línea de crédito */
+.flota { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .5rem; }
+.flota.oculto { display: none; }
+.flota .ayuda { grid-column: 1 / -1; margin: 0; }

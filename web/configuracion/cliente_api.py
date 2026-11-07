@@ -1,5 +1,5 @@
 """Estaciones, terminales, clientes y empresa en la API."""
-from acceso.cliente_api import llamar
+from acceso.cliente_api import llamar, llamar_archivo
 
 
 def estaciones(request) -> list:
@@ -99,3 +99,62 @@ def guardar_empresa(request, datos: dict) -> dict:
 def historial_configuracion(request, entidad: str | None = None) -> list:
     """Altas, cambios y bajas de islas, surtidores, mangueras, tanques y combustibles (docs/v2/backend.md, 4.11)."""
     return llamar(request, "GET", "/api/v1/historial-configuracion", params={"entidad": entidad} if entidad else None)
+
+
+# ---------- líneas de crédito (docs/v2/backend.md 4.15) ----------
+
+def linea(request, cliente_id: int) -> dict:
+    return llamar(request, "GET", f"/api/v1/clientes/{cliente_id}/linea")
+
+
+def cambiar_linea(request, cliente_id: int, datos: dict) -> dict:
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/linea", json=datos)
+
+
+def periodos(request, cliente_id: int) -> list:
+    return llamar(request, "GET", f"/api/v1/clientes/{cliente_id}/periodos")
+
+
+def cuenta(request, cliente_id: int, mes: str | None) -> dict:
+    return llamar(request, "GET", f"/api/v1/clientes/{cliente_id}/cuenta", params={"mes": mes} if mes else None)
+
+
+def pagar(request, cliente_id: int, datos: dict) -> dict:
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/pagos", json=datos)
+
+
+def anular_pago(request, cliente_id: int, pago_id: int, motivo: str) -> dict:
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/pagos/{pago_id}/anular", json={"motivo": motivo})
+
+
+def adjuntar(request, cliente_id: int, de: str, id_: int, archivo) -> dict:
+    """de: "pagos" o "devoluciones". El archivo se reenvía a la API tal cual (multipart)."""
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/{de}/{id_}/documentos",
+                  files={"archivo": (archivo.name, archivo.read(), archivo.content_type)})
+
+
+def registrar_devolucion(request, cliente_id: int, devolucion_id: int, datos: dict) -> dict:
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/devoluciones/{devolucion_id}/registrar", json=datos)
+
+
+def unidades(request, cliente_id: int) -> list:
+    return llamar(request, "GET", f"/api/v1/clientes/{cliente_id}/unidades")
+
+
+def guardar_unidad(request, cliente_id: int, unidad_id: int | None, datos: dict) -> dict:
+    if unidad_id:
+        return llamar(request, "PUT", f"/api/v1/clientes/{cliente_id}/unidades/{unidad_id}", json=datos)
+    return llamar(request, "POST", f"/api/v1/clientes/{cliente_id}/unidades", json=datos)
+
+
+def productos(request) -> list:
+    return llamar(request, "GET", "/api/v1/productos")
+
+
+def documento(request, cliente_id: int, documento_id: int) -> tuple[bytes, dict]:
+    return llamar_archivo(request, "GET", f"/api/v1/clientes/{cliente_id}/documentos/{documento_id}")
+
+
+def descarga(request, cliente_id: int, desde: str, hasta: str) -> tuple[bytes, dict]:
+    return llamar_archivo(request, "GET", f"/api/v1/clientes/{cliente_id}/comprobantes/descarga",
+                          params={"desde": desde, "hasta": hasta})

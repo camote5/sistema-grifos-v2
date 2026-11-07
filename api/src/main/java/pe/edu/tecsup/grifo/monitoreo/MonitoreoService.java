@@ -181,6 +181,11 @@ public class MonitoreoService {
             alertas.add(comprobantes.enCola() + " comprobante(s) sin enviar a SUNAT desde hace más de 1 hora");
         }
         alertas.addAll(alertasDeEnvio(envios.envios(id)));
+        long lineasSuspendidas = jdbc.queryForObject("SELECT count(*) FROM cliente WHERE estado_linea = 'SUSPENDIDA' "
+                + "AND estado_por_sistema AND activo", Long.class);
+        if (lineasSuspendidas > 0) {
+            alertas.add(lineasSuspendidas + " línea(s) de crédito suspendida(s) por falta de pago");
+        }
         abiertas.stream().filter(c -> c.desde().plus(CAJA_LARGA).isBefore(ahora))
                 .forEach(c -> alertas.add("La caja de " + c.operadorNombre() + " lleva más de 12 horas abierta"));
         if (porCerrar > 0) {

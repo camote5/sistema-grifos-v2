@@ -11,6 +11,8 @@ public final class VentaJson {
     private final List<String> items = new ArrayList<>();
     private final List<String> pagos = new ArrayList<>();
     private String comprobante = "BOLETA";
+    private Integer unidad;
+    private Integer kilometraje;
     private String cliente;
     private Integer clienteCredito;
 
@@ -51,6 +53,13 @@ public final class VentaJson {
         return this;
     }
 
+    /** La unidad del padrón y su kilometraje: obligatorios con el RUC de una empresa con línea de crédito. */
+    public VentaJson unidad(int unidadId, int kilometraje) {
+        this.unidad = unidadId;
+        this.kilometraje = kilometraje;
+        return this;
+    }
+
     public VentaJson aCreditoDe(int clienteId) {
         this.clienteCredito = clienteId;
         return this;
@@ -64,6 +73,7 @@ public final class VentaJson {
         return "{\"uuid\":\"" + uuid + "\",\"comprobante\":\"" + comprobante + "\",\"items\":[" + String.join(",", items)
                 + "],\"pagos\":[" + String.join(",", pagos) + "]"
                 + (cliente != null ? ",\"cliente\":" + cliente : "")
-                + (clienteCredito != null ? ",\"clienteCreditoId\":" + clienteCredito : "") + "}";
+                + (clienteCredito != null ? ",\"clienteCreditoId\":" + clienteCredito : "")
+                + (unidad != null ? ",\"unidadId\":" + unidad + ",\"kilometraje\":" + kilometraje : "") + "}";
     }
 }

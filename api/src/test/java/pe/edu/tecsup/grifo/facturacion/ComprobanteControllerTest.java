@@ -126,8 +126,10 @@ class ComprobanteControllerTest {
     void anularUnaVentaACreditoDevuelveElDisponibleAlCliente() throws Exception {
         int cliente = jdbc.queryForObject("INSERT INTO cliente (ruc, razon_social, limite_credito) "
                 + "VALUES ('20600000005', 'Transportes del Norte SAC', 500) RETURNING id", Integer.class);
+        int unidad = jdbc.queryForObject("INSERT INTO unidad_cliente (cliente_id, placa) VALUES (?, 'TDN001') "
+                + "RETURNING id", Integer.class, cliente);
         String venta = vender(VentaJson.factura("20600000005", "x").galones(e.manguera, "10").pago("CREDITO", "165.00")
-                .aCreditoDe(cliente));
+                .aCreditoDe(cliente).unidad(unidad, 1000));
         // La razón social del comprobante es la de SUNAT (aquí, la del proveedor simulado), no la registrada.
         assertThat(((String) JsonPath.read(venta, "$.comprobante.clienteNombre")))
                 .isEqualTo("EMPRESA DE PRUEBA 20600000005 S.A.C.");

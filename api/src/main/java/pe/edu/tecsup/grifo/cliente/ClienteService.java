@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.cliente;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +10,12 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
+import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.UnidadVenta;
+import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.credito.HistorialLinea;
+import pe.edu.tecsup.grifo.credito.HistorialLineaRepository;
+import pe.edu.tecsup.grifo.credito.UnidadCliente;
+import pe.edu.tecsup.grifo.credito.UnidadClienteRepository;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
@@ -22,10 +29,16 @@ import pe.edu.tecsup.grifo.facturacion.DocumentoCliente;
 @Service
 public class ClienteService {
 
+    private final UnidadClienteRepository unidades;
+
     private final ClienteRepository clientes;
     private final VerificacionDocumentos verificacion;
+    private final HistorialLineaRepository historial;
 
-    public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion) {
+    public ClienteService(ClienteRepository clientes, VerificacionDocumentos verificacion,
+            UnidadClienteRepository unidades, HistorialLineaRepository historial) {
+        this.unidades = unidades;
+        this.historial = historial;
         this.clientes = clientes;
         this.verificacion = verificacion;
     }
@@ -61,7 +74,7 @@ public class ClienteService {
         }
         if (!valido) {
             return new DocumentoConsultado(tipo.name(), limpio, false, null, null, null, null, null, null, null, null,
-                    null);
+                    null, null, null, List.of());
         }
         boolean esRuc = tipo == DocumentoCliente.RUC;
         String entidad = esRuc ? "SUNAT" : "RENIEC";
@@ -81,7 +94,10 @@ public class ClienteService {
         String direccion = v.direccion() != null ? v.direccion() : credito != null ? credito.getDireccion() : null;
         return new DocumentoConsultado(tipo.name(), limpio, v.estado() != Estado.NO_EXISTE && !inactivo, nombre,
                 direccion, fuente, credito == null ? null : credito.getId(), credito == null ? null : credito.disponible(),
-                v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje);
+                v.estado().name(), v.estadoSunat(), v.condicionSunat(), mensaje,
+                credito == null ? null : credito.getEstadoLinea(), credito == null ? null : credito.getEstadoMotivo(),
+                credito == null ? List.of() : unidades.deCliente(credito.getId()).stream().filter(UnidadCliente::estaActiva)
+                        .map(u -> new UnidadVenta(u.getId(), u.getPlaca(), u.getDescripcion())).toList());
     }
 
     @Transactional(readOnly = true)
@@ -115,8 +131,16 @@ public class ClienteService {
     }
 
     @Transactional
-    public ClienteResponse actualizar(Integer id, ClienteActualizacion cambios) {
-        Cliente cliente = obtener(id);
+    public ClienteResponse actualizar(Integer id, ClienteActualizacion cambios, Integer por) {
+        // Con bloqueo: sin él, guardar la ficha pisaría el saldo o el estado que una venta, un pago o el corte
+        // acaban de cambiar.
+        Cliente cliente = clientes.paraActualizar(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cliente " + id));
+        BigDecimal limiteAnterior = cliente.getLimiteCredito();
+        if (limiteAnterior.compareTo(cambios.limiteCredito()) != 0) {
+            historial.save(new HistorialLinea(cliente, null, null, limiteAnterior, cambios.limiteCredito().setScale(2),
+                    "Cambio desde la ficha del cliente", por, Fechas.ahora()));
+        }
         cliente.actualizar(cambios.razonSocial().trim(), vacioANulo(cambios.direccion()),
                 vacioANulo(cambios.telefono()), vacioANulo(cambios.email()), cambios.limiteCredito(), cambios.activo());
         return ClienteResponse.de(cliente);

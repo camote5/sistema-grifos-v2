@@ -102,10 +102,21 @@ final class XmlUbl {
         firma(raiz, doc.emisor());
         emisor(raiz, doc.emisor());
         cliente(raiz, doc.cliente());
-        if ("01".equals(doc.tipo())) {
+        if ("01".equals(doc.tipo()) && doc.formaPago() == null) {
             Element pago = cac(raiz, "PaymentTerms");
             cbc(pago, "ID", "FormaPago");
             cbc(pago, "PaymentMeansID", "Contado");
+        } else if ("01".equals(doc.tipo())) {
+            // A crédito: el monto pendiente y una sola cuota con su vencimiento.
+            Element pago = cac(raiz, "PaymentTerms");
+            cbc(pago, "ID", "FormaPago");
+            cbc(pago, "PaymentMeansID", "Credito");
+            monto(pago, "Amount", doc.formaPago().montoPendiente());
+            Element cuota = cac(raiz, "PaymentTerms");
+            cbc(cuota, "ID", "FormaPago");
+            cbc(cuota, "PaymentMeansID", "Cuota001");
+            monto(cuota, "Amount", doc.formaPago().montoPendiente());
+            cbc(cuota, "PaymentDueDate", FECHA.format(doc.formaPago().vencimiento()));
         }
         tasa = doc.tasaIgv().movePointRight(2).setScale(2, RoundingMode.HALF_UP).toPlainString();
         impuesto(raiz, doc.gravada(), doc.igv(), false);

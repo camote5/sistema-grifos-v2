@@ -460,6 +460,41 @@ turno, contra el turno que le tocaba. Todo lo calcula la API; el panel y el asis
     terminales. Si no inició sesión en el período, busca la última hasta 31 días atrás, con las
     mismas reglas de nombre que `ventas_operador`.
 
+### 4.15 Líneas de crédito para empresas clientes (V19)
+Diseño en `docs/superpowers/specs/2026-11-06-lineas-de-credito-design.md`; código en `api/.../credito/`.
+
+- **Línea:** el administrador asigna a una empresa (por su RUC) un límite. Toda la flota consume hasta
+  agotarlo; el disponible baja en tiempo real. Estados: `ACTIVA`, `SUSPENDIDA` (temporal, manual o por
+  falta de pago) y `DESHABILITADA`, con motivo e historial (`POST /clientes/{id}/linea`).
+- **Mes calendario:** la deuda de cada mes (día 1 00:00 al último día, hora de Lima) sale del libro
+  `movimiento_credito` (saldo inicial, consumo, anulación, pago, anulación de pago). Estado del mes:
+  `PENDIENTE`, `PARCIAL` o `PAGADO`. Una línea nueva entra en el mes en curso.
+- **Corte:** al terminar el día 1 (desde el día 2) una tarea suspende, por el sistema, toda línea activa
+  que deba algo de meses anteriores. Corre una vez por mes (`corte_credito`), también tras un reinicio.
+  Pagar todo reactiva la línea solo si la suspendió el sistema; el administrador puede reactivarla a
+  mano (vale hasta el corte siguiente).
+- **Venta (capas de seguridad 1 a 3):** con el RUC de una empresa con línea, la placa debe estar en su
+  **padrón** (`/clientes/{id}/unidades`) y el **kilometraje** es obligatorio, con cualquier medio de pago.
+  A crédito, además: siempre **factura**, línea activa, combustibles permitidos de la unidad, **tope por
+  carga** y **tope por día** (sobre la parte a crédito) y disponible. El ticket imprime placa y km.
+- **Factura a crédito ante SUNAT:** forma de pago `Credito` con el monto pendiente y una cuota
+  (`Cuota001`) que vence el día 1 del mes siguiente. Aceptada por el beta el 06/11/2026.
+- **Pagos** (`POST /clientes/{id}/pagos`): monto, medio, referencia y documentos firmados opcionales
+  (PDF, JPG o PNG hasta 5 MB, verificados por su contenido). Se aplican al mes más antiguo primero. No
+  hay saldo a favor: un pago mayor que la deuda se rechaza. Un pago no se edita: se anula con motivo.
+- **Anular una venta a crédito** (nota de crédito): baja lo pendiente de su mes; lo ya pagado queda como
+  **devolución** que el administrador registra (medio, referencia, documentos). Si después se anula el
+  pago que cubría esa venta, la devolución pendiente se **cancela** (V20) y su monto vuelve a bajar la
+  deuda del mes, hasta lo que ese pago dejó sin pagar.
+- **Límite:** cambiarlo desde la línea o desde la ficha del cliente deja historial. Toda escritura de la
+  fila del cliente (venta, pago, corte, ficha) la bloquea primero, para no pisar el saldo de otra.
+- **Estado de cuenta** (`GET /clientes/{id}/cuenta?mes=AAAA-MM`) con los comprobantes del mes, sus
+  pagos y devoluciones, y **descarga** en zip por día, semana o mes
+  (`GET /clientes/{id}/comprobantes/descarga?desde=&hasta=`, hasta 31 días): XML, CDR y `resumen.csv`.
+- **Panel:** Clientes → Línea (`/configuracion/clientes/{id}/credito/`). **Alerta** en el monitoreo:
+  líneas suspendidas por falta de pago.
+- Permisos: consultar, ADMIN y DUENO; gestionar, ADMIN. El operador solo ve la línea al consultar un RUC.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -506,6 +541,8 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 ## 7. Pendiente
 
 **Del backend:**
+- Líneas de crédito (4.15): faltan la tarjeta NFC de flota, los avisos a la empresa, el acceso de la
+  empresa a sus consumos y la detección de anomalías (capas 4 a 7 de seguridad).
 - Envío directo a SUNAT hecho (4.4). Falta: resumen diario y comunicación de baja de boletas,
   confirmar en producción los códigos de `getStatusCdr`, forma de pago a crédito (cuotas) en
   facturas, y un adaptador de OSE si la empresa queda obligada.

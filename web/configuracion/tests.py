@@ -150,3 +150,135 @@ class ActivacionDeEquiposTests(SimpleTestCase):
                                                                          "motivo": "No lo conozco"})
         self.assertRedirects(respuesta, "/configuracion/solicitudes/", fetch_redirect_response=False)
         self.assertEqual(api.enviado("POST", "/api/v1/terminales/activaciones/41/rechazar"), {"motivo": "No lo conozco"})
+
+
+CLIENTE = {"id": 3, "ruc": "20601234565", "razonSocial": "Taxis de Prueba S.A.C.", "direccion": None, "telefono": None,
+           "email": None, "limiteCredito": 10000, "saldoPendiente": 350, "disponible": 9650, "activo": True,
+           "estadoLinea": "SUSPENDIDA"}
+LINEA = {"limite": 10000, "deuda": 350, "disponible": 9650, "estado": "SUSPENDIDA",
+         "motivo": "Falta de pago del período 10/2026", "porSistema": True, "desde": "2026-11-02T00:05:00-05:00",
+         "historial": [{"estadoAnterior": "ACTIVA", "estadoNuevo": "SUSPENDIDA", "limiteAnterior": None,
+                        "limiteNuevo": None, "motivo": "Falta de pago del período 10/2026", "porSistema": True,
+                        "usuarioId": None, "en": "2026-11-02T00:05:00-05:00"}]}
+CUENTA = {"mes": "2026-11-01", "estado": "PARCIAL", "cargado": 400, "pagado": 50, "pendiente": 350, "deudaTotal": 350,
+          "disponible": 9650,
+          "cargos": [{"ventaId": 81, "fechaHora": "2026-11-05T09:12:00-05:00", "comprobante": "F001-00000312",
+                      "estadoSunat": "ACEPTADO", "placa": "ABC123", "kilometraje": 120500, "combustibles": "Regular",
+                      "monto": 400, "anulada": False}],
+          "pagos": [{"id": 9, "fecha": "2026-11-05T18:00:00-05:00", "monto": 50, "medio": "TRANSFERENCIA",
+                     "referencia": "OP-1", "observacion": None, "anulado": False, "anuladoMotivo": None,
+                     "adjuntos": [{"id": 4, "nombre": "contrato.pdf", "tipoContenido": "application/pdf", "tamano": 900,
+                                   "subidoEn": "2026-11-05T18:01:00-05:00"}],
+                     "aplicado": [{"mes": "2026-11-01", "monto": 50}]}],
+          "devoluciones": []}
+UNIDADES = [{"id": 5, "placa": "ABC123", "descripcion": "Toyota Yaris", "activa": True, "topePorCarga": 200,
+             "topePorDia": 300, "productos": [], "productosNombres": []}]
+
+
+def _api_de_credito(extra: dict | None = None) -> ApiSimulada:
+    respuestas = {("GET", "/api/v1/clientes/3"): respuesta_api(200, CLIENTE),
+                  ("GET", "/api/v1/clientes/3/linea"): respuesta_api(200, LINEA),
+                  ("GET", "/api/v1/clientes/3/cuenta"): respuesta_api(200, CUENTA),
+                  ("GET", "/api/v1/clientes/3/periodos"): respuesta_api(200, [
+                      {"mes": "2026-11-01", "cargado": 400, "pagado": 50, "pendiente": 350, "estado": "PARCIAL"}]),
+                  ("GET", "/api/v1/clientes/3/unidades"): respuesta_api(200, UNIDADES),
+                  ("GET", "/api/v1/productos"): respuesta_api(200, [])}
+    respuestas.update(extra or {})
+    return ApiSimulada(respuestas)
+
+
+class LineaDeCreditoPanelTests(SimpleTestCase):
+    """La línea de crédito de una empresa en el panel (docs/v2/backend.md 4.15)."""
+
+    def test_la_pagina_de_credito_muestra_estado_y_cargos(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, _api_de_credito()):
+            respuesta = self.client.get("/configuracion/clientes/3/credito/?mes=2026-11")
+        self.assertContains(respuesta, "Taxis de Prueba S.A.C.")
+        self.assertContains(respuesta, "Suspendida")
+        self.assertContains(respuesta, "Falta de pago del período 10/2026")
+        self.assertContains(respuesta, "F001-00000312")
+        self.assertContains(respuesta, "ABC123")
+        self.assertContains(respuesta, "contrato.pdf")
+        self.assertContains(respuesta, 'name="monto"')
+
+    def test_registrar_pago_con_adjunto_llama_a_la_api(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0]),
+                               ("POST", "/api/v1/clientes/3/pagos/9/documentos"): respuesta_api(201, {"id": 7})})
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        archivo = SimpleUploadedFile("firmado.pdf", b"%PDF-1.4", content_type="application/pdf")
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "TRANSFERENCIA", "referencia": "OP-1", "observacion": "",
+                "archivo": archivo, "mes": "2026-11"}, follow=True)
+        self.assertEqual(api.enviado("POST", "/api/v1/clientes/3/pagos"),
+                         {"monto": "50.00", "medio": "TRANSFERENCIA", "referencia": "OP-1", "observacion": None})
+        self.assertIn(("POST", "/api/v1/clientes/3/pagos/9/documentos"), [(m, r) for m, r, _, _ in api.llamadas])
+        self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
+
+    def test_si_el_adjunto_falla_avisa_que_el_pago_si_quedo_registrado(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0]),
+                               ("POST", "/api/v1/clientes/3/pagos/9/documentos"): respuesta_api(
+                                   422, {"detail": "El archivo no es un PDF, JPG ni PNG"})})
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        archivo = SimpleUploadedFile("firmado.pdf", b"MZ", content_type="application/pdf")
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "EFECTIVO", "archivo": archivo, "mes": "2026-11"}, follow=True)
+        self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
+        self.assertContains(respuesta, "firmado.pdf no se adjuntó: El archivo no es un PDF, JPG ni PNG")
+
+    def test_un_adjunto_de_mas_de_5_mb_no_se_envia_y_el_pago_queda(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("POST", "/api/v1/clientes/3/pagos"): respuesta_api(201, CUENTA["pagos"][0])})
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        archivo = SimpleUploadedFile("grande.pdf", b"%PDF" + b"0" * (5 * 1024 * 1024), content_type="application/pdf")
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/clientes/3/credito/pagos/", {
+                "monto": "50.00", "medio": "EFECTIVO", "archivo": archivo, "mes": "2026-11"}, follow=True)
+        self.assertContains(respuesta, "Pago de S/ 50.00 registrado.")
+        self.assertContains(respuesta, "grande.pdf no se adjuntó: pesa más de 5 MB")
+        self.assertNotIn(("POST", "/api/v1/clientes/3/pagos/9/documentos"), [(m, r) for m, r, _, _ in api.llamadas])
+
+    def test_el_dueno_ve_pero_no_registra_pagos(self):
+        con_sesion(self.client, "DUENO")
+        api = _api_de_credito()
+        with patch(API, api):
+            pagina = self.client.get("/configuracion/clientes/3/credito/")
+            self.client.post("/configuracion/clientes/3/credito/pagos/", {"monto": "50.00", "medio": "EFECTIVO"})
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotContains(pagina, 'name="monto"')
+        self.assertEqual(api.enviado("POST", "/api/v1/clientes/3/pagos"), "no se llamó")
+
+    def test_la_descarga_del_mes_pide_el_rango_del_mes(self):
+        from unittest.mock import MagicMock
+        con_sesion(self.client, "ADMIN")
+        zip_ = MagicMock(status_code=200, content=b"PK\x03\x04zip",
+                         headers={"Content-Type": "application/zip",
+                                  "Content-Disposition": 'attachment; filename="20601234565-2026-11-01-2026-11-30.zip"'})
+        api = ApiSimulada({("GET", "/api/v1/clientes/3/comprobantes/descarga"): zip_})
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/clientes/3/credito/descarga/?rango=mes&fecha=2026-11-06")
+        self.assertEqual(api.parametros("GET", "/api/v1/clientes/3/comprobantes/descarga"),
+                         {"desde": "2026-11-01", "hasta": "2026-11-30"})
+        self.assertEqual(respuesta.content, b"PK\x03\x04zip")
+        self.assertEqual(respuesta["Content-Disposition"], 'attachment; filename="20601234565-2026-11-01-2026-11-30.zip"')
+
+    def test_la_descarga_de_la_semana_va_de_lunes_a_domingo(self):
+        from unittest.mock import MagicMock
+        con_sesion(self.client, "ADMIN")
+        api = ApiSimulada({("GET", "/api/v1/clientes/3/comprobantes/descarga"):
+                           MagicMock(status_code=200, content=b"PK", headers={"Content-Type": "application/zip"})})
+        with patch(API, api):
+            self.client.get("/configuracion/clientes/3/credito/descarga/?rango=semana&fecha=2026-11-06")
+        self.assertEqual(api.parametros("GET", "/api/v1/clientes/3/comprobantes/descarga"),
+                         {"desde": "2026-11-02", "hasta": "2026-11-08"})
+
+    def test_la_lista_de_clientes_muestra_la_linea_suspendida(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, ApiSimulada({("GET", "/api/v1/clientes"): respuesta_api(200, [CLIENTE])})):
+            respuesta = self.client.get("/configuracion/clientes/")
+        self.assertContains(respuesta, "Línea suspendida")
+        self.assertContains(respuesta, "/configuracion/clientes/3/credito/")

@@ -53,6 +53,26 @@ def llamar(request: HttpRequest | None, metodo: str, ruta: str, **kwargs) -> dic
     return respuesta.json(parse_float=Decimal) if respuesta.content else {}
 
 
+def llamar_archivo(request: HttpRequest | None, metodo: str, ruta: str, **kwargs) -> tuple[bytes, dict]:
+    """Como llamar, pero para una descarga: devuelve los bytes y las cabeceras (tipo y nombre del archivo)."""
+    cabeceras = {}
+    token = request.session.get("token") if request is not None else None
+    if token:
+        cabeceras["Authorization"] = f"Bearer {token}"
+    try:
+        respuesta = requests.request(metodo, f"{settings.API_BASE_URL}{ruta}", headers=cabeceras,
+                                     timeout=TIMEOUT, **kwargs)
+    except requests.RequestException as error:
+        raise ApiNoDisponible("No se pudo conectar con el servidor") from error
+    if respuesta.status_code >= 400:
+        try:
+            problema = respuesta.json()
+        except ValueError:
+            problema = {"detail": "La API no respondió correctamente"}
+        raise ErrorApi(respuesta.status_code, problema)
+    return respuesta.content, dict(respuesta.headers)
+
+
 def iniciar_sesion(username: str, password: str, terminal: str | None = None) -> dict:
     """
     POST /api/v1/auth/login. Devuelve token, expiraEnSegundos, usuario (con su rol y nombre) y

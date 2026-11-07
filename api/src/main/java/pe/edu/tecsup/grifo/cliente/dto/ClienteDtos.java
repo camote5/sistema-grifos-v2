@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.List;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 
 /** Clientes con crédito (v2). */
@@ -73,15 +74,22 @@ public final class ClienteDtos {
      */
     public record DocumentoConsultado(String tipoDocumento, String numero, boolean valido, String nombre,
             String direccion, String fuente, Integer clienteCreditoId, BigDecimal creditoDisponible,
-            String verificacion, String estadoSunat, String condicionSunat, String mensaje) {
+            String verificacion, String estadoSunat, String condicionSunat, String mensaje, String lineaEstado,
+            String lineaMotivo, List<UnidadVenta> unidades) {
+    }
+
+    /** Una unidad del padrón que la terminal ofrece al vender (solo las activas). */
+    public record UnidadVenta(Integer id, String placa, String descripcion) {
     }
 
     public record ClienteResponse(Integer id, String ruc, String razonSocial, String direccion, String telefono,
-            String email, BigDecimal limiteCredito, BigDecimal saldoPendiente, BigDecimal disponible, boolean activo) {
+            String email, BigDecimal limiteCredito, BigDecimal saldoPendiente, BigDecimal disponible, boolean activo,
+            String estadoLinea) {
 
         public static ClienteResponse de(Cliente c) {
             return new ClienteResponse(c.getId(), c.getRuc(), c.getRazonSocial(), c.getDireccion(), c.getTelefono(),
-                    c.getEmail(), c.getLimiteCredito(), c.getSaldoPendiente(), c.disponible(), c.estaActivo());
+                    c.getEmail(), c.getLimiteCredito(), c.getSaldoPendiente(), c.disponible().max(BigDecimal.ZERO),
+                    c.estaActivo(), c.getEstadoLinea());
         }
     }
 }
