@@ -278,13 +278,21 @@ class LineaDeCreditoPanelTests(SimpleTestCase):
 
     def test_mes_invalido_muestra_mensaje_y_no_falla(self):
         con_sesion(self.client, "ADMIN")
-        for mes in ("2026-13", "abc"):
+        for mes in ("2026-13", "abc", "2026-11%0A", "%D9%A2%D9%A0%D9%A2%D9%A6-11"):
             api = _api_de_credito()
             with patch(API, api):
                 respuesta = self.client.get(f"/configuracion/clientes/3/credito/?mes={mes}")
             self.assertEqual(respuesta.status_code, 200)
             self.assertContains(respuesta, "El mes debe tener la forma AAAA-MM")
             self.assertIsNone(api.parametros("GET", "/api/v1/clientes/3/cuenta"))
+
+    def test_si_la_api_rechaza_el_mes_se_muestra_el_actual(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_credito({("GET", "/api/v1/clientes/3/cuenta"): respuesta_api(400, {"detail": "Mes inválido"})})
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/clientes/3/credito/?mes=2026-11")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Mes inválido")
 
     def test_documento_que_no_existe_vuelve_con_mensaje(self):
         con_sesion(self.client, "ADMIN")

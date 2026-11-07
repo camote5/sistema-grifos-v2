@@ -238,7 +238,8 @@ MEDIOS_COBRO = [("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia"), ("
                 ("TARJETA", "Tarjeta"), ("BILLETERA", "Billetera digital")]
 
 
-MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+# Solo dígitos ASCII y sin salto de línea al final: se compara con fullmatch.
+MES = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 
 
 def _a_credito(id_: int, mes: str | None = None) -> HttpResponse:
@@ -256,10 +257,19 @@ def _texto(request: HttpRequest, campo: str) -> str | None:
 @requiere_rol("ADMIN", "DUENO")
 def credito(request: HttpRequest, id_: int) -> HttpResponse:
     mes = request.GET.get("mes") or None
-    if mes and not MES.match(mes):
+    if mes and not MES.fullmatch(mes):
         messages.error(request, "El mes debe tener la forma AAAA-MM: se muestra el mes actual.")
         mes = None
-    cuenta = cliente_api.cuenta(request, id_, mes)
+    try:
+        cuenta = cliente_api.cuenta(request, id_, mes)
+    except ErrorApi as error:
+        messages.error(request, str(error))
+        cuenta = {}
+        if mes:
+            try:
+                cuenta = cliente_api.cuenta(request, id_, None)
+            except ErrorApi:
+                pass
     return render(request, "configuracion/linea_credito.html", {
         "cliente": cliente_api.cliente(request, id_), "linea": cliente_api.linea(request, id_), "cuenta": cuenta,
         "periodos": cliente_api.periodos(request, id_), "unidades": cliente_api.unidades(request, id_),
