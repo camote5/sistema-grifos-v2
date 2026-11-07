@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.credito;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -34,7 +35,9 @@ import pe.edu.tecsup.grifo.credito.dto.CreditoDtos.PeriodoCredito;
 import pe.edu.tecsup.grifo.facturacion.ArchivoComprobanteRepository;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
+import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.venta.Venta;
+import pe.edu.tecsup.grifo.venta.VentaDetalle;
 
 /**
  * Estado de cuenta por mes, cobranzas y sus documentos (docs/v2/backend.md 4.15). No hay saldo a favor:
@@ -93,8 +96,13 @@ public class CuentaCreditoService {
                 pagosDelMes.add(m.getPago().getId());
             }
         }
+        // Un pago repartido entre meses aparece en cada uno con lo que se aplicó a ese mes.
         List<PagoCreditoResponse> pagosRespuesta = pagos.deCliente(clienteId).stream()
-                .filter(p -> pagosDelMes.contains(p.getId())).map(this::respuesta).toList();
+                .filter(p -> pagosDelMes.contains(p.getId()))
+                .map(p -> respuesta(p).conAplicadoAlMes(movimientos.aplicacionesDe(p.getId()).stream()
+                        .filter(m -> m.getPeriodo().equals(periodo)).map(MovimientoCredito::getMonto)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2)))
+                .toList();
         List<DevolucionResponse> devolucionesDelMes = devoluciones.deCliente(clienteId).stream()
                 .filter(d -> LibroCredito.periodoDe(d.getVenta().getFechaHora()).equals(periodo))
                 .map(this::respuesta).toList();
@@ -189,7 +197,9 @@ public class CuentaCreditoService {
     @Transactional
     public DevolucionResponse registrarDevolucion(Integer clienteId, Integer devolucionId, String medio,
             String referencia, Sesion sesion) {
-        DevolucionCredito devolucion = devolucionDe(clienteId, devolucionId);
+        DevolucionCredito devolucion = devoluciones.paraActualizar(devolucionId)
+                .filter(d -> d.getCliente().getId().equals(clienteId))
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la devolución " + devolucionId));
         devolucion.registrar(medio, vacioANulo(referencia), sesion.usuarioId(), Fechas.ahora());
         return respuesta(devolucion);
     }
@@ -227,20 +237,24 @@ public class CuentaCreditoService {
         if (hasta.isBefore(desde) || ChronoUnit.DAYS.between(desde, hasta) + 1 > 31) {
             throw new ReglaDeNegocioException("El rango de la descarga es de un día a un mes (hasta 31 días)");
         }
-        StringBuilder csv = new StringBuilder("fecha;comprobante;tipo;placa;kilometraje;combustibles;total;a_credito;"
-                + "estado_sunat\n");
+        StringBuilder csv = new StringBuilder("fecha;comprobante;tipo;placa;kilometraje;combustibles;cantidad;unidad;total;"
+                + "a_credito;estado_sunat\n");
         ByteArrayOutputStream salida = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(salida)) {
             for (Venta venta : movimientos.ventasACredito(clienteId, desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
                     hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime())) {
                 String combustibles = venta.getDetalles().stream().map(d -> d.getProducto().getNombre()).distinct()
                         .collect(Collectors.joining(", "));
+                String cantidad = venta.getDetalles().stream().map(VentaDetalle::getCantidad)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(3, RoundingMode.HALF_UP).toPlainString();
+                String unidad = venta.getDetalles().isEmpty() ? ""
+                        : Producto.simbolo(venta.getDetalles().get(0).getProducto().getUnidad());
                 for (Comprobante c : comprobantes.deVenta(venta.getId())) {
                     csv.append(String.join(";", Fechas.enPeru(c.getFechaEmision()).toString(), c.numeroCompleto(),
                             "07".equals(c.getTipo()) ? "NOTA_CREDITO" : "01".equals(c.getTipo()) ? "FACTURA" : "BOLETA",
                             venta.getUnidad() == null ? "" : venta.getUnidad().getPlaca(),
                             venta.getKilometraje() == null ? "" : venta.getKilometraje().toString(), combustibles,
-                            c.getTotal().toPlainString(), venta.montoACredito().setScale(2).toPlainString(), c.getEstado()))
+                            cantidad, unidad, c.getTotal().toPlainString(), venta.montoACredito().setScale(2).toPlainString(), c.getEstado()))
                             .append('\n');
                     archivos.findById(c.getId()).ifPresent(a -> {
                         agregar(zip, a.getNombre() + ".xml", a.getXml());
@@ -301,7 +315,7 @@ public class CuentaCreditoService {
                 .map(m -> new Aplicacion(m.getPeriodo(), m.getMonto())).toList();
         return new PagoCreditoResponse(p.getId(), Fechas.enPeru(p.getFechaHora()), p.getMonto(), p.getMedioPago(),
                 p.getReferencia(), p.getObservacion(), p.estaAnulado(), p.getAnuladoMotivo(),
-                adjuntos.dePago(p.getId()).stream().map(this::respuesta).toList(), aplicado);
+                adjuntos.dePago(p.getId()).stream().map(this::respuesta).toList(), aplicado, null);
     }
 
     DevolucionResponse respuesta(DevolucionCredito d) {

@@ -117,8 +117,9 @@ class DescargaCreditoTest {
         String csv = new String(contenido.get("resumen.csv"), StandardCharsets.UTF_8);
         assertThat(csv.lines()).hasSize(3);
         assertThat(csv.lines().findFirst().orElseThrow())
-                .isEqualTo("fecha;comprobante;tipo;placa;kilometraje;combustibles;total;a_credito;estado_sunat");
-        assertThat(csv).contains(";ABC123;7000;Gasohol 90;33.00;33.00;ACEPTADO");
+                .isEqualTo("fecha;comprobante;tipo;placa;kilometraje;combustibles;cantidad;unidad;total;a_credito;"
+                        + "estado_sunat");
+        assertThat(csv).contains(";ABC123;7000;Gasohol 90;2.000;gal;33.00;33.00;ACEPTADO");
     }
 
     @Test

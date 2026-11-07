@@ -120,7 +120,13 @@ public final class CreditoDtos {
 
     public record PagoCreditoResponse(Integer id, OffsetDateTime fecha, BigDecimal monto, String medio,
             String referencia, String observacion, boolean anulado, String anuladoMotivo, List<AdjuntoResponse> adjuntos,
-            List<Aplicacion> aplicado) {
+            List<Aplicacion> aplicado, BigDecimal aplicadoAlMes) {
+
+        /** El mismo pago con lo aplicado a un mes del estado de cuenta (null en las demás respuestas). */
+        public PagoCreditoResponse conAplicadoAlMes(BigDecimal monto) {
+            return new PagoCreditoResponse(id, fecha, this.monto, medio, referencia, observacion, anulado, anuladoMotivo,
+                    adjuntos, aplicado, monto);
+        }
     }
 
     public record DevolucionResponse(Integer id, Long ventaId, String comprobante, BigDecimal monto, String estado,

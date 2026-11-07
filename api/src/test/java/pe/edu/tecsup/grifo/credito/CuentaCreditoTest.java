@@ -135,6 +135,22 @@ class CuentaCreditoTest {
     }
 
     @Test
+    void pagoRepartidoMuestraLoAplicadoEnCadaMes() throws Exception {
+        consumo(mesPasado, "300.00");
+        consumo(esteMes, "200.00");
+        pagar("500.00").andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mesPasado.toString().substring(0, 7))
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagos[0].monto").value(500.00))
+                .andExpect(jsonPath("$.pagos[0].aplicadoAlMes").value(300.00));
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + esteMes.toString().substring(0, 7))
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagos[0].aplicadoAlMes").value(200.00));
+    }
+
+    @Test
     void pagoMayorQueLaDeudaSeRechaza() throws Exception {
         consumo(esteMes, "100.00");
         pagar("100.01").andExpect(status().isUnprocessableContent())
