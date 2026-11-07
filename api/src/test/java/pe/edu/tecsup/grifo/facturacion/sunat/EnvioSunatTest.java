@@ -146,7 +146,11 @@ class EnvioSunatTest {
         SUNAT.responderCdr("0", "aceptada", List.of());
         SUNAT.consultaSinCdr("0011", "El comprobante de pago electronico no existe");
         long id = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
-        esperar(() -> !enviando() && SUNAT.pedidos().size() == 1, Duration.ofSeconds(10));
+        // Que SUNAT recibiera el pedido no basta: el envío en segundo plano todavía puede estar registrando
+        // la respuesta con la fila bloqueada, y la cola (SKIP LOCKED) la saltaría. Se espera a que lo registre.
+        esperar(() -> !enviando() && SUNAT.pedidos().size() == 1 && jdbc.queryForObject(
+                "SELECT mensaje_respuesta IS NOT NULL FROM comprobante WHERE id = ?", Boolean.class, id),
+                Duration.ofSeconds(10));
         assertThat(estado(id)).isEqualTo("ENVIADO");
 
         jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?", id);
