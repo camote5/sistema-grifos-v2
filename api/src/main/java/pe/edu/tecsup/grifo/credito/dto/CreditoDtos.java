@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import pe.edu.tecsup.grifo.credito.UnidadCliente;
 import pe.edu.tecsup.grifo.producto.Producto;
 
@@ -71,7 +72,10 @@ public final class CreditoDtos {
             String referencia,
 
             @Size(max = 200, message = "La observación admite hasta 200 caracteres")
-            String observacion) {
+            String observacion,
+
+            /** Opcional: el mismo uuid otra vez (doble envío del formulario) devuelve el pago ya registrado. */
+            UUID uuid) {
     }
 
     public record DevolucionRegistro(

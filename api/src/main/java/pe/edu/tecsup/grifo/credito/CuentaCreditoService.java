@@ -11,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -110,10 +111,22 @@ public class CuentaCreditoService {
                 cliente.getSaldoPendiente(), disponible(cliente), cargos, pagosRespuesta, devolucionesDelMes);
     }
 
+    /** Un pago registrado: {@code nuevo} es false si el mismo uuid ya estaba (doble envío del formulario). */
+    public record RegistroDePago(PagoCreditoResponse pago, boolean nuevo) {
+    }
+
     @Transactional
-    public PagoCreditoResponse registrarPago(Integer clienteId, PagoRequest datos, Sesion sesion) {
+    public RegistroDePago registrarPago(Integer clienteId, PagoRequest datos, Sesion sesion) {
         Cliente cliente = clientes.paraActualizar(clienteId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cliente " + clienteId));
+        // Después del bloqueo del cliente: dos envíos a la vez se ordenan y el segundo encuentra el primero.
+        if (datos.uuid() != null) {
+            Optional<PagoCliente> previo = pagos.findByUuid(datos.uuid())
+                    .filter(p -> p.getCliente().getId().equals(clienteId));
+            if (previo.isPresent()) {
+                return new RegistroDePago(respuesta(previo.get()), false);
+            }
+        }
         BigDecimal monto = datos.monto().setScale(2);
         if (monto.compareTo(cliente.getSaldoPendiente()) > 0) {
             throw new ReglaDeNegocioException("El pago supera la deuda (S/ "
@@ -121,7 +134,7 @@ public class CuentaCreditoService {
         }
         OffsetDateTime ahora = Fechas.ahora();
         PagoCliente pago = pagos.save(new PagoCliente(cliente, ahora, monto, datos.medio(), vacioANulo(datos.referencia()),
-                vacioANulo(datos.observacion()), sesion.usuarioId()));
+                vacioANulo(datos.observacion()), sesion.usuarioId(), datos.uuid()));
         BigDecimal restante = monto;
         for (PeriodoCredito periodo : libro.periodos(clienteId)) {
             if (restante.signum() == 0) {
@@ -137,7 +150,7 @@ public class CuentaCreditoService {
         }
         cliente.ajustarSaldo(monto.negate());
         estados.revisarTrasPago(cliente, hoy(), ahora);
-        return respuesta(pago);
+        return new RegistroDePago(respuesta(pago), true);
     }
 
     @Transactional

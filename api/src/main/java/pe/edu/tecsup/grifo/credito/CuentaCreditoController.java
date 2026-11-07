@@ -53,11 +53,12 @@ public class CuentaCreditoController {
         return servicio.cuenta(clienteId, mes == null ? null : mes.atDay(1));
     }
 
+    /** 201 con el pago nuevo; 200 con el ya registrado si llega otra vez el mismo uuid. */
     @PostMapping("/pagos")
-    @ResponseStatus(HttpStatus.CREATED)
-    public PagoCreditoResponse pagar(@PathVariable Integer clienteId, @Valid @RequestBody PagoRequest datos,
-            @AuthenticationPrincipal Jwt token) {
-        return servicio.registrarPago(clienteId, datos, Sesion.de(token));
+    public ResponseEntity<PagoCreditoResponse> pagar(@PathVariable Integer clienteId,
+            @Valid @RequestBody PagoRequest datos, @AuthenticationPrincipal Jwt token) {
+        CuentaCreditoService.RegistroDePago registro = servicio.registrarPago(clienteId, datos, Sesion.de(token));
+        return ResponseEntity.status(registro.nuevo() ? HttpStatus.CREATED : HttpStatus.OK).body(registro.pago());
     }
 
     @PostMapping("/pagos/{pagoId}/anular")

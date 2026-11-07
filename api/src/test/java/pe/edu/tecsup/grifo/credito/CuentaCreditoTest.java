@@ -150,6 +150,38 @@ class CuentaCreditoTest {
                 .andExpect(jsonPath("$.pagos[0].aplicadoAlMes").value(200.00));
     }
 
+    private ResultActions pagarConUuid(String monto, String uuid) throws Exception {
+        ResultActions r = mvc.perform(post("/api/v1/clientes/" + cliente + "/pagos").header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"monto\":" + monto + ",\"medio\":\"EFECTIVO\",\"uuid\":\"" + uuid + "\"}"));
+        sincronizar();
+        return r;
+    }
+
+    @Test
+    void pagoRepetidoConElMismoUuidSeRegistraUnaVez() throws Exception {
+        consumo(esteMes, "300.00");
+        String uuid = "7d3f6a1e-2b4c-4e8f-9a1b-3c5d7e9f1a2b";
+        String primero = pagarConUuid("100.00", uuid).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String segundo = pagarConUuid("100.00", uuid).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(segundo, "$.id")).isEqualTo(JsonPath.read(primero, "$.id"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pago_cliente WHERE cliente_id = ?", Long.class, cliente))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT saldo_pendiente FROM cliente WHERE id = ?", BigDecimal.class, cliente))
+                .isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void pagoSinUuidSigueFuncionando() throws Exception {
+        consumo(esteMes, "300.00");
+        pagar("100.00").andExpect(status().isCreated());
+        pagar("100.00").andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pago_cliente WHERE cliente_id = ?", Long.class, cliente))
+                .isEqualTo(2L);
+    }
+
     @Test
     void pagoMayorQueLaDeudaSeRechaza() throws Exception {
         consumo(esteMes, "100.00");
