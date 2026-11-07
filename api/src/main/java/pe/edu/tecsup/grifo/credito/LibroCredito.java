@@ -36,9 +36,8 @@ public class LibroCredito {
      * mes y lo que ya estaba pagado queda como devolución que el administrador registra.
      */
     public void anularConsumo(Cliente cliente, Venta venta, BigDecimal monto, OffsetDateTime ahora) {
-        List<PeriodoCredito> meses = periodos(cliente.getId());
-        LocalDate periodo = periodoDeLaAnulacion(cliente, periodoDe(venta.getFechaHora()), meses);
-        BigDecimal pendiente = meses.stream().filter(p -> p.mes().equals(periodo))
+        LocalDate periodo = periodoDeLaVenta(cliente, venta);
+        BigDecimal pendiente = periodos(cliente.getId()).stream().filter(p -> p.mes().equals(periodo))
                 .map(PeriodoCredito::pendiente).findFirst().orElse(BigDecimal.ZERO).max(BigDecimal.ZERO);
         BigDecimal baja = monto.min(pendiente);
         if (baja.signum() > 0) {
@@ -53,17 +52,17 @@ public class LibroCredito {
     }
 
     /**
-     * El mes de la venta, salvo que no tenga movimientos: es una venta de antes de V19, cuya deuda quedó en el
-     * saldo inicial del mes del despliegue, y la anulación baja ese saldo.
+     * El período en el libro de una venta a crédito: el de su consumo. Una venta de antes de V19 no tiene
+     * consumo propio: su deuda quedó en el saldo inicial del mes del despliegue, y ahí van su anulación y su
+     * devolución. Sin saldo inicial (la empresa no debía nada), el mes de la venta.
      */
-    private LocalDate periodoDeLaAnulacion(Cliente cliente, LocalDate mesDeLaVenta, List<PeriodoCredito> meses) {
-        if (meses.stream().anyMatch(p -> p.mes().equals(mesDeLaVenta))) {
-            return mesDeLaVenta;
-        }
-        movimientos.flush();
-        LocalDate saldoInicial = jdbc.queryForObject("SELECT min(periodo) FROM movimiento_credito WHERE cliente_id = ? "
-                + "AND tipo = 'SALDO_INICIAL'", LocalDate.class, cliente.getId());
-        return saldoInicial != null ? saldoInicial : mesDeLaVenta;
+    public LocalDate periodoDeLaVenta(Cliente cliente, Venta venta) {
+        movimientos.flush(); // la consulta va por JDBC: que vea los movimientos de esta transacción
+        LocalDate periodo = jdbc.query("SELECT coalesce((SELECT min(periodo) FROM movimiento_credito "
+                + "WHERE venta_id = ? AND tipo = 'CONSUMO'), (SELECT min(periodo) FROM movimiento_credito "
+                + "WHERE cliente_id = ? AND tipo = 'SALDO_INICIAL'))",
+                fila -> fila.next() ? fila.getObject(1, LocalDate.class) : null, venta.getId(), cliente.getId());
+        return periodo != null ? periodo : periodoDe(venta.getFechaHora());
     }
 
     /** El período de una fecha: el día 1 de su mes en hora de Lima (23:59 del día 30 es de ese mes). */

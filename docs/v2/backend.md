@@ -493,7 +493,8 @@ pendientes, `docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-desi
   **devolución** que el administrador registra (medio, referencia, documentos). Si después se anula el
   pago que cubría esa venta, la devolución pendiente se **cancela** (V20) y su monto vuelve a bajar la
   deuda del mes, hasta lo que ese pago dejó sin pagar. Una venta de antes de V19 (su mes no tiene
-  movimientos) baja el **saldo inicial** del mes del despliegue.
+  movimientos) baja el **saldo inicial** del mes del despliegue; su devolución, si queda, también es de
+  ese mes (se ve en su estado de cuenta y se cancela si se anula el pago que la cubría).
 - **Límite:** cambiarlo desde la línea o desde la ficha del cliente deja historial. Toda escritura de la
   fila del cliente (venta, pago, corte, ficha) la bloquea primero, para no pisar el saldo de otra.
 - **Estado de cuenta** (`GET /clientes/{id}/cuenta?mes=AAAA-MM`) con los comprobantes del mes, sus

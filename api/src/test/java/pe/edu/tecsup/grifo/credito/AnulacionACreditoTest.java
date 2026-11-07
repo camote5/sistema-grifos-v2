@@ -163,6 +163,20 @@ class AnulacionACreditoTest {
     }
 
     @Test
+    void devolucionDeUnaVentaDeAntesDeV19SeVeEnElMesDelSaldoInicialYSeCancelaConSuPago() throws Exception {
+        long factura = ventaDeAntesDeV19("80.00", "300.00");
+        pagar("250.00");
+        anular(factura);
+        String mes = LibroCredito.periodoDe(Fechas.ahora()).toString().substring(0, 7);
+        mvc.perform(get("/api/v1/clientes/" + cliente + "/cuenta?mes=" + mes).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.devoluciones[0].monto").value(30.00));
+        anularUltimoPago();
+        assertThat(porDevolver()).isEqualByComparingTo("0.00");
+        assertThat(saldo()).isEqualByComparingTo("220.00");
+    }
+
+    @Test
     void anularVentaDeUnPeriodoPendienteBajaLaDeuda() throws Exception {
         vender("60.00");
         long factura = vender("40.00");

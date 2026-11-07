@@ -105,7 +105,7 @@ public class CuentaCreditoService {
                         .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2)))
                 .toList();
         List<DevolucionResponse> devolucionesDelMes = devoluciones.deCliente(clienteId).stream()
-                .filter(d -> LibroCredito.periodoDe(d.getVenta().getFechaHora()).equals(periodo))
+                .filter(d -> libro.periodoDeLaVenta(cliente, d.getVenta()).equals(periodo))
                 .map(this::respuesta).toList();
         return new EstadoDeCuenta(periodo, resumen.estado(), resumen.cargado(), resumen.pagado(), resumen.pendiente(),
                 cliente.getSaldoPendiente(), disponible(cliente), cargos, pagosRespuesta, devolucionesDelMes);
@@ -180,7 +180,7 @@ public class CuentaCreditoService {
     private void cancelarDevolucionesSinPago(Cliente cliente, PagoCliente pago, Map<LocalDate, BigDecimal> anuladoPorMes,
             OffsetDateTime ahora, Integer por) {
         for (DevolucionCredito devolucion : devoluciones.pendientesDe(cliente.getId())) {
-            LocalDate mes = LibroCredito.periodoDe(devolucion.getVenta().getFechaHora());
+            LocalDate mes = libro.periodoDeLaVenta(cliente, devolucion.getVenta());
             BigDecimal sinPago = anuladoPorMes.getOrDefault(mes, BigDecimal.ZERO);
             if (sinPago.signum() == 0) {
                 continue;
