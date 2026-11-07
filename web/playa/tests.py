@@ -118,7 +118,7 @@ class VentaTests(SimpleTestCase):
 
 
 class EmpresaConLineaEnLaTerminalTests(SimpleTestCase):
-    """Con el RUC de una empresa con línea de crédito, placa y kilometraje son obligatorios (capas 1 a 3)."""
+    """En una venta a crédito, placa y kilometraje son obligatorios (capas 1 a 3); al contado no se piden."""
 
     def test_la_terminal_trae_los_campos_de_placa_y_kilometraje(self):
         con_sesion(self.client, "OPERADOR")

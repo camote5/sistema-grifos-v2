@@ -188,13 +188,22 @@
     $("aviso-documento").classList.toggle("oculto", !(doc && doc.mensaje));
   }
 
-  /** Empresa con línea de crédito: placa del padrón y kilometraje obligatorios (capas 1 a 3). */
+  /**
+   * Placa del padrón y kilometraje: solo en una venta a crédito (capas 1 a 3). Al contado, una empresa con
+   * línea es un cliente más. La misma condición decide qué se muestra, qué espera Generar y qué se envía.
+   */
+  function pideFlota() {
+    var d = venta.documento;
+    return !!(d && d.valido && d.clienteCreditoId && venta.medio === "CREDITO");
+  }
+
   function pintarFlota(doc) {
     var empresa = doc && doc.clienteCreditoId;
-    $("datos-flota").classList.toggle("oculto", !empresa);
+    var flota = pideFlota();
+    $("datos-flota").classList.toggle("oculto", !flota);
     var aviso = empresa && doc.lineaEstado && doc.lineaEstado !== "ACTIVA"
       ? "Línea de crédito " + doc.lineaEstado.toLowerCase() + (doc.lineaMotivo ? ": " + doc.lineaMotivo : "") + ". Solo al contado."
-      : empresa && !(doc.unidades || []).length ? "La empresa no tiene placas autorizadas: pide al administrador que las registre." : "";
+      : flota && !(doc.unidades || []).length ? "La empresa no tiene placas autorizadas: pide al administrador que las registre." : "";
     $("aviso-linea").textContent = aviso;
     $("aviso-linea").classList.toggle("oculto", !aviso);
     var select = $("placa");
@@ -212,8 +221,7 @@
   }
 
   function flotaCompleta() {
-    var d = venta.documento;
-    if (!(d && d.clienteCreditoId)) { return true; }
+    if (!pideFlota()) { return true; }
     return $("placa").value !== "" && /^\d{1,9}$/.test($("kilometraje").value.trim());
   }
 
@@ -320,7 +328,7 @@
     });
   });
   document.querySelectorAll("[data-medio]").forEach(function (b) {
-    b.addEventListener("click", function () { venta.medio = b.dataset.medio; pintarPagoYComprobante(); });
+    b.addEventListener("click", function () { venta.medio = b.dataset.medio; pintarPagoYComprobante(); pintarMonto(); });
   });
   document.querySelectorAll("[data-comprobante]").forEach(function (b) {
     b.addEventListener("click", function () { venta.comprobante = b.dataset.comprobante; pintarPagoYComprobante(); pintarMonto(); });
@@ -372,7 +380,7 @@
     if (d && d.valido) {
       cuerpo.cliente = { tipoDocumento: d.tipoDocumento, numero: d.numero, nombre: d.nombre || $("nombre-cliente").value.trim() || null };
       if (venta.medio === "CREDITO") { cuerpo.clienteCreditoId = d.clienteCreditoId; }
-      if (d.clienteCreditoId) {
+      if (pideFlota()) {
         cuerpo.unidadId = parseInt($("placa").value, 10);
         cuerpo.kilometraje = parseInt($("kilometraje").value.trim(), 10);
       }
