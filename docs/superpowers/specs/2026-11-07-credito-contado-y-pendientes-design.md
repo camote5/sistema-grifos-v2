@@ -48,7 +48,7 @@ el reporte deja abierto, se fija aquí:
 | 5 | Manejador de `MaxUploadSizeExceededException` en español (413) y prueba con servidor real | |
 | 6 | Columna `cantidad` y `unidad` en `resumen.csv` | |
 | 7 | Validar `mes`, capturar `ErrorApi`, `urlencode`, `int()` protegido en el panel | |
-| 8 | Índice `venta (unidad_id, fecha_hora)` en **V21**; `periodos` calcula solo los meses con deuda | Migración nueva |
+| 8 | Índice `venta (unidad_id, fecha_hora)` en **V21**; `periodos` suma los meses en la base (una consulta agregada) en vez de recorrer el historial | Migración nueva |
 | 9 | `registrarDevolucion` carga con `PESSIMISTIC_WRITE` | |
 | 10 | Estado de cuenta: «Pagos del mes» muestra lo aplicado a ese mes y el total como dato secundario | |
 | 11 | `flotaCompleta` y `armar` usan la misma condición (ahora: solo con Crédito) | Sale solo con la regla 1 |
