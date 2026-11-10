@@ -84,6 +84,12 @@ public class Terminal {
         this.activacionVence = null;
     }
 
+    /** Sin credencial: ningún equipo entra hasta que otro se active (V22). */
+    void desvincular() {
+        this.credencialHash = null;
+        this.activadaEn = null;
+    }
+
     public Integer getId() {
         return id;
     }

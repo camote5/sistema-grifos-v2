@@ -16,10 +16,12 @@ import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.ActivacionPendiente;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.AprobacionRequest;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.CanjeRequest;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.CodigoDeActivacion;
+import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.EquipoResponse;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.SolicitudCreada;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.SolicitudRequest;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.CredencialResponse;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.RechazoRequest;
+import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 
 /**
  * Activación de equipos como terminales (docs/v2/backend.md, 4.1). Lo que hace el equipo es
@@ -62,5 +64,17 @@ public class ActivacionController {
     public void rechazar(@PathVariable Long id, @Valid @RequestBody RechazoRequest solicitud,
             @AuthenticationPrincipal Jwt token) {
         servicio.rechazar(id, solicitud.motivo(), Sesion.de(token));
+    }
+
+    /** Los equipos que tuvo la terminal: el vinculado, los reemplazados y los desvinculados (V22). */
+    @GetMapping("/api/v1/terminales/{id}/equipos")
+    public List<EquipoResponse> equipos(@PathVariable Integer id) {
+        return servicio.equipos(id);
+    }
+
+    /** Quita la terminal al equipo vinculado: su navegador ya no entra (V22). */
+    @PostMapping("/api/v1/terminales/{id}/desvincular")
+    public TerminalResponse desvincular(@PathVariable Integer id, @AuthenticationPrincipal Jwt token) {
+        return servicio.desvincular(id, Sesion.de(token));
     }
 }

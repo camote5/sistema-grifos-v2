@@ -25,4 +25,8 @@ public interface SolicitudActivacionRepository extends JpaRepository<SolicitudAc
     /** Las aprobadas sin usar de una terminal: aprobar otra para la misma terminal las anula. */
     @Query("SELECT s FROM SolicitudActivacion s WHERE s.terminal.id = :terminalId AND s.estado = 'APROBADA'")
     List<SolicitudActivacion> aprobadasDe(Integer terminalId);
+
+    /** Los equipos que tuvo una terminal (solicitudes canjeadas), del más reciente al más antiguo. */
+    @Query("SELECT s FROM SolicitudActivacion s WHERE s.terminal.id = :terminalId AND s.estado = 'USADA' ORDER BY s.id DESC")
+    List<SolicitudActivacion> usadasDe(Integer terminalId);
 }

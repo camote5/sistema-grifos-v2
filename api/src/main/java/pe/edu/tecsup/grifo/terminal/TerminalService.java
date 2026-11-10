@@ -34,6 +34,8 @@ import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 @Service
 public class TerminalService {
 
+    static final int DIAS_POR_DEFECTO = 7;
+    static final int MAXIMO_DE_DIAS = 31;
 
     private final TerminalRepository terminales;
     private final SesionTerminalRepository sesiones;
@@ -109,6 +111,15 @@ public class TerminalService {
         String credencial = Secretos.credencial();
         terminal.activar(Secretos.sha256(credencial), ahora);
         return new CredencialResponse(respuesta(terminal), credencial);
+    }
+
+    /** El administrador desvinculó el equipo (ActivacionDeEquipos): sin credencial y sin sesiones abiertas. */
+    @Transactional
+    public TerminalResponse desvincularEquipo(Terminal terminal, OffsetDateTime ahora) {
+        sesiones.abiertasEn(terminal.getId()).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
+        terminal.desvincular();
+        sesiones.flush();
+        return respuesta(terminal);
     }
 
     // ---------- sesiones ----------
@@ -261,6 +272,26 @@ public class TerminalService {
         return sesiones.buscar(desde, desde.plusDays(1), usuarioId, terminalId, estacionId).stream()
                 .map(s -> SesionResponse.de(s, vigente(s)))
                 .toList();
+    }
+
+    /**
+     * Los inicios de sesión de una terminal entre dos días (los dos incluidos), del más reciente al más
+     * antiguo. Sin fechas, los últimos 7 días; como máximo 31 días a la vez.
+     */
+    @Transactional(readOnly = true)
+    public List<SesionResponse> sesionesDe(Integer terminalId, LocalDate desde, LocalDate hasta) {
+        Terminal terminal = obtener(terminalId);
+        LocalDate fin = hasta != null ? hasta : LocalDate.now(Fechas.ZONA);
+        LocalDate inicio = desde != null ? desde : fin.minusDays(DIAS_POR_DEFECTO - 1);
+        if (inicio.isAfter(fin)) {
+            throw new ReglaDeNegocioException("La fecha inicial va antes de la final");
+        }
+        if (inicio.plusDays(MAXIMO_DE_DIAS).isBefore(fin.plusDays(1))) {
+            throw new ReglaDeNegocioException("Consulta hasta " + MAXIMO_DE_DIAS + " días a la vez");
+        }
+        return sesiones.buscar(inicio.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
+                        fin.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime(), null, terminal.getId(), null)
+                .stream().map(s -> SesionResponse.de(s, vigente(s))).toList();
     }
 
     // ---------- apoyo ----------
