@@ -60,6 +60,13 @@ public class TerminalController {
         return servicio.historial(fecha, usuarioId, terminalId, estacionId);
     }
 
+    /** Los inicios de sesión de una terminal entre dos días; sin fechas, los últimos 7 días (V22). */
+    @GetMapping("/{id}/sesiones")
+    public List<SesionResponse> sesionesDe(@PathVariable Integer id, @RequestParam(required = false) LocalDate desde,
+            @RequestParam(required = false) LocalDate hasta) {
+        return servicio.sesionesDe(id, desde, hasta);
+    }
+
     /** Ingresos de operadores que esperan aprobación (4.2). */
     @GetMapping("/solicitudes")
     public List<SolicitudResponse> solicitudes(@RequestParam(required = false) Short estacionId) {

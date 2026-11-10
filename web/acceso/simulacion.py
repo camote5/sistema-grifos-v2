@@ -70,6 +70,9 @@ class ApiSimulada:
         """El cuerpo JSON de la primera llamada a (método, ruta), o "no se llamó"."""
         return next((cuerpo for m, r, cuerpo, _ in self.llamadas if (m, r) == (metodo, ruta)), "no se llamó")
 
+    def llamado(self, metodo: str, ruta: str) -> bool:
+        return any((m, r) == (metodo, ruta) for m, r, _, _ in self.llamadas)
+
     def parametros(self, metodo: str, ruta: str):
         return next((p for m, r, _, p in self.llamadas if (m, r) == (metodo, ruta)), "no se llamó")
 

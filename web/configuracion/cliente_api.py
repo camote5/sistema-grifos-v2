@@ -26,6 +26,26 @@ def terminales(request, estacion_id: int | None) -> list:
     return llamar(request, "GET", "/api/v1/terminales", params={"estacionId": estacion_id} if estacion_id else None)
 
 
+def terminal(request, id_: int) -> dict:
+    return llamar(request, "GET", f"/api/v1/terminales/{id_}")
+
+
+def equipos_de_terminal(request, id_: int) -> list:
+    """Los equipos que tuvo la terminal: el vinculado, los reemplazados y los desvinculados (V22)."""
+    return llamar(request, "GET", f"/api/v1/terminales/{id_}/equipos")
+
+
+def sesiones_de_terminal(request, id_: int, desde: str | None, hasta: str | None) -> list:
+    """Inicios de sesión de la terminal entre dos días; sin fechas, la API toma los últimos 7 días."""
+    params = {k: v for k, v in (("desde", desde), ("hasta", hasta)) if v}
+    return llamar(request, "GET", f"/api/v1/terminales/{id_}/sesiones", params=params or None)
+
+
+def desvincular_terminal(request, id_: int) -> dict:
+    """Quita la terminal al equipo vinculado: su navegador ya no entra (V22)."""
+    return llamar(request, "POST", f"/api/v1/terminales/{id_}/desvincular")
+
+
 def editar_terminal(request, id_: int, datos: dict) -> dict:
     return llamar(request, "PUT", f"/api/v1/terminales/{id_}", json=datos)
 

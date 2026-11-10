@@ -1,0 +1,52 @@
+{% extends "panel_base.html" %}
+{% load formato %}
+{% block titulo %}Terminal {{ terminal.codigo }}{% endblock %}
+{% block miga %}Terminales · {{ terminal.codigo }}{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Terminal {{ terminal.codigo }}</h1>
+  <p class="suave" style="margin:.25rem 0 0">{{ terminal.nombre }} · Isla {{ terminal.islaCodigo|default:"—" }} · Estación {{ terminal.estacionCodigo }}
+    {% if not terminal.activo %}<span class="pastilla">Inactiva</span>{% elif terminal.activada %}<span class="pastilla verde">Activada</span>{% else %}<span class="pastilla ambar">Sin activar</span>{% endif %}</p></div>
+  <div class="acciones"><a class="boton secundario" href="{% url 'configuracion:terminales' %}">Volver a Terminales</a>
+    {% if es_admin %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="estado"><input type="hidden" name="activo" value="{% if terminal.activo %}0{% else %}1{% endif %}"><button class="boton {% if terminal.activo %}peligro{% else %}secundario{% endif %}" type="submit">{% if terminal.activo %}Desactivar{% else %}Activar{% endif %}</button></form>{% endif %}</div></div>
+
+<div class="rejilla dos">
+  <div class="tarjeta"><span class="suave" style="display:block">Ahora trabajando</span>
+    {% if terminal.ocupante %}<strong>{{ terminal.ocupante.nombre }}</strong> <span class="suave">desde {{ terminal.ocupante.desde|fecha_hora }}</span>
+      {% if es_admin %}<form method="post" style="margin-top:.6rem">{% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="sesion" value="{{ terminal.ocupante.sesionId }}"><button class="boton pequeno secundario" type="submit">Sacar al operador</button></form>{% endif %}
+    {% else %}<strong>Nadie</strong>{% endif %}</div>
+  <div class="tarjeta"><span class="suave" style="display:block">Equipo vinculado</span>
+    {% if terminal.activada %}{% with equipos.0 as e %}<strong>{% if e and e.estado == "VINCULADO" %}{{ e.referencia }}{% else %}Equipo activado{% endif %}</strong> <span class="suave">desde {{ terminal.activadaEn|fecha_hora }}</span>{% endwith %}
+      {% if es_admin %}<form method="post" style="margin-top:.6rem" onsubmit="return confirm('¿Desvincular el equipo de la terminal {{ terminal.codigo }}? Su navegador ya no podrá entrar y se cerrará la sesión abierta.');">{% csrf_token %}<input type="hidden" name="accion" value="desvincular"><button class="boton pequeno peligro" type="submit">Desvincular equipo</button></form>{% endif %}
+    {% else %}<strong>Ninguno</strong> <span class="suave">· se activa con una solicitud de equipo</span>{% endif %}</div>
+</div>
+
+<h2>Equipos que tuvo</h2>
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Equipo</th><th>Estado</th><th>Aprobado</th><th>Activado</th><th>Desvinculado</th></tr></thead>
+  <tbody>{% for e in equipos %}
+  <tr><td><strong>{{ e.referencia }}</strong></td>
+    <td>{% if e.estado == "VINCULADO" %}<span class="pastilla verde">Vinculado</span>{% elif e.estado == "DESVINCULADO" %}<span class="pastilla roja">Desvinculado</span>{% else %}<span class="pastilla">Reemplazado</span>{% endif %}</td>
+    <td>{{ e.aprobadaEn|fecha_hora|default:"—" }}{% if e.aprobadaPor %} <span class="suave">por {{ e.aprobadaPor }}</span>{% endif %}</td>
+    <td>{{ e.activadaEn|fecha_hora|default:"—" }}</td>
+    <td>{% if e.desvinculadoEn %}{{ e.desvinculadoEn|fecha_hora }} <span class="suave">por {{ e.desvinculadoPor }}</span>{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="suave">Ningún equipo se activó con una solicitud en esta terminal.</td></tr>
+  {% endfor %}</tbody></table></div></div>
+
+<h2>Inicios de sesión</h2>
+<form method="get" class="acciones" style="align-items:flex-end">
+  <label>Desde <input type="date" name="desde" value="{{ desde }}"></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+  <button class="boton pequeno" type="submit">Ver</button>
+  <span class="suave">Sin fechas: los últimos 7 días. Hasta 31 días a la vez.</span>
+</form>
+{% if error_rango %}<p class="aviso-bloqueo" role="alert">{{ error_rango }}</p>{% endif %}
+<div class="tabla"><div class="tabla-desplazable"><table>
+  <thead><tr><th>Operador</th><th>Inicio</th><th>Fin</th><th>Estado</th></tr></thead>
+  <tbody>{% for s in sesiones %}
+  <tr><td><strong>{{ s.nombre }}</strong> <span class="suave">{{ s.username }}</span></td>
+    <td class="cifra">{{ s.inicio|fecha_hora }}</td>
+    <td class="cifra">{{ s.fin|fecha_hora|default:"—" }}</td>
+    <td>{% if s.estado == "PENDIENTE" and not s.fin %}<span class="pastilla ambar">Espera aprobación</span>{% elif s.vigente %}<span class="pastilla verde">Trabajando</span>{% elif s.estado == "RECHAZADA" %}<span class="pastilla roja">Rechazado</span>{% if s.motivoRechazo %} <span class="suave">{{ s.motivoRechazo }}</span>{% endif %}{% elif s.fin %}<span class="pastilla">{{ s.motivo_texto }}</span>{% else %}<span class="pastilla">Abierta, sin renovar</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="suave">Nadie inició sesión en esta terminal en esas fechas.</td></tr>
+  {% endfor %}</tbody></table></div></div>
+{% endblock %}

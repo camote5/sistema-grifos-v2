@@ -58,4 +58,13 @@ public final class ActivacionDtos {
             @Size(max = 20, message = "El código de activación no es válido")
             String codigo) {
     }
+
+    /**
+     * Un equipo que tuvo la terminal (V22). estado: VINCULADO (el que entra hoy), REEMPLAZADO (otro equipo
+     * se activó después) o DESVINCULADO (el administrador le quitó la terminal).
+     */
+    public record EquipoResponse(Long solicitudId, String referencia, String estado, String aprobadaPor,
+            OffsetDateTime aprobadaEn, OffsetDateTime activadaEn, String desvinculadoPor,
+            OffsetDateTime desvinculadoEn) {
+    }
 }

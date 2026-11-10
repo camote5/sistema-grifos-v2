@@ -64,6 +64,15 @@ public class SolicitudActivacion {
     @Column(name = "motivo_rechazo", length = 200)
     private String motivoRechazo;
 
+    @Column(name = "usada_en")
+    private OffsetDateTime usadaEn;
+
+    @Column(name = "desvinculada_en")
+    private OffsetDateTime desvinculadaEn;
+
+    @Column(name = "desvinculada_por")
+    private Integer desvinculadaPor;
+
     protected SolicitudActivacion() {
     }
 
@@ -95,8 +104,15 @@ public class SolicitudActivacion {
         this.estado = ANULADA;
     }
 
-    void usar() {
+    void usar(OffsetDateTime ahora) {
         this.estado = USADA;
+        this.usadaEn = ahora;
+    }
+
+    /** El administrador le quitó la terminal a este equipo (V22). */
+    void desvincular(Integer administrador, OffsetDateTime ahora) {
+        this.desvinculadaPor = administrador;
+        this.desvinculadaEn = ahora;
     }
 
     /** Cuenta un código incorrecto y devuelve cuántos intentos quedan; sin intentos, se anula. */
@@ -144,6 +160,26 @@ public class SolicitudActivacion {
 
     public OffsetDateTime getVenceEn() {
         return venceEn;
+    }
+
+    public Integer getResueltaPor() {
+        return resueltaPor;
+    }
+
+    public OffsetDateTime getResueltaEn() {
+        return resueltaEn;
+    }
+
+    public OffsetDateTime getUsadaEn() {
+        return usadaEn;
+    }
+
+    public OffsetDateTime getDesvinculadaEn() {
+        return desvinculadaEn;
+    }
+
+    public Integer getDesvinculadaPor() {
+        return desvinculadaPor;
     }
 
     public String getMotivoRechazo() {
