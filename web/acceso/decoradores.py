@@ -2,7 +2,8 @@
 Protección de las vistas del panel (GRIFO-20).
 
 @requiere_sesion: sin sesión, redirige al inicio de sesión. Si la API responde
-401 (token vencido), cierra la sesión y también redirige. Si la API está caída,
+401 (token vencido), o 403 porque cerró la sesión de terminal, cierra la sesión y
+también redirige. Si la API está caída,
 muestra un aviso en vez de un error 500. Las páginas protegidas salen con
 Cache-Control: no-store, para que el botón Atrás no las muestre tras cerrar sesión.
 
@@ -21,6 +22,10 @@ from django.views.decorators.cache import never_cache
 
 from .cliente_api import ApiNoDisponible, ErrorApi
 
+# La API cerró la sesión de terminal (otro equipo se activó como esta terminal, el administrador sacó
+# al operador, desactivó la terminal o desvinculó el equipo): el token ya no sirve en ninguna pantalla.
+SESION_DE_TERMINAL_CERRADA = "Tu sesión en esta terminal"
+
 
 def _al_inicio_de_sesion(request):
     return redirect(f"{settings.LOGIN_URL}?{urlencode({'siguiente': request.get_full_path()})}")
@@ -37,6 +42,11 @@ def requiere_sesion(vista):
         try:
             return vista(request, *args, **kwargs)
         except ErrorApi as error:
+            if error.estado == 403 and request.session.get("terminal") and \
+                    str(error).startswith(SESION_DE_TERMINAL_CERRADA):
+                request.session.flush()
+                messages.warning(request, str(error))
+                return _al_inicio_de_sesion(request)
             if error.estado == 403:
                 return render(request, "acceso/sin_permiso.html", {"motivo": str(error)}, status=403)
             if error.estado != 401:

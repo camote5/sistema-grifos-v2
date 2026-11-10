@@ -149,6 +149,26 @@ class PaginasProtegidasTests(SimpleTestCase):
         self.assertRedirects(respuesta, "/acceso/?siguiente=%2Fpersonal%2F", fetch_redirect_response=False)
         self.assertNotIn("token", self.client.session)
 
+    def test_una_terminal_cuya_sesion_se_cerro_vuelve_al_ingreso(self):
+        # La API cerró la sesión (otro equipo se activó como esta terminal, el administrador sacó al
+        # operador o desvinculó el equipo): el panel no debe quedar dando vueltas en «Sin permiso».
+        con_sesion(self.client, "OPERADOR")
+        cerrada = respuesta_api(403, {"status": 403,
+                                      "detail": "Tu sesión en esta terminal ya se cerró; vuelve a iniciar sesión"})
+        with patch(API, return_value=cerrada):
+            respuesta = self.client.get("/playa/")
+        self.assertRedirects(respuesta, "/acceso/?siguiente=%2Fplaya%2F", fetch_redirect_response=False)
+        self.assertNotIn("token", self.client.session)
+        aviso = self.client.get("/acceso/?modo=clave")
+        self.assertContains(aviso, "Tu sesión en esta terminal ya se cerró")
+
+    def test_otro_403_sigue_mostrando_sin_permiso_sin_cerrar_la_sesion(self):
+        con_sesion(self.client, "OPERADOR")
+        with patch(API, return_value=respuesta_api(403, {"status": 403, "detail": "No puedes hacer esto"})):
+            respuesta = self.client.get("/playa/")
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertIn("token", self.client.session)
+
     def test_la_salud_responde_si_alcanza_a_la_api(self):
         with patch(API, return_value=respuesta_api(200, {"estado": "OK"})):
             self.assertEqual(self.client.get("/salud/").json()["estado"], "OK")

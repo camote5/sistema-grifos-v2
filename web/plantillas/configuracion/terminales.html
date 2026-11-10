@@ -3,20 +3,17 @@
 {% block titulo %}Terminales{% endblock %}
 {% block miga %}Terminales{% endblock %}
 {% block contenido %}
-<div class="encabezado"><div><h1>Terminales</h1><p class="suave" style="margin:.25rem 0 0">Cada isla tiene dos terminales con número fijo. Un equipo nuevo se activa desde el enlace de terminales con «Registrar terminal»; tú lo apruebas en Solicitudes de ingreso.</p></div></div>
+<div class="encabezado"><div><h1>Terminales</h1><p class="suave" style="margin:.25rem 0 0">Cada isla tiene dos terminales con número fijo. Un equipo nuevo se activa desde el enlace de terminales con «Registrar terminal»; tú lo apruebas en Solicitudes de ingreso. Entra a una terminal para ver su equipo y su historial.</p></div></div>
 {% for isla, terminales in por_isla.items %}
 <h2>Isla {{ isla }}</h2>
-<div class="tabla"><div class="tabla-desplazable"><table>
-  <thead><tr><th>Terminal</th><th>Estado</th><th>Ahora trabajando</th>{% if es_admin %}<th></th>{% endif %}</tr></thead>
-  <tbody>{% for t in terminales %}
-  <tr><td><strong>{{ t.codigo }}</strong> · {{ t.nombre }}</td>
-    <td>{% if not t.activo %}<span class="pastilla">Inactiva</span>{% elif t.activada %}<span class="pastilla verde">Activada</span>{% else %}<span class="pastilla ambar">Sin activar</span>{% endif %}</td>
-    <td>{% if t.ocupante %}{{ t.ocupante.nombre }} <span class="suave">desde {{ t.ocupante.desde|fecha_hora }}</span>{% else %}—{% endif %}</td>
-    {% if es_admin %}<td class="acciones" style="flex-wrap:nowrap">
-      {% if t.ocupante %}<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="sesion" value="{{ t.ocupante.sesionId }}"><button class="boton pequeno secundario" type="submit">Sacar al operador</button></form>{% endif %}
-      <form method="post">{% csrf_token %}<input type="hidden" name="accion" value="estado"><input type="hidden" name="terminal" value="{{ t.id }}"><input type="hidden" name="nombre" value="{{ t.nombre }}"><input type="hidden" name="islaId" value="{{ t.islaId|default_if_none:'' }}"><input type="hidden" name="activo" value="{% if t.activo %}0{% else %}1{% endif %}"><button class="boton pequeno {% if t.activo %}peligro{% else %}secundario{% endif %}" type="submit">{% if t.activo %}Desactivar{% else %}Activar{% endif %}</button></form>
-    </td>{% endif %}</tr>
-  {% endfor %}</tbody></table></div></div>
+<div class="rejilla dos">{% for t in terminales %}
+  <a class="tarjeta blanca cuadro-terminal" href="{% url 'configuracion:terminal' t.id %}">
+    <span class="cuadro-terminal-cabeza"><strong class="cifra">{{ t.codigo }}</strong>
+      {% if not t.activo %}<span class="pastilla">Inactiva</span>{% elif t.activada %}<span class="pastilla verde">Activada</span>{% else %}<span class="pastilla ambar">Sin activar</span>{% endif %}</span>
+    <span>{{ t.nombre }}</span>
+    <span class="suave">{% if t.ocupante %}Trabajando: <strong>{{ t.ocupante.nombre }}</strong> desde {{ t.ocupante.desde|fecha_hora }}{% elif t.activada %}Libre · equipo activado el {{ t.activadaEn|fecha_hora }}{% else %}Sin equipo vinculado{% endif %}</span>
+  </a>
+{% endfor %}</div>
 {% empty %}<p class="suave">Esta estación aún no tiene terminales.</p>
 {% endfor %}
 {% endblock %}

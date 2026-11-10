@@ -29,14 +29,11 @@ class ConfiguracionTests(SimpleTestCase):
 
     def test_terminales_se_listan_por_isla_sin_formulario_de_alta(self):
         con_sesion(self.client, "ADMIN")
-        terminales = [{"id": 7, "codigo": "01", "numero": 1, "nombre": "Isla 1 · Terminal A", "islaId": 1,
-                       "islaCodigo": "I-01", "activada": True, "activo": True, "ocupante": None},
-                      {"id": 8, "codigo": "02", "numero": 2, "nombre": "Isla 1 · Terminal B", "islaId": 1,
-                       "islaCodigo": "I-01", "activada": False, "activo": True, "ocupante": None}]
-        with patch(API, ApiSimulada({("GET", "/api/v1/terminales"): respuesta_api(200, terminales)})):
+        with patch(API, ApiSimulada({("GET", "/api/v1/terminales"): respuesta_api(200, TERMINALES_DE_ISLA_1)})):
             respuesta = self.client.get("/configuracion/terminales/")
-        for texto in ("Isla I-01", "<strong>01</strong> · Isla 1 · Terminal A", "<strong>02</strong> · Isla 1 · Terminal B",
-                      "Sin activar"):
+        for texto in ("Isla I-01", "Isla 1 · Terminal A", "Isla 1 · Terminal B", "Sin activar",
+                      'href="/configuracion/terminales/7/"', 'href="/configuracion/terminales/8/"',
+                      "Rosa Quispe"):
             self.assertContains(respuesta, texto)
         for texto in ('value="crear"', 'value="codigo"', "Generar código", "Nuevo código", "Activar este equipo"):
             self.assertNotContains(respuesta, texto)
@@ -69,6 +66,108 @@ class ConfiguracionTests(SimpleTestCase):
                                                                             "limiteCredito": "500"}, follow=True)
         self.assertEqual(api.enviado("POST", "/api/v1/clientes"), {"ruc": "20100070970", "limiteCredito": "500"})
         self.assertContains(respuesta, "SUPERMERCADOS PERUANOS SOCIEDAD ANONIMA guardado.")
+
+
+TERMINAL_7 = {"id": 7, "codigo": "01", "numero": 1, "nombre": "Isla 1 · Terminal A", "islaId": 1,
+              "islaCodigo": "I-01", "estacionCodigo": "E01", "activada": True,
+              "activadaEn": "2026-11-07T01:30:28-05:00", "activo": True,
+              "ocupante": {"sesionId": 55, "usuarioId": 4, "username": "rquispe", "nombre": "Rosa Quispe",
+                           "desde": "2026-11-10T06:00:00-05:00"}}
+TERMINALES_DE_ISLA_1 = [TERMINAL_7, {"id": 8, "codigo": "02", "numero": 2, "nombre": "Isla 1 · Terminal B", "islaId": 1,
+                           "islaCodigo": "I-01", "activada": False, "activo": True, "ocupante": None}]
+EQUIPOS = [{"solicitudId": 19, "referencia": "Mozilla de la caja", "estado": "VINCULADO", "aprobadaPor": "Ana Admin",
+            "aprobadaEn": "2026-11-07T01:30:00-05:00", "activadaEn": "2026-11-07T01:30:28-05:00",
+            "desvinculadoPor": None, "desvinculadoEn": None},
+           {"solicitudId": 14, "referencia": "PC del instituto", "estado": "REEMPLAZADO", "aprobadaPor": "Ana Admin",
+            "aprobadaEn": "2026-10-30T14:34:00-05:00", "activadaEn": None, "desvinculadoPor": None,
+            "desvinculadoEn": None}]
+SESIONES = [{"id": 55, "usuarioId": 4, "username": "rquispe", "nombre": "Rosa Quispe", "terminalId": 7,
+             "terminalCodigo": "01", "inicio": "2026-11-10T06:00:00-05:00", "fin": None, "motivoFin": None,
+             "vigente": True, "estado": "APROBADA", "motivoRechazo": None},
+            {"id": 50, "usuarioId": 5, "username": "jperez", "nombre": "Juan Pérez", "terminalId": 7,
+             "terminalCodigo": "01", "inicio": "2026-11-09T14:00:00-05:00", "fin": "2026-11-09T22:05:00-05:00",
+             "motivoFin": "SALIDA", "vigente": False, "estado": "APROBADA", "motivoRechazo": None}]
+
+
+def _api_de_terminal(extra: dict | None = None):
+    rutas = {("GET", "/api/v1/terminales/7"): respuesta_api(200, TERMINAL_7),
+             ("GET", "/api/v1/terminales/7/equipos"): respuesta_api(200, EQUIPOS),
+             ("GET", "/api/v1/terminales/7/sesiones"): respuesta_api(200, SESIONES)}
+    rutas.update(extra or {})
+    return ApiSimulada(rutas)
+
+
+class DetalleDeTerminalTests(SimpleTestCase):
+    """Cada terminal: su equipo, los equipos que tuvo y su historial de inicios de sesión (V22)."""
+
+    def test_el_detalle_muestra_equipo_e_historial(self):
+        con_sesion(self.client, "DUENO")
+        with patch(API, _api_de_terminal()):
+            respuesta = self.client.get("/configuracion/terminales/7/")
+        for texto in ("Isla 1 · Terminal A", "Mozilla de la caja", "Vinculado", "PC del instituto", "Reemplazado",
+                      "Rosa Quispe", "10/11/2026 06:00", "Juan Pérez", "09/11/2026 22:05", "Salió", "Trabajando"):
+            self.assertContains(respuesta, texto)
+        # El dueño consulta; las acciones son del administrador.
+        for texto in ('value="desvincular"', 'value="sacar"', 'value="estado"'):
+            self.assertNotContains(respuesta, texto)
+
+    def test_el_administrador_ve_las_acciones(self):
+        con_sesion(self.client, "ADMIN")
+        with patch(API, _api_de_terminal()):
+            respuesta = self.client.get("/configuracion/terminales/7/")
+        for texto in ('value="desvincular"', 'value="sacar"', 'value="estado"', "Desvincular equipo"):
+            self.assertContains(respuesta, texto)
+
+    def test_el_rango_de_fechas_va_a_la_api(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_terminal()
+        with patch(API, api):
+            self.client.get("/configuracion/terminales/7/?desde=2026-11-01&hasta=2026-11-05")
+        self.assertEqual(api.parametros("GET", "/api/v1/terminales/7/sesiones"),
+                         {"desde": "2026-11-01", "hasta": "2026-11-05"})
+
+    def test_una_fecha_mal_formada_no_va_a_la_api(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_terminal()
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/terminales/7/?desde=2026-13-01&hasta=x")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(api.parametros("GET", "/api/v1/terminales/7/sesiones"))
+
+    def test_un_rango_rechazado_por_la_api_muestra_el_motivo(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_terminal({("GET", "/api/v1/terminales/7/sesiones"): respuesta_api(
+            422, {"status": 422, "detail": "Consulta hasta 31 días a la vez"})})
+        with patch(API, api):
+            respuesta = self.client.get("/configuracion/terminales/7/?desde=2026-09-01&hasta=2026-11-05")
+        self.assertContains(respuesta, "Consulta hasta 31 días a la vez")
+
+    def test_desvincular_el_equipo(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_terminal({("POST", "/api/v1/terminales/7/desvincular"): respuesta_api(
+            200, dict(TERMINAL_7, activada=False, ocupante=None))})
+        with patch(API, api):
+            respuesta = self.client.post("/configuracion/terminales/7/", {"accion": "desvincular"})
+        self.assertRedirects(respuesta, "/configuracion/terminales/7/", fetch_redirect_response=False)
+        self.assertTrue(api.llamado("POST", "/api/v1/terminales/7/desvincular"))
+
+    def test_el_dueno_no_desvincula(self):
+        con_sesion(self.client, "DUENO")
+        api = _api_de_terminal()
+        with patch(API, api):
+            self.client.post("/configuracion/terminales/7/", {"accion": "desvincular"})
+        self.assertFalse(api.llamado("POST", "/api/v1/terminales/7/desvincular"))
+
+    def test_sacar_al_operador_y_desactivar_desde_el_detalle(self):
+        con_sesion(self.client, "ADMIN")
+        api = _api_de_terminal({("POST", "/api/v1/terminales/sesiones/55/cerrar"): respuesta_api(200, {}),
+                                  ("PUT", "/api/v1/terminales/7"): respuesta_api(200, TERMINAL_7)})
+        with patch(API, api):
+            self.client.post("/configuracion/terminales/7/", {"accion": "sacar", "sesion": "55"})
+            self.client.post("/configuracion/terminales/7/", {"accion": "estado", "activo": "0"})
+        self.assertTrue(api.llamado("POST", "/api/v1/terminales/sesiones/55/cerrar"))
+        self.assertEqual(api.enviado("PUT", "/api/v1/terminales/7"),
+                         {"nombre": "Isla 1 · Terminal A", "islaId": 1, "activo": False})
 
 
 SOLICITUD = {"sesionId": 31, "usuarioId": 4, "nombre": "Rosa Quispe", "terminalId": 7, "terminalCodigo": "P1",

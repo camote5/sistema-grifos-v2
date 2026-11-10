@@ -97,6 +97,25 @@ en la playa):
    años), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
 4. La activación antigua (el administrador iniciaba sesión en el equipo) ya no existe.
 
+**Control de terminales (V22).** En el panel, «Terminales» muestra un cuadro por terminal (código,
+estado, quién trabaja y desde cuándo) y cada cuadro abre su detalle:
+- **Equipo vinculado y equipos que tuvo** (`GET /terminales/{id}/equipos`, ADMIN y DUEÑO): cada
+  solicitud canjeada, del más reciente al más antiguo, con quién la aprobó y cuándo se activó. Su estado
+  es `VINCULADO` (el que entra hoy), `REEMPLAZADO` (otro equipo se activó después) o `DESVINCULADO`.
+- **Desvincular el equipo** (`POST /terminales/{id}/desvincular`, solo ADMIN): la credencial se borra,
+  así que la cookie de ese navegador deja de servir; las sesiones abiertas se cierran
+  (`CERRADA_ADMIN`) y la terminal queda **sin activar** hasta que otro equipo pida activarse y el
+  administrador lo apruebe. Se guarda quién desvinculó y cuándo. Sin equipo vinculado responde 422.
+- **Inicios de sesión** (`GET /terminales/{id}/sesiones?desde=&hasta=`, ADMIN y DUEÑO): operador,
+  inicio, fin y estado, del más reciente al más antiguo. Sin fechas, los últimos 7 días; como máximo
+  31 días a la vez (422 si no).
+- Sacar al operador y activar o desactivar la terminal se hacen desde ese detalle.
+
+**El equipo que pierde su sesión** (otro equipo se activó como su terminal, lo sacaron, se desactivó
+la terminal o se desvinculó el equipo): la API responde 403 «Tu sesión en esta terminal …» y el panel
+borra su sesión y vuelve al ingreso con ese aviso. Si además su credencial ya no sirve, el ingreso con
+PIN borra la cookie del equipo y pide que el administrador lo active de nuevo.
+
 **Dos enlaces.** El del administrador (443) y el de terminales (8443 en la demo) llevan la cabecera
 `X-Grifo-Canal: admin|terminal`, que pone nginx. Por el del administrador entran ADMIN y DUEÑO; por
 el de terminales, solo OPERADOR. Cada uno abre solo sus páginas (lo demás, 404) y una sesión iniciada
@@ -534,7 +553,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
-| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
+| Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `GET /terminales/{id}/sesiones`, `GET /terminales/{id}/equipos`, `POST /terminales/{id}/desvincular` (V22), `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
 | Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |

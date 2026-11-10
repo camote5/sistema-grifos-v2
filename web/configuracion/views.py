@@ -121,28 +121,76 @@ def empresa(request: HttpRequest) -> HttpResponse:
 
 @requiere_rol("ADMIN", "DUENO")
 def terminales(request: HttpRequest) -> HttpResponse:
-    """Las terminales numeradas de cada isla (V14). Se activan con la solicitud del equipo, no aquí."""
-    estacion_id = request.session.get("estacion_id")
+    """
+    Las terminales numeradas de cada isla (V14), en cuadros: cada una lleva a su detalle. Se activan
+    con la solicitud del equipo, no aquí.
+    """
+    por_isla: dict[str, list] = {}
+    terminales_ = cliente_api.terminales(request, request.session.get("estacion_id"))
+    for t in sorted(terminales_, key=lambda t: (t.get("numero") or 99, t["codigo"])):
+        por_isla.setdefault(t.get("islaCodigo") or "Sin isla", []).append(t)
+    return render(request, "configuracion/terminales.html", {"por_isla": por_isla, "seccion": "terminales"})
+
+
+MOTIVOS_DE_FIN = {"SALIDA": "Salió", "CERRADA_ADMIN": "Cerrada por el administrador", "VENCIDA": "Venció",
+                  "RECHAZADA": "Ingreso rechazado"}
+DIA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _dia(texto: str | None) -> str | None:
+    """Una fecha AAAA-MM-DD válida, o None: lo demás no se envía a la API."""
+    if not texto or not DIA.fullmatch(texto):
+        return None
+    try:
+        date.fromisoformat(texto)
+    except ValueError:
+        return None
+    return texto
+
+
+@requiere_rol("ADMIN", "DUENO")
+def terminal(request: HttpRequest, terminal_id: int) -> HttpResponse:
+    """
+    Una terminal (V22): quién trabaja ahora, el equipo vinculado y los que tuvo, y su historial de inicios
+    de sesión por rango de fechas. El administrador saca al operador, desactiva la terminal o desvincula
+    el equipo; el dueño solo consulta.
+    """
     if request.method == "POST" and request.session.get("rol") == "ADMIN":
         accion = request.POST.get("accion")
         try:
-            if accion == "estado":
-                t = request.POST
-                cliente_api.editar_terminal(request, int(t["terminal"]), {
-                    "nombre": t["nombre"], "islaId": int(t["islaId"]) if t.get("islaId") else None,
-                    "activo": t.get("activo") == "1"})
-                messages.success(request, "Terminal actualizada.")
-                return redirect("configuracion:terminales")
-            if accion == "sacar":
+            if accion == "desvincular":
+                cliente_api.desvincular_terminal(request, terminal_id)
+                messages.success(request, "Se desvinculó el equipo. La terminal queda sin activar hasta que "
+                                          "apruebes otro equipo.")
+            elif accion == "sacar":
                 cliente_api.cerrar_sesion(request, int(request.POST["sesion"]))
-                messages.success(request, "Se cerró la sesión del operador en esa terminal.")
-                return redirect("configuracion:terminales")
+                messages.success(request, "Se cerró la sesión del operador en esta terminal.")
+            elif accion == "estado":
+                actual = cliente_api.terminal(request, terminal_id)
+                cliente_api.editar_terminal(request, terminal_id, {
+                    "nombre": actual["nombre"], "islaId": actual.get("islaId"),
+                    "activo": request.POST.get("activo") == "1"})
+                messages.success(request, "Terminal actualizada.")
         except ErrorApi as error:
             messages.error(request, str(error))
-    por_isla: dict[str, list] = {}
-    for t in sorted(cliente_api.terminales(request, estacion_id), key=lambda t: (t.get("numero") or 99, t["codigo"])):
-        por_isla.setdefault(t.get("islaCodigo") or "Sin isla", []).append(t)
-    return render(request, "configuracion/terminales.html", {"por_isla": por_isla, "seccion": "terminales"})
+        except (KeyError, ValueError):
+            messages.error(request, "No se pudo completar la acción.")
+        return redirect("configuracion:terminal", terminal_id=terminal_id)
+    datos = cliente_api.terminal(request, terminal_id)
+    equipos = cliente_api.equipos_de_terminal(request, terminal_id)
+    desde, hasta = _dia(request.GET.get("desde")), _dia(request.GET.get("hasta"))
+    error_rango = None
+    try:
+        sesiones = cliente_api.sesiones_de_terminal(request, terminal_id, desde, hasta)
+    except ErrorApi as error:
+        if error.estado != 422:
+            raise
+        sesiones, error_rango = [], str(error)
+    for s in sesiones:
+        s["motivo_texto"] = MOTIVOS_DE_FIN.get(s.get("motivoFin") or "", s.get("motivoFin") or "")
+    return render(request, "configuracion/terminal.html", {
+        "terminal": datos, "equipos": equipos, "sesiones": sesiones, "desde": desde or "", "hasta": hasta or "",
+        "error_rango": error_rango, "seccion": "terminales"})
 
 
 # ---------- clientes ----------
