@@ -73,9 +73,13 @@ class AuthControllerTest {
 
     @Test
     void usuarioInexistenteDaElMismoMensajeQueContrasenaIncorrecta() throws Exception {
+        String mensaje = "Usuario o contraseña incorrectos. Te quedan 4 intentos";
         mvc.perform(login("no.existe", CLAVE))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Usuario o contraseña incorrectos"));
+                .andExpect(jsonPath("$.detail").value(mensaje));
+        mvc.perform(login("prueba.dueno", "otra-clave"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value(mensaje));
     }
 
     @Test

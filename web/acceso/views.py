@@ -66,7 +66,10 @@ def iniciar_sesion(request: HttpRequest) -> HttpResponse:
                                                    terminal["credencial"] if terminal else None)
         except ErrorApi as error:
             if error.estado == 401:
-                formulario.add_error(None, "Usuario o contraseña incorrectos.")
+                # La API dice cuántos intentos quedan antes del bloqueo de 15 minutos (V23).
+                formulario.add_error(None, str(error).rstrip(".") + ".")
+            elif error.estado == 429:
+                formulario.add_error(None, str(error).rstrip(".") + ".")
             elif error.estado == 403 and terminal and "terminal activa" in str(error):
                 # La credencial ya no vale (terminal desactivada o reactivada en otro equipo).
                 quitar_terminal = True
