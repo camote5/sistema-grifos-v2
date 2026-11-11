@@ -97,8 +97,8 @@ RESUMEN = {"trabajadorId": 4, "nombre": "Rosa Quispe", "dni": "70000001", "usuar
            "promedioMinutosPorDia": 483, "calificacion": "CON_OBSERVACIONES"}
 HOY = dict(RESUMEN, diasProgramados=1, diasTrabajados=0, diasFaltados=1, calificacion="CON_OBSERVACIONES")
 ADMINISTRATIVO = dict(TRABAJADOR, id=8, dni="70000008", nombres="Manuel", apellidos="Paz", nombreCompleto="Manuel Paz",
-                      usuarioId=2, username="testmanuel")
-CUENTAS = [{"id": 2, "username": "testmanuel", "rol": "ADMIN", "trabajador": "Manuel Paz", "trabajadorId": 8,
+                      usuarioId=2, username="admin.prueba")
+CUENTAS = [{"id": 2, "username": "admin.prueba", "rol": "ADMIN", "trabajador": "Manuel Paz", "trabajadorId": 8,
             "activo": True, "sesion": None},
            {"id": 9, "username": "rosa.q", "rol": "OPERADOR", "trabajador": "Rosa Quispe", "trabajadorId": 4,
             "activo": True, "sesion": None}]

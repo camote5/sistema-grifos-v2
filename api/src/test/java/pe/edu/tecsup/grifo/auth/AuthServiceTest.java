@@ -64,7 +64,10 @@ class AuthServiceTest {
         when(tokens.emitir(any())).thenReturn("token-firmado");
         dueno = mock(Rol.class);
         when(dueno.getCodigo()).thenReturn("DUENO");
-        servicio = new AuthService(usuarios, roles, passwordEncoder, tokens, terminales);
+        // El límite de intentos tiene su propia prueba (LimiteDeIntentosDeLoginTest); aquí siempre quedan 4.
+        IntentosDeLogin intentos = mock(IntentosDeLogin.class);
+        when(intentos.fallar(any(), any())).thenReturn(4);
+        servicio = new AuthService(usuarios, roles, passwordEncoder, tokens, terminales, intentos);
     }
 
     // ---------- credenciales válidas ----------

@@ -38,6 +38,7 @@ public class AuthService {
     private final UsuarioRepository usuarios;
     private final RolRepository roles;
     private final PasswordEncoder passwordEncoder;
+    private final IntentosDeLogin intentos;
     private final TokenService tokens;
     private final TerminalService terminales;
 
@@ -46,8 +47,10 @@ public class AuthService {
     private final String hashDeRelleno;
 
     public AuthService(UsuarioRepository usuarios, RolRepository roles,
-            PasswordEncoder passwordEncoder, TokenService tokens, TerminalService terminales) {
+            PasswordEncoder passwordEncoder, TokenService tokens, TerminalService terminales,
+            IntentosDeLogin intentos) {
         this.terminales = terminales;
+        this.intentos = intentos;
         this.usuarios = usuarios;
         this.roles = roles;
         this.passwordEncoder = passwordEncoder;
@@ -55,15 +58,31 @@ public class AuthService {
         this.hashDeRelleno = passwordEncoder.encode("relleno-para-igualar-tiempos");
     }
 
-    @Transactional
+    /**
+     * Cinco contraseñas incorrectas seguidas bloquean ese nombre de usuario 15 minutos (V23), exista o no
+     * la cuenta. La cuenta de fallos se guarda aunque la petición termine en error: por eso no se deshace
+     * la transacción con esas excepciones.
+     */
+    @Transactional(noRollbackFor = {CredencialesInvalidasException.class, DemasiadosIntentosException.class,
+            AccesoDenegadoException.class})
     public TokenResponse iniciarSesion(LoginRequest solicitud) {
-        Usuario usuario = usuarios.findByUsername(solicitud.username().trim().toLowerCase()).orElse(null);
+        String username = solicitud.username().trim().toLowerCase();
+        OffsetDateTime ahora = Fechas.ahora();
+        intentos.exigirSinBloqueo(username, ahora);
+        Usuario usuario = usuarios.findByUsername(username).orElse(null);
         String hash = usuario != null ? usuario.getPasswordHash() : hashDeRelleno;
         boolean coincide = passwordEncoder.matches(solicitud.password(), hash);
 
         if (usuario == null || !coincide || !usuario.estaActivo()) {
-            throw new CredencialesInvalidasException();
+            int quedan = intentos.fallar(username, ahora);
+            if (quedan == 0) {
+                throw new DemasiadosIntentosException(IntentosDeLogin.BLOQUEO.toMinutes());
+            }
+            throw quedan < 0 ? new CredencialesInvalidasException() : new CredencialesInvalidasException(
+                    "Usuario o contraseña incorrectos. " + (quedan == 1 ? "Te queda 1 intento"
+                            : "Te quedan " + quedan + " intentos"));
         }
+        intentos.acertar(username);
         String rol = usuario.getRol().getCodigo();
         boolean conTerminal = solicitud.terminal() != null && !solicitud.terminal().isBlank();
         // La cuenta de servicio de la IA nunca trabaja en una terminal.

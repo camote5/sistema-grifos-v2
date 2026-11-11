@@ -142,7 +142,7 @@ class CorreccionDeTanquesYProductosTests(SimpleTestCase):
 
 class HistorialDeCambiosTests(SimpleTestCase):
 
-    CAMBIOS = [{"id": 2, "fechaHora": "2026-10-23T10:15:00-05:00", "usuario": "testmanuel", "entidad": "ISLA",
+    CAMBIOS = [{"id": 2, "fechaHora": "2026-10-23T10:15:00-05:00", "usuario": "admin.prueba", "entidad": "ISLA",
                 "entidadId": 1, "accion": "MODIFICAR", "descripcion": "Isla I-02 modificada",
                 "antes": {"codigo": "I-01", "nombre": "Isla 1"}, "despues": {"codigo": "I-02", "nombre": "Isla 1"}}]
 
@@ -151,7 +151,7 @@ class HistorialDeCambiosTests(SimpleTestCase):
         api = ApiSimulada({("GET", "/api/v1/historial-configuracion"): respuesta_api(200, self.CAMBIOS)})
         with patch(API, api):
             respuesta = self.client.get("/configuracion/historial/?entidad=ISLA")
-        for texto in ("23/10/2026 10:15:00", "testmanuel", "Modificación", "Isla I-02 modificada",
+        for texto in ("23/10/2026 10:15:00", "admin.prueba", "Modificación", "Isla I-02 modificada",
                       "<s>I-01</s> → <strong>I-02</strong>"):
             self.assertContains(respuesta, texto, html=False)
         self.assertEqual(api.parametros("GET", "/api/v1/historial-configuracion"), {"entidad": "ISLA"})

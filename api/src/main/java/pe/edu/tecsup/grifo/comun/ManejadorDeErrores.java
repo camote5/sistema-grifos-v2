@@ -15,6 +15,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import pe.edu.tecsup.grifo.auth.CredencialesInvalidasException;
+import pe.edu.tecsup.grifo.auth.DemasiadosIntentosException;
 import pe.edu.tecsup.grifo.auth.UsuarioDuplicadoException;
 
 /**
@@ -27,6 +28,11 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
     @ExceptionHandler(CredencialesInvalidasException.class)
     ProblemDetail credencialesInvalidas(CredencialesInvalidasException e) {
         return problema(HttpStatus.UNAUTHORIZED, "Credenciales inválidas", e.getMessage());
+    }
+
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    ProblemDetail demasiadosIntentos(DemasiadosIntentosException e) {
+        return problema(HttpStatus.TOO_MANY_REQUESTS, "Demasiados intentos", e.getMessage());
     }
 
     @ExceptionHandler(UsuarioDuplicadoException.class)

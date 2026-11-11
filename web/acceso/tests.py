@@ -57,6 +57,20 @@ class InicioDeSesionTests(SimpleTestCase):
         self.assertNotIn("terminal", api.enviado("POST", "/api/v1/auth/login"))
         self.assertRedirects(self.client.get("/"), "/panel/", fetch_redirect_response=False)
 
+    def test_muestra_los_intentos_que_quedan_y_el_bloqueo(self):
+        # V23: la API cuenta las contraseñas incorrectas y bloquea el nombre de usuario 15 minutos.
+        quedan = {"title": "Credenciales inválidas", "status": 401,
+                  "detail": "Usuario o contraseña incorrectos. Te quedan 2 intentos"}
+        with patch(API, return_value=respuesta_api(401, quedan)):
+            respuesta = self.client.post("/acceso/", {"username": "ana", "password": "mala"})
+        self.assertContains(respuesta, "Usuario o contraseña incorrectos. Te quedan 2 intentos")
+        bloqueo = {"title": "Demasiados intentos", "status": 429,
+                   "detail": "Demasiados intentos fallidos. Vuelve a intentar en 15 minutos"}
+        with patch(API, return_value=respuesta_api(429, bloqueo)):
+            respuesta = self.client.post("/acceso/", {"username": "ana", "password": "mala"})
+        self.assertContains(respuesta, "Demasiados intentos fallidos. Vuelve a intentar en 15 minutos")
+        self.assertNotIn("token", self.client.session)
+
     def test_la_sesion_vence_junto_con_el_token(self):
         api = ApiSimulada({("POST", "/api/v1/auth/login"): login_correcto("DUENO")})
         entrar(self.client, api)

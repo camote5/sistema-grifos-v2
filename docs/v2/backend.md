@@ -127,6 +127,14 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
    (`POST /auth/terminal/operadores`, con la credencial en el cuerpo); el operador toca su nombre
    y escribe su PIN de 4 a 6 dígitos (`POST /auth/login-pin`). Usuario y contraseña siguen
    disponibles en la misma pantalla.
+   **Límite de intentos con contraseña (V23).** Cinco contraseñas incorrectas seguidas en
+   `POST /auth/login` bloquean ese nombre de usuario 15 minutos: cada fallo responde 401 con los
+   intentos que quedan («Usuario o contraseña incorrectos. Te quedan 3 intentos») y, bloqueado,
+   responde **429** («Demasiados intentos fallidos. Vuelve a intentar en 15 minutos») aunque la
+   contraseña sea la correcta. Un ingreso correcto reinicia la cuenta. Se cuenta por el nombre escrito
+   (sin mayúsculas ni espacios), **exista o no la cuenta**, para no revelar qué usuarios hay; la cuenta
+   vive en la tabla `intento_login`, así vale igual con varias instancias de la API, y los registros
+   sin movimiento en 24 horas se borran. El PIN tiene su propio límite (5 intentos, 15 minutos).
 2. La API valida todo, abre una `sesion_terminal` y emite el token con `tid` (terminal) y
    `sid` (sesión). **Una cuenta no tiene dos sesiones vigentes** (4.14): si ya tiene una, aquí o en
    otra terminal, el ingreso se rechaza con 403 («Tu cuenta ya tiene una sesión abierta en la
