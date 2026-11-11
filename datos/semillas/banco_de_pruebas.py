@@ -33,7 +33,7 @@ fuera del repositorio).
 
 Uso:
   python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario admin
-  python3 datos/semillas/banco_de_pruebas.py --api http://127.0.0.1:8088 --usuario testmanuel --ventas 6
+  python3 datos/semillas/banco_de_pruebas.py --api http://127.0.0.1:8088 --usuario <administrador> --ventas 6
 """
 import argparse
 import getpass
