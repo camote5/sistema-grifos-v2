@@ -31,7 +31,7 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 | `ADMIN` | Panel web | Todo: configuración, usuarios, cierre de cajas, anulaciones, reportes |
 | `OPERADOR` | Terminal web de playa | Abrir su caja, vender, registrar lecturas. Reemplaza a CAJERO y PLAYERO |
 | `DUENO` | App Kotlin | Monitoreo en vivo, reportes y análisis; además bloquea estaciones y cambia precios |
-| `REPORTES` | Servicio `web/ia/` | Solo leer `/reportes/**` y registrar `POST /analisis-ia` |
+| `REPORTES` | Servicio de IA (`ia/`) | Solo leer `/reportes/**` y registrar `POST /analisis-ia` |
 
 ## 3. Modelo de datos nuevo
 
@@ -532,6 +532,37 @@ pendientes, `docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-desi
 - **Panel:** Clientes → Línea (`/configuracion/clientes/{id}/credito/`). **Alerta** en el monitoreo:
   líneas suspendidas por falta de pago.
 - Permisos: consultar, ADMIN y DUENO; gestionar, ADMIN. El operador solo ve la línea al consultar un RUC.
+
+### 4.16 Analítica en Django y tokens RS256 (V24)
+**Reparto (19/11/26).** Spring es la única API que escribe y tiene toda la lógica del negocio. La
+analítica (`analitica/`, Django + DRF) **solo lee** lo que ya pasó: reportes, tendencias y
+exportaciones. Lo que pasa ahora (monitoreo en vivo, avisos) y los documentos con reglas (estado de
+cuenta de crédito y su CSV) siguen en Spring. El panel web Django se retiró (etiqueta
+`v2-panel-django`); el frontend se rehará en React.
+
+**Tokens RS256.** Spring firma con una llave privada RSA (`GRIFO_JWT_CLAVE_PRIVADA`, PEM PKCS#8) y
+publica la pública en `GET /api/v1/auth/jwks` (público). Sin llave genera una temporal al arrancar
+(solo desarrollo: los tokens no sobreviven a un reinicio). Quien verifica (la analítica, luego la IA)
+no puede fabricar tokens.
+
+**Solo lectura, en tres capas.**
+1. La migración V24 crea el rol `grifo_analitica` (NOLOGIN), con `SELECT` solo sobre el esquema
+   `analitica`. El usuario con contraseña que lo hereda lo crea el despliegue
+   (`CREATE ROLE … LOGIN PASSWORD … IN ROLE grifo_analitica`).
+2. La conexión de Django abre cada transacción en solo lectura y corta consultas de más de 15 s.
+3. DRF solo expone GET; Django no tiene modelos ni migraciones propias.
+
+**Sin datos sensibles.** El esquema `analitica` son 16 vistas con solo las columnas que leen los
+reportes (`estacion`, `usuario` con id, username, rol y activo, `operador` con su nombre, `terminal`,
+`turno`, `turno_caja`, `venta`, `venta_detalle`, `pago_venta`, `producto`, `despacho`, `manguera`,
+`surtidor`, `isla`, `serie_comprobante`, `comprobante`). Quedan fuera hashes de contraseña y PIN,
+credenciales y secretos de terminales, intentos de login, XML/CDR, documentos de clientes y DNI.
+
+**Reportes.** `GET /analitica/v1/reportes/{diario|semanal|mensual}` con los mismos parámetros y la
+misma respuesta que `/api/v1/reportes/*` de Spring, sin la sección `inventario` (stock teórico y
+merma son cálculos del negocio). Roles: ADMIN, DUENO y REPORTES; el token debe ser de un usuario
+activo y sin ingreso pendiente. Un periodo mal escrito responde 422. Los reportes de Spring siguen
+hasta que la IA y React lean de la analítica.
 
 ## 5. Permisos
 

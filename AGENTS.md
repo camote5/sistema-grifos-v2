@@ -6,13 +6,13 @@ Instrucciones para asistentes de IA. El estándar completo, con el porqué de ca
 
 ## Proyecto
 
-Monorepo de un sistema para administrar un grifo (estación de servicio). Tres aplicaciones sobre
-**una sola API** y **un solo modelo de datos**:
+Monorepo de un sistema para administrar un grifo (estación de servicio). Un **solo modelo de datos**
+y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v2/backend.md 4.16):
 
 | Carpeta | Qué es | Dueño |
 |---|---|---|
 | `api/` | API REST, lógica del negocio — Spring Boot 4.1, Java 21 | Manuel Vega |
-| `web/` | Panel de administrador y cajero — Django 6.1, Python 3.14 | Fabian Quispe |
+| `analitica/` | API de analítica, solo lectura — Django 6.1 + DRF, Python 3.14 | Fabian Quispe |
 | `movil/` | App del playero — Kotlin 2.2, Jetpack Compose | Mia Castillo |
 | `datos/` | Modelo y migraciones — PostgreSQL 17, Flyway | Anders Diaz |
 | `qa/` | Pruebas de integración | Lee Chau |
@@ -23,7 +23,9 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 
 1. **No modifiques tablas desde el código.** El modelo vive en `datos/migraciones/`. Un cambio de
    modelo es una migración nueva `V<n>__descripcion.sql`; nunca edites una migración existente.
-2. **La lógica del negocio va solo en `api/`.** El panel y la app llaman a la API.
+2. **La lógica del negocio va solo en `api/`**, que es lo único que escribe en la base. `analitica/`
+   solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). El panel web se rehará en
+   React; el Django anterior está en la etiqueta `v2-panel-django`.
 3. **Trabaja solo en la carpeta de la tarea.** Si necesitas cambiar otra carpeta, detente y avisa.
 4. **Nada de credenciales en el código.** Variables de entorno, con archivo `.example`.
 5. **Dinero y volúmenes con decimales exactos** (`BigDecimal`, `Decimal`, `numeric`), nunca `float`.
@@ -42,7 +44,7 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 
 ## Git
 
-- Rama desde `develop` actualizado: `<area>/GRIFO-<n>-<descripcion>` con área `api`, `web`,
+- Rama desde `develop` actualizado: `<area>/GRIFO-<n>-<descripcion>` con área `api`, `analitica`,
   `movil`, `datos`, `qa` o `docs`.
 - Commit: `GRIFO-<n>: <qué hace>` en minúsculas, máximo 72 caracteres, sin punto final.
 - PR hacia `develop`, siguiendo `.github/pull_request_template.md`.
@@ -53,9 +55,9 @@ Monorepo de un sistema para administrar un grifo (estación de servicio). Tres a
 Prueba en local el área que tocaste. Si las pruebas fallan, no hay commit.
 
 ```bash
-cd datos && docker compose up -d                # base de datos, necesaria para api/ y web/
+cd datos && docker compose up -d                # base de datos, necesaria para api/ y analitica/
 cd api   && ./mvnw verify
-cd web   && python manage.py check && python manage.py test
+cd analitica && python manage.py test --settings=analitica.settings_pruebas
 cd movil && ./gradlew assembleDebug testDebugUnitTest
 ```
 
