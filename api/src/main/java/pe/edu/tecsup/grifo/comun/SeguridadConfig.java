@@ -1,11 +1,9 @@
 package pe.edu.tecsup.grifo.comun;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import java.nio.charset.StandardCharsets;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.util.List;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,7 +18,7 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -30,6 +28,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
 
 /**
  * Seguridad de la API: inicio de sesión (GRIFO-18) y permisos por rol (GRIFO-19).
@@ -44,15 +43,10 @@ public class SeguridadConfig {
     /** Nombre del claim del token que lleva el rol del usuario. */
     public static final String CLAIM_ROL = "rol";
 
-    private final SecretKey clave;
+    private final LlaveDeFirma llave;
 
-    public SeguridadConfig(@Value("${grifo.jwt.secreto}") String secreto) {
-        byte[] bytes = secreto.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length < 32) {
-            throw new IllegalStateException(
-                    "grifo.jwt.secreto debe tener al menos 32 bytes para firmar con HS256");
-        }
-        this.clave = new SecretKeySpec(bytes, "HmacSHA256");
+    public SeguridadConfig(LlaveDeFirma llave) {
+        this.llave = llave;
     }
 
     @Bean
@@ -67,6 +61,8 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        // La llave pública de firma: verifica tokens, no los crea (4.16).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/jwks").permitAll()
                         // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
                         .permitAll()
@@ -206,7 +202,7 @@ public class SeguridadConfig {
 
     @Bean
     JwtEncoder jwtEncoder() {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(clave));
+        return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(llave.llave())));
     }
 
     /**
@@ -214,8 +210,9 @@ public class SeguridadConfig {
      * desactivar una cuenta, su sesión se corta en la siguiente petición y no 8 horas después.
      */
     @Bean
-    JwtDecoder jwtDecoder(JdbcTemplate jdbc) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
+    JwtDecoder jwtDecoder(JdbcTemplate jdbc) throws JOSEException {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(llave.llave().toRSAPublicKey())
+                .signatureAlgorithm(SignatureAlgorithm.RS256).build();
         OAuth2TokenValidator<Jwt> usuarioActivo = jwt -> {
             Object uid = jwt.getClaim(Sesion.CLAIM_USUARIO);
             List<Boolean> activo = uid instanceof Number n
