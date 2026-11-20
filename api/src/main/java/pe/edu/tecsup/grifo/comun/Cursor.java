@@ -9,6 +9,8 @@ import java.util.Base64;
  */
 public record Cursor(String clave, long id) {
 
+    public static final String INVALIDO = "El cursor no es válido";
+
     public String codificar() {
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString((clave + "|" + id).getBytes(StandardCharsets.UTF_8));
@@ -23,7 +25,7 @@ public record Cursor(String clave, long id) {
             }
             return new Cursor(plano.substring(0, corte), Long.parseLong(plano.substring(corte + 1)));
         } catch (IllegalArgumentException e) {
-            throw new ReglaDeNegocioException("El cursor no es válido");
+            throw new ReglaDeNegocioException(INVALIDO);
         }
     }
 }

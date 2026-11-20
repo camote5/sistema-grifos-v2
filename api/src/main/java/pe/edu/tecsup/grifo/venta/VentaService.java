@@ -266,7 +266,11 @@ public class VentaService {
             try {
                 antesDeFecha = OffsetDateTime.parse(antesDe.clave());
             } catch (DateTimeParseException e) {
-                throw new ReglaDeNegocioException("El cursor no es válido");
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+            // Un cursor verdadero cae dentro del día pedido; uno alterado no debe llegar a la base.
+            if (antesDeFecha.isBefore(desde) || antesDeFecha.isAfter(hasta)) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
             }
             antesDeId = antesDe.id();
         }

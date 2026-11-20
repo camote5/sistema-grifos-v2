@@ -122,4 +122,33 @@ class VentaPorPartesTest {
         assertThat(idsDe(pedir())).hasSize(7);
         assertThat(estadisticas.getPrepareStatementCount()).as("sentencias").isLessThanOrEqualTo(5);
     }
+
+    @Test
+    void unCursorConFechaRotaOFueraDelDiaEsUnaReglaDeNegocio() throws Exception {
+        for (String clave : new String[] {"no-es-fecha", "+999999999-12-31T00:00:00Z", "2020-01-01T00:00:00+18:00",
+                "2000-01-01T00:00:00-05:00"}) {
+            String cursor = new pe.edu.tecsup.grifo.comun.Cursor(clave, 1).codificar();
+            assertThat(pedir("limite", "3", "antesDe", cursor).getResponse().getStatus()).as(clave).isEqualTo(422);
+        }
+    }
+
+    @Test
+    void conVentasDeLaMismaHoraElCursorDesempataPorIdSinPerderNiRepetir() throws Exception {
+        // Las 7 ventas quedan con la misma fecha y hora: solo el id las ordena.
+        jdbc.update("UPDATE venta SET fecha_hora = (SELECT min(fecha_hora) FROM venta) WHERE id IN ("
+                + ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")) + ")");
+        em.flush();
+        em.clear();
+        List<Integer> vistas = new ArrayList<>();
+        String cursor = null;
+        do {
+            MvcResult r = cursor == null ? pedir("limite", "2") : pedir("limite", "2", "antesDe", cursor);
+            assertThat(r.getResponse().getStatus()).isEqualTo(200);
+            vistas.addAll(idsDe(r));
+            cursor = r.getResponse().getHeader("X-Siguiente");
+        } while (cursor != null);
+        List<Integer> esperadas = new ArrayList<>(ids.stream().map(Long::intValue).toList());
+        java.util.Collections.reverse(esperadas);
+        assertThat(vistas).containsExactlyElementsOf(esperadas);
+    }
 }

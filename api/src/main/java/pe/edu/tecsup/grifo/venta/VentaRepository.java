@@ -36,8 +36,8 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
      * ítem, en una sola consulta. Se usa solo por su efecto: deja llenas las colecciones de esas ventas.
      */
     @Query("""
-            SELECT DISTINCT v FROM Venta v JOIN FETCH v.detalles d JOIN FETCH d.despacho de
-            JOIN FETCH de.manguera m JOIN FETCH m.surtidor s JOIN FETCH s.isla JOIN FETCH d.producto
+            SELECT DISTINCT v FROM Venta v JOIN FETCH v.detalles d LEFT JOIN FETCH d.despacho de
+            LEFT JOIN FETCH de.manguera m LEFT JOIN FETCH m.surtidor s LEFT JOIN FETCH s.isla JOIN FETCH d.producto
             WHERE v.id IN :ventaIds""")
     List<Venta> conDetalle(Collection<Long> ventaIds);
 }
