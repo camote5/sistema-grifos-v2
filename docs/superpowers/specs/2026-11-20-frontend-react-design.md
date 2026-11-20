@@ -113,7 +113,7 @@ Sin CORS: no hay peticiones previas (preflight) y las cookies funcionan con `Sam
   (8 horas, sin cookie): la app móvil y la IA no cambian.
 - **Cookie `grifo_renovacion`:** valor aleatorio de 32 bytes; `HttpOnly; Secure; SameSite=Strict;
   Path=/api/v1/auth`. En la base se guarda solo su SHA-256.
-- **Tabla nueva (V25) `sesion_renovacion`:** `id`, `usuario_id`, `sesion_terminal_id` (nulo en el
+- **Tabla nueva (V26) `sesion_renovacion`:** `id`, `usuario_id`, `sesion_terminal_id` (nulo en el
   panel), `familia` (uuid de la cadena), `token_hash` único, `creado_en`, `vence_en`, `usado_en`,
   `revocado_en`. Vence a las 12 horas del ingreso y no se alarga (configurable).
 - **`POST /api/v1/auth/renovar-sesion`:** exige la cookie y la cabecera `X-Grifo-Cliente`. Marca la
@@ -206,7 +206,7 @@ las pantallas de `v2-panel-django` con el mismo estilo.
 
 | Trabajo | Qué | Depende de |
 |---|---|---|
-| **1. API para React** | Secciones 4 a 9 en `api/` y la migración V25 | — |
+| **1. API para React** | Secciones 4 a 9 en `api/` y las migraciones V25 (índice) y V26 (sesión) | — |
 | **2. Compartido + terminal** | `front/compartido`, `front/terminal`, nginx y CI del front | 1 |
 | **3. Panel** | `front/panel` por secciones, empezando por Resumen y Comprobantes | 1 y 2 |
 

@@ -8,7 +8,7 @@
 duplicar ante envíos simultáneos, monitoreo que no recorre toda la historia, OpenAPI, sesión del
 navegador con renovación en cookie y avisos en vivo de la operación.
 
-**Arquitectura:** todo en `api/` más la migración V25. Los contratos que usan la app móvil y la IA no
+**Arquitectura:** todo en `api/` más las migraciones V25 (índice) y V26 (sesión). Los contratos que usan la app móvil y la IA no
 cambian: lo nuevo se activa con parámetros (`limite`) o con la cabecera `X-Grifo-Cliente: navegador`.
 
 **Stack:** Spring Boot 4.1.1, Java 21, Spring Security (Nimbus RS256), JPA/Hibernate, JdbcTemplate,
@@ -21,7 +21,7 @@ SseEmitter, springdoc-openapi, PostgreSQL 17, Flyway.
 - Rama `api/v2-api-para-react` desde `develop`; commits `V2: …` en minúsculas sin tildes; PR hacia `develop`.
 - Pruebas contra `grifo_v2_pruebas` (puerto 5433): `cd api && ./mvnw -Dtest=<Clase> test`; al cerrar
   cada tarea, `./mvnw verify` completo en verde.
-- Migración nueva **V25**; ninguna migración aplicada se toca.
+- Migraciones nuevas **V25** (índice de `venta_detalle`, Tarea 1) y **V26** (`sesion_renovacion`, Tarea 6); ninguna migración aplicada se toca.
 - Sin `limite` ni cabecera `X-Grifo-Cliente`, cada endpoint responde exactamente como hoy (app móvil e IA).
 - Cookies: `HttpOnly; SameSite=Strict`, `Secure` según `grifo.cookies.seguras` (`GRIFO_COOKIES_SEGURAS`,
   por defecto `true`).
@@ -40,7 +40,7 @@ SseEmitter, springdoc-openapi, PostgreSQL 17, Flyway.
 
 ### Task 1 (Tarea 1): Cursor y `GET /ventas` por partes, sin N+1
 
-**Files:** Create `api/.../comun/Cursor.java`; Modify `api/.../venta/VentaController.java`,
+**Files:** Create `api/.../comun/Cursor.java`, `datos/migraciones/V25__indice_detalle_de_venta.sql`; Modify `api/.../venta/VentaController.java`,
 `venta/VentaService.java` (`listar`, `respuesta`), `venta/VentaRepository.java`,
 `facturacion/ComprobanteRepository.java`, `src/main/resources/application.properties`;
 Test `api/src/test/java/.../comun/CursorTest.java`, `venta/VentaPorPartesTest.java`.
@@ -59,6 +59,8 @@ cabecera `X-Siguiente`. `GET /api/v1/ventas?limite=1..200&antesDe=<cursor>`.
   listar 7 ventas ejecuta como máximo 5 sentencias (hoy son unas 22).
 - [ ] `VentaRepository.buscar` recibe un `Limit` y el cursor (`fechaHora < :f OR (fechaHora = :f AND id < :id)`);
   la clave del cursor es `fechaHora` en ISO-8601.
+- [ ] V25: `CREATE INDEX ix_venta_detalle_venta ON venta_detalle (venta_id);` (hoy no existe; lo usan la
+  carga por lotes de esta tarea y el monitoreo de la Tarea 4).
 - [ ] `respuesta` deja de consultar por venta: `listar` llama una vez a `comprobantes.deVentas(ids)` y
   arma un `Map<Long, List<Comprobante>>`; `spring.jpa.properties.hibernate.default_batch_fetch_size=50`
   para detalle y pagos.
@@ -101,11 +103,11 @@ Test `facturacion/ComprobantesPorPartesTest.java`, `cliente/ClientesPorPartesTes
 **Files:** Modify `api/.../monitoreo/MonitoreoService.java` (`hoy`), `src/main/resources/application.properties`,
 `api/.env.example`; Test `monitoreo/MonitoreoDelDiaTest.java`.
 
-- [ ] Prueba que falla: con ventas de ayer y de hoy (con detalle), `hoy()` da los mismos totales que
-  antes (ventas, total, galones) y la consulta ya no agrupa `venta_detalle` completo: el texto SQL
-  filtra `venta_detalle` por las ventas del día (se verifica con `EXPLAIN` que el nodo de
-  `venta_detalle` está bajo el filtro de fecha, o con un conteo de filas leídas en `EXPLAIN ANALYZE`
-  menor al total de la tabla).
+- [ ] Prueba que falla: con 300 filas de `venta_detalle` de días anteriores y 3 ventas de hoy,
+  `hoy()` da los totales correctos (ventas, total, galones) y `EXPLAIN (ANALYZE, FORMAT JSON)` de
+  `MonitoreoService.SQL_HOY` lee de `venta_detalle` como máximo 10 filas (suma de `Actual Rows` ×
+  `Actual Loops` de los nodos con `Relation Name` = `venta_detalle`). Hoy lee las 303.
+- [ ] La consulta pasa a una constante `static final String SQL_HOY` (visible para la prueba del paquete).
 - [ ] Reescribir la subconsulta: `LEFT JOIN LATERAL (SELECT sum(cantidad) … WHERE vd.venta_id = v.id)`
   o agrupar dentro de un `WITH` limitado a las ventas del día.
 - [ ] `spring.threads.virtual.enabled=true`; `spring.datasource.hikari.maximum-pool-size=${GRIFO_DB_POOL:20}`
@@ -127,9 +129,9 @@ Test `facturacion/ComprobantesPorPartesTest.java`, `cliente/ClientesPorPartesTes
   `grifo.openapi.publico` (`GRIFO_OPENAPI_PUBLICO`, por defecto `false`).
 - [ ] `./mvnw verify` en verde. Commit `V2: documento openapi para generar los tipos del front`.
 
-### Task 6 (Tarea 6): V25 y sesión del navegador con renovación rotada
+### Task 6 (Tarea 6): V26 y sesión del navegador con renovación rotada
 
-**Files:** Create `datos/migraciones/V25__sesion_de_navegador.sql`, `api/.../auth/SesionDeNavegador.java`
+**Files:** Create `datos/migraciones/V26__sesion_de_navegador.sql`, `api/.../auth/SesionDeNavegador.java`
 (entidad), `auth/SesionDeNavegadorRepository.java`, `auth/SesionesDeNavegador.java` (servicio),
 `auth/CookiesDeSesion.java`; Modify `auth/AuthController.java`, `auth/AuthService.java`,
 `auth/TokenService.java`, `comun/SeguridadConfig.java`, `application.properties`, `api/.env.example`,
@@ -158,14 +160,14 @@ Test `facturacion/ComprobantesPorPartesTest.java`, `cliente/ClientesPorPartesTes
   - usar **otra vez** la cookie anterior → 401 y la familia queda revocada: la cookie nueva tampoco sirve;
   - `login-pin` con cabecera: la fila guarda `sesion_terminal_id`; un ingreso **pendiente** no
     recibe cookie, y `POST /auth/renovar` con cabecera, ya aprobado, sí la entrega.
-- [ ] Migración V25; actualizar `GrifoApiApplicationTests` a 50 tablas con el comentario `sesion_renovacion (V25)`.
+- [ ] Migración V26; actualizar `GrifoApiApplicationTests` a 50 tablas con el comentario `sesion_renovacion (V26)`.
 - [ ] `SesionesDeNavegador.rotar` bloquea la fila (`PESSIMISTIC_WRITE`), y si `usado_en` o
   `revocado_en` no son nulos revoca la familia (en una transacción aparte, `REQUIRES_NEW`, para que
   quede aunque la respuesta sea 401) y lanza `CredencialesInvalidasException`.
 - [ ] `CookiesDeSesion`: arma y borra cookies con `ResponseCookie` (nombre, ruta, `maxAge`, flags de
   las restricciones globales).
 - [ ] Documentar en `backend.md` (4.1, sesión del navegador). `./mvnw verify` en verde. Commit
-  `V2: sesion del navegador con renovacion rotada en cookie (v25)`.
+  `V2: sesion del navegador con renovacion rotada en cookie (v26)`.
 
 ### Task 7 (Tarea 7): cerrar la sesión revoca las renovaciones
 
