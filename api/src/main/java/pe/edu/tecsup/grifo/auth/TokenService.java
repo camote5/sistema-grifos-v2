@@ -39,8 +39,13 @@ public class TokenService {
         return emitir(usuario, sesion, duracion);
     }
 
-    /** Con otra duración: el acceso corto del navegador (docs/v2/backend.md 4.2). */
+    /** Con otra duración (docs/v2/backend.md 4.2). */
     public String emitir(Usuario usuario, SesionTerminal sesion, Duration vigencia) {
+        return emitir(usuario, sesion, vigencia, false);
+    }
+
+    /** navegador marca el token con nav: solo se renueva con la cookie de renovación (V26). */
+    public String emitir(Usuario usuario, SesionTerminal sesion, Duration vigencia, boolean navegador) {
         Instant ahora = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(EMISOR)
@@ -56,6 +61,9 @@ public class TokenService {
             if (sesion.estaPendiente()) {
                 claims.claim(Sesion.CLAIM_PENDIENTE, true);
             }
+        }
+        if (navegador) {
+            claims.claim(Sesion.CLAIM_NAVEGADOR, true);
         }
         JwsHeader cabecera = JwsHeader.with(SignatureAlgorithm.RS256).keyId(kid).build();
         return encoder.encode(JwtEncoderParameters.from(cabecera, claims.build())).getTokenValue();

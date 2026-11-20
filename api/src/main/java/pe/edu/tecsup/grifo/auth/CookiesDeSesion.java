@@ -17,17 +17,14 @@ public class CookiesDeSesion {
     public static final String RUTA_AUTH = "/api/v1/auth";
 
     private final boolean seguras;
-    private final Duration duracionRenovacion;
 
-    public CookiesDeSesion(@Value("${grifo.cookies.seguras}") boolean seguras,
-            @Value("${grifo.sesion.renovacion}") Duration duracionRenovacion) {
+    public CookiesDeSesion(@Value("${grifo.cookies.seguras}") boolean seguras) {
         this.seguras = seguras;
-        this.duracionRenovacion = duracionRenovacion;
     }
 
-    /** La cookie de renovación con su valor; el servidor rechaza igual la que pasó su vencimiento. */
-    public ResponseCookie renovacion(String valor) {
-        return armar(RENOVACION, valor, RUTA_AUTH, duracionRenovacion);
+    /** La cookie de renovación con su valor; maxAge es lo que le queda a su familia. */
+    public ResponseCookie renovacion(String valor, Duration maxAge) {
+        return armar(RENOVACION, valor, RUTA_AUTH, maxAge);
     }
 
     /** Borra la cookie de renovación (al salir). */

@@ -15,6 +15,8 @@ public record Sesion(Integer usuarioId, String username, String rol, Integer ter
     public static final String CLAIM_ESTACION = "est";
     /** true mientras el ingreso a la terminal espera la aprobación del administrador (4.2). */
     public static final String CLAIM_PENDIENTE = "pen";
+    /** true en los tokens emitidos al navegador (V26): se renuevan solo con la cookie, no con /auth/renovar. */
+    public static final String CLAIM_NAVEGADOR = "nav";
 
     public static Sesion de(Jwt token) {
         Number terminal = token.getClaim(CLAIM_TERMINAL);

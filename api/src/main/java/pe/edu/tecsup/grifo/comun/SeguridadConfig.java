@@ -30,6 +30,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
 
@@ -162,6 +164,7 @@ public class SeguridadConfig {
                         // Todo lo demás: las personas del grifo. La cuenta de servicio no entra.
                         .anyRequest().hasAnyRole(PERSONAS))
                 .oauth2ResourceServer(rs -> rs
+                        .bearerTokenResolver(resolverDeToken())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles()))
                         .authenticationEntryPoint(respuestas)
                         .accessDeniedHandler(respuestas))
@@ -196,6 +199,16 @@ public class SeguridadConfig {
         "/api/v1/clientes/*/pagos/**", "/api/v1/clientes/*/documentos/**", "/api/v1/clientes/*/devoluciones/**",
         "/api/v1/clientes/*/linea", "/api/v1/clientes/*/comprobantes/**"};
     static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
+
+    /**
+     * El token de Authorization, salvo en POST /api/v1/auth/renovar-sesion: ahí manda la cookie, y un
+     * token vencido que el navegador todavía envíe no debe impedir renovar (V26).
+     */
+    private static BearerTokenResolver resolverDeToken() {
+        DefaultBearerTokenResolver porDefecto = new DefaultBearerTokenResolver();
+        return peticion -> HttpMethod.POST.matches(peticion.getMethod())
+                && "/api/v1/auth/renovar-sesion".equals(peticion.getRequestURI()) ? null : porDefecto.resolve(peticion);
+    }
 
     /**
      * Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. Un token

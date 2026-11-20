@@ -10,6 +10,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Secretos;
 import pe.edu.tecsup.grifo.terminal.SesionTerminal;
@@ -25,8 +26,15 @@ public class SesionesDeNavegador {
 
     private static final String VENCIDA = "Tu sesión venció; vuelve a iniciar sesión";
 
-    /** Lo que deja una renovación: quién, en qué sesión de terminal (o null) y el valor de la cookie nueva. */
-    public record Renovada(Usuario usuario, SesionTerminal sesion, String nuevoValor) {
+    /** El valor de una cookie recién emitida y cuándo vence su familia (para su Max-Age). */
+    public record CookieNueva(String valor, OffsetDateTime venceEn) {
+    }
+
+    /**
+     * Lo que deja una renovación: quién, en qué sesión de terminal (o null), el valor de la cookie nueva y
+     * cuándo vence su familia.
+     */
+    public record Renovada(Usuario usuario, SesionTerminal sesion, String nuevoValor, OffsetDateTime venceEn) {
     }
 
     /** Resultado de intentar la rotación: la renovación, o la familia que hay que revocar, o ninguna. */
@@ -35,21 +43,38 @@ public class SesionesDeNavegador {
 
     private final SesionDeNavegadorRepository renovaciones;
     private final Duration duracion;
+    /** Duración del token de la sesión de terminal, para leer su vencimiento. */
+    private final Duration duracionToken;
     private final TransactionTemplate aparte;
 
     public SesionesDeNavegador(SesionDeNavegadorRepository renovaciones,
-            @Value("${grifo.sesion.renovacion}") Duration duracion, PlatformTransactionManager transacciones) {
+            @Value("${grifo.sesion.renovacion}") Duration duracion,
+            @Value("${grifo.jwt.duracion}") Duration duracionToken, PlatformTransactionManager transacciones) {
         this.renovaciones = renovaciones;
         this.duracion = duracion;
+        this.duracionToken = duracionToken;
         this.aparte = new TransactionTemplate(transacciones);
         this.aparte.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Abre una familia nueva al ingresar y devuelve el valor de la cookie. Vence a la duración configurada. */
+    /**
+     * Abre una familia nueva al ingresar. Vence a la duración configurada, y en una terminal nunca después
+     * que su sesión. Una sesión de terminal tiene una sola familia vigente: otra apertura responde 409.
+     */
     @Transactional
-    public String abrir(Usuario usuario, SesionTerminal sesion) {
+    public CookieNueva abrir(Usuario usuario, SesionTerminal sesion) {
         OffsetDateTime ahora = Fechas.ahora();
-        return guardar(usuario, sesion, UUID.randomUUID(), ahora, ahora.plus(duracion));
+        OffsetDateTime venceEn = ahora.plus(duracion);
+        if (sesion != null) {
+            renovaciones.bloquearSesionTerminal(sesion.getId());
+            if (renovaciones.hayVigenteDeSesionTerminal(usuario.getId(), sesion.getId(), ahora)) {
+                throw new DatoDuplicadoException(
+                        "Esta sesión ya tiene su renovación en el navegador; renueva con POST /auth/renovar-sesion");
+            }
+            OffsetDateTime venceSesion = sesion.vencimiento(duracionToken);
+            venceEn = venceSesion.isBefore(venceEn) ? venceSesion : venceEn;
+        }
+        return new CookieNueva(guardar(usuario, sesion, UUID.randomUUID(), ahora, venceEn), venceEn);
     }
 
     /**
@@ -110,6 +135,11 @@ public class SesionesDeNavegador {
         if (!usuario.estaActivo() || (sesion != null && !sesion.estaAbierta())) {
             return new Intento(null, familia);
         }
+        // Sesión de terminal vencida o terminal desactivada: no se renueva, pero no es señal de robo.
+        if (sesion != null && (!sesion.vencimiento(duracionToken).isAfter(ahora)
+                || !sesion.getTerminal().estaActiva())) {
+            return new Intento(null, null);
+        }
         actual.usar(ahora);
         String nuevoValor = guardar(usuario, sesion, familia, ahora, actual.getVenceEn());
         // El token y la respuesta se arman fuera de esta transacción: queda cargado lo que leen.
@@ -119,7 +149,7 @@ public class SesionesDeNavegador {
             Hibernate.initialize(sesion.getTerminal().getEstacion());
             Hibernate.initialize(sesion.getTerminal().getIsla());
         }
-        return new Intento(new Renovada(usuario, sesion, nuevoValor), null);
+        return new Intento(new Renovada(usuario, sesion, nuevoValor, actual.getVenceEn()), null);
     }
 
     private String guardar(Usuario usuario, SesionTerminal sesion, UUID familia, OffsetDateTime ahora,

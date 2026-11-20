@@ -178,17 +178,23 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
    SameSite=Strict; Path=/api/v1/auth`; `Secure` se quita solo en desarrollo con
    `GRIFO_COOKIES_SEGURAS=false`). Sin la cabecera todo sigue igual: 8 horas y sin cookie (app móvil e IA).
    - *La cookie*: 32 bytes aleatorios; en `sesion_renovacion` se guarda solo su SHA-256. Vence a las
-     12 horas del ingreso (`GRIFO_RENOVACION_DURACION`) y renovar no la alarga.
+     12 horas del ingreso (`GRIFO_RENOVACION_DURACION`), en una terminal nunca después que su sesión
+     (`sesion_terminal.vence_en`), y renovar no la alarga: su `Max-Age` es lo que le queda.
+   - *Tokens del navegador*: llevan `nav: true` y solo se renuevan con la cookie. `POST /auth/renovar`
+     con un token `nav` de trabajo, o con la cabecera y un token que no es pendiente, responde 403.
    - *`POST /auth/renovar-sesion`* (sin token): exige la cabecera (403 sin ella: otro sitio no puede
      ponerla) y una cookie vigente (401). Marca la cookie como usada y responde un acceso nuevo y otra
-     cookie de la misma familia (la cadena de un ingreso). No se envía `Authorization` a esta ruta.
+     cookie de la misma familia (la cadena de un ingreso). Aquí se ignora `Authorization`: un token
+     vencido que el navegador todavía envíe no impide renovar.
    - *Cookie copiada*: si llega una ya usada o revocada, se revoca **toda la familia**, también la
      última emitida, y responde 401. La revocación va en su propia transacción y queda aunque la
-     respuesta sea un error. También responde 401 si la cuenta está desactivada o la sesión de
-     terminal de la cookie ya se cerró.
+     respuesta sea un error. También responde 401 y revoca si la cuenta está desactivada o la sesión
+     de terminal ya se cerró; si esa sesión ya venció o la terminal está desactivada, responde 401 sin
+     revocar.
    - *Terminal*: la fila guarda su `sesion_terminal_id` y el acceso renovado lleva la misma sesión. Un
-     ingreso pendiente (5) no recibe cookie: la recibe al cambiar el token en `/auth/renovar`, ya
-     aprobado, si llega con la cabecera.
+     ingreso pendiente (5) no recibe cookie y su token dura como hoy (8 horas, con `nav`): la cookie
+     llega al cambiarlo en `/auth/renovar`, ya aprobado y con la cabecera (sin ella, 403). Una sesión
+     de terminal tiene una sola familia vigente: repetir el cambio responde 409.
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:

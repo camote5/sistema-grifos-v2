@@ -1,6 +1,7 @@
 package pe.edu.tecsup.grifo.auth;
 
 import jakarta.validation.Valid;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,7 @@ import pe.edu.tecsup.grifo.auth.dto.RegistroRequest;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
 import pe.edu.tecsup.grifo.usuario.UsuarioService;
@@ -76,12 +78,14 @@ public class AuthController {
     /**
      * Cambia el token de un ingreso pendiente por uno de trabajo, una vez aprobado (4.2). Si fue
      * rechazado responde 403 con el motivo; si aún espera, 422. Con la cabecera del navegador, entrega
-     * además la cookie de renovación.
+     * además la cookie de renovación (una vez); un token del navegador ya de trabajo responde 403.
      */
     @PostMapping("/renovar")
     public ResponseEntity<TokenResponse> renovar(@AuthenticationPrincipal Jwt token,
             @RequestHeader(name = CLIENTE, required = false) String cliente) {
-        return responder(servicio.renovar(Sesion.de(token), esNavegador(cliente)));
+        return responder(servicio.renovar(Sesion.de(token), esNavegador(cliente),
+                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_NAVEGADOR)),
+                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE))));
     }
 
     /**
@@ -136,7 +140,10 @@ public class AuthController {
     private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso) {
         ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
         if (ingreso.renovacion() != null) {
-            respuesta.header(HttpHeaders.SET_COOKIE, cookies.renovacion(ingreso.renovacion()).toString());
+            // Max-Age: lo que le queda a la familia, que no se alarga al renovar.
+            Duration resta = Duration.between(Fechas.ahora(), ingreso.renovacion().venceEn());
+            respuesta.header(HttpHeaders.SET_COOKIE, cookies.renovacion(ingreso.renovacion().valor(),
+                    resta.isNegative() ? Duration.ZERO : resta).toString());
         }
         return respuesta.body(ingreso.respuesta());
     }

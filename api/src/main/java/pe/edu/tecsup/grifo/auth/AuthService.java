@@ -47,10 +47,10 @@ public class AuthService {
     private final Duration accesoNavegador;
 
     /**
-     * Lo que responde un ingreso: el cuerpo y, solo para el navegador, el valor de la cookie de
-     * renovación (null si no lleva cookie).
+     * Lo que responde un ingreso: el cuerpo y, solo para el navegador, la cookie de renovación (null si
+     * no lleva cookie).
      */
-    public record Ingreso(TokenResponse respuesta, String renovacion) {
+    public record Ingreso(TokenResponse respuesta, SesionesDeNavegador.CookieNueva renovacion) {
     }
 
     // Hash de relleno: si el usuario no existe se compara igual contra algo, para que la
@@ -157,10 +157,23 @@ public class AuthService {
 
     /**
      * Cuando el administrador aprueba el ingreso, la terminal cambia el token pendiente por uno de
-     * trabajo sin que el operador vuelva a escribir su PIN (4.2). El navegador recibe aquí su cookie.
+     * trabajo sin que el operador vuelva a escribir su PIN (4.2). El navegador recibe aquí su cookie, una
+     * sola vez y solo al cambiar un token pendiente: un token del navegador (nav) no se cambia por otro
+     * aquí, ni por uno de 8 horas; se renueva con POST /auth/renovar-sesion (V26).
+     *
+     * @param navegador       la petición trae X-Grifo-Cliente: navegador
+     * @param tokenNavegador  el token tiene el claim nav
+     * @param tokenPendiente  el token tiene el claim pen
      */
     @Transactional
-    public Ingreso renovar(Sesion sesion, boolean navegador) {
+    public Ingreso renovar(Sesion sesion, boolean navegador, boolean tokenNavegador, boolean tokenPendiente) {
+        if ((navegador || tokenNavegador) && !tokenPendiente) {
+            throw new AccesoDenegadoException(
+                    "En el navegador la sesión se renueva con POST /auth/renovar-sesion");
+        }
+        if (tokenNavegador && !navegador) {
+            throw new AccesoDenegadoException("Este token es del navegador: envía la cabecera X-Grifo-Cliente");
+        }
         if (!sesion.enTerminal()) {
             throw new ReglaDeNegocioException("Solo se renueva el token de una sesión de terminal");
         }
@@ -190,25 +203,31 @@ public class AuthService {
         }
         SesionesDeNavegador.Renovada renovada = sesionesDeNavegador.rotar(cookie);
         SesionTerminal sesion = renovada.sesion();
-        return new Ingreso(TokenResponse.bearer(tokens.emitir(renovada.usuario(), sesion, accesoNavegador),
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(renovada.usuario(), sesion, accesoNavegador, true),
                 accesoNavegador.toSeconds(), UsuarioResponse.de(renovada.usuario()),
-                sesion == null ? null : TerminalDeSesion.de(sesion)), renovada.nuevoValor());
+                sesion == null ? null : TerminalDeSesion.de(sesion)),
+                new SesionesDeNavegador.CookieNueva(renovada.nuevoValor(), renovada.venceEn()));
     }
 
     /**
      * Sin navegador, el token de siempre (8 horas) y sin cookie: la app móvil y la IA no cambian. Con
-     * navegador, acceso corto y cookie de renovación, salvo un ingreso pendiente: su token solo sirve para
-     * esperar y la cookie llega al renovarlo ya aprobado (4.2).
+     * navegador el token lleva nav, y el acceso es corto con cookie de renovación, salvo un ingreso
+     * pendiente: su token solo sirve para esperar, dura como hoy y la cookie llega al cambiarlo ya
+     * aprobado (4.2).
      */
     private Ingreso responder(Usuario usuario, SesionTerminal sesion, boolean navegador) {
         TerminalDeSesion terminal = sesion == null ? null : TerminalDeSesion.de(sesion);
-        if (!navegador || (sesion != null && sesion.estaPendiente())) {
+        if (!navegador) {
             String token = sesion == null ? tokens.emitir(usuario) : tokens.emitir(usuario, sesion);
             return new Ingreso(TokenResponse.bearer(token, tokens.getDuracion().toSeconds(),
                     UsuarioResponse.de(usuario), terminal), null);
         }
-        String renovacion = sesionesDeNavegador.abrir(usuario, sesion);
-        return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, accesoNavegador),
+        if (sesion != null && sesion.estaPendiente()) {
+            return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, tokens.getDuracion(), true),
+                    tokens.getDuracion().toSeconds(), UsuarioResponse.de(usuario), terminal), null);
+        }
+        SesionesDeNavegador.CookieNueva renovacion = sesionesDeNavegador.abrir(usuario, sesion);
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, accesoNavegador, true),
                 accesoNavegador.toSeconds(), UsuarioResponse.de(usuario), terminal), renovacion);
     }
 
