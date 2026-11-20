@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.monitoreo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -16,13 +17,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * El monitoreo del día no recorre la historia (docs/v2/backend.md 4.8): la consulta de "hoy" lee solo el
@@ -48,11 +47,11 @@ class MonitoreoDelDiaTest {
         e = Escenario.preparar(jdbc, passwordEncoder);
         String operador = Escenario.entrar(mvc, "v.operador");
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":50}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":50}")).andExpect(status().is2xxSuccessful());
         for (int i = 0; i < 3; i++) {
             mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(VentaJson.boleta().galones(e.manguera, "2").pago("EFECTIVO", "33.00").json()));
+                    .content(VentaJson.boleta().galones(e.manguera, "2").pago("EFECTIVO", "33.00").json())).andExpect(status().is2xxSuccessful());
         }
         inicio = Fechas.ahora().minusHours(1);
         // 100 ventas de hace 5 días con 3 líneas cada una: 300 filas viejas de venta_detalle
@@ -81,7 +80,8 @@ class MonitoreoDelDiaTest {
         String plan = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + MonitoreoService.SQL_HOY,
                 String.class, inicio, e.estacion);
         long filas = filasLeidas(new ObjectMapper().readTree(plan).get(0).get("Plan"), "venta_detalle");
-        assertThat(filas).as("filas leídas de venta_detalle").isLessThanOrEqualTo(10);
+        // mínimo 1: prueba que el nodo de venta_detalle existe en el plan y se leyó (no pasa en vacío)
+        assertThat(filas).as("filas leídas de venta_detalle").isBetween(1L, 10L);
     }
 
     private static long filasLeidas(JsonNode nodo, String tabla) {
