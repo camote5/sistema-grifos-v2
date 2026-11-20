@@ -77,7 +77,8 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/eventos").permitAll()
                         // Documento OpenAPI para generar los tipos del front: solo el administrador,
                         // salvo que GRIFO_OPENAPI_PUBLICO=true (por defecto no).
-                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**")
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml",
+                                "/v3/api-docs/**")
                         .access((auth, ctx) -> openapiPublico ? new AuthorizationDecision(true)
                                 : AuthorityAuthorizationManager.hasRole(ADMIN).authorize(auth, ctx))
 

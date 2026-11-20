@@ -76,6 +76,15 @@ class OpenApiTest {
     }
 
     @Test
+    void laVersionYamlTieneLasMismasReglas() throws Exception {
+        mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/v3/api-docs.yaml").header("Authorization", "Bearer " + operador))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/v3/api-docs.yaml").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void noSeSirveSwaggerUi() throws Exception {
         // Una ruta desconocida da 401 sin token y 404 con él: Swagger UI se comporta igual.
         mvc.perform(get("/swagger-ui.html")).andExpect(status().isUnauthorized());
@@ -100,6 +109,11 @@ class OpenApiTest {
             mvcPublico.perform(get("/v3/api-docs"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.paths['/api/v1/ventas']").exists());
+        }
+
+        @Test
+        void laVersionYamlTambienSeLeeSinToken() throws Exception {
+            mvcPublico.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
         }
     }
 }
