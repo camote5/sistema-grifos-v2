@@ -6,6 +6,7 @@ import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.auth.SesionesDeNavegador;
 import pe.edu.tecsup.grifo.auth.UsuarioDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -37,15 +38,18 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final TerminalService terminales;
     private final SesionTerminalRepository sesiones;
+    private final SesionesDeNavegador renovaciones;
 
     public UsuarioService(UsuarioRepository usuarios, RolRepository roles, TrabajadorRepository trabajadores,
-            PasswordEncoder passwordEncoder, TerminalService terminales, SesionTerminalRepository sesiones) {
+            PasswordEncoder passwordEncoder, TerminalService terminales, SesionTerminalRepository sesiones,
+            SesionesDeNavegador renovaciones) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.trabajadores = trabajadores;
         this.passwordEncoder = passwordEncoder;
         this.terminales = terminales;
         this.sesiones = sesiones;
+        this.renovaciones = renovaciones;
     }
 
     /** Filtros opcionales: rol y texto en el usuario o el nombre del trabajador. */
@@ -103,6 +107,7 @@ public class UsuarioService {
         usuario.actualizar(email, rol, trabajadorId, cambios.activo());
         if (!cambios.activo()) {
             terminales.cerrarSesionesDe(id);
+            renovaciones.revocarDeUsuario(id);
         }
         return detalle(usuario);
     }
@@ -111,6 +116,7 @@ public class UsuarioService {
     @Transactional
     public void restablecerClave(Integer id, String password) {
         obtener(id).cambiarClave(passwordEncoder.encode(password));
+        renovaciones.revocarDeUsuario(id);
     }
 
     /** El administrador asigna el PIN con que el operador entra a una terminal activada. */
@@ -137,6 +143,7 @@ public class UsuarioService {
             throw new ReglaDeNegocioException("La contraseña nueva debe ser distinta de la actual");
         }
         usuario.cambiarClave(passwordEncoder.encode(nueva));
+        renovaciones.revocarDeUsuario(usuario.getId());
     }
 
     // ---------- reglas ----------

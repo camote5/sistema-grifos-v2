@@ -189,8 +189,23 @@ public class AuthService {
             throw new ReglaDeNegocioException("Tu ingreso aún espera la aprobación del administrador");
         }
         Usuario usuario = actual.getUsuario();
+        if (!usuario.estaActivo()) {
+            throw new CredencialesInvalidasException("Tu cuenta está desactivada; pide ayuda al administrador");
+        }
         terminales.renovarVencimiento(actual);  // la sesión vale lo mismo que el token nuevo (4.14)
         return responder(usuario, actual, navegador);
+    }
+
+    /**
+     * Sale del navegador: revoca la familia de la cookie (si llegó) y cierra la sesión de terminal del
+     * token (si la hay), en una sola transacción.
+     */
+    @Transactional
+    public void salir(Sesion sesion, String cookie) {
+        sesionesDeNavegador.revocarFamiliaDe(cookie);
+        if (sesion.enTerminal()) {
+            terminales.cerrarSesion(sesion.sesionId(), sesion.usuarioId());
+        }
     }
 
     /**

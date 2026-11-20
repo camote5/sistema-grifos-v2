@@ -59,7 +59,8 @@ public class SesionesDeNavegador {
 
     /**
      * Abre una familia nueva al ingresar. Vence a la duración configurada, y en una terminal nunca después
-     * que su sesión. Una sesión de terminal tiene una sola familia vigente: otra apertura responde 409.
+     * que su sesión. Una sesión de terminal tiene una sola familia en toda su vida: otra apertura responde 409,
+     * también si la anterior se revocó (por robo de la cookie): para volver hay que ingresar de nuevo.
      */
     @Transactional
     public CookieNueva abrir(Usuario usuario, SesionTerminal sesion) {
@@ -67,7 +68,7 @@ public class SesionesDeNavegador {
         OffsetDateTime venceEn = ahora.plus(duracion);
         if (sesion != null) {
             renovaciones.bloquearSesionTerminal(sesion.getId());
-            if (renovaciones.hayVigenteDeSesionTerminal(usuario.getId(), sesion.getId(), ahora)) {
+            if (renovaciones.existsBySesionTerminalId(sesion.getId())) {
                 throw new DatoDuplicadoException(
                         "Esta sesión ya tiene su renovación en el navegador; renueva con POST /auth/renovar-sesion");
             }

@@ -120,15 +120,15 @@ public class AuthController {
 
     /**
      * Cierra la sesión de terminal del token (v2): queda registrada la hora de salida y el token
-     * ya no sirve para vender. El cliente descarta el token.
+     * ya no sirve para vender. El cliente descarta el token. Si llega la cookie de renovación, revoca su
+     * familia; responde siempre con la cookie borrada (Max-Age=0), llegue o no.
      */
     @PostMapping("/salir")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void salir(@AuthenticationPrincipal Jwt token) {
-        Sesion sesion = Sesion.de(token);
-        if (sesion.enTerminal()) {
-            terminales.cerrarSesion(sesion.sesionId(), sesion.usuarioId());
-        }
+    public ResponseEntity<Void> salir(@AuthenticationPrincipal Jwt token,
+            @CookieValue(name = CookiesDeSesion.RENOVACION, required = false) String cookie) {
+        servicio.salir(Sesion.de(token), cookie);
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.borrarRenovacion().toString())
+                .build();
     }
 
     /** Cualquier usuario con sesión. Devuelve quién es según su token. */

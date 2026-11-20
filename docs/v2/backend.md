@@ -194,7 +194,13 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
    - *Terminal*: la fila guarda su `sesion_terminal_id` y el acceso renovado lleva la misma sesión. Un
      ingreso pendiente (5) no recibe cookie y su token dura como hoy (8 horas, con `nav`): la cookie
      llega al cambiarlo en `/auth/renovar`, ya aprobado y con la cabecera (sin ella, 403). Una sesión
-     de terminal tiene una sola familia vigente: repetir el cambio responde 409.
+     de terminal tiene una sola familia en toda su vida: repetir el cambio responde 409, también si la
+     familia se revocó (hay que ingresar de nuevo); `/auth/renovar` rechaza además a un usuario desactivado.
+   - *Qué revoca las cookies*, en la misma transacción del hecho: `POST /auth/salir` (la familia de su
+     cookie, y siempre la borra con `Max-Age=0`); cerrar la sesión de terminal (al salir, el administrador
+     o al desactivar al usuario o la terminal), rechazar el ingreso y desvincular o reactivar el equipo
+     (las de cada sesión cerrada); desactivar al usuario, cambiar su contraseña y que el administrador se
+     la restablezca (todas las suyas, también las del panel).
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:

@@ -18,15 +18,8 @@ public interface SesionDeNavegadorRepository extends JpaRepository<SesionDeNaveg
 
     Optional<SesionDeNavegador> findByTokenHash(String tokenHash);
 
-    /**
-     * La sesión de terminal ya tiene una familia vigente (sin revocar y sin vencer). Filtra también por su
-     * usuario para usar el índice de las vigentes por usuario.
-     */
-    @Query("""
-            SELECT count(s) > 0 FROM SesionDeNavegador s
-            WHERE s.usuario.id = :usuarioId AND s.sesionTerminal.id = :sesionId AND s.revocadoEn IS NULL
-              AND s.venceEn > :ahora""")
-    boolean hayVigenteDeSesionTerminal(Integer usuarioId, Long sesionId, OffsetDateTime ahora);
+    /** La sesión de terminal ya tuvo alguna familia, vigente o no (revocada, vencida o gastada). */
+    boolean existsBySesionTerminalId(Long sesionId);
 
     /** Bloquea la sesión de terminal: dos aperturas a la vez no crean dos familias. */
     @Query(value = "SELECT id FROM sesion_terminal WHERE id = :sesionId FOR UPDATE", nativeQuery = true)

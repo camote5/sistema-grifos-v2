@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.auth.SesionesDeNavegador;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -47,12 +48,13 @@ public class TerminalService {
     private final JornadaService jornadas;
     private final RegistroDeIngresosRechazados rechazos;
     private final UsuarioRepository usuarios;
+    private final SesionesDeNavegador renovaciones;
 
     public TerminalService(TerminalRepository terminales, SesionTerminalRepository sesiones,
             EstacionService estaciones, IslaRepository islas, @Value("${grifo.jwt.duracion}") Duration duracionToken,
             @Value("${grifo.terminales.aprobar-ingresos}") boolean aprobarIngresos,
             ApplicationEventPublisher eventos, JornadaService jornadas, RegistroDeIngresosRechazados rechazos,
-            UsuarioRepository usuarios) {
+            UsuarioRepository usuarios, SesionesDeNavegador renovaciones) {
         this.terminales = terminales;
         this.sesiones = sesiones;
         this.estaciones = estaciones;
@@ -63,6 +65,7 @@ public class TerminalService {
         this.jornadas = jornadas;
         this.rechazos = rechazos;
         this.usuarios = usuarios;
+        this.renovaciones = renovaciones;
     }
 
     // ---------- administración ----------
@@ -95,7 +98,7 @@ public class TerminalService {
                 cambios.activo());
         if (!cambios.activo()) {
             OffsetDateTime ahora = Fechas.ahora();
-            sesiones.abiertasEn(id).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
+            cerrarAbiertasEn(id, ahora);
         }
         return respuesta(terminal);
     }
@@ -107,7 +110,7 @@ public class TerminalService {
     @Transactional
     public CredencialResponse activarEquipo(Terminal terminal) {
         OffsetDateTime ahora = Fechas.ahora();
-        sesiones.abiertasEn(terminal.getId()).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
+        cerrarAbiertasEn(terminal.getId(), ahora);
         String credencial = Secretos.credencial();
         terminal.activar(Secretos.sha256(credencial), ahora);
         return new CredencialResponse(respuesta(terminal), credencial);
@@ -116,10 +119,18 @@ public class TerminalService {
     /** El administrador desvinculó el equipo (ActivacionDeEquipos): sin credencial y sin sesiones abiertas. */
     @Transactional
     public TerminalResponse desvincularEquipo(Terminal terminal, OffsetDateTime ahora) {
-        sesiones.abiertasEn(terminal.getId()).forEach(s -> s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN));
+        cerrarAbiertasEn(terminal.getId(), ahora);
         terminal.desvincular();
         sesiones.flush();
         return respuesta(terminal);
+    }
+
+    /** Cierra las sesiones abiertas de la terminal y revoca las cookies del navegador de cada una. */
+    private void cerrarAbiertasEn(Integer terminalId, OffsetDateTime ahora) {
+        sesiones.abiertasEn(terminalId).forEach(s -> {
+            s.cerrar(ahora, SesionTerminal.CERRADA_ADMIN);
+            renovaciones.revocarDeSesionTerminal(s.getId());
+        });
     }
 
     // ---------- sesiones ----------
@@ -189,6 +200,7 @@ public class TerminalService {
         String texto = motivo == null || motivo.isBlank() ? null : motivo.trim();
         sesion.rechazar(administrador.usuarioId(), Fechas.ahora(), texto);
         jornadas.alRechazarSesion(sesion);
+        renovaciones.revocarDeSesionTerminal(sesionId);
         eventos.publishEvent(new EventosDeIngreso.Resuelto(sesionId, sesion.getUsuario().getId(),
                 SesionTerminal.RECHAZADA, texto));
         return SesionResponse.de(sesion, false);
@@ -222,13 +234,19 @@ public class TerminalService {
     public void cerrarSesion(Long sesionId, Integer usuarioId) {
         sesiones.findById(sesionId)
                 .filter(s -> s.getUsuario().getId().equals(usuarioId) && s.estaAbierta())
-                .ifPresent(s -> s.cerrar(Fechas.ahora(), SesionTerminal.SALIDA));
+                .ifPresent(s -> {
+                    s.cerrar(Fechas.ahora(), SesionTerminal.SALIDA);
+                    renovaciones.revocarDeSesionTerminal(sesionId);
+                });
     }
 
     /** Al desactivar un usuario o su trabajador, deja de estar en cualquier terminal. */
     @Transactional
     public void cerrarSesionesDe(Integer usuarioId) {
-        sesiones.abiertaDe(usuarioId).ifPresent(s -> s.cerrar(Fechas.ahora(), SesionTerminal.CERRADA_ADMIN));
+        sesiones.abiertaDe(usuarioId).ifPresent(s -> {
+            s.cerrar(Fechas.ahora(), SesionTerminal.CERRADA_ADMIN);
+            renovaciones.revocarDeSesionTerminal(s.getId());
+        });
     }
 
     /** El administrador saca a un usuario de una terminal. */
@@ -238,6 +256,7 @@ public class TerminalService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sesión " + sesionId));
         if (sesion.estaAbierta()) {
             sesion.cerrar(Fechas.ahora(), SesionTerminal.CERRADA_ADMIN);
+            renovaciones.revocarDeSesionTerminal(sesionId);
         }
         return SesionResponse.de(sesion, false);
     }
