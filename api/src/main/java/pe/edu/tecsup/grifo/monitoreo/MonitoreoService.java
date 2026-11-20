@@ -50,6 +50,13 @@ public class MonitoreoService {
     /** Una caja abierta más tiempo que esto probablemente se olvidó cerrar. */
     static final Duration CAJA_LARGA = Duration.ofHours(12);
     static final String[] MEDIOS = {"EFECTIVO", "TARJETA", "BILLETERA", "CREDITO"};
+    /** Ventas de hoy: el detalle se suma solo de las ventas del día (no agrupa toda la historia). */
+    static final String SQL_HOY = """
+            SELECT count(*) AS ventas, COALESCE(sum(v.total), 0) AS total, max(v.fecha_hora) AS ultima,
+                   COALESCE(sum(g.galones), 0) AS galones
+            FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id
+            LEFT JOIN LATERAL (SELECT sum(d.cantidad) AS galones FROM venta_detalle d WHERE d.venta_id = v.id) g ON true
+            WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND c.estacion_id = ?""";
     private static final BigDecimal CERO = BigDecimal.ZERO.setScale(2);
 
     private final EstacionService estaciones;
@@ -209,13 +216,7 @@ public class MonitoreoService {
     }
 
     private Hoy hoy(Short id, OffsetDateTime inicioDelDia, OffsetDateTime ahora) {
-        Map<String, Object> fila = jdbc.queryForMap("""
-                SELECT count(*) AS ventas, COALESCE(sum(v.total), 0) AS total, max(v.fecha_hora) AS ultima,
-                       COALESCE(sum(g.galones), 0) AS galones
-                FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id
-                LEFT JOIN (SELECT venta_id, sum(cantidad) AS galones FROM venta_detalle GROUP BY venta_id) g
-                       ON g.venta_id = v.id
-                WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND c.estacion_id = ?""", inicioDelDia, id);
+        Map<String, Object> fila = jdbc.queryForMap(SQL_HOY, inicioDelDia, id);
         Map<String, BigDecimal> porMedio = ceros();
         jdbc.query("""
                 SELECT p.medio_pago, sum(p.monto) AS monto FROM pago_venta p JOIN venta v ON v.id = p.venta_id

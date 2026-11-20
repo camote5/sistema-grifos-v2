@@ -286,6 +286,8 @@ contra ayer a la misma hora, islas con quién trabaja en cada una y su total, ca
 terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas, cola de SUNAT y
 alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
 Se consulta cada 10–15 s.
+La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LATERAL` sobre
+`ix_venta_detalle_venta`), sin recorrer la historia.
 
 **Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
 (`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
