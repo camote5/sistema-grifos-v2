@@ -5,15 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -28,18 +28,18 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 /**
  * Pruebas unitarias de GRIFO-22 sobre TokenService: el token lleva quién es el usuario y su rol,
  * vence a las 8 horas y cualquier alteración lo invalida. Usa el mismo codificador y
- * decodificador HS256 que SeguridadConfig, sin levantar Spring.
+ * decodificador RS256 que SeguridadConfig, sin levantar Spring.
  */
 class TokenServiceTest {
 
-    private static final SecretKey CLAVE = clave("clave-de-prueba-de-al-menos-32-bytes!!");
+    private static final LlaveDeFirma CLAVE = new LlaveDeFirma("");
 
     private JwtDecoder decodificador;
     private Usuario operador;
 
     @BeforeEach
     void preparar() {
-        decodificador = NimbusJwtDecoder.withSecretKey(CLAVE).macAlgorithm(MacAlgorithm.HS256).build();
+        decodificador = decodificadorDe(CLAVE);
         Rol rol = mock(Rol.class);
         when(rol.getCodigo()).thenReturn("OPERADOR");
         // Un usuario ya guardado: tiene id, que viaja en el claim uid.
@@ -84,7 +84,7 @@ class TokenServiceTest {
 
     @Test
     void unTokenFirmadoConOtraClaveSeRechaza() {
-        String ajeno = servicio(clave("otra-clave-distinta-tambien-de-32-bytes"), Duration.ofHours(8)).emitir(operador);
+        String ajeno = servicio(new LlaveDeFirma(""), Duration.ofHours(8)).emitir(operador);
 
         assertThatThrownBy(() -> decodificador.decode(ajeno)).isInstanceOf(JwtException.class);
     }
@@ -95,17 +95,23 @@ class TokenServiceTest {
         Instant ahora = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder().issuer("grifo-api").subject("juan.isla").claim("rol", "OPERADOR")
                 .issuedAt(ahora.minus(Duration.ofMinutes(10))).expiresAt(ahora.minus(Duration.ofMinutes(2))).build();
-        String vencido = new NimbusJwtEncoder(new ImmutableSecret<>(CLAVE))
-                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        String vencido = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(CLAVE.llave())))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims))
+                .getTokenValue();
 
         assertThatThrownBy(() -> decodificador.decode(vencido)).isInstanceOf(JwtException.class);
     }
 
-    private static TokenService servicio(SecretKey clave, Duration duracion) {
-        return new TokenService(new NimbusJwtEncoder(new ImmutableSecret<>(clave)), duracion);
+    private static TokenService servicio(LlaveDeFirma llave, Duration duracion) {
+        return new TokenService(new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(llave.llave()))), duracion, llave);
     }
 
-    private static SecretKey clave(String texto) {
-        return new SecretKeySpec(texto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    private static JwtDecoder decodificadorDe(LlaveDeFirma llave) {
+        try {
+            return NimbusJwtDecoder.withPublicKey(llave.llave().toRSAPublicKey())
+                    .signatureAlgorithm(SignatureAlgorithm.RS256).build();
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

@@ -1,36 +1,30 @@
 package pe.edu.tecsup.grifo.comun;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
 
 /**
- * Pruebas unitarias de GRIFO-22 sobre la clave de firma: HS256 exige al menos 32 bytes, y la API
- * no arranca con una clave más corta. Valores límite: 31 y 32 bytes, y la ñ, que ocupa 2 bytes.
+ * La llave de firma RS256 (4.16): sin configurar se genera una; un PEM inválido impide arrancar, con un
+ * mensaje que nombra la variable.
  */
 class SeguridadConfigTest {
 
-    @ParameterizedTest(name = "{0} caracteres ASCII → {1}")
-    @CsvSource({"31, RECHAZA", "32, ACEPTA", "64, ACEPTA"})
-    void laClaveDebeTenerAlMenos32Bytes(int largo, String esperado) {
-        String secreto = "a".repeat(largo);
-
-        if (esperado.equals("ACEPTA")) {
-            assertThatCode(() -> new SeguridadConfig(secreto)).doesNotThrowAnyException();
-        } else {
-            assertThatThrownBy(() -> new SeguridadConfig(secreto))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("al menos 32 bytes");
-        }
+    @Test
+    void sinLlaveSeGeneraUnaRsaDe2048Bits() throws Exception {
+        LlaveDeFirma llave = new LlaveDeFirma("");
+        assertThat(llave.llave().toRSAPublicKey().getModulus().bitLength()).isEqualTo(2048);
+        assertThat(llave.llave().getKeyID()).isNotBlank();
+        assertThat(llave.publica().getKeys().getFirst().isPrivate()).isFalse();
     }
 
     @Test
-    void seCuentanBytesNoCaracteres() {
-        // 16 eñes son 16 caracteres pero 32 bytes en UTF-8.
-        assertThatCode(() -> new SeguridadConfig("ñ".repeat(16))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> new SeguridadConfig("ñ".repeat(15) + "a")).isInstanceOf(IllegalStateException.class);
+    void unPemInvalidoNoArranca() {
+        assertThatThrownBy(() -> new LlaveDeFirma("-----BEGIN PRIVATE KEY-----\\nno-es-base64\\n-----END PRIVATE KEY-----"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("GRIFO_JWT_CLAVE_PRIVADA");
+        assertThatThrownBy(() -> new LlaveDeFirma("texto cualquiera"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("GRIFO_JWT_CLAVE_PRIVADA");
     }
 }

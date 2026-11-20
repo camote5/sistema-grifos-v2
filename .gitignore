@@ -16,7 +16,7 @@ build/
 !**/mvnw*.jar
 !**/gradle/wrapper/gradle-wrapper.jar
 
-# --- Python / Django (web/) ---
+# --- Python / Django (analitica/) ---
 __pycache__/
 *.py[cod]
 .venv/

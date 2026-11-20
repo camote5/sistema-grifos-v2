@@ -1,11 +1,12 @@
 # Sistema de Gestión de Grifos
 
-Monorepo del proyecto GRIFO. Tres aplicaciones que comparten una sola API y un solo modelo de datos.
+Monorepo del proyecto GRIFO. Un solo modelo de datos y una sola API que escribe (Spring); la analítica
+solo lee. El frontend web se rehará en React.
 
 | Carpeta | Contenido | Responsable |
 |---|---|---|
 | `api/` | API REST — Spring Boot + Java 21 | Manuel Vega (Backend) |
-| `web/` | Panel administrativo — Django | Fabian Quispe (Web) |
+| `analitica/` | API de analítica, solo lectura — Django + DRF | Fabian Quispe (Web) |
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
@@ -26,7 +27,7 @@ integra por pull request. Nadie sube directo a `main`.
 
 ```
 api/GRIFO-18-login-api
-web/GRIFO-20-pantalla-login
+analitica/GRIFO-20-reporte-de-ventas
 movil/GRIFO-21-login-kotlin
 datos/GRIFO-12-modelo-er
 qa/GRIFO-22-pruebas-auth
@@ -64,7 +65,7 @@ GRIFO-18: implementar registro de usuarios en la API
 Cada carpeta tiene su propio README con los pasos. Resumen:
 
 - **api/** — Java 21 + Maven → `./mvnw spring-boot:run` (puerto 8080)
-- **web/** — Python 3.14 + Postgres → `python manage.py runserver` (puerto 8000)
+- **analitica/** — Python 3.14 + Postgres → `python manage.py runserver 8090` (ver `analitica/README.md`)
 - **movil/** — Android Studio: abrir la carpeta `movil/`, **no** la raíz del repo
 
 ## Demo en línea

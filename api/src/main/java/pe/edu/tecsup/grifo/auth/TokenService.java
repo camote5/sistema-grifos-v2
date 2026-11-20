@@ -3,7 +3,7 @@ package pe.edu.tecsup.grifo.auth;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -22,10 +22,12 @@ public class TokenService {
 
     private final JwtEncoder encoder;
     private final Duration duracion;
+    private final String kid;
 
-    public TokenService(JwtEncoder encoder, @Value("${grifo.jwt.duracion}") Duration duracion) {
+    public TokenService(JwtEncoder encoder, @Value("${grifo.jwt.duracion}") Duration duracion, LlaveDeFirma llave) {
         this.encoder = encoder;
         this.duracion = duracion;
+        this.kid = llave.llave().getKeyID();
     }
 
     public String emitir(Usuario usuario) {
@@ -50,7 +52,7 @@ public class TokenService {
                 claims.claim(Sesion.CLAIM_PENDIENTE, true);
             }
         }
-        JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).build();
+        JwsHeader cabecera = JwsHeader.with(SignatureAlgorithm.RS256).keyId(kid).build();
         return encoder.encode(JwtEncoderParameters.from(cabecera, claims.build())).getTokenValue();
     }
 

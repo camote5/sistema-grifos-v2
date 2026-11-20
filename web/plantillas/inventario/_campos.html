@@ -1,7 +1,0 @@
-{% for error in formulario.non_field_errors %}<div class="mensaje error" role="alert">{{ error }}</div>{% endfor %}
-{% for campo in formulario %}
-<div class="campo">
-  <label>{{ campo.label }} {{ campo }}</label>
-  {% for error in campo.errors %}<p class="error">{{ error }}</p>{% endfor %}
-</div>
-{% endfor %}
