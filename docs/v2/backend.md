@@ -199,6 +199,10 @@ a 2 decimales (tasa configurable).
 **Medios de pago:** efectivo, tarjeta, billetera digital (Yape, Plin) y crédito. Pueden
 combinarse; deben sumar exactamente el total y no repetir medio.
 
+**Listar por partes.** `GET /ventas?limite=1..200&antesDe=<cursor>`: con `limite` responde esa cantidad (las más
+nuevas primero) y, si quedan más, la cabecera `X-Siguiente` trae el cursor para enviar como `antesDe`; la última
+parte no la trae. El cuerpo sigue siendo una lista y, sin `limite`, devuelve todas las del día como siempre.
+
 ### 4.4 Emisión electrónica (outbox)
 | Estado | Significado |
 |---|---|

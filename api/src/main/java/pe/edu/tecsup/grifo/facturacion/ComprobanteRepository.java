@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.facturacion;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +24,10 @@ public interface ComprobanteRepository extends JpaRepository<Comprobante, Long> 
 
     @Query("SELECT c FROM Comprobante c WHERE c.venta.id = :ventaId ORDER BY c.id")
     List<Comprobante> deVenta(Long ventaId);
+
+    /** Los comprobantes de varias ventas en una sola consulta (para listar sin una consulta por venta). */
+    @Query("SELECT c FROM Comprobante c WHERE c.venta.id IN :ventaIds ORDER BY c.id")
+    List<Comprobante> deVentas(Collection<Long> ventaIds);
 
     @Query("""
             SELECT c FROM Comprobante c

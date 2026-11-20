@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.venta;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.facturacion.ConfiguracionFacturacion;
 import pe.edu.tecsup.grifo.facturacion.EmisorComprobantes;
@@ -56,11 +59,22 @@ public class VentaController {
                 .body(servicio.buscar(registro.ventaId(), sesion));
     }
 
+    /**
+     * Sin limite responde todas las del día, como siempre. Con limite (1 a 200) responde esa parte, y si
+     * quedan más pone en X-Siguiente el cursor que se envía como antesDe para pedir la siguiente.
+     */
     @GetMapping
-    public List<VentaResponse> listar(@RequestParam(required = false) LocalDate fecha,
+    public ResponseEntity<List<VentaResponse>> listar(@RequestParam(required = false) LocalDate fecha,
             @RequestParam(required = false) Integer cajaId, @RequestParam(required = false) Short estacionId,
-            @AuthenticationPrincipal Jwt token) {
-        return servicio.listar(fecha, cajaId, estacionId, Sesion.de(token));
+            @RequestParam(required = false) @Min(1) @Max(200) Integer limite,
+            @RequestParam(required = false) String antesDe, @AuthenticationPrincipal Jwt token) {
+        Cursor cursor = antesDe == null ? null : Cursor.decodificar(antesDe);
+        VentaService.Parte parte = servicio.listar(fecha, cajaId, estacionId, limite, cursor, Sesion.de(token));
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (parte.siguiente() != null) {
+            respuesta.header("X-Siguiente", parte.siguiente().codificar());
+        }
+        return respuesta.body(parte.ventas());
     }
 
     @GetMapping("/{id}")

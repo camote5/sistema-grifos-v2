@@ -6,9 +6,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.caja.CajaService;
@@ -16,6 +20,7 @@ import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 import pe.edu.tecsup.grifo.cliente.ClienteRepository;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -238,14 +243,51 @@ public class VentaService {
         return respuesta(venta);
     }
 
-    /** Ventas de un día (hoy si no se indica). Un operador solo ve las suyas. */
+    /** Una parte de la lista de ventas y el cursor para pedir la siguiente (nulo si no hay más). */
+    public record Parte(List<VentaResponse> ventas, Cursor siguiente) {
+    }
+
+    /**
+     * Ventas de un día (hoy si no se indica). Un operador solo ve las suyas. Con límite devuelve esa
+     * cantidad, las más nuevas primero, y el cursor de la siguiente parte si quedan más; antesDe es el
+     * cursor de la parte anterior.
+     */
     @Transactional(readOnly = true)
-    public List<VentaResponse> listar(LocalDate fecha, Integer cajaId, Short estacionId, Sesion sesion) {
+    public Parte listar(LocalDate fecha, Integer cajaId, Short estacionId, Integer limite, Cursor antesDe,
+            Sesion sesion) {
         LocalDate dia = fecha != null ? fecha : LocalDate.now(Fechas.ZONA);
         OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+        OffsetDateTime hasta = desde.plusDays(1);
         Integer operador = "OPERADOR".equals(sesion.rol()) ? sesion.usuarioId() : null;
-        return ventas.buscar(desde, desde.plusDays(1), cajaId, estacionId, operador).stream()
-                .map(this::respuesta).toList();
+        // Sin cursor, "antes de el final del día" equivale a no acotar.
+        OffsetDateTime antesDeFecha = hasta;
+        long antesDeId = Long.MAX_VALUE;
+        if (antesDe != null) {
+            try {
+                antesDeFecha = OffsetDateTime.parse(antesDe.clave());
+            } catch (DateTimeParseException e) {
+                throw new ReglaDeNegocioException("El cursor no es válido");
+            }
+            antesDeId = antesDe.id();
+        }
+        // Pide una fila de más: si llega, hay otra parte.
+        Limit tope = limite == null ? Limit.unlimited() : Limit.of(limite + 1);
+        List<Venta> filas = ventas.buscar(desde, hasta, cajaId, estacionId, operador, antesDeFecha, antesDeId, tope);
+        Cursor siguiente = null;
+        if (limite != null && filas.size() > limite) {
+            filas = filas.subList(0, limite);
+            Venta ultima = filas.getLast();
+            siguiente = new Cursor(ultima.getFechaHora().toString(), ultima.getId());
+        }
+        List<Long> idsDeVentas = filas.stream().map(Venta::getId).toList();
+        if (!idsDeVentas.isEmpty()) {
+            ventas.conDetalle(idsDeVentas);
+        }
+        Map<Long, List<Comprobante>> porVenta = comprobantes.deVentas(idsDeVentas)
+                .stream().collect(Collectors.groupingBy(c -> c.getVenta().getId()));
+        List<VentaResponse> respuestas = filas.stream()
+                .map(v -> respuesta(v, porVenta.getOrDefault(v.getId(), List.of()))).toList();
+        return new Parte(respuestas, siguiente);
     }
 
     // ---------- reglas ----------
@@ -390,7 +432,10 @@ public class VentaService {
     }
 
     private VentaResponse respuesta(Venta venta) {
-        List<Comprobante> deLaVenta = comprobantes.deVenta(venta.getId());
+        return respuesta(venta, comprobantes.deVenta(venta.getId()));
+    }
+
+    private VentaResponse respuesta(Venta venta, List<Comprobante> deLaVenta) {
         Comprobante principal = deLaVenta.stream()
                 .filter(c -> !"07".equals(c.getTipo()) && !Comprobante.RECHAZADO.equals(c.getEstado()))
                 .findFirst()
