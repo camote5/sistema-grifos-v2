@@ -1,9 +1,9 @@
 package pe.edu.tecsup.grifo.cliente;
 
 import java.math.BigDecimal;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
@@ -11,6 +11,7 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.UnidadVenta;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.credito.HistorialLinea;
 import pe.edu.tecsup.grifo.credito.HistorialLineaRepository;
@@ -43,16 +44,40 @@ public class ClienteService {
         this.verificacion = verificacion;
     }
 
-    /** Busca por RUC o razón social (q opcional). */
+    /** Una parte de la lista de clientes y el cursor para pedir la siguiente (nulo si no hay más). */
+    public record Parte(List<ClienteResponse> clientes, Cursor siguiente) {
+    }
+
+    /**
+     * Busca por RUC o razón social (q opcional), por razón social. Con límite devuelve esa cantidad y el cursor
+     * de la siguiente parte si quedan más; despuesDe es el cursor de la parte anterior. Filtra y ordena la base.
+     */
     @Transactional(readOnly = true)
-    public List<ClienteResponse> listar(String q) {
+    public Parte listar(String q, Integer limite, Cursor despuesDe) {
         String filtro = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
-        return clientes.findAll().stream()
-                .filter(c -> filtro.isEmpty() || c.getRuc().startsWith(filtro)
-                        || c.getRazonSocial().toLowerCase(Locale.ROOT).contains(filtro))
-                .sorted(Comparator.comparing(Cliente::getRazonSocial))
-                .map(ClienteResponse::de)
-                .toList();
+        // Sin cursor, "después de nada": la razón vacía y el id más bajo dejan pasar todas las filas.
+        String razon = "";
+        int id = Integer.MIN_VALUE;
+        if (despuesDe != null) {
+            // Un cursor verdadero trae una razón social y un id reales; uno alterado no debe llegar a la base
+            // (Postgres rechaza el NUL en un texto y un id fuera de rango no cabe en el parámetro).
+            if (despuesDe.clave().indexOf('\0') >= 0 || despuesDe.clave().length() > 150
+                    || despuesDe.id() < 1 || despuesDe.id() > Integer.MAX_VALUE) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+            razon = despuesDe.clave();
+            id = (int) despuesDe.id();
+        }
+        // Pide una fila de más: si llega, hay otra parte.
+        Limit tope = limite == null ? Limit.unlimited() : Limit.of(limite + 1);
+        List<Cliente> filas = clientes.buscar(filtro, razon, id, tope);
+        Cursor siguiente = null;
+        if (limite != null && filas.size() > limite) {
+            filas = filas.subList(0, limite);
+            Cliente ultimo = filas.getLast();
+            siguiente = new Cursor(ultimo.getRazonSocial(), ultimo.getId());
+        }
+        return new Parte(filas.stream().map(ClienteResponse::de).toList(), siguiente);
     }
 
     /**

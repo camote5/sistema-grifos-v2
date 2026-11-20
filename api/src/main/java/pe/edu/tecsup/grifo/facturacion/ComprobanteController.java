@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.facturacion;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.facturacion.dto.ComprobanteDtos.ComprobanteResponse;
@@ -42,15 +45,28 @@ public class ComprobanteController {
         this.config = config;
     }
 
+    /**
+     * Sin limite responde todos los del día, como siempre. Con limite (1 a 200) responde esa parte, y si
+     * quedan más pone en X-Siguiente el cursor que se envía como antesDe para pedir la siguiente. Con
+     * numero busca por número y no pagina.
+     */
     @GetMapping
-    public List<ComprobanteResponse> listar(@RequestParam(required = false) LocalDate fecha,
+    public ResponseEntity<List<ComprobanteResponse>> listar(@RequestParam(required = false) LocalDate fecha,
             @RequestParam(required = false) String estado, @RequestParam(required = false) String tipo,
             @RequestParam(required = false) Short estacionId, @RequestParam(required = false) String numero,
-            @AuthenticationPrincipal Jwt token) {
+            @RequestParam(required = false) @Min(1) @Max(200) Integer limite,
+            @RequestParam(required = false) String antesDe, @AuthenticationPrincipal Jwt token) {
         if (numero != null && !numero.isBlank()) {
-            return servicio.porNumero(numero, Sesion.de(token));
+            return ResponseEntity.ok(servicio.porNumero(numero, Sesion.de(token)));
         }
-        return servicio.listar(fecha, estado, tipo, estacionId, Sesion.de(token));
+        Cursor cursor = antesDe == null ? null : Cursor.decodificar(antesDe);
+        ComprobanteService.Parte parte = servicio.listar(fecha, estado, tipo, estacionId, limite, cursor,
+                Sesion.de(token));
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (parte.siguiente() != null) {
+            respuesta.header("X-Siguiente", parte.siguiente().codificar());
+        }
+        return respuesta.body(parte.comprobantes());
     }
 
     /** Cola, dudas, plazos por vencer y rechazos de los envíos a SUNAT: ADMIN y DUENO. */

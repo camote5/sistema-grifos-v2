@@ -605,8 +605,8 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |
-| Comprobantes | `GET /comprobantes`, `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
-| Clientes | `GET/POST /clientes`, `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
+| Comprobantes | `GET /comprobantes` (también por partes: `limite` y `antesDe`, igual que ventas; `numero` no pagina), `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
+| Clientes | `GET/POST /clientes` (el `GET` por partes con `limite` y `antesDe`, por razón social; `q` filtra en la base), `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
 | Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional |
 | Monitoreo | `GET /monitoreo/resumen`, `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
