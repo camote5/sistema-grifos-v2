@@ -592,6 +592,8 @@ hasta que la IA y React lean de la analítica.
 
 \* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
 
+`GET /v3/api-docs` (documento OpenAPI que usa el front para generar sus tipos; sin Swagger UI) es solo del ADMIN; con `GRIFO_OPENAPI_PUBLICO=true` se lee sin token.
+
 ## 6. Endpoints implementados
 
 Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 9457.

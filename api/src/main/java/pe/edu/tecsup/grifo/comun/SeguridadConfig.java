@@ -4,11 +4,14 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -50,8 +53,8 @@ public class SeguridadConfig {
     }
 
     @Bean
-    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http, RespuestasDeSeguridad respuestas)
-            throws Exception {
+    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http, RespuestasDeSeguridad respuestas,
+            @Value("${grifo.openapi.publico:false}") boolean openapiPublico) throws Exception {
         return http
                 // API sin sesiones: el token viaja en cada petición, así que CSRF no aplica.
                 .csrf(csrf -> csrf.disable())
@@ -72,6 +75,11 @@ public class SeguridadConfig {
                         .permitAll()
                         // Avisos en vivo: el ticket de un solo uso reemplaza al token (4.2).
                         .requestMatchers(HttpMethod.GET, "/api/v1/eventos").permitAll()
+                        // Documento OpenAPI para generar los tipos del front: solo el administrador,
+                        // salvo que GRIFO_OPENAPI_PUBLICO=true (por defecto no).
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**")
+                        .access((auth, ctx) -> openapiPublico ? new AuthorizationDecision(true)
+                                : AuthorityAuthorizationManager.hasRole(ADMIN).authorize(auth, ctx))
 
                         // ---- Permisos por rol (GRIFO-19, matriz de la v2: docs/v2/backend.md, sección 5) ----
                         // Cada endpoint de negocio nuevo debe caer bajo uno de estos prefijos.
