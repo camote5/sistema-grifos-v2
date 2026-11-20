@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.caja.CajaService;
@@ -80,12 +81,14 @@ public class VentaService {
     private final VerificacionDocumentos verificacion;
     private final UnidadService unidades;
     private final LibroCredito libro;
+    private final JdbcTemplate jdbc;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
             ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
-            VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro) {
+            VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro,
+            JdbcTemplate jdbc) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -100,6 +103,7 @@ public class VentaService {
         this.verificacion = verificacion;
         this.unidades = unidades;
         this.libro = libro;
+        this.jdbc = jdbc;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -108,6 +112,10 @@ public class VentaService {
 
     @Transactional
     public Registro registrar(VentaRequest solicitud, Sesion sesion) {
+        // Dos envíos simultáneos del mismo uuid: el segundo espera aquí al commit del primero y lo encuentra.
+        UUID uuid = solicitud.uuid();
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> {
+        }, uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits());
         var existente = ventas.findByUuid(solicitud.uuid());
         if (existente.isPresent()) {
             Venta venta = existente.get();

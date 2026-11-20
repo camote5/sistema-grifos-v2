@@ -175,7 +175,9 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:
-1. Si el `uuid` ya existe, se devuelve la venta registrada (un doble clic no duplica).
+1. Si el `uuid` ya existe, se devuelve la venta registrada (un doble clic no duplica). Si llegan dos envíos del mismo `uuid` a la vez, un bloqueo
+   de transacción sobre el `uuid` (`pg_advisory_xact_lock`) hace que el segundo espere al primero y
+   reciba la misma venta (200), no un 409.
 2. Se valida: sesión de terminal vigente, caja abierta del operador en esa estación, mangueras
    activas de la estación, precio vigente, datos del cliente según el comprobante y pagos que suman
    el total.
