@@ -36,12 +36,17 @@ public class TokenService {
 
     /** Con sesión de terminal, el token lleva también la terminal, la sesión y la estación (v2). */
     public String emitir(Usuario usuario, SesionTerminal sesion) {
+        return emitir(usuario, sesion, duracion);
+    }
+
+    /** Con otra duración: el acceso corto del navegador (docs/v2/backend.md 4.2). */
+    public String emitir(Usuario usuario, SesionTerminal sesion, Duration vigencia) {
         Instant ahora = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(EMISOR)
                 .subject(usuario.getUsername())
                 .issuedAt(ahora)
-                .expiresAt(ahora.plus(duracion))
+                .expiresAt(ahora.plus(vigencia))
                 .claim(Sesion.CLAIM_USUARIO, usuario.getId())
                 .claim(SeguridadConfig.CLAIM_ROL, usuario.getRol().getCodigo());
         if (sesion != null) {

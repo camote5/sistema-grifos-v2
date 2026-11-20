@@ -1,0 +1,41 @@
+package pe.edu.tecsup.grifo.auth;
+
+import jakarta.persistence.LockModeType;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+public interface SesionDeNavegadorRepository extends JpaRepository<SesionDeNavegador, Long> {
+
+    /** La cookie por el hash de su valor, bloqueada: dos renovaciones con la misma no pasan las dos. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM SesionDeNavegador s WHERE s.tokenHash = :tokenHash")
+    Optional<SesionDeNavegador> paraRotar(String tokenHash);
+
+    Optional<SesionDeNavegador> findByTokenHash(String tokenHash);
+
+    /** Alguna cookie de la familia está revocada: la familia entera ya no sirve. */
+    boolean existsByFamiliaAndRevocadoEnIsNotNull(UUID familia);
+
+    @Modifying
+    @Query("UPDATE SesionDeNavegador s SET s.revocadoEn = :ahora WHERE s.familia = :familia AND s.revocadoEn IS NULL")
+    int revocarFamilia(UUID familia, OffsetDateTime ahora);
+
+    @Modifying
+    @Query("""
+            UPDATE SesionDeNavegador s SET s.revocadoEn = :ahora
+            WHERE s.usuario.id = :usuarioId AND s.revocadoEn IS NULL""")
+    int revocarDeUsuario(Integer usuarioId, OffsetDateTime ahora);
+
+    /** Filtra también por el usuario de la sesión para usar el índice de las vigentes por usuario. */
+    @Modifying
+    @Query("""
+            UPDATE SesionDeNavegador s SET s.revocadoEn = :ahora
+            WHERE s.sesionTerminal.id = :sesionId AND s.revocadoEn IS NULL
+              AND s.usuario.id = (SELECT st.usuario.id FROM SesionTerminal st WHERE st.id = :sesionId)""")
+    int revocarDeSesionTerminal(Long sesionId, OffsetDateTime ahora);
+}

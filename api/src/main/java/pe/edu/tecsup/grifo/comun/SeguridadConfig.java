@@ -69,6 +69,9 @@ public class SeguridadConfig {
                         // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
                         .permitAll()
+                        // Renovación del navegador (V26): la cookie y la cabecera X-Grifo-Cliente reemplazan
+                        // al token; las exige el propio endpoint.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar-sesion").permitAll()
                         // Activación de equipos: el código del administrador y el secreto del navegador
                         // que lo pidió reemplazan a una cuenta (V14, 4.1).
                         .requestMatchers(HttpMethod.POST, "/api/v1/activacion/solicitudes", "/api/v1/activacion/canje")

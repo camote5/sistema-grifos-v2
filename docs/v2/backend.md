@@ -172,6 +172,23 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      se corta, el navegador pide otro ticket. Nada consulta a la API cada pocos segundos. Las
      conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
      Si la terminal se conecta después de la respuesta, la recibe al conectarse.
+6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
+   `/auth/login-pin` y `/auth/renovar`. Con esa cabecera el token de acceso dura **15 minutos**
+   (`GRIFO_ACCESO_NAVEGADOR`) y la respuesta deja la cookie `grifo_renovacion` (`HttpOnly; Secure;
+   SameSite=Strict; Path=/api/v1/auth`; `Secure` se quita solo en desarrollo con
+   `GRIFO_COOKIES_SEGURAS=false`). Sin la cabecera todo sigue igual: 8 horas y sin cookie (app móvil e IA).
+   - *La cookie*: 32 bytes aleatorios; en `sesion_renovacion` se guarda solo su SHA-256. Vence a las
+     12 horas del ingreso (`GRIFO_RENOVACION_DURACION`) y renovar no la alarga.
+   - *`POST /auth/renovar-sesion`* (sin token): exige la cabecera (403 sin ella: otro sitio no puede
+     ponerla) y una cookie vigente (401). Marca la cookie como usada y responde un acceso nuevo y otra
+     cookie de la misma familia (la cadena de un ingreso). No se envía `Authorization` a esta ruta.
+   - *Cookie copiada*: si llega una ya usada o revocada, se revoca **toda la familia**, también la
+     última emitida, y responde 401. La revocación va en su propia transacción y queda aunque la
+     respuesta sea un error. También responde 401 si la cuenta está desactivada o la sesión de
+     terminal de la cookie ya se cerró.
+   - *Terminal*: la fila guarda su `sesion_terminal_id` y el acceso renovado lleva la misma sesión. Un
+     ingreso pendiente (5) no recibe cookie: la recibe al cambiar el token en `/auth/renovar`, ya
+     aprobado, si llega con la cabecera.
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:
@@ -600,7 +617,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/renovar-sesion` (cookie del navegador, 4.2), `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `GET /terminales/{id}/sesiones`, `GET /terminales/{id}/equipos`, `POST /terminales/{id}/desvincular` (V22), `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |

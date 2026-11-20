@@ -2,12 +2,16 @@ package pe.edu.tecsup.grifo.auth;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +22,7 @@ import pe.edu.tecsup.grifo.auth.dto.OperadorDeTerminal;
 import pe.edu.tecsup.grifo.auth.dto.RegistroRequest;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
+import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
 import pe.edu.tecsup.grifo.usuario.UsuarioService;
@@ -29,20 +34,27 @@ import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioRequest;
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
+    /** Cabecera con la que el React se identifica: con "navegador", acceso corto y cookie de renovación (V26). */
+    static final String CLIENTE = "X-Grifo-Cliente";
+
     private final AuthService servicio;
     private final TerminalService terminales;
     private final UsuarioService usuarios;
+    private final CookiesDeSesion cookies;
 
-    public AuthController(AuthService servicio, TerminalService terminales, UsuarioService usuarios) {
+    public AuthController(AuthService servicio, TerminalService terminales, UsuarioService usuarios,
+            CookiesDeSesion cookies) {
         this.servicio = servicio;
         this.terminales = terminales;
         this.usuarios = usuarios;
+        this.cookies = cookies;
     }
 
     /** Público. Devuelve el token que el cliente usará en las demás peticiones. */
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest solicitud) {
-        return servicio.iniciarSesion(solicitud);
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest solicitud,
+            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+        return responder(servicio.iniciarSesion(solicitud, esNavegador(cliente)));
     }
 
     /**
@@ -56,17 +68,35 @@ public class AuthController {
 
     /** Público. Ingreso del operador con su PIN desde una terminal activada. */
     @PostMapping("/login-pin")
-    public TokenResponse loginConPin(@Valid @RequestBody LoginPinRequest solicitud) {
-        return servicio.iniciarSesionConPin(solicitud);
+    public ResponseEntity<TokenResponse> loginConPin(@Valid @RequestBody LoginPinRequest solicitud,
+            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+        return responder(servicio.iniciarSesionConPin(solicitud, esNavegador(cliente)));
     }
 
     /**
      * Cambia el token de un ingreso pendiente por uno de trabajo, una vez aprobado (4.2). Si fue
-     * rechazado responde 403 con el motivo; si aún espera, 422.
+     * rechazado responde 403 con el motivo; si aún espera, 422. Con la cabecera del navegador, entrega
+     * además la cookie de renovación.
      */
     @PostMapping("/renovar")
-    public TokenResponse renovar(@AuthenticationPrincipal Jwt token) {
-        return servicio.renovar(Sesion.de(token));
+    public ResponseEntity<TokenResponse> renovar(@AuthenticationPrincipal Jwt token,
+            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+        return responder(servicio.renovar(Sesion.de(token), esNavegador(cliente)));
+    }
+
+    /**
+     * Público para Spring Security: la cookie reemplaza al token. Exige la cabecera del navegador (403
+     * sin ella: otro sitio no puede ponerla) y una cookie vigente (401). Responde un acceso nuevo y la
+     * cookie siguiente; una cookie ya usada revoca toda su familia.
+     */
+    @PostMapping("/renovar-sesion")
+    public ResponseEntity<TokenResponse> renovarSesion(
+            @CookieValue(name = CookiesDeSesion.RENOVACION, required = false) String cookie,
+            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+        if (!esNavegador(cliente)) {
+            throw new AccesoDenegadoException("La sesión se renueva solo desde el navegador");
+        }
+        return responder(servicio.renovarSesion(cookie));
     }
 
     /** Solo ADMIN. Crea un usuario con su rol; es lo mismo que POST /api/v1/usuarios. */
@@ -101,5 +131,17 @@ public class AuthController {
     @GetMapping("/yo")
     public UsuarioResponse yo(@AuthenticationPrincipal Jwt token) {
         return servicio.buscarPorUsername(token.getSubject());
+    }
+
+    private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso) {
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (ingreso.renovacion() != null) {
+            respuesta.header(HttpHeaders.SET_COOKIE, cookies.renovacion(ingreso.renovacion()).toString());
+        }
+        return respuesta.body(ingreso.respuesta());
+    }
+
+    private static boolean esNavegador(String cliente) {
+        return "navegador".equals(cliente);
     }
 }
