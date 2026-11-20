@@ -1,12 +1,13 @@
 # Sistema de Gestión de Grifos
 
 Monorepo del proyecto GRIFO. Un solo modelo de datos y una sola API que escribe (Spring); la analítica
-solo lee. El frontend web se rehará en React.
+solo lee. El frontend web se rehará en React ([`docs/v2/frontend.md`](docs/v2/frontend.md)).
 
 | Carpeta | Contenido | Responsable |
 |---|---|---|
 | `api/` | API REST — Spring Boot + Java 21 | Manuel Vega (Backend) |
 | `analitica/` | API de analítica, solo lectura — Django + DRF | Fabian Quispe (Web) |
+| `front/` | Terminal de playa y panel del administrador — React (por crear) | Por asignar |
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |

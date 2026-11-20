@@ -538,7 +538,8 @@ pendientes, `docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-desi
 analítica (`analitica/`, Django + DRF) **solo lee** lo que ya pasó: reportes, tendencias y
 exportaciones. Lo que pasa ahora (monitoreo en vivo, avisos) y los documentos con reglas (estado de
 cuenta de crédito y su CSV) siguen en Spring. El panel web Django se retiró (etiqueta
-`v2-panel-django`); el frontend se rehará en React.
+`v2-panel-django`); el frontend se rehará en React ([`frontend.md`](frontend.md); lo que la API
+debe cambiar para él: `docs/superpowers/plans/2026-11-20-api-para-react.md`).
 
 **Tokens RS256.** Spring firma con una llave privada RSA (`GRIFO_JWT_CLAVE_PRIVADA`, PEM PKCS#8) y
 publica la pública en `GET /api/v1/auth/jwks` (público). Sin llave genera una temporal al arrancar

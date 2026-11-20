@@ -25,7 +25,8 @@ y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v
    modelo es una migración nueva `V<n>__descripcion.sql`; nunca edites una migración existente.
 2. **La lógica del negocio va solo en `api/`**, que es lo único que escribe en la base. `analitica/`
    solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). El panel web se rehará en
-   React; el Django anterior está en la etiqueta `v2-panel-django`.
+   React; el Django anterior está en la etiqueta `v2-panel-django`. Diseño y convenciones del
+   frontend: [`docs/v2/frontend.md`](docs/v2/frontend.md).
 3. **Trabaja solo en la carpeta de la tarea.** Si necesitas cambiar otra carpeta, detente y avisa.
 4. **Nada de credenciales en el código.** Variables de entorno, con archivo `.example`.
 5. **Dinero y volúmenes con decimales exactos** (`BigDecimal`, `Decimal`, `numeric`), nunca `float`.
