@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.auth.AuthController;
 import pe.edu.tecsup.grifo.auth.CookiesDeSesion;
 import pe.edu.tecsup.grifo.comun.CampoObligatorioException;
-import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.ActivacionPendiente;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.AprobacionRequest;
@@ -59,10 +58,10 @@ public class ActivacionController {
         if (!"navegador".equals(cliente)) {
             return ResponseEntity.status(HttpStatus.CREATED).body(creada);
         }
-        Duration resta = Duration.between(Fechas.ahora(), creada.venceEn());
+        // Aprobar reinicia el plazo a 15 minutos: aprobada al final, la solicitud sirve 30 + 15 minutos.
+        Duration vida = ActivacionDeEquipos.VIGENCIA_SOLICITUD.plus(ActivacionDeEquipos.VIGENCIA_CODIGO);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .header(HttpHeaders.SET_COOKIE, cookies.activacion(creada.secreto(),
-                        resta.isNegative() ? Duration.ZERO : resta).toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.activacion(creada.secreto(), vida).toString())
                 .body(new SolicitudCreada(creada.solicitudId(), null, creada.venceEn()));
     }
 

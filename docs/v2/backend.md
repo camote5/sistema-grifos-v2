@@ -93,13 +93,13 @@ en la playa):
    rechazar con un motivo.
 3. El personal escribe el código en el equipo (`POST /activacion/canje {solicitudId, secreto,
    codigo}`, público). Solo sirve con el secreto del navegador que pidió, una vez; 5 códigos
-   incorrectos anulan la solicitud. La terminal recibe una **credencial** nueva (cookie HttpOnly de 5
-   años), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
+   incorrectos anulan la solicitud. La terminal recibe una **credencial** nueva (cookie HttpOnly de 400
+   días), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
 4. La activación antigua (el administrador iniciaba sesión en el equipo) ya no existe.
 
 **En el navegador** (cabecera `X-Grifo-Cliente: navegador`) el secreto y la credencial no pasan por
 JavaScript: `POST /activacion/solicitudes` deja la cookie `grifo_activacion` (`HttpOnly`,
-`SameSite=Strict`, `Path=/api/v1/activacion`, `Max-Age` hasta que vence la solicitud) y `secreto` va
+`SameSite=Strict`, `Path=/api/v1/activacion`, `Max-Age` de 45 minutos: los 30 de la solicitud más los 15 del código, que se reinician al aprobar) y `secreto` va
 en `null` en el cuerpo; `POST /activacion/canje` toma el secreto de esa cookie si el cuerpo no lo trae,
 deja `grifo_terminal` (`Path=/api/v1/auth`, `Max-Age` de 400 días, el tope de Chrome) y borra la de
 activación, y `credencial` va en `null`. `POST /auth/terminal/operadores` y `/auth/login-pin` toman la

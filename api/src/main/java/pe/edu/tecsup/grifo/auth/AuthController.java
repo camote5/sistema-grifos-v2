@@ -62,6 +62,10 @@ public class AuthController {
         boolean deLaCookie = esNavegador(cliente) && Boolean.TRUE.equals(solicitud.desdeTerminal())
                 && (solicitud.terminal() == null || solicitud.terminal().isBlank())
                 && credencial != null && !credencial.isBlank();
+        if (esNavegador(cliente) && Boolean.TRUE.equals(solicitud.desdeTerminal())) {
+            CampoObligatorioException.exigir(deLaCookie ? credencial : solicitud.terminal(), "terminal",
+                    "La credencial de la terminal es obligatoria");
+        }
         LoginRequest efectiva = deLaCookie ? new LoginRequest(solicitud.username(), solicitud.password(),
                 credencial, solicitud.desdeTerminal()) : solicitud;
         return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente)), deLaCookie ? credencial : null);

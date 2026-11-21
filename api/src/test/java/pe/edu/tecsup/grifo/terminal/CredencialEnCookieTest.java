@@ -93,8 +93,11 @@ class CredencialEnCookieTest {
         assertThat((String) JsonPath.read(canje.getResponse().getContentAsString(), "$.credencial")).isNotBlank();
 
         // La cookie se ignora sin la cabecera: el canje sin secreto en el cuerpo es un 400.
-        json(post("/api/v1/activacion/canje"), "{\"solicitudId\":" + id + ",\"codigo\":\"X\"}", false,
-                new Cookie("grifo_activacion", secreto));
+        MvcResult sinSecreto = json(post("/api/v1/activacion/canje"),
+                "{\"solicitudId\":" + id + ",\"codigo\":\"X\"}", false, new Cookie("grifo_activacion", secreto));
+        assertThat(sinSecreto.getResponse().getStatus()).isEqualTo(400);
+        assertThat(sinSecreto.getResponse().getContentAsString())
+                .contains("\"secreto\":\"Falta el secreto del equipo\"");
     }
 
     @Test
@@ -105,7 +108,8 @@ class CredencialEnCookieTest {
         assertThat(cookie).startsWith("grifo_activacion=").contains("HttpOnly", "SameSite=Strict",
                 "Path=/api/v1/activacion");
         long maxAge = maxAge(cookie);
-        assertThat(maxAge).isBetween(1700L, 1800L);
+        // Aprobada tarde (minuto 29) el código vale 15 minutos más: la cookie dura 30 + 15 minutos.
+        assertThat(maxAge).isBetween(2640L, 2700L);
         String secreto = valor(cookie);
         assertThat(solicitud.getResponse().getContentAsString()).doesNotContain(secreto)
                 .contains("solicitudId", "venceEn");
@@ -169,6 +173,12 @@ class CredencialEnCookieTest {
                 "{\"username\":\"cook.admin\",\"password\":\"" + CLAVE + "\"}", true, cookie);
         assertThat(panelAdmin.getResponse().getStatus()).isEqualTo(200);
         assertThat(panelAdmin.getResponse().getContentAsString()).doesNotContain("\"terminal\":{");
+        // Con la cabecera y desdeTerminal pero sin cookie ni credencial: 400, no un ingreso del panel.
+        MvcResult sinCookie = json(post("/api/v1/auth/login"), operadorLogin + ",\"desdeTerminal\":true}", true,
+                null);
+        assertThat(sinCookie.getResponse().getStatus()).isEqualTo(400);
+        assertThat(sinCookie.getResponse().getContentAsString())
+                .contains("\"terminal\":\"La credencial de la terminal es obligatoria\"");
         // Sin la cabecera, desdeTerminal no lee la cookie.
         assertThat(json(post("/api/v1/auth/login"), operadorLogin + ",\"desdeTerminal\":true}", false, cookie)
                 .getResponse().getStatus()).isEqualTo(403);
