@@ -28,6 +28,13 @@ public interface SesionDeNavegadorRepository extends JpaRepository<SesionDeNaveg
     /** Alguna cookie de la familia está revocada: la familia entera ya no sirve. */
     boolean existsByFamiliaAndRevocadoEnIsNotNull(UUID familia);
 
+    /** Cierra la sesión de terminal de una familia revocada por reuso, si sigue abierta (V28). */
+    @Modifying
+    @Query("""
+            UPDATE SesionTerminal st SET st.fin = :ahora, st.motivoFin = :motivo
+            WHERE st.id = :sesionId AND st.fin IS NULL""")
+    int cerrarSesionTerminal(Long sesionId, OffsetDateTime ahora, String motivo);
+
     @Modifying
     @Query("UPDATE SesionDeNavegador s SET s.revocadoEn = :ahora WHERE s.familia = :familia AND s.revocadoEn IS NULL")
     int revocarFamilia(UUID familia, OffsetDateTime ahora);

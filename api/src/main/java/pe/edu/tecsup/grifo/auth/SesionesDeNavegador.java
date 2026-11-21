@@ -37,8 +37,15 @@ public class SesionesDeNavegador {
     public record Renovada(Usuario usuario, SesionTerminal sesion, String nuevoValor, OffsetDateTime venceEn) {
     }
 
-    /** Resultado de intentar la rotación: la renovación, o la familia que hay que revocar, o ninguna. */
-    private record Intento(Renovada renovada, UUID familiaARevocar) {
+    /**
+     * Resultado de intentar la rotación: la renovación, o la familia que hay que revocar, o ninguna. Si la
+     * cookie llegó reusada, también la sesión de terminal que hay que cerrar (o null).
+     */
+    private record Intento(Renovada renovada, UUID familiaARevocar, Long sesionACerrar) {
+
+        Intento(Renovada renovada, UUID familiaARevocar) {
+            this(renovada, familiaARevocar, null);
+        }
     }
 
     private final SesionDeNavegadorRepository renovaciones;
@@ -82,12 +89,21 @@ public class SesionesDeNavegador {
      * Gasta la cookie y entrega la siguiente. Corre en transacciones propias, nunca en la de quien llama:
      * la primera bloquea la fila (PESSIMISTIC_WRITE) y termina antes de revocar, y la revocación va en otra
      * (REQUIRES_NEW) que queda confirmada aunque la respuesta sea 401. Así la revocación nunca espera un
-     * bloqueo que tiene esta misma petición.
+     * bloqueo que tiene esta misma petición. Si la cookie llegó reusada, esa misma transacción cierra la
+     * sesión de terminal ligada como REVOCADA (V28): el operador vuelve a ingresar con su PIN y el token de
+     * acceso que tenga quien copió la cookie ya no vende. Primero la sesión y luego las cookies, el mismo
+     * orden que al salir, para no cruzar bloqueos.
      */
     public Renovada rotar(String valor) {
         Intento intento = aparte.execute(tx -> intentar(valor));
         if (intento.familiaARevocar() != null) {
-            aparte.executeWithoutResult(tx -> renovaciones.revocarFamilia(intento.familiaARevocar(), Fechas.ahora()));
+            aparte.executeWithoutResult(tx -> {
+                OffsetDateTime ahora = Fechas.ahora();
+                if (intento.sesionACerrar() != null) {
+                    renovaciones.cerrarSesionTerminal(intento.sesionACerrar(), ahora, SesionTerminal.REVOCADA);
+                }
+                renovaciones.revocarFamilia(intento.familiaARevocar(), ahora);
+            });
         }
         if (intento.renovada() == null) {
             throw new CredencialesInvalidasException(VENCIDA);
@@ -125,7 +141,8 @@ public class SesionesDeNavegador {
         UUID familia = actual.getFamilia();
         // Gastada, o de una familia ya revocada (una rotación que se cruzó con la revocación): copiada.
         if (actual.gastada() || renovaciones.existsByFamiliaAndRevocadoEnIsNotNull(familia)) {
-            return new Intento(null, familia);
+            SesionTerminal sesion = actual.getSesionTerminal();
+            return new Intento(null, familia, sesion == null ? null : sesion.getId());
         }
         OffsetDateTime ahora = Fechas.ahora();
         if (!actual.getVenceEn().isAfter(ahora)) {

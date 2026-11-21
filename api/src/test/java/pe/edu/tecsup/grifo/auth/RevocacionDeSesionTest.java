@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -27,6 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import pe.edu.tecsup.grifo.comun.Secretos;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.prueba.Acceso;
+import pe.edu.tecsup.grifo.prueba.VentaJson;
 
 /**
  * Cada forma de terminar una sesión deja inservible la cookie de renovación del navegador, al instante y
@@ -265,10 +267,77 @@ class RevocacionDeSesionTest {
             renovarSesionCon(mvcConAprobacion, primera).andExpect(status().isUnauthorized());
             assertRevocadas(operador);
 
-            // El token pendiente sigue vigente, pero no puede deshacer la revocación sin volver a ingresar.
-            renovar(pendiente).andExpect(status().isConflict());
+            // El token pendiente sigue vigente, pero su sesión se cerró con el robo: no deshace la revocación.
+            renovar(pendiente).andExpect(status().isForbidden());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_renovacion WHERE usuario_id = ? "
                     + "AND revocado_en IS NULL", Integer.class, operador)).isZero();
+        }
+
+        /**
+         * Una cookie reusada (una respuesta de rotación perdida en el wifi de la playa, o dos renovaciones
+         * cruzadas) revoca la familia y cierra la sesión de terminal como REVOCADA: el operador vuelve a
+         * ingresar con su PIN sin que el administrador libere nada.
+         */
+        @Test
+        void unRoboCierraLaSesionDeTerminalYElOperadorVuelveAIngresar() throws Exception {
+            String pendiente = JsonPath.read(loginPin(mvcConAprobacion, true).andReturn().getResponse()
+                    .getContentAsString(), "$.token");
+            aprobar(pendiente);
+            String primera = valorDe(renovar(pendiente).andExpect(status().isOk()).andReturn());
+            renovarSesionCon(mvcConAprobacion, primera).andExpect(status().isOk());
+            renovarSesionCon(mvcConAprobacion, primera).andExpect(status().isUnauthorized());
+
+            assertRevocadas(operador);
+            assertThat(jdbc.queryForObject("SELECT motivo_fin FROM sesion_terminal WHERE usuario_id = ?",
+                    String.class, operador)).isEqualTo("REVOCADA");
+            assertThat(jdbc.queryForObject("SELECT fin IS NOT NULL FROM sesion_terminal WHERE usuario_id = ?",
+                    Boolean.class, operador)).isTrue();
+
+            // Vuelve a ingresar: un ingreso nuevo, pendiente de aprobación como siempre.
+            loginPin(mvcConAprobacion, true).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.terminal.estado").value("PENDIENTE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_terminal WHERE usuario_id = ? "
+                    + "AND fin IS NULL", Integer.class, operador)).isOne();
+        }
+
+        @Test
+        void trasUnRoboElTokenDeAccesoYaNoVende() throws Exception {
+            String pendiente = JsonPath.read(loginPin(mvcConAprobacion, true).andReturn().getResponse()
+                    .getContentAsString(), "$.token");
+            aprobar(pendiente);
+            String primera = valorDe(renovar(pendiente).andExpect(status().isOk()).andReturn());
+            // El ladrón renueva primero y se queda con un token de acceso vigente.
+            String delLadron = tokenDe(renovarSesionCon(mvcConAprobacion, primera)
+                    .andExpect(status().isOk()).andReturn());
+            renovarSesionCon(mvcConAprobacion, primera).andExpect(status().isUnauthorized());
+
+            mvcConAprobacion.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + delLadron)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(VentaJson.boleta().galones(1, "1").pago("EFECTIVO", "16.50").json()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail")
+                            .value("Tu sesión en esta terminal ya se cerró; vuelve a iniciar sesión"));
+        }
+
+        /**
+         * Si se pierde la respuesta de /auth/renovar, repetirla responde 409 (la sesión ya tiene su familia).
+         * El cliente sale con el token pendiente que aún tiene, lo que cierra esa sesión, y muestra el PIN.
+         */
+        @Test
+        void unConflictoAlRenovarSeResuelveSaliendoConElTokenPendiente() throws Exception {
+            String pendiente = JsonPath.read(loginPin(mvcConAprobacion, true).andReturn().getResponse()
+                    .getContentAsString(), "$.token");
+            aprobar(pendiente);
+            renovar(pendiente).andExpect(status().isOk());
+            renovar(pendiente).andExpect(status().isConflict());
+
+            mvcConAprobacion.perform(post("/api/v1/auth/salir").header("Authorization", "Bearer " + pendiente)
+                            .header(CLIENTE, "navegador"))
+                    .andExpect(status().isNoContent());
+            assertThat(jdbc.queryForObject("SELECT motivo_fin FROM sesion_terminal WHERE usuario_id = ?",
+                    String.class, operador)).isEqualTo("SALIDA");
+
+            loginPin(mvcConAprobacion, true).andExpect(status().isOk());
         }
 
         /**

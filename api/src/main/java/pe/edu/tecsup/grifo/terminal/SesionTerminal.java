@@ -27,6 +27,8 @@ public class SesionTerminal {
     public static final String RECHAZADA = "RECHAZADA";
     /** El token venció sin cerrar la sesión; se cierra al volver a entrar (V16). */
     public static final String VENCIDA = "VENCIDA";
+    /** Su cookie de renovación del navegador llegó reusada: se revocó la familia y se cierra (V28). */
+    public static final String REVOCADA = "REVOCADA";
 
     // Estado del ingreso.
     public static final String PENDIENTE = "PENDIENTE";
