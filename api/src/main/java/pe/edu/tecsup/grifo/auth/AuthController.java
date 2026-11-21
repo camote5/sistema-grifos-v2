@@ -24,6 +24,7 @@ import pe.edu.tecsup.grifo.auth.dto.RegistroRequest;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.CampoObligatorioException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
@@ -37,7 +38,7 @@ import pe.edu.tecsup.grifo.usuario.dto.UsuarioDtos.UsuarioRequest;
 public class AuthController {
 
     /** Cabecera con la que el React se identifica: con "navegador", acceso corto y cookie de renovación (V26). */
-    static final String CLIENTE = "X-Grifo-Cliente";
+    public static final String CLIENTE = "X-Grifo-Cliente";
 
     private final AuthService servicio;
     private final TerminalService terminales;
@@ -55,8 +56,15 @@ public class AuthController {
     /** Público. Devuelve el token que el cliente usará en las demás peticiones. */
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest solicitud,
-            @RequestHeader(name = CLIENTE, required = false) String cliente) {
-        return responder(servicio.iniciarSesion(solicitud, esNavegador(cliente)));
+            @RequestHeader(name = CLIENTE, required = false) String cliente,
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String credencial) {
+        // Solo la pantalla de la terminal (desdeTerminal) usa la cookie; un ingreso del panel la ignora.
+        boolean deLaCookie = esNavegador(cliente) && Boolean.TRUE.equals(solicitud.desdeTerminal())
+                && (solicitud.terminal() == null || solicitud.terminal().isBlank())
+                && credencial != null && !credencial.isBlank();
+        LoginRequest efectiva = deLaCookie ? new LoginRequest(solicitud.username(), solicitud.password(),
+                credencial, solicitud.desdeTerminal()) : solicitud;
+        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente)), deLaCookie ? credencial : null);
     }
 
     /**
@@ -64,15 +72,24 @@ public class AuthController {
      * para que cada uno toque su nombre en la pantalla de ingreso.
      */
     @PostMapping("/terminal/operadores")
-    public List<OperadorDeTerminal> operadoresDeTerminal(@Valid @RequestBody CredencialDeTerminal solicitud) {
-        return servicio.operadoresDeTerminal(solicitud.terminal());
+    public ResponseEntity<List<OperadorDeTerminal>> operadoresDeTerminal(
+            @Valid @RequestBody(required = false) CredencialDeTerminal solicitud,
+            @RequestHeader(name = CLIENTE, required = false) String cliente,
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+        String credencial = credencialDe(solicitud == null ? null : solicitud.terminal(), cliente, cookie);
+        List<OperadorDeTerminal> operadores = servicio.operadoresDeTerminal(credencial);
+        return conCookieDeTerminal(ResponseEntity.ok(), cliente, cookie, credencial).body(operadores);
     }
 
     /** Público. Ingreso del operador con su PIN desde una terminal activada. */
     @PostMapping("/login-pin")
     public ResponseEntity<TokenResponse> loginConPin(@Valid @RequestBody LoginPinRequest solicitud,
-            @RequestHeader(name = CLIENTE, required = false) String cliente) {
-        return responder(servicio.iniciarSesionConPin(solicitud, esNavegador(cliente)));
+            @RequestHeader(name = CLIENTE, required = false) String cliente,
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+        String credencial = credencialDe(solicitud.terminal(), cliente, cookie);
+        LoginPinRequest efectiva = new LoginPinRequest(credencial, solicitud.usuarioId(), solicitud.pin());
+        return responder(servicio.iniciarSesionConPin(efectiva, esNavegador(cliente)),
+                esNavegador(cliente) && cookie != null && cookie.equals(credencial) ? credencial : null);
     }
 
     /**
@@ -137,8 +154,34 @@ public class AuthController {
         return servicio.buscarPorUsername(token.getSubject());
     }
 
+    /**
+     * La credencial de la terminal: la del cuerpo; si falta y viene la cabecera del navegador, la de la
+     * cookie grifo_terminal. Sin ninguna, 400 con el mensaje de siempre.
+     */
+    private static String credencialDe(String delCuerpo, String cliente, String cookie) {
+        String credencial = delCuerpo != null && !delCuerpo.isBlank() ? delCuerpo : esNavegador(cliente) ? cookie : null;
+        return CampoObligatorioException.exigir(credencial, "terminal", "La credencial de la terminal es obligatoria");
+    }
+
+    /** Reemite la cookie de la terminal (Max-Age nuevo) si la credencial salió de ella. */
+    private ResponseEntity.BodyBuilder conCookieDeTerminal(ResponseEntity.BodyBuilder respuesta, String cliente,
+            String cookie, String credencial) {
+        if (esNavegador(cliente) && cookie != null && cookie.equals(credencial)) {
+            respuesta.header(HttpHeaders.SET_COOKIE, cookies.terminal(credencial).toString());
+        }
+        return respuesta;
+    }
+
     private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso) {
+        return responder(ingreso, null);
+    }
+
+    /** credencialDeCookie: si el ingreso usó la cookie de la terminal, se reemite con su plazo completo. */
+    private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso, String credencialDeCookie) {
         ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (credencialDeCookie != null) {
+            respuesta.header(HttpHeaders.SET_COOKIE, cookies.terminal(credencialDeCookie).toString());
+        }
         if (ingreso.renovacion() != null) {
             // Max-Age: lo que le queda a la familia, que no se alarga al renovar.
             Duration resta = Duration.between(Fechas.ahora(), ingreso.renovacion().venceEn());

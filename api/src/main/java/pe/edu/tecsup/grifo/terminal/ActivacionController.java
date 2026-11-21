@@ -1,16 +1,25 @@
 package pe.edu.tecsup.grifo.terminal;
 
 import jakarta.validation.Valid;
+import java.time.Duration;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.auth.AuthController;
+import pe.edu.tecsup.grifo.auth.CookiesDeSesion;
+import pe.edu.tecsup.grifo.comun.CampoObligatorioException;
+import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.ActivacionPendiente;
 import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.AprobacionRequest;
@@ -32,20 +41,53 @@ import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.TerminalResponse;
 public class ActivacionController {
 
     private final ActivacionDeEquipos servicio;
+    private final CookiesDeSesion cookies;
 
-    public ActivacionController(ActivacionDeEquipos servicio) {
+    public ActivacionController(ActivacionDeEquipos servicio, CookiesDeSesion cookies) {
         this.servicio = servicio;
+        this.cookies = cookies;
     }
 
+    /**
+     * Con la cabecera del navegador el secreto viaja en la cookie grifo_activacion (HttpOnly) y no en el
+     * cuerpo, que lo trae en null.
+     */
     @PostMapping("/api/v1/activacion/solicitudes")
-    @ResponseStatus(HttpStatus.CREATED)
-    public SolicitudCreada solicitar(@Valid @RequestBody SolicitudRequest solicitud) {
-        return servicio.solicitar(solicitud.referencia());
+    public ResponseEntity<SolicitudCreada> solicitar(@Valid @RequestBody SolicitudRequest solicitud,
+            @RequestHeader(name = AuthController.CLIENTE, required = false) String cliente) {
+        SolicitudCreada creada = servicio.solicitar(solicitud.referencia());
+        if (!"navegador".equals(cliente)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+        }
+        Duration resta = Duration.between(Fechas.ahora(), creada.venceEn());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, cookies.activacion(creada.secreto(),
+                        resta.isNegative() ? Duration.ZERO : resta).toString())
+                .body(new SolicitudCreada(creada.solicitudId(), null, creada.venceEn()));
     }
 
+    /**
+     * Con la cabecera del navegador el secreto se toma de la cookie si el cuerpo no lo trae; la credencial
+     * queda en la cookie grifo_terminal y no en el cuerpo, que la trae en null.
+     */
     @PostMapping("/api/v1/activacion/canje")
-    public CredencialResponse canjear(@Valid @RequestBody CanjeRequest canje) {
-        return servicio.canjear(canje.solicitudId(), canje.secreto(), canje.codigo());
+    public ResponseEntity<CredencialResponse> canjear(@Valid @RequestBody CanjeRequest canje,
+            @RequestHeader(name = AuthController.CLIENTE, required = false) String cliente,
+            @CookieValue(name = CookiesDeSesion.ACTIVACION, required = false) String cookie) {
+        boolean navegador = "navegador".equals(cliente);
+        String secreto = canje.secreto();
+        if (navegador && (secreto == null || secreto.isBlank())) {
+            secreto = cookie;
+        }
+        CampoObligatorioException.exigir(secreto, "secreto", "Falta el secreto del equipo");
+        CredencialResponse respuesta = servicio.canjear(canje.solicitudId(), secreto, canje.codigo());
+        if (!navegador) {
+            return ResponseEntity.ok(respuesta);
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookies.terminal(respuesta.credencial()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.borrarActivacion().toString())
+                .body(new CredencialResponse(respuesta.terminal(), null));
     }
 
     @GetMapping("/api/v1/terminales/activaciones")

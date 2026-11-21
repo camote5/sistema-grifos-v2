@@ -97,6 +97,17 @@ en la playa):
    años), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
 4. La activación antigua (el administrador iniciaba sesión en el equipo) ya no existe.
 
+**En el navegador** (cabecera `X-Grifo-Cliente: navegador`) el secreto y la credencial no pasan por
+JavaScript: `POST /activacion/solicitudes` deja la cookie `grifo_activacion` (`HttpOnly`,
+`SameSite=Strict`, `Path=/api/v1/activacion`, `Max-Age` hasta que vence la solicitud) y `secreto` va
+en `null` en el cuerpo; `POST /activacion/canje` toma el secreto de esa cookie si el cuerpo no lo trae,
+deja `grifo_terminal` (`Path=/api/v1/auth`, `Max-Age` de 400 días, el tope de Chrome) y borra la de
+activación, y `credencial` va en `null`. `POST /auth/terminal/operadores` y `/auth/login-pin` toman la
+credencial de `grifo_terminal` si el cuerpo no trae `terminal`, y `/auth/login` lo hace solo con
+`desdeTerminal: true` (sin eso es un ingreso del panel y la cookie se ignora); cada uso la reemite con
+su plazo completo. Sin cuerpo ni cookie, 400 con el mensaje de siempre. Al desvincular el equipo la
+cookie queda en el navegador y falla como cualquier credencial inválida. Sin la cabecera nada cambia.
+
 **Control de terminales (V22).** En el panel, «Terminales» muestra un cuadro por terminal (código,
 estado, quién trabaja y desde cuándo) y cada cuadro abre su detalle:
 - **Equipo vinculado y equipos que tuvo** (`GET /terminales/{id}/equipos`, ADMIN y DUEÑO): cada

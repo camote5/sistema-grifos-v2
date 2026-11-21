@@ -13,6 +13,11 @@ import org.springframework.stereotype.Component;
 public class CookiesDeSesion {
 
     public static final String RENOVACION = "grifo_renovacion";
+    public static final String ACTIVACION = "grifo_activacion";
+    public static final String TERMINAL = "grifo_terminal";
+    public static final String RUTA_ACTIVACION = "/api/v1/activacion";
+    /** Chrome no guarda cookies por más de 400 días: se reemite en cada uso para que no venza. */
+    public static final Duration VIDA_TERMINAL = Duration.ofDays(400);
     /** Solo viaja a las rutas de sesión, nunca al resto de la API. */
     public static final String RUTA_AUTH = "/api/v1/auth";
 
@@ -30,6 +35,20 @@ public class CookiesDeSesion {
     /** Borra la cookie de renovación (al salir). */
     public ResponseCookie borrarRenovacion() {
         return borrar(RENOVACION, RUTA_AUTH);
+    }
+
+    /** El secreto de la solicitud de activación; vence con ella (maxAge = lo que le queda). */
+    public ResponseCookie activacion(String secreto, Duration maxAge) {
+        return armar(ACTIVACION, secreto, RUTA_ACTIVACION, maxAge);
+    }
+
+    public ResponseCookie borrarActivacion() {
+        return borrar(ACTIVACION, RUTA_ACTIVACION);
+    }
+
+    /** La credencial del equipo: vive hasta que se desvincula (400 días, renovados en cada uso). */
+    public ResponseCookie terminal(String credencial) {
+        return armar(TERMINAL, credencial, RUTA_AUTH, VIDA_TERMINAL);
     }
 
     public ResponseCookie armar(String nombre, String valor, String ruta, Duration maxAge) {
