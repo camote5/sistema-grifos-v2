@@ -86,8 +86,31 @@ del framework en inglés.
   Mientras no hay respuesta, la venta se muestra "por confirmar" y el botón queda bloqueado.
 - **Sesión:** todas las peticiones llevan `X-Grifo-Cliente: navegador`. El acceso se renueva cuando
   le queda menos de un minuto, o una vez ante un 401.
-- **En vivo:** `useEnVivo` abre la conexión SSE con ticket y aplica cada evento a la consulta que
-  cambió. Si la conexión cae, consulta cada 30–60 s y lo dice en pantalla.
+- **En vivo:** `useEnVivo` abre la conexión SSE con ticket y, con cada evento, invalida la consulta
+  afectada para que se vuelva a pedir; nunca usa los datos del evento como estado (los eventos de una
+  conexión no llegan en orden: se envían en hilos paralelos). Si la conexión cae, consulta cada
+  30–60 s y lo dice en pantalla.
+
+### Contrato del cliente
+
+Lo que la API espera del React (docs/v2/backend.md 4.2 y 4.3):
+
+- **Una sola renovación a la vez**, compartida entre pestañas (Web Locks API o `BroadcastChannel`):
+  dos `POST /auth/renovar-sesion` con la misma cookie se toman como robo, revocan la familia y
+  cierran la sesión de terminal.
+- **`/auth/renovar-sesion` sin `Authorization`.** La API lo ignora, pero no se depende de eso.
+- **Ante un evento, invalidar y volver a pedir**, nunca aplicar sus datos.
+- **Listas por partes:** enviar `fecha` junto con `antesDe` (y `limite`). `antesDe` sin `limite`
+  devuelve todo el resto, sin `X-Siguiente`.
+- **`/auth/salir` necesita un acceso vigente:** renovar antes y, ante un 401, renovar y repetir. Si
+  no, en una terminal compartida la cookie del operador anterior sigue viva hasta que se revoque o
+  venza.
+- **409 en `/auth/renovar`** (se perdió la respuesta del cambio): `POST /auth/salir` con el token
+  pendiente que aún se tiene, que cierra esa sesión, y mostrar la pantalla del PIN.
+- **Cambiar la contraseña** termina también la sesión de este navegador en la siguiente renovación:
+  tras un cambio exitoso, llevar al usuario a la pantalla de ingreso.
+- **Tras una revocación por cookie copiada** la sesión de terminal queda cerrada (`REVOCADA`):
+  mostrar la pantalla del PIN.
 
 ## 7. Modern Web Guidance
 

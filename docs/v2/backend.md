@@ -188,7 +188,7 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      estación y `caja` de su propia caja:
      `venta` `{ventaId, estacionId, islaId, cajaId, total, medio}` (solo venta nueva; `medio` es el
      pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
-     cambia el estado ante SUNAT), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
+     cambia el estado ante SUNAT; un reintento que lo deja igual no avisa), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
      entregar, cerrar), `precio` `{productoId, precio}` (llega a todos) y `bloqueo`
      `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`.
 6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
@@ -207,19 +207,27 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      vencido que el navegador todavía envíe no impide renovar.
    - *Cookie copiada*: si llega una ya usada o revocada, se revoca **toda la familia**, también la
      última emitida, y responde 401. La revocación va en su propia transacción y queda aunque la
-     respuesta sea un error. También responde 401 y revoca si la cuenta está desactivada o la sesión
+     respuesta sea un error. En esa misma transacción se cierra su sesión de terminal, si sigue abierta,
+     con `motivo_fin = REVOCADA` (V28): el operador vuelve a ingresar con su PIN sin que el administrador
+     la libere, y el token de acceso que tenga quien copió la cookie ya no vende. También responde 401 y revoca si la cuenta está desactivada o la sesión
      de terminal ya se cerró; si esa sesión ya venció o la terminal está desactivada, responde 401 sin
      revocar.
    - *Terminal*: la fila guarda su `sesion_terminal_id` y el acceso renovado lleva la misma sesión. Un
      ingreso pendiente (5) no recibe cookie y su token dura como hoy (8 horas, con `nav`): la cookie
      llega al cambiarlo en `/auth/renovar`, ya aprobado y con la cabecera (sin ella, 403). Una sesión
-     de terminal tiene una sola familia en toda su vida: repetir el cambio responde 409, también si la
-     familia se revocó (hay que ingresar de nuevo); `/auth/renovar` rechaza además a un usuario desactivado.
+     de terminal tiene una sola familia en toda su vida: repetir el cambio responde 409 (el cliente sale
+     con `POST /auth/salir` y el token pendiente, que cierra esa sesión, y vuelve al PIN); si la familia
+     se revocó por una cookie copiada, la sesión ya está cerrada y responde 403 (hay que ingresar de
+     nuevo); `/auth/renovar` rechaza además a un usuario desactivado.
    - *Qué revoca las cookies*, en la misma transacción del hecho: `POST /auth/salir` (la familia de su
      cookie, y siempre la borra con `Max-Age=0`); cerrar la sesión de terminal (al salir, el administrador
      o al desactivar al usuario o la terminal), rechazar el ingreso y desvincular o reactivar el equipo
      (las de cada sesión cerrada); desactivar al usuario, cambiar su contraseña y que el administrador se
-     la restablezca (todas las suyas, también las del panel).
+     la restablezca (todas las suyas, también las del panel). Dos hechos no revocan todas de forma
+     explícita: desactivar al trabajador (`TrabajadorService.actualizar`) revoca solo las de su sesión de
+     terminal abierta, y «Cerrar turno» (`JornadaService.cerrarActual`) no revoca ninguna. Las que quedan
+     se rechazan, y su familia se revoca, en la siguiente renovación, que exige la cuenta activa y la
+     sesión de terminal abierta.
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:
@@ -252,6 +260,8 @@ combinarse; deben sumar exactamente el total y no repetir medio.
 **Listar por partes.** `GET /ventas?limite=1..200&antesDe=<cursor>`: con `limite` responde esa cantidad (las más
 nuevas primero) y, si quedan más, la cabecera `X-Siguiente` trae el cursor para enviar como `antesDe`; la última
 parte no la trae. El cuerpo sigue siendo una lista y, sin `limite`, devuelve todas las del día como siempre.
+`antesDe` sin `limite` devuelve todo el resto del día, sin `X-Siguiente`. Sin `fecha`, el día es el del cursor
+(hoy o ayer, si la lista quedó abierta pasada la medianoche; otro día es un cursor inválido, 422).
 
 ### 4.4 Emisión electrónica (outbox)
 | Estado | Significado |
@@ -335,7 +345,9 @@ terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas,
 alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
 Se consulta cada 10–15 s.
 La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LATERAL` sobre
-`ix_venta_detalle_venta`), sin recorrer la historia.
+`ix_venta_detalle_venta`), sin recorrer la historia. Ese índice (V25) es un `CREATE INDEX` simple, que bloquea
+las escrituras en `venta_detalle` mientras se construye: en una base con historia, la migración se aplica fuera
+del horario de venta.
 
 **Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
 (`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
