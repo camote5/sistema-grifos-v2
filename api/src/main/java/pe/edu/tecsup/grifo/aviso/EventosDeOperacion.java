@@ -12,12 +12,15 @@ public final class EventosDeOperacion {
     private EventosDeOperacion() {
     }
 
-    /** Venta nueva (no la repetida). medio: el de mayor monto, o MIXTO si se pagó con más de uno. */
+    /** Venta nueva (no la repetida). medio: el único con que se pagó, o MIXTO si se pagó con más de uno. */
     public record VentaRegistrada(Long ventaId, Short estacionId, Integer islaId, Integer cajaId, BigDecimal total,
             String medio) {
     }
 
-    /** El comprobante cambió de estado ante SUNAT (aceptado, rechazado, observado...). */
+    /**
+     * El comprobante cambió de estado ante SUNAT (enviado, aceptado, rechazado, observado...). Un reintento
+     * que lo deja en el mismo estado no se avisa.
+     */
     public record ComprobanteActualizado(Long comprobanteId, Long ventaId, Short estacionId, String estado) {
     }
 

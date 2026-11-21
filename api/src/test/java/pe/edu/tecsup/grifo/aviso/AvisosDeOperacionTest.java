@@ -28,6 +28,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pe.edu.tecsup.grifo.facturacion.EmisorComprobantes;
+import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
 
@@ -68,6 +70,11 @@ class AvisosDeOperacionTest {
     private String operador;
     private String companero;
     private String operadorOtra;
+    @Autowired
+    private PseSimulado pse;
+    @Autowired
+    private EmisorComprobantes emisor;
+
     private SseEmitter roto;
     private SseEmitter lento;
 
@@ -83,6 +90,7 @@ class AvisosDeOperacionTest {
 
     @AfterEach
     void limpiar() {
+        pse.reiniciar();
         if (roto != null) {
             avisos.quitarAdministrador(roto);
         }
@@ -159,6 +167,50 @@ class AvisosDeOperacionTest {
         assertThat(JsonPath.<Integer>read(dato, "$.estacionId")).isEqualTo((int) e.estacion);
         assertThat(JsonPath.<String>read(dato, "$.estado")).isNotBlank();
         callar(terminal, "event:comprobante");
+    }
+
+    /**
+     * Un reintento que deja el comprobante en el mismo estado (error temporal: sigue ENVIADO) no avisa;
+     * el primer intento (PENDIENTE a ENVIADO) y la aceptación sí.
+     */
+    @Test
+    void elComprobanteSoloAvisaCuandoCambiaSuEstado() throws Exception {
+        abrirCaja(operador);
+        MockHttpServletResponse panel = suscribir(admin);
+        pse.cambiarModo(PseSimulado.Modo.SIN_CONEXION);
+
+        String venta = vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long comprobante = ((Number) JsonPath.read(venta, "$.comprobante.id")).longValue();
+        assertThat(JsonPath.<String>read(esperar(panel, "comprobante"), "$.estado")).isEqualTo("ENVIADO");
+
+        // Otro intento sin conexión: sigue ENVIADO, no hay aviso nuevo.
+        jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?", comprobante);
+        emisor.intentar(comprobante);
+        assertThat(jdbc.queryForObject("SELECT intentos FROM comprobante WHERE id = ?", Integer.class, comprobante))
+                .isEqualTo(2);
+        Thread.sleep(SILENCIO_MS);
+        assertThat(cuantos(panel.getContentAsString(), "event:comprobante")).isEqualTo(1);
+
+        // Vuelve la conexión: lo acepta y avisa. Sin los datos de la empresa no se emite: se ponen solo si
+        // faltan, y se quitan al final para no pisar los de la base.
+        boolean conEmpresa = jdbc.update("""
+                INSERT INTO empresa (id, ruc, razon_social, direccion_fiscal)
+                VALUES (1, '20131312955', 'Grifos de Prueba S.A.C.', 'Av. Principal 100, Lima')
+                ON CONFLICT (id) DO NOTHING""") == 1;
+        try {
+            pse.cambiarModo(PseSimulado.Modo.ACEPTAR);
+            jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?",
+                    comprobante);
+            emisor.intentar(comprobante);
+        } finally {
+            if (conEmpresa) {
+                jdbc.update("DELETE FROM empresa WHERE id = 1");
+            }
+        }
+        List<String> datos = datosDe(panel, "comprobante", 2);
+        assertThat(datos).hasSize(2);
+        assertThat(JsonPath.<String>read(datos.get(1), "$.estado")).isEqualTo("ACEPTADO");
     }
 
     // ---------- 3. cajas ----------
