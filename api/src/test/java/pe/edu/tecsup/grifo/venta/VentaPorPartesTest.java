@@ -151,4 +151,22 @@ class VentaPorPartesTest {
         java.util.Collections.reverse(esperadas);
         assertThat(vistas).containsExactlyElementsOf(esperadas);
     }
+
+    /** Un cursor de ayer sin fecha (la lista quedó abierta pasada la medianoche) sigue con el día del cursor. */
+    @Test
+    void sinFechaElCursorSigueEnSuDiaAunqueYaSeaOtroDia() throws Exception {
+        jdbc.update("UPDATE venta SET fecha_hora = fecha_hora - interval '1 day' WHERE id IN ("
+                + ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")) + ")");
+        em.flush();
+        em.clear();
+        String ayer = java.time.LocalDate.now(pe.edu.tecsup.grifo.comun.Fechas.ZONA).minusDays(1).toString();
+        List<Integer> esperadas = new ArrayList<>(ids.stream().map(Long::intValue).toList());
+        java.util.Collections.reverse(esperadas);
+
+        MvcResult p1 = pedir("fecha", ayer, "limite", "3");
+        assertThat(idsDe(p1)).containsExactlyElementsOf(esperadas.subList(0, 3));
+        MvcResult p2 = pedir("limite", "3", "antesDe", p1.getResponse().getHeader("X-Siguiente"));
+        assertThat(p2.getResponse().getStatus()).isEqualTo(200);
+        assertThat(idsDe(p2)).containsExactlyElementsOf(esperadas.subList(3, 6));
+    }
 }

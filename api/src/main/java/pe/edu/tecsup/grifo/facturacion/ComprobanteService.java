@@ -144,26 +144,32 @@ public class ComprobanteService {
     }
 
     /**
-     * Comprobantes de un día (hoy si no se indica). Un operador solo ve los de sus ventas (se filtra en la
+     * Comprobantes de un día (si no se indica, el del cursor o hoy). Un operador solo ve los de sus ventas (se filtra en la
      * consulta, para que cada parte llegue llena). Con límite devuelve esa cantidad, los más nuevos primero,
      * y el cursor de la siguiente parte si quedan más; antesDe es el cursor de la parte anterior.
      */
     @Transactional(readOnly = true)
     public Parte listar(LocalDate fecha, String estado, String tipo, Short estacionId, Integer limite,
             Cursor antesDe, Sesion sesion) {
-        LocalDate dia = fecha != null ? fecha : LocalDate.now(Fechas.ZONA);
-        OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
-        OffsetDateTime hasta = desde.plusDays(1);
         Integer operador = "OPERADOR".equals(sesion.rol()) ? sesion.usuarioId() : null;
-        // Sin cursor, "antes del final del día" equivale a no acotar.
-        OffsetDateTime antesDeFecha = hasta;
-        long antesDeId = Long.MAX_VALUE;
+        OffsetDateTime enCursor = null;
         if (antesDe != null) {
             try {
-                antesDeFecha = OffsetDateTime.parse(antesDe.clave());
+                enCursor = OffsetDateTime.parse(antesDe.clave());
             } catch (DateTimeParseException e) {
                 throw new ReglaDeNegocioException(Cursor.INVALIDO);
             }
+        }
+        // Sin fecha, el día del cursor: una lista abierta antes de la medianoche sigue en su día.
+        LocalDate dia = fecha != null ? fecha
+                : enCursor != null ? Cursor.diaReciente(enCursor) : LocalDate.now(Fechas.ZONA);
+        OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+        OffsetDateTime hasta = desde.plusDays(1);
+        // Sin cursor, "antes del final del día" equivale a no acotar.
+        OffsetDateTime antesDeFecha = hasta;
+        long antesDeId = Long.MAX_VALUE;
+        if (enCursor != null) {
+            antesDeFecha = enCursor;
             // Un cursor verdadero cae dentro del día pedido; uno alterado no debe llegar a la base.
             if (antesDeFecha.isBefore(desde) || antesDeFecha.isAfter(hasta)) {
                 throw new ReglaDeNegocioException(Cursor.INVALIDO);

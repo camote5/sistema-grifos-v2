@@ -1,6 +1,9 @@
 package pe.edu.tecsup.grifo.comun;
 
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 
 /**
@@ -14,6 +17,25 @@ public record Cursor(String clave, long id) {
     public String codificar() {
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString((clave + "|" + id).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * El día (hora de Lima) de la clave cuando el pedido no trae fecha: solo hoy o ayer, el caso de una lista
+     * abierta antes de la medianoche. Otro día, o una clave fuera de rango, es un cursor inválido: así una
+     * clave alterada no llega a la base.
+     */
+    public static LocalDate diaReciente(OffsetDateTime clave) {
+        LocalDate hoy = LocalDate.now(Fechas.ZONA);
+        LocalDate dia;
+        try {
+            dia = clave.atZoneSameInstant(Fechas.ZONA).toLocalDate();
+        } catch (DateTimeException e) {
+            throw new ReglaDeNegocioException(INVALIDO);
+        }
+        if (dia.isAfter(hoy) || dia.isBefore(hoy.minusDays(1))) {
+            throw new ReglaDeNegocioException(INVALIDO);
+        }
+        return dia;
     }
 
     public static Cursor decodificar(String texto) {

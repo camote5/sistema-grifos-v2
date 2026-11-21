@@ -44,13 +44,14 @@ class ComprobantesPorPartesTest {
     @PersistenceContext
     private EntityManager em;
 
+    private Escenario e;
     private String operador;
     private String otroOperador;
     private final List<Long> ids = new ArrayList<>();
 
     @BeforeEach
     void preparar() throws Exception {
-        Escenario e = Escenario.preparar(jdbc, passwordEncoder);
+        e = Escenario.preparar(jdbc, passwordEncoder);
         operador = Escenario.entrar(mvc, "v.operador");
         otroOperador = Escenario.entrar(mvc, "v.operador2");
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
@@ -161,5 +162,62 @@ class ComprobantesPorPartesTest {
         MvcResult propio = pedir("limite", "7");
         assertThat(idsDe(propio)).hasSize(7);
         assertThat(propio.getResponse().getHeader("X-Siguiente")).isNull();
+    }
+
+    /** Un cursor de ayer sin fecha (la lista quedó abierta pasada la medianoche) sigue con el día del cursor. */
+    @Test
+    void sinFechaElCursorSigueEnSuDiaAunqueYaSeaOtroDia() throws Exception {
+        jdbc.update("UPDATE comprobante SET fecha_emision = fecha_emision - interval '1 day' WHERE id IN ("
+                + ids.stream().map(String::valueOf).collect(Collectors.joining(",")) + ")");
+        em.flush();
+        em.clear();
+        String ayer = java.time.LocalDate.now(pe.edu.tecsup.grifo.comun.Fechas.ZONA).minusDays(1).toString();
+        List<Integer> esperados = masNuevosPrimero();
+
+        MvcResult p1 = pedir("fecha", ayer, "limite", "3");
+        assertThat(idsDe(p1)).containsExactlyElementsOf(esperados.subList(0, 3));
+        MvcResult p2 = pedir("limite", "3", "antesDe", p1.getResponse().getHeader("X-Siguiente"));
+        assertThat(p2.getResponse().getStatus()).isEqualTo(200);
+        assertThat(idsDe(p2)).containsExactlyElementsOf(esperados.subList(3, 6));
+    }
+
+    /**
+     * El filtro por operador pasó de Java a la consulta: el administrador ve los comprobantes de todos los
+     * operadores, con límite y sin él; cada operador, solo los suyos.
+     */
+    @Test
+    void elAdministradorVeLosDeTodosYCadaOperadorSoloLosSuyos() throws Exception {
+        String admin = Escenario.entrar(mvc, "v.admin");
+        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + otroOperador)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":100.00}"))
+                .andExpect(status().isCreated());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + otroOperador)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(VentaJson.boleta().galones(e.manguera, "1").pago("EFECTIVO", "16.50").json()))
+                    .andExpect(status().isCreated());
+        }
+        em.flush();
+        em.clear();
+        List<Integer> todos = new ArrayList<>(jdbc.queryForList("SELECT id FROM comprobante ORDER BY id",
+                Integer.class));
+        Collections.reverse(todos);
+        List<Integer> delOtro = todos.stream().filter(id -> !ids.contains(id.longValue())).toList();
+        assertThat(delOtro).hasSize(2);
+
+        // Administrador sin límite: todos.
+        assertThat(idsDe(pedirComo(admin))).containsExactlyElementsOf(todos);
+        // Administrador por partes: todos, sin perder ni repetir.
+        MvcResult p1 = pedirComo(admin, "limite", "5");
+        assertThat(idsDe(p1)).containsExactlyElementsOf(todos.subList(0, 5));
+        MvcResult p2 = pedirComo(admin, "limite", "5", "antesDe", p1.getResponse().getHeader("X-Siguiente"));
+        assertThat(idsDe(p2)).containsExactlyElementsOf(todos.subList(5, 9));
+        assertThat(p2.getResponse().getHeader("X-Siguiente")).isNull();
+
+        // Cada operador, solo los suyos, con límite y sin él.
+        assertThat(idsDe(pedir())).containsExactlyElementsOf(masNuevosPrimero());
+        assertThat(idsDe(pedir("limite", "10"))).containsExactlyElementsOf(masNuevosPrimero());
+        assertThat(idsDe(pedirComo(otroOperador))).containsExactlyElementsOf(delOtro);
+        assertThat(idsDe(pedirComo(otroOperador, "limite", "1"))).containsExactlyElementsOf(delOtro.subList(0, 1));
     }
 }
