@@ -183,6 +183,14 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      se corta, el navegador pide otro ticket. Nada consulta a la API cada pocos segundos. Las
      conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
      Si la terminal se conecta después de la respuesta, la recibe al conectarse.
+     Eventos de la operación (se envían después del commit: si la transacción se deshace, no llega
+     nada). El administrador recibe todos; la terminal del operador, solo `precio`, `bloqueo` de su
+     estación y `caja` de su propia caja:
+     `venta` `{ventaId, estacionId, islaId, cajaId, total, medio}` (solo venta nueva; `medio` es el
+     pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
+     cambia el estado ante SUNAT), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
+     entregar, cerrar), `precio` `{productoId, precio}` (llega a todos) y `bloqueo`
+     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`.
 6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
    `/auth/login-pin` y `/auth/renovar`. Con esa cabecera el token de acceso dura **15 minutos**
    (`GRIFO_ACCESO_NAVEGADOR`) y la respuesta deja la cookie `grifo_renovacion` (`HttpOnly; Secure;

@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -28,13 +30,15 @@ public class ProductoService {
     private final PrecioProductoRepository precios;
     private final Correcciones correcciones;
     private final HistorialConfiguracion historial;
+    private final ApplicationEventPublisher eventos;
 
     public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
-            HistorialConfiguracion historial) {
+            HistorialConfiguracion historial, ApplicationEventPublisher eventos) {
         this.productos = productos;
         this.precios = precios;
         this.correcciones = correcciones;
         this.historial = historial;
+        this.eventos = eventos;
     }
 
     @Transactional(readOnly = true)
@@ -144,6 +148,7 @@ public class ProductoService {
             precios.saveAndFlush(anterior);
         }
         PrecioProducto nuevo = precios.save(new PrecioProducto(producto, nuevoPrecio, momento, usuarioId));
+        eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(producto.getId(), nuevoPrecio));
         return ProductoResponse.de(producto, nuevo);
     }
 

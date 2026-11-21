@@ -12,10 +12,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.caja.CajaService;
 import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.cliente.Cliente;
@@ -82,13 +84,14 @@ public class VentaService {
     private final UnidadService unidades;
     private final LibroCredito libro;
     private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher eventos;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
             ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
             VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc, ApplicationEventPublisher eventos) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -104,6 +107,7 @@ public class VentaService {
         this.unidades = unidades;
         this.libro = libro;
         this.jdbc = jdbc;
+        this.eventos = eventos;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -217,6 +221,10 @@ public class VentaService {
         }
         Comprobante comprobante = emision.emitir(venta, tipo, datos, caja.getEstacion().getId(), sesion.usuarioId(),
                 ahora);
+        // Se avisa al administrador tras el commit; una venta repetida (arriba) no vuelve a avisar.
+        String medio = solicitud.pagos().size() > 1 ? "MIXTO" : solicitud.pagos().getFirst().medio();
+        eventos.publishEvent(new EventosDeOperacion.VentaRegistrada(venta.getId(), caja.getEstacion().getId(),
+                terminal.getIsla() != null ? terminal.getIsla().getId().intValue() : null, caja.getId(), total, medio));
         return new Registro(venta.getId(), comprobante.getId(), true);
     }
 

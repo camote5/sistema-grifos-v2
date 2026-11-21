@@ -34,8 +34,12 @@ public class AvisosEnVivo {
     static final Duration VIGENCIA_TICKET = Duration.ofSeconds(60);
     static final Duration DURACION_CONEXION = Duration.ofMinutes(30);
 
-    /** Quién se conecta con un ticket: el usuario, su rol y su sesión de terminal (si tiene). */
-    public record Suscriptor(Integer usuarioId, String rol, Long sesionId, Instant vence) {
+    /** Quién se conecta con un ticket: el usuario, su rol, su sesión de terminal y la estación de esa terminal. */
+    public record Suscriptor(Integer usuarioId, String rol, Long sesionId, Short estacionId, Instant vence) {
+    }
+
+    /** De quién es la conexión de una terminal: para enviarle solo lo de su estación y su caja. */
+    private record Terminal(Short estacionId, Integer usuarioId) {
     }
 
     /** Lo que recibe el administrador cuando se resuelve un ingreso, y el operador con su respuesta. */
@@ -45,6 +49,7 @@ public class AvisosEnVivo {
     private final Map<String, Suscriptor> tickets = new ConcurrentHashMap<>();
     private final Set<SseEmitter> administradores = ConcurrentHashMap.newKeySet();
     private final Map<Long, Set<SseEmitter>> operadores = new ConcurrentHashMap<>();
+    private final Map<SseEmitter, Terminal> terminales = new ConcurrentHashMap<>();
     private final SecureRandom azar = new SecureRandom();
 
     public String emitirTicket(Sesion sesion) {
@@ -54,7 +59,7 @@ public class AvisosEnVivo {
         azar.nextBytes(bytes);
         String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         tickets.put(ticket, new Suscriptor(sesion.usuarioId(), sesion.rol(), sesion.sesionId(),
-                ahora.plus(VIGENCIA_TICKET)));
+                sesion.estacionId(), ahora.plus(VIGENCIA_TICKET)));
         return ticket;
     }
 
@@ -65,11 +70,15 @@ public class AvisosEnVivo {
     }
 
     public SseEmitter suscribirAdministrador() {
-        return registrar(administradores);
+        return registrar(administradores, null);
     }
 
-    public SseEmitter suscribirOperador(Long sesionId) {
-        return registrar(operadores.computeIfAbsent(sesionId, id -> ConcurrentHashMap.newKeySet()));
+    /** La terminal del operador: además de su respuesta, recibe precios, bloqueos de su estación y su caja. */
+    public SseEmitter suscribirOperador(Long sesionId, Short estacionId, Integer usuarioId) {
+        SseEmitter conexion = registrar(operadores.computeIfAbsent(sesionId, id -> ConcurrentHashMap.newKeySet()),
+                terminales);
+        terminales.put(conexion, new Terminal(estacionId, usuarioId));
+        return conexion;
     }
 
     /** Envía un evento; si la conexión se cortó, la descarta. */
@@ -104,6 +113,47 @@ public class AvisosEnVivo {
         administradores.forEach(c -> enviar(c, "activacion-resuelta", Map.of("id", evento.solicitudId())));
     }
 
+    // ---------- operación en vivo (después del commit: nunca un aviso de algo que se deshizo) ----------
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alRegistrarVenta(EventosDeOperacion.VentaRegistrada evento) {
+        administradores.forEach(c -> enviar(c, "venta", evento));
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alActualizarComprobante(EventosDeOperacion.ComprobanteActualizado evento) {
+        administradores.forEach(c -> enviar(c, "comprobante", evento));
+    }
+
+    /** El administrador ve toda caja; el operador, solo la suya. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alCambiarCaja(EventosDeOperacion.CajaCambiada evento) {
+        administradores.forEach(c -> enviar(c, "caja", evento));
+        terminales.forEach((c, t) -> {
+            if (evento.operadorId().equals(t.usuarioId())) {
+                enviar(c, "caja", evento);
+            }
+        });
+    }
+
+    /** El precio vale para todas las estaciones: llega a todos. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alCambiarPrecio(EventosDeOperacion.PrecioCambiado evento) {
+        administradores.forEach(c -> enviar(c, "precio", evento));
+        terminales.keySet().forEach(c -> enviar(c, "precio", evento));
+    }
+
+    /** El administrador ve toda estación; la terminal, solo la suya. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alBloquearEstacion(EventosDeOperacion.EstacionBloqueada evento) {
+        administradores.forEach(c -> enviar(c, "bloqueo", evento));
+        terminales.forEach((c, t) -> {
+            if (evento.estacionId().equals(t.estacionId())) {
+                enviar(c, "bloqueo", evento);
+            }
+        });
+    }
+
     /** Un comentario cada 25 segundos mantiene viva la conexión a través de nginx. */
     @Scheduled(fixedRate = 25_000)
     void latido() {
@@ -120,12 +170,19 @@ public class AvisosEnVivo {
         }
     }
 
-    private SseEmitter registrar(Set<SseEmitter> grupo) {
+    /** Si el grupo es de terminales, el registro de su estación y caja también se limpia al cerrarse. */
+    private SseEmitter registrar(Set<SseEmitter> grupo, Map<SseEmitter, Terminal> destinos) {
         SseEmitter conexion = new SseEmitter(DURACION_CONEXION.toMillis());
         grupo.add(conexion);
-        conexion.onCompletion(() -> grupo.remove(conexion));
-        conexion.onTimeout(() -> grupo.remove(conexion));
-        conexion.onError(e -> grupo.remove(conexion));
+        Runnable quitar = () -> {
+            grupo.remove(conexion);
+            if (destinos != null) {
+                destinos.remove(conexion);
+            }
+        };
+        conexion.onCompletion(quitar);
+        conexion.onTimeout(quitar);
+        conexion.onError(e -> quitar.run());
         return conexion;
     }
 }

@@ -8,10 +8,12 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.Empresa;
 import pe.edu.tecsup.grifo.estacion.EmpresaRepository;
@@ -59,10 +61,12 @@ public class EmisorComprobantes {
     private final ConfiguracionFacturacion config;
     private final ArchivoComprobanteRepository archivos;
     private final TaskExecutor segundoPlano;
+    private final ApplicationEventPublisher eventos;
 
     public EmisorComprobantes(ComprobanteRepository comprobantes, EmpresaRepository empresas,
             ProveedorElectronico proveedor, PlatformTransactionManager transacciones, ConfiguracionFacturacion config,
-            ArchivoComprobanteRepository archivos, @Qualifier("applicationTaskExecutor") TaskExecutor segundoPlano) {
+            ArchivoComprobanteRepository archivos, @Qualifier("applicationTaskExecutor") TaskExecutor segundoPlano,
+            ApplicationEventPublisher eventos) {
         this.comprobantes = comprobantes;
         this.empresas = empresas;
         this.proveedor = proveedor;
@@ -70,6 +74,7 @@ public class EmisorComprobantes {
         this.config = config;
         this.archivos = archivos;
         this.segundoPlano = segundoPlano;
+        this.eventos = eventos;
     }
 
     /**
@@ -216,6 +221,10 @@ public class EmisorComprobantes {
         if (comprobante.esValidoAnteSunat() && comprobante.getReferencia() != null) {
             comprobante.getReferencia().anular();
         }
+        // Dentro de la transacción corta de registrar: el aviso sale al confirmarse el nuevo estado.
+        eventos.publishEvent(new EventosDeOperacion.ComprobanteActualizado(comprobante.getId(),
+                comprobante.getVenta().getId(), comprobante.getSerieComprobante().getEstacion().getId(),
+                comprobante.getEstado()));
     }
 
     /** Una factura con parte a crédito: una cuota por esa parte, al día 1 del mes siguiente (hora de Lima). */
