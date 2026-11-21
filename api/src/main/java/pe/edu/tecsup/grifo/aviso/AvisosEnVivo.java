@@ -1,13 +1,20 @@
 package pe.edu.tecsup.grifo.aviso;
 
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -50,6 +57,8 @@ public class AvisosEnVivo {
     private final Set<SseEmitter> administradores = ConcurrentHashMap.newKeySet();
     private final Map<Long, Set<SseEmitter>> operadores = new ConcurrentHashMap<>();
     private final Map<SseEmitter, Terminal> terminales = new ConcurrentHashMap<>();
+    private final ExecutorService envios = Executors.newVirtualThreadPerTaskExecutor();
+    private static final Logger LOG = LoggerFactory.getLogger(AvisosEnVivo.class);
     private final SecureRandom azar = new SecureRandom();
 
     public String emitirTicket(Sesion sesion) {
@@ -73,6 +82,16 @@ public class AvisosEnVivo {
         return registrar(administradores, null);
     }
 
+    /** Para pruebas: suscribe una conexión ya armada como administrador. */
+    void suscribirAdministrador(SseEmitter conexion) {
+        administradores.add(conexion);
+    }
+
+    /** Para pruebas: quita una conexión armada con suscribirAdministrador. */
+    void quitarAdministrador(SseEmitter conexion) {
+        administradores.remove(conexion);
+    }
+
     /** La terminal del operador: además de su respuesta, recibe precios, bloqueos de su estación y su caja. */
     public SseEmitter suscribirOperador(Long sesionId, Short estacionId, Integer usuarioId) {
         SseEmitter conexion = registrar(operadores.computeIfAbsent(sesionId, id -> ConcurrentHashMap.newKeySet()),
@@ -87,7 +106,39 @@ public class AvisosEnVivo {
             conexion.send(SseEmitter.event().name(evento).data(datos));
         } catch (IOException | IllegalStateException e) {
             conexion.complete();
+        } catch (RuntimeException e) {
+            // Una conexión rota (error al escribir, del contenedor...) nunca debe afectar a la operación
+            // ni a las demás conexiones: se descarta y se sigue.
+            LOG.warn("Se descarta una conexión de avisos: {}", e.toString());
+            descartar(conexion);
         }
+    }
+
+    /** Quita la conexión de todos los grupos y la cierra, sin dejar escapar ningún error. */
+    private void descartar(SseEmitter conexion) {
+        administradores.remove(conexion);
+        operadores.values().forEach(grupo -> grupo.remove(conexion));
+        terminales.remove(conexion);
+        try {
+            conexion.complete();
+        } catch (RuntimeException e) {
+            LOG.debug("La conexión ya estaba cerrada: {}", e.toString());
+        }
+    }
+
+    /**
+     * Envía a cada conexión en su propio hilo virtual: un cliente lento no demora la venta (que dispara
+     * el aviso al confirmarse) ni a los demás suscriptores.
+     */
+    private void enviarATodos(Collection<SseEmitter> conexiones, String evento, Object datos) {
+        for (SseEmitter conexion : List.copyOf(conexiones)) {
+            envios.execute(() -> enviar(conexion, evento, datos));
+        }
+    }
+
+    @PreDestroy
+    void cerrar() {
+        envios.shutdown();
     }
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -117,41 +168,35 @@ public class AvisosEnVivo {
 
     @TransactionalEventListener(fallbackExecution = true)
     public void alRegistrarVenta(EventosDeOperacion.VentaRegistrada evento) {
-        administradores.forEach(c -> enviar(c, "venta", evento));
+        enviarATodos(administradores, "venta", evento);
     }
 
     @TransactionalEventListener(fallbackExecution = true)
     public void alActualizarComprobante(EventosDeOperacion.ComprobanteActualizado evento) {
-        administradores.forEach(c -> enviar(c, "comprobante", evento));
+        enviarATodos(administradores, "comprobante", evento);
     }
 
     /** El administrador ve toda caja; el operador, solo la suya. */
     @TransactionalEventListener(fallbackExecution = true)
     public void alCambiarCaja(EventosDeOperacion.CajaCambiada evento) {
-        administradores.forEach(c -> enviar(c, "caja", evento));
-        terminales.forEach((c, t) -> {
-            if (evento.operadorId().equals(t.usuarioId())) {
-                enviar(c, "caja", evento);
-            }
-        });
+        enviarATodos(administradores, "caja", evento);
+        enviarATodos(terminales.entrySet().stream().filter(t -> evento.operadorId().equals(t.getValue().usuarioId()))
+                .map(Map.Entry::getKey).toList(), "caja", evento);
     }
 
     /** El precio vale para todas las estaciones: llega a todos. */
     @TransactionalEventListener(fallbackExecution = true)
     public void alCambiarPrecio(EventosDeOperacion.PrecioCambiado evento) {
-        administradores.forEach(c -> enviar(c, "precio", evento));
-        terminales.keySet().forEach(c -> enviar(c, "precio", evento));
+        enviarATodos(administradores, "precio", evento);
+        enviarATodos(terminales.keySet(), "precio", evento);
     }
 
     /** El administrador ve toda estación; la terminal, solo la suya. */
     @TransactionalEventListener(fallbackExecution = true)
     public void alBloquearEstacion(EventosDeOperacion.EstacionBloqueada evento) {
-        administradores.forEach(c -> enviar(c, "bloqueo", evento));
-        terminales.forEach((c, t) -> {
-            if (evento.estacionId().equals(t.estacionId())) {
-                enviar(c, "bloqueo", evento);
-            }
-        });
+        enviarATodos(administradores, "bloqueo", evento);
+        enviarATodos(terminales.entrySet().stream().filter(t -> evento.estacionId().equals(t.getValue().estacionId()))
+                .map(Map.Entry::getKey).toList(), "bloqueo", evento);
     }
 
     /** Un comentario cada 25 segundos mantiene viva la conexión a través de nginx. */

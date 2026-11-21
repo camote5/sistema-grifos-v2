@@ -25,6 +25,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.prueba.Escenario;
@@ -58,6 +59,8 @@ class AvisosDeOperacionTest {
     private PlatformTransactionManager transacciones;
     @Autowired
     private ApplicationEventPublisher eventos;
+    @Autowired
+    private AvisosEnVivo avisos;
 
     private Escenario e;
     private Escenario otra;
@@ -65,6 +68,8 @@ class AvisosDeOperacionTest {
     private String operador;
     private String companero;
     private String operadorOtra;
+    private SseEmitter roto;
+    private SseEmitter lento;
 
     @BeforeEach
     void preparar() throws Exception {
@@ -78,6 +83,12 @@ class AvisosDeOperacionTest {
 
     @AfterEach
     void limpiar() {
+        if (roto != null) {
+            avisos.quitarAdministrador(roto);
+        }
+        if (lento != null) {
+            avisos.quitarAdministrador(lento);
+        }
         jdbc.update("UPDATE estacion SET bloqueada = false, bloqueo_motivo = NULL, bloqueada_en = NULL, bloqueada_por = NULL "
                 + "WHERE id IN (?, ?)", e.estacion, otra.estacion);
         otra.limpiar(jdbc);
@@ -264,6 +275,51 @@ class AvisosDeOperacionTest {
         callar(panel, "event:precio");
     }
 
+    // ---------- 6. un suscriptor roto o lento no afecta la operación ----------
+
+    @Test
+    void unSuscriptorQueFallaNoRompeLaVentaNiQuitaElAvisoALosDemas() throws Exception {
+        abrirCaja(operador);
+        roto = new SseEmitter() {
+            @Override
+            public void send(SseEventBuilder evento) {
+                throw new IllegalArgumentException("conexión rota");
+            }
+        };
+        avisos.suscribirAdministrador(roto);
+        MockHttpServletResponse panel = suscribir(admin);
+
+        vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00"))
+                .andExpect(status().isCreated());
+
+        assertThat(esperar(panel, "venta")).contains("\"total\"");
+    }
+
+    @Test
+    void unSuscriptorLentoNoDemoraLaVentaNiLosDemasAvisos() throws Exception {
+        abrirCaja(operador);
+        lento = new SseEmitter() {
+            @Override
+            public void send(SseEventBuilder evento) {
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException interrumpido) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        avisos.suscribirAdministrador(lento);
+        MockHttpServletResponse panel = suscribir(admin);
+
+        long inicio = System.nanoTime();
+        vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00"))
+                .andExpect(status().isCreated());
+        long ms = Duration.ofNanos(System.nanoTime() - inicio).toMillis();
+
+        assertThat(ms).as("la venta no espera al suscriptor lento").isLessThan(1500);
+        assertThat(esperar(panel, "venta")).contains("\"total\"");
+    }
+
     // ---------- ayudas ----------
 
     private String abrirCaja(String token) throws Exception {
@@ -320,9 +376,12 @@ class AvisosDeOperacionTest {
 
     private static List<String> extraer(String contenido, String evento) {
         List<String> datos = new ArrayList<>();
-        String[] lineas = contenido.split("\n");
-        for (int i = 0; i < lineas.length - 1; i++) {
-            if (lineas[i].equals("event:" + evento) && lineas[i + 1].startsWith("data:")) {
+        String[] lineas = contenido.split("\n", -1);
+        // Con envío asíncrono la respuesta puede leerse a medio escribir: solo cuenta el evento con su dato y
+        // la línea en blanco que lo cierra.
+        for (int i = 0; i < lineas.length - 2; i++) {
+            if (lineas[i].equals("event:" + evento) && lineas[i + 1].length() > "data:".length()
+                    && lineas[i + 1].startsWith("data:")) {
                 datos.add(lineas[i + 1].substring("data:".length()));
             }
         }
