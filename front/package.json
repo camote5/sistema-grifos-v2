@@ -1,0 +1,28 @@
+{
+  "name": "grifo-front",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "tipos": "pnpm dlx --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 openapi-typescript http://localhost:8081/v3/api-docs -o compartido/api/esquema.d.ts",
+    "tamano": "pnpm --filter @grifo/panel exec size-limit"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "msw": "3.0.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

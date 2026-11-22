@@ -7,7 +7,7 @@ solo lee. El frontend web se rehará en React ([`docs/v2/frontend.md`](docs/v2/f
 |---|---|---|
 | `api/` | API REST — Spring Boot + Java 25 | Manuel Vega (Backend) |
 | `analitica/` | API de analítica, solo lectura — Django + DRF | Fabian Quispe (Web) |
-| `front/` | Terminal de playa y panel del administrador — React (por crear) | Por asignar |
+| `front/` | Terminal de playa y panel del administrador — React | Por asignar |
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
@@ -67,6 +67,7 @@ Cada carpeta tiene su propio README con los pasos. Resumen:
 
 - **api/** — Java 25 + Maven → `./mvnw spring-boot:run` (puerto 8080)
 - **analitica/** — Python 3.14 + Postgres → `python manage.py runserver 8090` (ver `analitica/README.md`)
+- **front/** — Node 26 + pnpm → `cd front && pnpm install && pnpm --filter @grifo/panel dev` (puerto 5173; ver `front/AGENTS.md`)
 - **movil/** — Android Studio: abrir la carpeta `movil/`, **no** la raíz del repo
 
 ## Demo en línea
