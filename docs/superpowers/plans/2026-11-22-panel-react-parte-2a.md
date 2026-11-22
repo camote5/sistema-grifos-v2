@@ -12,11 +12,13 @@ OpenAPI, sesión en memoria con renovación por cookie, avisos SSE, piezas de in
 (Vite + React, secciones cargadas por partes). La API lee `X-Grifo-Canal` solo para navegadores;
 nginx lo pone por puerto (443 administrador, 8443 terminales).
 
-**Stack:** Node 24.22.1, pnpm 12.21.0, React 19.3.1, Vite 8.3.8, @vitejs/plugin-react 6.3.0,
-TypeScript 5.9.3 (openapi-typescript exige ^5), TanStack Query 5.108.2, React Router 8.5.2,
-openapi-typescript 7.13.0, openapi-fetch 0.17.0, Vitest 5.1.1, jsdom 31.0.1, Testing Library
-(react 16.3.3, user-event 14.6.13, jest-dom 8.0.0), MSW 3.0.7, size-limit 14.3.0; nginx 1.29.
-En `api/`: Spring Boot 4.1.1, Java 21.
+**Stack (las últimas versiones al 22/11/26):** Node 26.13.1 (LTS), pnpm 12.21.0, React 19.3.1,
+Vite 8.3.8, @vitejs/plugin-react 6.3.0, TypeScript 7.0.2, TanStack Query 5.108.2, React Router 8.5.2,
+openapi-fetch 0.17.0, Vitest 5.1.1, jsdom 31.0.1, Testing Library (react 16.3.3, user-event 14.6.13,
+jest-dom 8.0.0), MSW 3.0.7, size-limit 14.3.0; nginx 1.31.9. Generador de tipos: openapi-typescript
+7.13.0, que necesita la API de TypeScript 5 y por eso corre aislado con `pnpm dlx` (no es dependencia
+del proyecto; probado: lo que genera compila con TypeScript 7). En `api/`: Spring Boot 4.2.0,
+springdoc 3.2.1, Java 25 (última LTS; Tarea 0).
 
 **Spec:** `docs/superpowers/specs/2026-11-20-frontend-react-design.md` (en especial la **Adenda del
 22/11/26**) y las convenciones `docs/v2/frontend.md`, que son obligatorias para todo `front/`.
@@ -24,7 +26,10 @@ En `api/`: Spring Boot 4.1.1, Java 21.
 ## Global Constraints (Restricciones globales)
 
 - Rama `front/v2-panel-react` desde `develop`; commits `V2: …` en minúsculas sin tildes; PR a `develop`.
-- Versiones exactas (`--save-exact`) del Stack; `pnpm-lock.yaml` al repo; `"packageManager": "pnpm@12.21.0"`.
+- **Siempre la última versión estable.** Al empezar la Tarea 2, `npm view <paquete> version` de cada
+  uno del Stack; si salió otra, se usa esa (si rompe algo, ledger con el porqué). Versiones exactas
+  (`--save-exact`); `pnpm-lock.yaml` al repo; `"packageManager": "pnpm@12.21.0"`. La configuración de
+  pnpm va en `pnpm-workspace.yaml` (pnpm 12 ya no lee el campo `pnpm` de `package.json`).
 - `docs/v2/frontend.md` manda: nombres (dominio en español sin tildes), las 11 reglas de props, estado
   (TanStack Query, filtros en la URL, sesión solo en memoria), dinero como texto decimal con
   `Intl.NumberFormat('es-PE')`, accesibilidad (§8) y "Contrato del cliente" (§6).
@@ -51,6 +56,19 @@ En `api/`: Spring Boot 4.1.1, Java 21.
    con media sesión en el panel. Pruebas en las Tareas 7 y 9.
 
 ---
+
+### Task 0 (Tarea 0): backend al día — Spring Boot 4.2.0, springdoc 3.2.1 y Java 25
+
+**Files:** Modify `api/pom.xml` (parent `4.2.0`, `java.version` `25`, springdoc `3.2.1`),
+`.github/workflows/api.yml` (`java-version: '25'`), `api/README.md` y `README.md` (Java 25);
+local y fuera de git: `mise.local.toml` (`node = "26.13.1"`, `java = "temurin-25"`).
+
+- [ ] Confirmar que siguen siendo las últimas (`repo1.maven.org/.../maven-metadata.xml`); si no, usar la nueva.
+- [ ] Subir versiones y `./mvnw verify` con JDK 25: las 825 pruebas en verde. Lo que cambie por la
+  migración (APIs deprecadas, avisos del compilador) se corrige aquí, sin cambiar comportamiento.
+- [ ] `movil/` (Gradle, `movil.yml`) no se toca: es otra cadena de compilación.
+- [ ] README: «La VM necesita JDK 25 antes de fusionar» (el servicio de despliegue compila con `mvnw`).
+- [ ] Commit `V2: backend en spring boot 4.2 y java 25`.
 
 ### Task 1 (Tarea 1): el canal de cada enlace lo aplica la API
 
@@ -98,7 +116,7 @@ Modify `README.md` (fila `front/` y cómo levantarlo).
 **Interfaces:** Produces paquetes `@grifo/compartido` (importable por ruta: `@grifo/compartido/api`,
 `/sesion`, `/en-vivo`, `/ui`) y `@grifo/panel`. Scripts de `front/package.json`: `typecheck`
 (`pnpm -r typecheck` → `tsc --noEmit`), `test` (`pnpm -r test` → `vitest run`), `build`, `tipos`
-(`openapi-typescript http://localhost:8081/v3/api-docs -o compartido/api/esquema.d.ts`), `tamano`.
+(`pnpm dlx --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 openapi-typescript http://localhost:8081/v3/api-docs -o compartido/api/esquema.d.ts`), `tamano`.
 
 - [ ] `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
   `verbatimModuleSyntax`, `jsx: react-jsx`, `target/lib: ES2022 + DOM`.
@@ -294,14 +312,14 @@ analítica `127.0.0.1:8090`.
   default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self';
   frame-ancestors 'none'; base-uri 'self'; form-action 'self'`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: same-origin`. Terminales: `/` responde 404 hasta el trabajo 3.
-- [ ] `probar.sh`: levanta `nginx:1.29-alpine` con `grifo.conf` + `prueba-upstream.conf` (servidores en
+- [ ] `probar.sh`: levanta `nginx:1.31.9-alpine` con `grifo.conf` + `prueba-upstream.conf` (servidores en
   8081/8099/8090 que responden la cabecera `X-Grifo-Canal` recibida y su nombre) y comprueba con `curl`:
   canal `admin` aunque el cliente envíe `terminal`; `/api/v1/asistente/x` llega a la IA; CSP en `/`;
   `immutable` en `/assets/`; una ruta del panel (`/comprobantes`) devuelve `index.html`. `nginx -t` pasa.
 - [ ] `README.md` de despliegue: comparar con la configuración que corre hoy en el servidor antes de
   reemplazarla, y que el servicio que publica `develop` ahora también corre `pnpm install --frozen-lockfile
   && pnpm --filter @grifo/panel build`.
-- [ ] `front.yml` (paths `front/**`): Node 24.22.1, pnpm 12.21.0, `install --frozen-lockfile`,
+- [ ] `front.yml` (paths `front/**`): Node 26.13.1, pnpm 12.21.0, `install --frozen-lockfile`,
   `typecheck`, `test`, `build`, `tamano` (size-limit: JS inicial del panel ≤ 250 KB gzip, falla si se pasa).
 - [ ] Commit `V2: gateway nginx en el repo, ci del front y presupuesto`.
 
@@ -309,6 +327,7 @@ analítica `127.0.0.1:8090`.
 
 | Spec | Tarea |
 |---|---|
+| Últimas versiones (pedido del usuario, 22/11/26): backend Spring Boot 4.2.0 y Java 25 | 0 |
 | Adenda: canal en la API, solo navegador | 1 |
 | §1 Estructura, §2 Stack, tipos desde OpenAPI | 2, 3 |
 | §4 Sesión (acceso en memoria, renovación, Contrato del cliente) | 3, 4 |
