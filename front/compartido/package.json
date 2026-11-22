@@ -6,7 +6,9 @@
   "exports": {
     "./api": "./api/index.ts",
     "./sesion": "./sesion/index.ts",
-    "./en-vivo": "./en-vivo/index.ts"
+    "./en-vivo": "./en-vivo/index.ts",
+    "./ui": "./ui/index.ts",
+    "./ui/estilos.css": "./ui/estilos.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
