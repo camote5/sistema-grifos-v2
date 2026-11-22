@@ -12,11 +12,22 @@ import { Navigate, useSearchParams } from 'react-router';
  * como texto dentro de la ruta y nunca se interpreta como separador.
  */
 export function destinoSeguro(siguiente: string | null): string {
-  if (siguiente === null || !siguiente.startsWith('/') || siguiente.includes('://') || /[\\\s\u0000-\u001f\u007f]/.test(siguiente)) return '/';
+  if (siguiente === null || !siguiente.startsWith('/') || siguiente.includes('://') || tieneCaracterProhibido(siguiente)) {
+    return '/';
+  }
   const origen = window.location.origin;
   const url = new URL(siguiente, origen);
-  if (url.origin !== origen) return '/';
+  // La URL colapsa "." y "..": "/.//evil.com" resuelve a la ruta "//evil.com", que sería otro sitio.
+  if (url.origin !== origen || url.pathname.startsWith('//')) return '/';
   return url.pathname + url.search + url.hash;
+}
+
+/** Barra invertida, espacios y caracteres de control (código < 32 o 127). */
+function tieneCaracterProhibido(texto: string): boolean {
+  return [...texto].some((c) => {
+    const codigo = c.charCodeAt(0);
+    return c === '\\' || codigo <= 32 || codigo === 127 || c.trim() === '';
+  });
 }
 
 export function Ingreso() {

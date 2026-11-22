@@ -12,7 +12,10 @@ function problema(estado: number, detalle: string) {
 
 async function ingresar(usuario: string, clave: string) {
   const u = userEvent.setup();
-  await u.type(await screen.findByLabelText('Usuario'), usuario);
+  const campo = await screen.findByLabelText('Usuario');
+  // El campo existe mientras se restaura la sesión pero deshabilitado: hay que esperar a que se habilite.
+  await waitFor(() => expect(campo).toBeEnabled());
+  await u.type(campo, usuario);
   await u.type(screen.getByLabelText('Contraseña'), clave);
   await u.click(screen.getByRole('button', { name: 'Ingresar' }));
 }
@@ -109,7 +112,7 @@ describe('Ingreso', () => {
     expect(enrutador.state.location.pathname).toBe('/');
   });
 
-  it.each(['/\\evil.com', '/\t/evil.com', '//evil.com', 'https://evil.com', '/a://b', 'evil'])(
+  it.each(['/\\evil.com', '/\t/evil.com', '//evil.com', 'https://evil.com', '/a://b', 'evil', '/.//evil.com', '/a/..//evil.com', '/%2e//evil.com'])(
     'destinoSeguro rechaza %j',
     (valor) => {
       expect(destinoSeguro(valor)).toBe('/');
