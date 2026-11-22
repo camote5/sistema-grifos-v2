@@ -23,44 +23,51 @@ export function useIntervaloDeRespaldo(): number | false {
 /**
  * Con cada evento invalida las claves del mapa y deja que TanStack Query vuelva a consultar.
  * Nunca usa los datos del evento (llegan sin orden garantizado). Con `cadaMs`, invalida como
- * máximo una vez por ventana por tipo de evento: el primero de inmediato, el resto se funde en uno al cierre.
+ * máximo una vez por ventana POR CLAVE (no por tipo de evento): el primero de inmediato, el resto se
+ * funde en uno al cierre. Así varios tipos de evento que apuntan a la misma consulta no la repiten.
+ * Al volver a `en-vivo` desde `respaldo` o `conectando` invalida cada clave una vez: durante la
+ * caída se perdieron eventos.
  */
 export function useEnVivo(
   mapa: Partial<Record<EventoEnVivo, QueryKey[]>>,
   opciones: { cadaMs?: number } = {},
 ): void {
-  const { conexion } = usarContexto();
+  const { conexion, estado } = usarContexto();
   const cliente = useQueryClient();
   const mapaActual = useRef(mapa);
   mapaActual.current = mapa;
   const cadaMs = opciones.cadaMs ?? 0;
 
   useEffect(() => {
-    const ultima = new Map<EventoEnVivo, number>();
-    const pendientes = new Map<EventoEnVivo, ReturnType<typeof setTimeout>>();
+    // La ventana se lleva por clave serializada: dos tipos de evento con la misma clave comparten ventana.
+    const ultima = new Map<string, number>();
+    const pendientes = new Map<string, ReturnType<typeof setTimeout>>();
 
-    const invalidar = (evento: EventoEnVivo) => {
-      ultima.set(evento, Date.now());
-      for (const queryKey of mapaActual.current[evento] ?? []) {
-        void cliente.invalidateQueries({ queryKey });
+    const invalidar = (queryKey: QueryKey, id: string) => {
+      ultima.set(id, Date.now());
+      void cliente.invalidateQueries({ queryKey });
+    };
+
+    const alEvento = (queryKey: QueryKey) => {
+      const id = JSON.stringify(queryKey);
+      if (pendientes.has(id)) return;
+      const falta = (ultima.get(id) ?? -Infinity) + cadaMs - Date.now();
+      if (falta <= 0) {
+        invalidar(queryKey, id);
+        return;
       }
+      pendientes.set(
+        id,
+        setTimeout(() => {
+          pendientes.delete(id);
+          invalidar(queryKey, id);
+        }, falta),
+      );
     };
 
     const quitar = EVENTOS.map((evento) =>
       conexion.alRecibir(evento, () => {
-        if (!mapaActual.current[evento] || pendientes.has(evento)) return;
-        const falta = (ultima.get(evento) ?? -Infinity) + cadaMs - Date.now();
-        if (falta <= 0) {
-          invalidar(evento);
-          return;
-        }
-        pendientes.set(
-          evento,
-          setTimeout(() => {
-            pendientes.delete(evento);
-            invalidar(evento);
-          }, falta),
-        );
+        for (const queryKey of mapaActual.current[evento] ?? []) alEvento(queryKey);
       }),
     );
 
@@ -69,4 +76,21 @@ export function useEnVivo(
       pendientes.forEach(clearTimeout);
     };
   }, [conexion, cliente, cadaMs]);
+
+  // Puesta al día tras una caída: se compara con el estado anterior en el mismo render.
+  const anterior = useRef(estado);
+  useEffect(() => {
+    const venia = anterior.current;
+    anterior.current = estado;
+    if (estado !== 'en-vivo' || venia === 'en-vivo') return;
+    const vistas = new Set<string>();
+    for (const claves of Object.values(mapaActual.current)) {
+      for (const queryKey of claves) {
+        const id = JSON.stringify(queryKey);
+        if (vistas.has(id)) continue;
+        vistas.add(id);
+        void cliente.invalidateQueries({ queryKey });
+      }
+    }
+  }, [estado, cliente]);
 }

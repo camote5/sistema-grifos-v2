@@ -53,6 +53,8 @@ describe('useEnVivo', () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => ultima().emitir('open'));
+    // El 'open' inicial pone al día las claves una vez; aquí se mide solo lo que sigue.
+    invalidar.mockClear();
 
     act(() => {
       ultima().emitir('venta');
@@ -65,6 +67,50 @@ describe('useEnVivo', () => {
     expect(invalidar).toHaveBeenCalledTimes(4);
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(invalidar).toHaveBeenCalledTimes(4);
+  });
+
+  it('la ventana es por clave: 5 tipos de evento sobre la misma clave invalidan una vez y otra al cierre', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    const clave = ['monitoreo', 'estaciones'];
+    renderHook(
+      () =>
+        useEnVivo(
+          { venta: [clave], caja: [clave], precio: [clave], bloqueo: [clave], comprobante: [clave] },
+          { cadaMs: 5000 },
+        ),
+      { wrapper: envoltura(cliente) },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+    invalidar.mockClear();
+
+    act(() => {
+      for (const evento of ['venta', 'caja', 'precio', 'bloqueo', 'comprobante']) ultima().emitir(evento);
+    });
+    expect(invalidar).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(invalidar).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(invalidar).toHaveBeenCalledTimes(2);
+  });
+
+  it('al volver a en-vivo desde respaldo invalida cada clave del mapa una vez (eventos perdidos)', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    renderHook(() => useEnVivo({ venta: [['ventas'], ['caja']], caja: [['caja']] }), {
+      wrapper: envoltura(cliente),
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+    invalidar.mockClear();
+
+    act(() => ultima().emitir('error'));
+    expect(invalidar).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    act(() => ultima().emitir('open'));
+    expect(invalidar.mock.calls.map((c) => c[0]?.queryKey)).toEqual([['ventas'], ['caja']]);
   });
 
   it('eventos no mapeados no invalidan', async () => {
