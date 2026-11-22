@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -33,9 +32,7 @@ public class CanalDeAccesoFilter extends OncePerRequestFilter {
             String delToken = token.getClaimAsString(Sesion.CLAIM_CANAL);
             if (delToken != null && !delToken.equals(canal)) {
                 SecurityContextHolder.clearContext();
-                entrada.commence(peticion, respuesta, new AuthenticationException(
-                        "Esta sesión es del otro enlace; vuelve a iniciar sesión") {
-                });
+                entrada.commence(peticion, respuesta, new CanalDeAcceso.SesionDeOtroEnlaceException());
                 return;
             }
         }

@@ -71,7 +71,8 @@ public class AuthController {
         }
         LoginRequest efectiva = deLaCookie ? new LoginRequest(solicitud.username(), solicitud.password(),
                 credencial, solicitud.desdeTerminal()) : solicitud;
-        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)), deLaCookie ? credencial : null);
+        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)),
+                deLaCookie ? credencial : null);
     }
 
     /**

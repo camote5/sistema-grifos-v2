@@ -100,13 +100,28 @@ class CanalDeAccesoTest {
                                 + ",\"pin\":\"" + PIN + "\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value(MSG_OPERADOR));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_terminal WHERE usuario_id = ?", Integer.class,
+                operador)).isZero();
+    }
+
+    @Test
+    void cuentaDeServicioNoEntraPorElEnlaceAdmin() throws Exception {
+        int reportes = crearUsuario("canal.reportes", "REPORTES");
+        try {
+            login("canal.reportes", null, "navegador", "admin")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value(MSG_OPERADOR));
+        } finally {
+            jdbc.update("DELETE FROM usuario WHERE id = ?", reportes);
+        }
     }
 
     @Test
     void tokenDeUnEnlaceNoSirveEnElOtro() throws Exception {
         String token = token(login("canal.admin", null, "navegador", "admin").andReturn());
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + token).header(CANAL, "terminal"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Esta sesión es del otro enlace; vuelve a iniciar sesión"));
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + token).header(CANAL, "admin"))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/v1/auth/yo").header("Authorization", "Bearer " + token))

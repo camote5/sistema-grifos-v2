@@ -181,7 +181,8 @@ class AuthServiceTest {
         Terminal equipo = new Terminal(new Estacion("E01", "Principal", "Av. Uno 123", "0000"), null, "T1", "Playa 1");
         when(terminales.porCredencial("valida")).thenReturn(Optional.of(equipo));
         when(terminales.porCredencial("invalida")).thenReturn(Optional.empty());
-        when(terminales.abrirSesion(usuario, equipo)).thenReturn(new SesionTerminal(usuario, equipo, OffsetDateTime.now()));
+        when(terminales.abrirSesion(usuario, equipo))
+                .thenReturn(new SesionTerminal(usuario, equipo, OffsetDateTime.now()));
         when(tokens.emitir(any(), any())).thenReturn("token-con-sesion");
         LoginRequest solicitud = new LoginRequest("ana", "clave", terminal.equals("ninguna") ? null : terminal);
 
