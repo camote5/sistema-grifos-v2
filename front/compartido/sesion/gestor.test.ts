@@ -293,14 +293,97 @@ describe('gestor de sesion', () => {
   });
 
   it('suscribir avisa de los cambios y permite darse de baja', async () => {
-    servidor.use(http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')));
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
     const { gestor } = crear();
     let avisos = 0;
     const baja = gestor.suscribir(() => avisos++);
     await gestor.iniciar('ana', 'x');
     expect(avisos).toBe(1);
     baja();
-    gestor.suscribir(() => undefined);
-    expect(gestor.estado()).toBe(gestor.estado());
+    await gestor.salir();
+    expect(gestor.estado().tipo).toBe('anonima');
+    expect(avisos).toBe(1);
+  });
+
+  describe('una sesion cerrada no se renueva ni revive', () => {
+    const contarRenovaciones = () => {
+      const c = { n: 0 };
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+          c.n++;
+          return respuestaToken('t1');
+        }),
+      );
+      return c;
+    };
+
+    it('tras un salir con la red caida, un 401 tardio no renueva', async () => {
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+        http.post(`${BASE}/api/v1/auth/salir`, () => HttpResponse.error()),
+      );
+      const { gestor } = crear();
+      await gestor.iniciar('ana', 'x');
+      await gestor.salir();
+      const c = contarRenovaciones();
+      expect(await gestor.renovarTrasRechazo('t0')).toBeNull();
+      expect(c.n).toBe(0);
+      expect(await gestor.token()).toBeNull();
+    });
+
+    it('tras rechazar a un operador, un 401 tardio no renueva', async () => {
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0', 'OPERADOR')),
+        http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+      );
+      const { gestor } = crear();
+      await gestor.iniciar('pepe', 'x');
+      const c = contarRenovaciones();
+      expect(await gestor.renovarTrasRechazo('t0')).toBeNull();
+      expect(c.n).toBe(0);
+      expect(await gestor.token()).toBeNull();
+    });
+
+    it('tras un 401 en la renovacion, otro rechazo no repite la renovacion ni cambia el aviso', async () => {
+      let renovaciones = 0;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+        http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+          renovaciones++;
+          return new HttpResponse(null, { status: 401 });
+        }),
+      );
+      const { gestor } = crear();
+      await gestor.iniciar('ana', 'x');
+      await gestor.renovarTrasRechazo('t0');
+      expect(await gestor.renovarTrasRechazo('t0')).toBeNull();
+      expect(renovaciones).toBe(1);
+      expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu sesión venció; vuelve a iniciar sesión' });
+    });
+
+    it('una renovacion en vuelo que termina despues de salir se descarta', async () => {
+      let renovaciones = 0;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+        http.post(`${BASE}/api/v1/auth/renovar-sesion`, async () => {
+          renovaciones++;
+          await delay(40);
+          return respuestaToken('t1');
+        }),
+        http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+      );
+      const { gestor } = crear();
+      await gestor.iniciar('ana', 'x');
+      const enVuelo = gestor.renovarTrasRechazo('t0');
+      await delay(10);
+      await gestor.salir();
+      await enVuelo;
+      expect(renovaciones).toBe(1);
+      expect(gestor.estado()).toEqual({ tipo: 'anonima' });
+      expect(await gestor.token()).toBeNull();
+    });
   });
 });

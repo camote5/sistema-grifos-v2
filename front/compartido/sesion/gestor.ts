@@ -36,6 +36,7 @@ const CABECERA = { 'X-Grifo-Cliente': 'navegador' };
 
 function bloquearConLocks<T>(fn: () => Promise<T>): Promise<T> {
   if (typeof navigator === 'undefined' || !navigator.locks) return fn();
+  // navigator.locks existe solo en contextos seguros (HTTPS o localhost); sin él las pestañas no se serializan.
   return navigator.locks.request('grifo-renovacion', fn);
 }
 
@@ -63,6 +64,8 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   let token: string | null = null;
   let venceEn = 0;
   let usuarioDelToken: Usuario = {};
+  // Época de la sesión: sube al cerrarla o iniciarla; una renovación que termina en otra época se descarta.
+  let epoca = 0;
   let renovacion: Promise<string | null> | null = null;
   const oyentes = new Set<() => void>();
 
@@ -81,6 +84,7 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   };
 
   const olvidar = (aviso?: string) => {
+    epoca++;
     token = null;
     venceEn = 0;
     cambiar(aviso ? { tipo: 'anonima', aviso } : { tipo: 'anonima' });
@@ -111,7 +115,10 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   function renovar(sigueHaciendoFalta: () => boolean, avisarSiVence: boolean): Promise<string | null> {
     renovacion ??= bloquear(async () => {
       if (!sigueHaciendoFalta()) return token;
+      const epocaAlPedir = epoca;
       const resultado = await pedirRenovacion();
+      // La sesión se cerró o se inició otra mientras volaba la petición: el resultado ya no vale.
+      if (epoca !== epocaAlPedir) return token;
       if ('datos' in resultado) {
         guardar(resultado.datos);
         return token;
@@ -178,8 +185,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
 
     async renovarTrasRechazo(rechazado) {
       // Si alguien ya renovó mientras la petición volaba, basta con el token actual.
-      if (token !== null && token !== rechazado) return token;
-      return renovar(() => token === null || token === rechazado, true);
+      // Sin sesión (token null) tampoco se renueva: la sesión ya terminó y no debe revivir.
+      if (token === null || token !== rechazado) return token;
+      return renovar(() => token !== null && token === rechazado, true);
     },
 
     async iniciar(usuario, clave) {
@@ -190,7 +198,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
         body: JSON.stringify({ username: usuario, password: clave }),
       });
       if (!respuesta.ok) throw await errorDeApi(respuesta);
-      guardar((await respuesta.json()) as RespuestaDeToken);
+      const datos = (await respuesta.json()) as RespuestaDeToken;
+      epoca++;
+      guardar(datos);
       await entrar();
     },
 
