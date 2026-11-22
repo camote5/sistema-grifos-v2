@@ -1,7 +1,9 @@
+import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { App } from '../App';
 import { createMemoryRouter } from 'react-router';
+import { crearRaiz } from '../raiz';
 import { crearRutas } from '../rutas';
 import { servidor } from './preparar';
 
@@ -27,8 +29,8 @@ export function sinSesion() {
 }
 
 /** Monta el panel completo (App) en una ruta inicial, con enrutador de memoria. */
-export function montar(ruta: string) {
+export function montar(ruta: string, envoltura: (hijo: ReactElement) => ReactElement = (hijo) => hijo) {
   const enrutador = createMemoryRouter(crearRutas(), { initialEntries: [ruta] });
-  render(<App base={BASE} enrutador={enrutador} />);
+  render(envoltura(<App raiz={crearRaiz({ base: BASE, enrutador })} />));
   return enrutador;
 }

@@ -5,12 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
-/** Solo se vuelve a rutas internas: empieza con "/" y no es "//" ni lleva "://" (evita redirecciones abiertas). */
+/**
+ * Solo se vuelve a rutas internas. Se rechaza todo lo que lleve "\\", espacios o caracteres de control
+ * (los navegadores tratan "\\" como "/", así que "/\\evil.com" apuntaría a otro sitio) y lo demás se resuelve
+ * contra el origen: debe seguir siendo el mismo. "%5C" no hace falta decodificarlo: la URL lo deja
+ * como texto dentro de la ruta y nunca se interpreta como separador.
+ */
 export function destinoSeguro(siguiente: string | null): string {
-  if (siguiente === null || !siguiente.startsWith('/') || siguiente.startsWith('//') || siguiente.includes('://')) {
-    return '/';
-  }
-  return siguiente;
+  if (siguiente === null || !siguiente.startsWith('/') || siguiente.includes('://') || /[\\\s\u0000-\u001f\u007f]/.test(siguiente)) return '/';
+  const origen = window.location.origin;
+  const url = new URL(siguiente, origen);
+  if (url.origin !== origen) return '/';
+  return url.pathname + url.search + url.hash;
 }
 
 export function Ingreso() {
@@ -53,12 +59,7 @@ export function Ingreso() {
         {/* Se deshabilita mientras se restaura la sesión o se envía: sin parpadeos ni envíos dobles. */}
         <fieldset disabled={estado.tipo === 'cargando' || enviando} className="panel-ingreso__campos">
           {error === null && aviso !== undefined && <p role="status">{aviso}</p>}
-          {error !== null && (
-            <p id="error-ingreso" role="alert" className="g-campo__error">
-              {error.texto}
-            </p>
-          )}
-          <Campo etiqueta="Usuario">
+          <Campo etiqueta="Usuario" {...(error !== null && { error: error.texto })}>
             <input
               ref={campoUsuario}
               name="usuario"
@@ -68,7 +69,6 @@ export function Ingreso() {
               autoCorrect="off"
               spellCheck={false}
               required
-              aria-describedby={error !== null ? 'error-ingreso' : undefined}
             />
           </Campo>
           <Campo etiqueta="Contraseña">

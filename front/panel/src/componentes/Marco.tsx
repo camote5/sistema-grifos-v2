@@ -19,8 +19,11 @@ export function Marco() {
   const navegar = useNavigate();
   const usuario = estado.tipo === 'activa' ? estado.usuario : {};
 
+  // Siempre se vuelve al ingreso, termine como termine el cierre de sesión en el servidor.
   const alSalir = () => {
-    void salir().then(() => navegar('/ingreso', { replace: true }));
+    void salir()
+      .catch(() => undefined)
+      .finally(() => navegar('/ingreso', { replace: true }));
   };
 
   return (

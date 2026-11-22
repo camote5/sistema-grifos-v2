@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { destinoSeguro } from './Ingreso';
 import { BASE, montar, respuestaDeToken, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
@@ -53,6 +54,7 @@ describe('Ingreso', () => {
     montar('/ingreso');
     await ingresar('ana', 'mala');
     expect(await screen.findByRole('alert')).toHaveTextContent('Usuario o contraseña incorrectos');
+    expect(screen.getByLabelText('Usuario')).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(screen.getByLabelText('Usuario')).toHaveFocus());
   });
 
@@ -105,5 +107,17 @@ describe('Ingreso', () => {
     await ingresar('ana', 'secreta');
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument();
     expect(enrutador.state.location.pathname).toBe('/');
+  });
+
+  it.each(['/\\evil.com', '/\t/evil.com', '//evil.com', 'https://evil.com', '/a://b', 'evil'])(
+    'destinoSeguro rechaza %j',
+    (valor) => {
+      expect(destinoSeguro(valor)).toBe('/');
+    },
+  );
+
+  it('destinoSeguro conserva rutas internas y deja %5C como texto de la ruta', () => {
+    expect(destinoSeguro('/comprobantes?estado=PENDIENTE#x')).toBe('/comprobantes?estado=PENDIENTE#x');
+    expect(destinoSeguro('/%5Cevil.com')).toBe('/%5Cevil.com');
   });
 });
