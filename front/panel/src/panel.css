@@ -1,0 +1,113 @@
+/* Marco, menú e ingreso del panel. Usa las variables --g-* de @grifo/compartido/ui/estilos.css. */
+body {
+  margin: 0;
+  background: var(--g-fondo);
+  color: var(--g-texto);
+  font-family: system-ui, sans-serif;
+}
+
+.panel-saltar {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: -4rem;
+  padding: 0.5rem 1rem;
+  background: var(--g-fondo);
+}
+.panel-saltar:focus {
+  inset-block-start: 0.5rem;
+}
+
+.panel-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--g-superficie);
+  border-block-end: 1px solid var(--g-borde);
+}
+.panel-marca {
+  font-size: 1.25rem;
+}
+.panel-menu {
+  margin-inline-start: auto;
+}
+.panel-conexion {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--g-texto-suave);
+}
+.panel-contenido {
+  padding: 1rem;
+}
+
+/* Lista del menú: desplegable (popover) por defecto; en línea desde 40rem, donde el botón no existe. */
+.panel-menu__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--g-borde);
+  border-radius: 0.5rem;
+  background: var(--g-fondo);
+  color: var(--g-texto);
+  position: fixed;
+  inset: auto;
+  inset-block-start: 4.5rem;
+  inset-inline-end: 1rem;
+  inline-size: min(80dvw, 20rem);
+  max-block-size: calc(100dvh - 6rem);
+  overflow: auto;
+}
+.panel-menu__lista:not([popover]) {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: auto;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.panel-menu__lista a {
+  display: inline-block;
+  min-block-size: var(--g-tamano-objetivo);
+  padding: 0.5rem 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  border-block-end: 3px solid transparent;
+}
+@media (pointer: coarse) {
+  .panel-menu__lista a {
+    min-block-size: 44px;
+  }
+}
+/* Sección actual: raya inferior y negrita, no solo color (WCAG 1.4.1). */
+.panel-menu__lista a[aria-current='page'] {
+  font-weight: 700;
+  border-block-end-color: var(--g-primario);
+}
+@media (forced-colors: active) {
+  .panel-menu__lista a[aria-current='page'] {
+    border-block-end-color: Highlight;
+  }
+}
+.panel-menu__usuario small {
+  color: var(--g-texto-suave);
+}
+
+.panel-ingreso {
+  max-inline-size: 24rem;
+  margin: 4rem auto;
+  padding-inline: 1rem;
+}
+.panel-ingreso__campos {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.panel-cargando {
+  padding: 1rem;
+}

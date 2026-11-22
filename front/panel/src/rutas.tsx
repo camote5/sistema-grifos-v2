@@ -1,0 +1,44 @@
+import { useSesion } from '@grifo/compartido/sesion';
+import { Navigate, useLocation } from 'react-router';
+import type { RouteObject } from 'react-router';
+import { Marco } from './componentes/Marco';
+
+/** Las pantallas con sesión: sin sesión lleva al ingreso y recuerda a dónde volver. */
+function Protegida() {
+  const { estado } = useSesion();
+  const ubicacion = useLocation();
+  if (estado.tipo === 'cargando') {
+    // Sin redirigir todavía: la sesión se está restaurando y evitamos el parpadeo del ingreso.
+    return <p role="status" aria-busy="true" className="panel-cargando">Cargando…</p>;
+  }
+  if (estado.tipo === 'anonima') {
+    const siguiente = encodeURIComponent(ubicacion.pathname + ubicacion.search);
+    return <Navigate to={`/ingreso?siguiente=${siguiente}`} replace />;
+  }
+  return <Marco />;
+}
+
+/** Cada sección se carga en su propio fragmento (`lazy`). Función, no constante, para que las pruebas usen un enrutador de memoria. */
+export function crearRutas(): RouteObject[] {
+  return [
+    {
+      path: '/ingreso',
+      lazy: async () => ({ Component: (await import('./secciones/ingreso/Ingreso')).Ingreso }),
+    },
+    {
+      element: <Protegida />,
+      children: [
+        {
+          path: '/',
+          lazy: async () => ({ Component: (await import('./secciones/resumen/Resumen')).Resumen }),
+        },
+        {
+          path: '/comprobantes',
+          lazy: async () => ({
+            Component: (await import('./secciones/comprobantes/Comprobantes')).Comprobantes,
+          }),
+        },
+      ],
+    },
+  ];
+}

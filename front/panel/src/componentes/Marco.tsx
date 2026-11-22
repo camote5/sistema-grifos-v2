@@ -1,0 +1,41 @@
+import { exigir } from '@grifo/compartido/api';
+import { EnVivoProvider } from '@grifo/compartido/en-vivo';
+import { useSesion } from '@grifo/compartido/sesion';
+import { Outlet, useNavigate } from 'react-router';
+import { clienteApi } from '../consultas/cliente';
+import { EstadoDeConexion } from './EstadoDeConexion';
+import { MenuPrincipal } from './MenuPrincipal';
+
+async function pedirTicket(): Promise<string> {
+  const datos = exigir(await clienteApi().POST('/api/v1/auth/eventos/ticket'));
+  const ticket = datos.ticket;
+  if (!ticket) throw new Error('La API no entregó el ticket de avisos en vivo');
+  return ticket;
+}
+
+/** Marco de las pantallas con sesión: encabezado con menú y, solo aquí, la conexión en vivo. */
+export function Marco() {
+  const { estado, salir } = useSesion();
+  const navegar = useNavigate();
+  const usuario = estado.tipo === 'activa' ? estado.usuario : {};
+
+  const alSalir = () => {
+    void salir().then(() => navegar('/ingreso', { replace: true }));
+  };
+
+  return (
+    <EnVivoProvider pedirTicket={pedirTicket}>
+      <a className="panel-saltar" href="#contenido">
+        Saltar al contenido
+      </a>
+      <header className="panel-encabezado">
+        <strong className="panel-marca">GRIFO</strong>
+        <MenuPrincipal usuario={usuario} alSalir={alSalir} />
+        <EstadoDeConexion />
+      </header>
+      <main id="contenido" className="panel-contenido">
+        <Outlet />
+      </main>
+    </EnVivoProvider>
+  );
+}
