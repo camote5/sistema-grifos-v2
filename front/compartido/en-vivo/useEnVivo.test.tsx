@@ -1,0 +1,106 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EnVivoProvider } from './EnVivoProvider';
+import { useEnVivo, useEstadoDeConexion, useIntervaloDeRespaldo } from './useEnVivo';
+
+class EventSourceFalso {
+  static instancias: EventSourceFalso[] = [];
+  abierto = true;
+  oyentes = new Map<string, Array<(e: unknown) => void>>();
+  constructor(public url: string) {
+    EventSourceFalso.instancias.push(this);
+  }
+  addEventListener(nombre: string, fn: (e: unknown) => void) {
+    this.oyentes.set(nombre, [...(this.oyentes.get(nombre) ?? []), fn]);
+  }
+  close() {
+    this.abierto = false;
+  }
+  emitir(nombre: string) {
+    this.oyentes.get(nombre)?.forEach((fn) => fn({ type: nombre }));
+  }
+}
+
+const ultima = () => EventSourceFalso.instancias[EventSourceFalso.instancias.length - 1]!;
+
+function envoltura(cliente: QueryClient) {
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={cliente}>
+      <EnVivoProvider
+        pedirTicket={async () => 't'}
+        abrir={(url) => new EventSourceFalso(url) as unknown as EventSource}
+      >
+        {children}
+      </EnVivoProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe('useEnVivo', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    EventSourceFalso.instancias = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('con cadaMs invalida una vez ante 3 eventos seguidos y otra pasados 5 s', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    renderHook(() => useEnVivo({ venta: [['ventas'], ['caja']] }, { cadaMs: 5000 }), {
+      wrapper: envoltura(cliente),
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+
+    act(() => {
+      ultima().emitir('venta');
+      ultima().emitir('venta');
+      ultima().emitir('venta');
+    });
+    expect(invalidar.mock.calls.map((c) => c[0]?.queryKey)).toEqual([['ventas'], ['caja']]);
+
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(invalidar).toHaveBeenCalledTimes(4);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(invalidar).toHaveBeenCalledTimes(4);
+  });
+
+  it('eventos no mapeados no invalidan', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    renderHook(() => useEnVivo({ venta: [['ventas']] }), { wrapper: envoltura(cliente) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('precio'));
+    expect(invalidar).not.toHaveBeenCalled();
+  });
+
+  it('el estado y el intervalo de respaldo siguen a la conexion; se cierra al desmontar', async () => {
+    const cliente = new QueryClient();
+    const { result, unmount } = renderHook(
+      () => ({ estado: useEstadoDeConexion(), intervalo: useIntervaloDeRespaldo() }),
+      { wrapper: envoltura(cliente) },
+    );
+    expect(result.current).toEqual({ estado: 'conectando', intervalo: false });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+    expect(result.current).toEqual({ estado: 'en-vivo', intervalo: false });
+    act(() => ultima().emitir('error'));
+    expect(result.current).toEqual({ estado: 'respaldo', intervalo: 30_000 });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    unmount();
+    expect(ultima().abierto).toBe(false);
+  });
+
+  it('usarlo sin EnVivoProvider falla con un mensaje claro', () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => render(<Sonda />)).toThrow('<EnVivoProvider>');
+    consola.mockRestore();
+  });
+});
+
+function Sonda() {
+  useEstadoDeConexion();
+  return null;
+}
