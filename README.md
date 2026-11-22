@@ -5,7 +5,7 @@ solo lee. El frontend web se rehará en React ([`docs/v2/frontend.md`](docs/v2/f
 
 | Carpeta | Contenido | Responsable |
 |---|---|---|
-| `api/` | API REST — Spring Boot + Java 21 | Manuel Vega (Backend) |
+| `api/` | API REST — Spring Boot + Java 25 | Manuel Vega (Backend) |
 | `analitica/` | API de analítica, solo lectura — Django + DRF | Fabian Quispe (Web) |
 | `front/` | Terminal de playa y panel del administrador — React (por crear) | Por asignar |
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
@@ -65,7 +65,7 @@ GRIFO-18: implementar registro de usuarios en la API
 
 Cada carpeta tiene su propio README con los pasos. Resumen:
 
-- **api/** — Java 21 + Maven → `./mvnw spring-boot:run` (puerto 8080)
+- **api/** — Java 25 + Maven → `./mvnw spring-boot:run` (puerto 8080)
 - **analitica/** — Python 3.14 + Postgres → `python manage.py runserver 8090` (ver `analitica/README.md`)
 - **movil/** — Android Studio: abrir la carpeta `movil/`, **no** la raíz del repo
 
