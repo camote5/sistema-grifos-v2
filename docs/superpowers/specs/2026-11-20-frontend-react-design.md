@@ -229,3 +229,51 @@ trabajos 2 y 3 se escriben cuando el 1 esté fusionado, porque usan su OpenAPI.
 - Política de navegadores: la terminal es un equipo controlado (Chrome o Edge al día), así que puede
   usar funciones Baseline "recién disponibles"; el panel exige Baseline "ampliamente disponible" o el
   respaldo que indique la guía.
+
+## Adenda del 22/11/26: el panel primero y el gateway por puertos
+
+Decidido por el usuario tras fusionar el trabajo 1 (PR #26). Reemplaza las **Fases** y la sección 3.
+
+**Orden.** El trabajo 2 pasa a ser `front/compartido` + `front/panel`; la terminal pasa al trabajo 3.
+El panel se entrega por partes, cada una con su plan, su PR y su despliegue:
+
+| Parte | Qué |
+|---|---|
+| **2a** | `front/compartido`, ingreso del administrador, menú, **Resumen en vivo** y **Comprobantes**; canal en la API; nginx en el repositorio |
+| 2b | Turnos y cajas, reportes, asistente |
+| 2c | Islas, tanques, combustibles |
+| 2d | Personal y programación |
+| 2e | Clientes y crédito, terminales, solicitudes, estaciones, historial |
+
+**Gateway: se mantienen los dos enlaces** (sección 3 queda así):
+
+```
+443  (administrador)  /           → front/panel compilado
+                      /api/…      → Spring   (/api/v1/asistente/… → ia/)
+                      /analitica/ → Django
+8443 (terminales)     /           → front/terminal (trabajo 3)
+                      /api/…      → Spring
+```
+
+- nginx pone `X-Grifo-Canal: admin|terminal` según el puerto y **reemplaza** la que envíe el cliente.
+  Conserva lo que ya hace en la demo: límite de peticiones (429), SSE sin búfer, `/version.json`.
+  Suma `Content-Security-Policy` y caché `immutable` para los archivos con hash.
+- **La configuración entra al repositorio** (`front/despliegue/nginx/`). Antes de aplicarla en el
+  servidor se compara con la que hoy corre allí, que no está versionada.
+
+**El canal lo aplica la API.** En la versión Django lo hacía el panel (`web/acceso/canal.py`, etiqueta
+`v2-panel-django`); al retirarlo nadie lo aplica, aunque `docs/v2/backend.md` 4.1 lo describe. Con
+un front estático debe hacerlo la API, **solo para clientes navegador** (`X-Grifo-Cliente:
+navegador`), así la app móvil y la IA no cambian:
+
+- Ingreso por `admin`: solo ADMIN y DUEÑO; por `terminal`: solo OPERADOR (403 con el mensaje de hoy).
+- El token del navegador lleva el canal por el que entró y no sirve en el otro (401).
+- Sin cabecera de canal (desarrollo local) no se restringe, como hacía el Django.
+
+**Cookies por canal.** Los navegadores comparten cookies entre puertos del mismo dominio: la cookie
+de renovación del panel y la de la terminal chocarían en un mismo navegador. Se resuelve en el
+trabajo 3 (nombre de cookie por canal); en la 2a solo existe el panel.
+
+**Desarrollo local.** El servidor de Vite reenvía `/api` a `localhost:8081` y agrega
+`X-Grifo-Canal: admin`. Los tipos se generan contra la API local con `GRIFO_OPENAPI_PUBLICO=true`;
+`/v3/api-docs` no pasa por el gateway.
