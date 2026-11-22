@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./api": "./api/index.ts"
+    "./api": "./api/index.ts",
+    "./sesion": "./sesion/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -12,5 +13,13 @@
   },
   "dependencies": {
     "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

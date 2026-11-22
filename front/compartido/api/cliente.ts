@@ -4,7 +4,8 @@ import type { paths } from './esquema';
 /** Lo que el cliente necesita de la sesión; la implementación vive en `compartido/sesion`. */
 export type FuenteDeToken = {
   token(): Promise<string | null>;
-  renovarTrasRechazo(): Promise<string | null>;
+  /** `rechazado` es el token exacto que llevaba la petición rechazada (null si no llevaba). */
+  renovarTrasRechazo(rechazado: string | null): Promise<string | null>;
 };
 
 export type OpcionesCliente = { base?: string; fetch?: typeof fetch };
@@ -29,11 +30,12 @@ export function crearClienteApi(sesion: FuenteDeToken, opciones: OpcionesCliente
   const fetchConSesion = async (entrada: Request): Promise<Response> => {
     // La copia se hace antes de enviar: el cuerpo de una Request solo se puede leer una vez.
     const copia = entrada.clone();
-    const respuesta = await enviar(conCabeceras(entrada, await sesion.token()));
+    const enviado = await sesion.token();
+    const respuesta = await enviar(conCabeceras(entrada, enviado));
     if (respuesta.status !== 401 || new URL(entrada.url, 'http://local').pathname.startsWith(PREFIJO_AUTH)) {
       return respuesta;
     }
-    const nuevo = await sesion.renovarTrasRechazo();
+    const nuevo = await sesion.renovarTrasRechazo(enviado);
     if (!nuevo) return respuesta;
     return enviar(conCabeceras(copia, nuevo));
   };

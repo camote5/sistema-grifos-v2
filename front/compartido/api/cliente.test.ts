@@ -58,6 +58,8 @@ describe('cliente de la api', () => {
     expect(response.status).toBe(200);
     expect(vistos).toEqual(['Bearer viejo', 'Bearer nuevo']);
     expect(sesion.renovarTrasRechazo).toHaveBeenCalledTimes(1);
+    // Recibe el token exacto que llevaba la petición rechazada.
+    expect(sesion.renovarTrasRechazo).toHaveBeenCalledWith('viejo');
   });
 
   it('si el reintento vuelve a dar 401, lo devuelve sin otra renovacion', async () => {
