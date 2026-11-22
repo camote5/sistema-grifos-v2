@@ -4,7 +4,7 @@ Responsable: **Manuel Vega** (Backend y API)
 
 Núcleo de negocio del sistema. Las tres aplicaciones consumen esta API.
 
-- Java 21 · Spring Boot 4.1.1 · Maven
+- Java 25 · Spring Boot 4.2.0 · Maven
 - Web MVC, Data JPA, Validation, Actuator, Flyway y el driver de PostgreSQL
 
 ## Levantar la API

@@ -184,7 +184,7 @@ La lista de islas se pide a la API y se guarda en el ViewModel.
 
 ## 5. API — Spring Boot
 
-Java 21 · Spring Boot 4.1 · Maven · Flyway · PostgreSQL
+Java 25 · Spring Boot 4.2 · Maven · Flyway · PostgreSQL
 
 ### Estructura: por funcionalidad, no por capa
 

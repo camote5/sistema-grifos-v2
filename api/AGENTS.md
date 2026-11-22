@@ -3,7 +3,7 @@
 Reglas comunes en [`../AGENTS.md`](../AGENTS.md). Detalle en la sección 5 de
 [`../docs/estandar-codigo.md`](../docs/estandar-codigo.md).
 
-**Dueño:** Manuel Vega · Java 21 · Spring Boot 4.1 · Maven · paquete `pe.edu.tecsup.grifo`
+**Dueño:** Manuel Vega · Java 25 · Spring Boot 4.2 · Maven · paquete `pe.edu.tecsup.grifo`
 
 ## Estructura
 
