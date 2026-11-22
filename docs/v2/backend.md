@@ -131,6 +131,9 @@ PIN borra la cookie del equipo y pide que el administrador lo active de nuevo.
 `X-Grifo-Canal: admin|terminal`, que pone nginx. Por el del administrador entran ADMIN y DUEÑO; por
 el de terminales, solo OPERADOR. Cada uno abre solo sus páginas (lo demás, 404) y una sesión iniciada
 en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla.
+Lo aplica la API a los clientes navegador (`X-Grifo-Cliente: navegador`): `login`, `login-pin` y
+`renovar-sesion` responden 403 si el rol no corresponde al enlace (en `renovar-sesion` antes de gastar
+la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La app móvil no cambia.
 
 ### 4.2 Inicio de sesión del operador
 1. El panel envía usuario, contraseña y la credencial de la terminal. **O con PIN**: en una terminal

@@ -14,6 +14,7 @@ import pe.edu.tecsup.grifo.auth.dto.OperadorDeTerminal;
 import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.CanalDeAcceso;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.ReglaDeNegocioException;
 import pe.edu.tecsup.grifo.comun.Sesion;
@@ -79,7 +80,7 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = {CredencialesInvalidasException.class, DemasiadosIntentosException.class,
             AccesoDenegadoException.class})
-    public Ingreso iniciarSesion(LoginRequest solicitud, boolean navegador) {
+    public Ingreso iniciarSesion(LoginRequest solicitud, boolean navegador, String canal) {
         String username = solicitud.username().trim().toLowerCase();
         OffsetDateTime ahora = Fechas.ahora();
         intentos.exigirSinBloqueo(username, ahora);
@@ -98,19 +99,22 @@ public class AuthService {
         }
         intentos.acertar(username);
         String rol = usuario.getRol().getCodigo();
+        if (navegador && canal != null) {
+            CanalDeAcceso.exigirRol(canal, rol);
+        }
         boolean conTerminal = solicitud.terminal() != null && !solicitud.terminal().isBlank();
         // La cuenta de servicio de la IA nunca trabaja en una terminal.
         if (!conTerminal || "REPORTES".equals(rol)) {
             if ("OPERADOR".equals(rol)) {
                 throw new AccesoDenegadoException("Los operadores inician sesión desde una terminal registrada");
             }
-            return responder(usuario, null, navegador);
+            return responder(usuario, null, navegador, canal);
         }
         Terminal terminal = terminales.porCredencial(solicitud.terminal().trim())
                 .orElseThrow(() -> new AccesoDenegadoException(
                         "Este equipo no es una terminal activa; pide al administrador que lo active"));
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
-        return responder(usuario, sesion, navegador);
+        return responder(usuario, sesion, navegador, canal);
     }
 
     /** Los operadores que pueden entrar con PIN, para la pantalla de ingreso de la terminal. */
@@ -128,7 +132,7 @@ public class AuthService {
      * petición termine en error: por eso no se deshace la transacción con esas excepciones.
      */
     @Transactional(noRollbackFor = {CredencialesInvalidasException.class, AccesoDenegadoException.class})
-    public Ingreso iniciarSesionConPin(LoginPinRequest solicitud, boolean navegador) {
+    public Ingreso iniciarSesionConPin(LoginPinRequest solicitud, boolean navegador, String canal) {
         Terminal terminal = terminalActiva(solicitud.terminal());
         Usuario usuario = usuarios.findById(solicitud.usuarioId())
                 .filter(u -> u.estaActivo() && u.tienePin() && "OPERADOR".equals(u.getRol().getCodigo()))
@@ -151,8 +155,11 @@ public class AuthService {
                     + (quedan == 1 ? " intento" : " intentos"));
         }
         usuario.acertarPin();
+        if (navegador && canal != null) {
+            CanalDeAcceso.exigirRol(canal, usuario.getRol().getCodigo());
+        }
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
-        return responder(usuario, sesion, navegador);
+        return responder(usuario, sesion, navegador, canal);
     }
 
     /**
@@ -166,7 +173,8 @@ public class AuthService {
      * @param tokenPendiente  el token tiene el claim pen
      */
     @Transactional
-    public Ingreso renovar(Sesion sesion, boolean navegador, boolean tokenNavegador, boolean tokenPendiente) {
+    public Ingreso renovar(Sesion sesion, boolean navegador, boolean tokenNavegador, boolean tokenPendiente,
+            String canal) {
         if ((navegador || tokenNavegador) && !tokenPendiente) {
             throw new AccesoDenegadoException(
                     "En el navegador la sesión se renueva con POST /auth/renovar-sesion");
@@ -193,7 +201,7 @@ public class AuthService {
             throw new CredencialesInvalidasException("Tu cuenta está desactivada; pide ayuda al administrador");
         }
         terminales.renovarVencimiento(actual);  // la sesión vale lo mismo que el token nuevo (4.14)
-        return responder(usuario, actual, navegador);
+        return responder(usuario, actual, navegador, canal);
     }
 
     /**
@@ -212,13 +220,18 @@ public class AuthService {
      * Cambia la cookie de renovación del navegador por un acceso nuevo y la cookie siguiente (V26). Sin
      * transacción aquí: la rotación corre en las suyas (SesionesDeNavegador.rotar).
      */
-    public Ingreso renovarSesion(String cookie) {
+    public Ingreso renovarSesion(String cookie, String canal) {
         if (cookie == null || cookie.isBlank()) {
             throw new CredencialesInvalidasException("Tu sesión venció; vuelve a iniciar sesión");
         }
+        // El enlace se valida antes de gastar la cookie: con el enlace equivocado sigue sirviendo en el correcto.
+        String rolDeLaCookie = sesionesDeNavegador.rolDe(cookie);
+        if (rolDeLaCookie != null && canal != null) {
+            CanalDeAcceso.exigirRol(canal, rolDeLaCookie);
+        }
         SesionesDeNavegador.Renovada renovada = sesionesDeNavegador.rotar(cookie);
         SesionTerminal sesion = renovada.sesion();
-        return new Ingreso(TokenResponse.bearer(tokens.emitir(renovada.usuario(), sesion, accesoNavegador, true),
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(renovada.usuario(), sesion, accesoNavegador, true, canal),
                 accesoNavegador.toSeconds(), UsuarioResponse.de(renovada.usuario()),
                 sesion == null ? null : TerminalDeSesion.de(sesion)),
                 new SesionesDeNavegador.CookieNueva(renovada.nuevoValor(), renovada.venceEn()));
@@ -230,7 +243,7 @@ public class AuthService {
      * pendiente: su token solo sirve para esperar, dura como hoy y la cookie llega al cambiarlo ya
      * aprobado (4.2).
      */
-    private Ingreso responder(Usuario usuario, SesionTerminal sesion, boolean navegador) {
+    private Ingreso responder(Usuario usuario, SesionTerminal sesion, boolean navegador, String canal) {
         TerminalDeSesion terminal = sesion == null ? null : TerminalDeSesion.de(sesion);
         if (!navegador) {
             String token = sesion == null ? tokens.emitir(usuario) : tokens.emitir(usuario, sesion);
@@ -238,11 +251,11 @@ public class AuthService {
                     UsuarioResponse.de(usuario), terminal), null);
         }
         if (sesion != null && sesion.estaPendiente()) {
-            return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, tokens.getDuracion(), true),
+            return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, tokens.getDuracion(), true, canal),
                     tokens.getDuracion().toSeconds(), UsuarioResponse.de(usuario), terminal), null);
         }
         SesionesDeNavegador.CookieNueva renovacion = sesionesDeNavegador.abrir(usuario, sesion);
-        return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, accesoNavegador, true),
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, accesoNavegador, true, canal),
                 accesoNavegador.toSeconds(), UsuarioResponse.de(usuario), terminal), renovacion);
     }
 

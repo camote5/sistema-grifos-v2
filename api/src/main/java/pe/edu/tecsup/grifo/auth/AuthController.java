@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.util.List;
@@ -25,6 +26,7 @@ import pe.edu.tecsup.grifo.auth.dto.TokenResponse;
 import pe.edu.tecsup.grifo.auth.dto.UsuarioResponse;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
 import pe.edu.tecsup.grifo.comun.CampoObligatorioException;
+import pe.edu.tecsup.grifo.comun.CanalDeAcceso;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
@@ -57,7 +59,8 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String credencial) {
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String credencial,
+            HttpServletRequest peticion) {
         // Solo la pantalla de la terminal (desdeTerminal) usa la cookie; un ingreso del panel la ignora.
         boolean deLaCookie = esNavegador(cliente) && Boolean.TRUE.equals(solicitud.desdeTerminal())
                 && (solicitud.terminal() == null || solicitud.terminal().isBlank())
@@ -68,7 +71,7 @@ public class AuthController {
         }
         LoginRequest efectiva = deLaCookie ? new LoginRequest(solicitud.username(), solicitud.password(),
                 credencial, solicitud.desdeTerminal()) : solicitud;
-        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente)), deLaCookie ? credencial : null);
+        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)), deLaCookie ? credencial : null);
     }
 
     /**
@@ -89,10 +92,11 @@ public class AuthController {
     @PostMapping("/login-pin")
     public ResponseEntity<TokenResponse> loginConPin(@Valid @RequestBody LoginPinRequest solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie,
+            HttpServletRequest peticion) {
         String credencial = credencialDe(solicitud.terminal(), cliente, cookie);
         LoginPinRequest efectiva = new LoginPinRequest(credencial, solicitud.usuarioId(), solicitud.pin());
-        return responder(servicio.iniciarSesionConPin(efectiva, esNavegador(cliente)),
+        return responder(servicio.iniciarSesionConPin(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)),
                 esNavegador(cliente) && cookie != null && cookie.equals(credencial) ? credencial : null);
     }
 
@@ -103,10 +107,11 @@ public class AuthController {
      */
     @PostMapping("/renovar")
     public ResponseEntity<TokenResponse> renovar(@AuthenticationPrincipal Jwt token,
-            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+            @RequestHeader(name = CLIENTE, required = false) String cliente, HttpServletRequest peticion) {
         return responder(servicio.renovar(Sesion.de(token), esNavegador(cliente),
                 Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_NAVEGADOR)),
-                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE))));
+                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE)),
+                esNavegador(cliente) ? CanalDeAcceso.de(peticion) : null));
     }
 
     /**
@@ -117,11 +122,11 @@ public class AuthController {
     @PostMapping("/renovar-sesion")
     public ResponseEntity<TokenResponse> renovarSesion(
             @CookieValue(name = CookiesDeSesion.RENOVACION, required = false) String cookie,
-            @RequestHeader(name = CLIENTE, required = false) String cliente) {
+            @RequestHeader(name = CLIENTE, required = false) String cliente, HttpServletRequest peticion) {
         if (!esNavegador(cliente)) {
             throw new AccesoDenegadoException("La sesión se renueva solo desde el navegador");
         }
-        return responder(servicio.renovarSesion(cookie));
+        return responder(servicio.renovarSesion(cookie, CanalDeAcceso.de(peticion)));
     }
 
     /** Solo ADMIN. Crea un usuario con su rol; es lo mismo que POST /api/v1/usuarios. */
