@@ -67,7 +67,8 @@ class AuthServiceTest {
         // El límite de intentos tiene su propia prueba (LimiteDeIntentosDeLoginTest); aquí siempre quedan 4.
         IntentosDeLogin intentos = mock(IntentosDeLogin.class);
         when(intentos.fallar(any(), any())).thenReturn(4);
-        servicio = new AuthService(usuarios, roles, passwordEncoder, tokens, terminales, intentos);
+        servicio = new AuthService(usuarios, roles, passwordEncoder, tokens, terminales, intentos,
+                mock(SesionesDeNavegador.class), Duration.ofMinutes(15));
     }
 
     // ---------- credenciales válidas ----------
@@ -77,7 +78,8 @@ class AuthServiceTest {
         conUsuario("rosa.duena", true);
         when(passwordEncoder.matches("clave-correcta", HASH_ROSA)).thenReturn(true);
 
-        TokenResponse respuesta = servicio.iniciarSesion(new LoginRequest("rosa.duena", "clave-correcta"));
+        TokenResponse respuesta = servicio.iniciarSesion(new LoginRequest("rosa.duena", "clave-correcta"), false)
+                .respuesta();
 
         assertThat(respuesta.token()).isEqualTo("token-firmado");
         assertThat(respuesta.tipo()).isEqualTo("Bearer");
@@ -91,7 +93,7 @@ class AuthServiceTest {
         conUsuario("rosa.duena", true);
         when(passwordEncoder.matches("clave-correcta", HASH_ROSA)).thenReturn(true);
 
-        servicio.iniciarSesion(new LoginRequest("  Rosa.Duena ", "clave-correcta"));
+        servicio.iniciarSesion(new LoginRequest("  Rosa.Duena ", "clave-correcta"), false).respuesta();
 
         verify(usuarios).findByUsername("rosa.duena");
     }
@@ -103,7 +105,7 @@ class AuthServiceTest {
         conUsuario("rosa.duena", true);
         when(passwordEncoder.matches("clave-mala", HASH_ROSA)).thenReturn(false);
 
-        assertThatThrownBy(() -> servicio.iniciarSesion(new LoginRequest("rosa.duena", "clave-mala")))
+        assertThatThrownBy(() -> servicio.iniciarSesion(new LoginRequest("rosa.duena", "clave-mala"), false))
                 .isInstanceOf(CredencialesInvalidasException.class);
         verify(tokens, never()).emitir(any());
     }
@@ -112,7 +114,7 @@ class AuthServiceTest {
     void unUsuarioInexistenteIgualComparaLaContrasenaParaNoDelatarseConElTiempo() {
         when(usuarios.findByUsername("nadie")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> servicio.iniciarSesion(new LoginRequest("nadie", "cualquiera")))
+        assertThatThrownBy(() -> servicio.iniciarSesion(new LoginRequest("nadie", "cualquiera"), false))
                 .isInstanceOf(CredencialesInvalidasException.class);
         verify(passwordEncoder).matches("cualquiera", HASH_RELLENO);
     }
@@ -149,9 +151,10 @@ class AuthServiceTest {
         LoginRequest solicitud = new LoginRequest("rosa.duena", "clave");
 
         if (esperado.equals("ENTRA")) {
-            assertThat(servicio.iniciarSesion(solicitud).token()).isEqualTo("token-firmado");
+            assertThat(servicio.iniciarSesion(solicitud, false).respuesta().token()).isEqualTo("token-firmado");
         } else {
-            assertThatThrownBy(() -> servicio.iniciarSesion(solicitud)).isInstanceOf(CredencialesInvalidasException.class);
+            assertThatThrownBy(() -> servicio.iniciarSesion(solicitud, false))
+                    .isInstanceOf(CredencialesInvalidasException.class);
         }
     }
 
@@ -184,17 +187,18 @@ class AuthServiceTest {
 
         switch (esperado) {
             case "DENEGADO" -> {
-                assertThatThrownBy(() -> servicio.iniciarSesion(solicitud)).isInstanceOf(AccesoDenegadoException.class);
+                assertThatThrownBy(() -> servicio.iniciarSesion(solicitud, false))
+                        .isInstanceOf(AccesoDenegadoException.class);
                 verify(terminales, never()).abrirSesion(any(), any());
             }
             case "CON_SESION" -> {
-                TokenResponse respuesta = servicio.iniciarSesion(solicitud);
+                TokenResponse respuesta = servicio.iniciarSesion(solicitud, false).respuesta();
                 assertThat(respuesta.token()).isEqualTo("token-con-sesion");
                 assertThat(respuesta.terminal().codigo()).isEqualTo("T1");
                 assertThat(respuesta.terminal().estacionCodigo()).isEqualTo("E01");
             }
             default -> {
-                TokenResponse respuesta = servicio.iniciarSesion(solicitud);
+                TokenResponse respuesta = servicio.iniciarSesion(solicitud, false).respuesta();
                 assertThat(respuesta.token()).isEqualTo("token-firmado");
                 assertThat(respuesta.terminal()).isNull();
                 verify(terminales, never()).abrirSesion(any(), any());
@@ -214,7 +218,7 @@ class AuthServiceTest {
 
     private String mensajeDe(LoginRequest solicitud) {
         try {
-            servicio.iniciarSesion(solicitud);
+            servicio.iniciarSesion(solicitud, false).respuesta();
             return "entró";
         } catch (CredencialesInvalidasException error) {
             return error.getMessage();

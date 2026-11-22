@@ -8,10 +8,12 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.Empresa;
 import pe.edu.tecsup.grifo.estacion.EmpresaRepository;
@@ -59,10 +61,12 @@ public class EmisorComprobantes {
     private final ConfiguracionFacturacion config;
     private final ArchivoComprobanteRepository archivos;
     private final TaskExecutor segundoPlano;
+    private final ApplicationEventPublisher eventos;
 
     public EmisorComprobantes(ComprobanteRepository comprobantes, EmpresaRepository empresas,
             ProveedorElectronico proveedor, PlatformTransactionManager transacciones, ConfiguracionFacturacion config,
-            ArchivoComprobanteRepository archivos, @Qualifier("applicationTaskExecutor") TaskExecutor segundoPlano) {
+            ArchivoComprobanteRepository archivos, @Qualifier("applicationTaskExecutor") TaskExecutor segundoPlano,
+            ApplicationEventPublisher eventos) {
         this.comprobantes = comprobantes;
         this.empresas = empresas;
         this.proveedor = proveedor;
@@ -70,6 +74,7 @@ public class EmisorComprobantes {
         this.config = config;
         this.archivos = archivos;
         this.segundoPlano = segundoPlano;
+        this.eventos = eventos;
     }
 
     /**
@@ -126,7 +131,7 @@ public class EmisorComprobantes {
             respuesta = Respuesta.errorTemporal("Error al enviar: " + error.getMessage());
         }
         Respuesta definitiva = respuesta;
-        tx.executeWithoutResult(estado -> registrar(id, definitiva));
+        tx.executeWithoutResult(estado -> registrar(id, definitiva, envio.estadoAntes()));
     }
 
     /** Recorre la cola. Lo llama la tarea programada (ColaDeComprobantes). */
@@ -136,9 +141,12 @@ public class EmisorComprobantes {
         return pendientes.size();
     }
 
-    /** firmado: el XML guardado (solo si el proveedor firma en GRIFO); sinFirma: por qué no se pudo firmar. */
+    /**
+     * firmado: el XML guardado (solo si el proveedor firma en GRIFO); sinFirma: por qué no se pudo firmar;
+     * estadoAntes: el estado antes de reclamarlo, para avisar solo si el intento lo cambia.
+     */
     private record Envio(boolean yaEnviadoAntes, boolean enDuda, DocumentoElectronico documento, Firmado firmado,
-            String sinFirma) {
+            String sinFirma, String estadoAntes) {
     }
 
     private Envio reclamar(Long id) {
@@ -149,7 +157,8 @@ public class EmisorComprobantes {
         if (comprobante == null) {
             return null;
         }
-        boolean yaEnviado = Comprobante.ENVIADO.equals(comprobante.getEstado());
+        String estadoAntes = comprobante.getEstado();
+        boolean yaEnviado = Comprobante.ENVIADO.equals(estadoAntes);
         comprobante.reclamar(ahora, espera(comprobante.getIntentos() + 1, proveedor.tiempoMaximo()));
         DocumentoElectronico documento = documento(comprobante);
         Firmado firmado = null;
@@ -162,7 +171,8 @@ public class EmisorComprobantes {
                 sinFirma = "No se pudo firmar: " + error.getMessage();
             }
         }
-        return new Envio(yaEnviado, comprobante.enDuda(), documento, firmado, sinFirma);
+        return new Envio(yaEnviado, comprobante.enDuda(), documento, firmado, sinFirma,
+                estadoAntes);
     }
 
     /**
@@ -192,7 +202,11 @@ public class EmisorComprobantes {
         return respuesta;
     }
 
-    private void registrar(Long id, Respuesta respuesta) {
+    /**
+     * Guarda la respuesta. El aviso en vivo sale solo si el estado cambió respecto del que tenía antes de
+     * este intento: un reintento que sigue ENVIADO (error temporal o en duda) no avisa otra vez.
+     */
+    private void registrar(Long id, Respuesta respuesta, String estadoAntes) {
         Comprobante comprobante = comprobantes.paraActualizar(id).orElseThrow();
         OffsetDateTime ahora = Fechas.ahora();
         if (respuesta.hash() == null && comprobante.getHash() != null) {
@@ -216,6 +230,13 @@ public class EmisorComprobantes {
         if (comprobante.esValidoAnteSunat() && comprobante.getReferencia() != null) {
             comprobante.getReferencia().anular();
         }
+        if (comprobante.getEstado().equals(estadoAntes)) {
+            return;
+        }
+        // Dentro de la transacción corta de registrar: el aviso sale al confirmarse el nuevo estado.
+        eventos.publishEvent(new EventosDeOperacion.ComprobanteActualizado(comprobante.getId(),
+                comprobante.getVenta().getId(), comprobante.getSerieComprobante().getEstacion().getId(),
+                comprobante.getEstado()));
     }
 
     /** Una factura con parte a crédito: una cuota por esa parte, al día 1 del mes siguiente (hora de Lima). */

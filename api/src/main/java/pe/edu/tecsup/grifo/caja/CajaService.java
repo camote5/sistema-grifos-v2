@@ -9,9 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.CajaResponse;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.MovimientoRequest;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.MovimientoResponse;
@@ -50,10 +52,11 @@ public class CajaService {
     private final SesionTerminalRepository sesiones;
     private final JdbcTemplate jdbc;
     private final EntityManager em;
+    private final ApplicationEventPublisher eventos;
 
     public CajaService(TurnoCajaRepository cajas, MovimientoCajaRepository movimientos, TurnoRepository turnos,
             UsuarioRepository usuarios, TerminalService terminales, SesionTerminalRepository sesiones,
-            JdbcTemplate jdbc, EntityManager em) {
+            JdbcTemplate jdbc, EntityManager em, ApplicationEventPublisher eventos) {
         this.cajas = cajas;
         this.movimientos = movimientos;
         this.turnos = turnos;
@@ -62,6 +65,12 @@ public class CajaService {
         this.sesiones = sesiones;
         this.jdbc = jdbc;
         this.em = em;
+        this.eventos = eventos;
+    }
+
+    private void avisar(TurnoCaja caja) {
+        eventos.publishEvent(new EventosDeOperacion.CajaCambiada(caja.getId(), caja.getEstacion().getId(),
+                caja.getOperador().getId(), caja.getEstado()));
     }
 
     /** El operador abre su caja desde la terminal; queda en la estación de esa terminal. */
@@ -77,6 +86,7 @@ public class CajaService {
         OffsetDateTime ahora = Fechas.ahora();
         TurnoCaja caja = cajas.save(new TurnoCaja(operador, enTerminal.getTerminal().getEstacion(),
                 turnoDe(ahora.toLocalTime()), ahora.toLocalDate(), ahora, montoInicial));
+        avisar(caja);
         return respuesta(caja);
     }
 
@@ -118,6 +128,7 @@ public class CajaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No tienes una caja abierta"));
         caja.entregar(declarado, observacion == null || observacion.isBlank() ? null : observacion.trim(),
                 Fechas.ahora());
+        avisar(caja);
         return respuesta(caja);
     }
 
@@ -130,6 +141,7 @@ public class CajaService {
         Usuario administrador = usuarios.getReferenceById(sesion.usuarioId());
         caja.cerrar(resumen.efectivoEsperado(), efectivoContado, administrador,
                 observacion == null || observacion.isBlank() ? null : observacion.trim(), Fechas.ahora());
+        avisar(caja);
         return respuesta(caja);
     }
 

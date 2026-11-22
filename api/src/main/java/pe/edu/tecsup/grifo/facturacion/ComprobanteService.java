@@ -6,16 +6,19 @@ import java.time.OffsetDateTime;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.cliente.ClienteRepository;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -136,16 +139,54 @@ public class ComprobanteService {
         comprobante.reintentarDesde(ahora);
     }
 
-    /** Comprobantes de un día (hoy si no se indica). Un operador solo ve los de sus ventas. */
+    /** Una parte de la lista de comprobantes y el cursor para pedir la siguiente (nulo si no hay más). */
+    public record Parte(List<ComprobanteResponse> comprobantes, Cursor siguiente) {
+    }
+
+    /**
+     * Comprobantes de un día (si no se indica, el del cursor o hoy). Un operador solo ve los de sus ventas (se filtra en la
+     * consulta, para que cada parte llegue llena). Con límite devuelve esa cantidad, los más nuevos primero,
+     * y el cursor de la siguiente parte si quedan más; antesDe es el cursor de la parte anterior.
+     */
     @Transactional(readOnly = true)
-    public List<ComprobanteResponse> listar(LocalDate fecha, String estado, String tipo, Short estacionId,
-            Sesion sesion) {
-        LocalDate dia = fecha != null ? fecha : LocalDate.now(Fechas.ZONA);
+    public Parte listar(LocalDate fecha, String estado, String tipo, Short estacionId, Integer limite,
+            Cursor antesDe, Sesion sesion) {
+        Integer operador = "OPERADOR".equals(sesion.rol()) ? sesion.usuarioId() : null;
+        OffsetDateTime enCursor = null;
+        if (antesDe != null) {
+            try {
+                enCursor = OffsetDateTime.parse(antesDe.clave());
+            } catch (DateTimeParseException e) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+        }
+        // Sin fecha, el día del cursor: una lista abierta antes de la medianoche sigue en su día.
+        LocalDate dia = fecha != null ? fecha
+                : enCursor != null ? Cursor.diaReciente(enCursor) : LocalDate.now(Fechas.ZONA);
         OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
-        return comprobantes.buscar(desde, desde.plusDays(1), estado, tipo, estacionId).stream()
-                .filter(c -> puedeVer(c, sesion))
-                .map(ComprobanteResponse::de)
-                .toList();
+        OffsetDateTime hasta = desde.plusDays(1);
+        // Sin cursor, "antes del final del día" equivale a no acotar.
+        OffsetDateTime antesDeFecha = hasta;
+        long antesDeId = Long.MAX_VALUE;
+        if (enCursor != null) {
+            antesDeFecha = enCursor;
+            // Un cursor verdadero cae dentro del día pedido; uno alterado no debe llegar a la base.
+            if (antesDeFecha.isBefore(desde) || antesDeFecha.isAfter(hasta)) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+            antesDeId = antesDe.id();
+        }
+        // Pide una fila de más: si llega, hay otra parte.
+        Limit tope = limite == null ? Limit.unlimited() : Limit.of(limite + 1);
+        List<Comprobante> filas = comprobantes.buscar(desde, hasta, estado, tipo, estacionId, operador,
+                antesDeFecha, antesDeId, tope);
+        Cursor siguiente = null;
+        if (limite != null && filas.size() > limite) {
+            filas = filas.subList(0, limite);
+            Comprobante ultimo = filas.getLast();
+            siguiente = new Cursor(ultimo.getFechaEmision().toString(), ultimo.getId());
+        }
+        return new Parte(filas.stream().map(ComprobanteResponse::de).toList(), siguiente);
     }
 
     @Transactional(readOnly = true)

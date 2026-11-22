@@ -4,11 +4,14 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -27,6 +30,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
 
@@ -50,8 +55,8 @@ public class SeguridadConfig {
     }
 
     @Bean
-    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http, RespuestasDeSeguridad respuestas)
-            throws Exception {
+    SecurityFilterChain cadenaDeSeguridad(HttpSecurity http, RespuestasDeSeguridad respuestas,
+            @Value("${grifo.openapi.publico:false}") boolean openapiPublico) throws Exception {
         return http
                 // API sin sesiones: el token viaja en cada petición, así que CSRF no aplica.
                 .csrf(csrf -> csrf.disable())
@@ -66,12 +71,21 @@ public class SeguridadConfig {
                         // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
                         .permitAll()
+                        // Renovación del navegador (V26): la cookie y la cabecera X-Grifo-Cliente reemplazan
+                        // al token; las exige el propio endpoint.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/renovar-sesion").permitAll()
                         // Activación de equipos: el código del administrador y el secreto del navegador
                         // que lo pidió reemplazan a una cuenta (V14, 4.1).
                         .requestMatchers(HttpMethod.POST, "/api/v1/activacion/solicitudes", "/api/v1/activacion/canje")
                         .permitAll()
                         // Avisos en vivo: el ticket de un solo uso reemplaza al token (4.2).
                         .requestMatchers(HttpMethod.GET, "/api/v1/eventos").permitAll()
+                        // Documento OpenAPI para generar los tipos del front: solo el administrador,
+                        // salvo que GRIFO_OPENAPI_PUBLICO=true (por defecto no).
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml",
+                                "/v3/api-docs/**")
+                        .access((auth, ctx) -> openapiPublico ? new AuthorizationDecision(true)
+                                : AuthorityAuthorizationManager.hasRole(ADMIN).authorize(auth, ctx))
 
                         // ---- Permisos por rol (GRIFO-19, matriz de la v2: docs/v2/backend.md, sección 5) ----
                         // Cada endpoint de negocio nuevo debe caer bajo uno de estos prefijos.
@@ -150,6 +164,7 @@ public class SeguridadConfig {
                         // Todo lo demás: las personas del grifo. La cuenta de servicio no entra.
                         .anyRequest().hasAnyRole(PERSONAS))
                 .oauth2ResourceServer(rs -> rs
+                        .bearerTokenResolver(resolverDeToken())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles()))
                         .authenticationEntryPoint(respuestas)
                         .accessDeniedHandler(respuestas))
@@ -184,6 +199,16 @@ public class SeguridadConfig {
         "/api/v1/clientes/*/pagos/**", "/api/v1/clientes/*/documentos/**", "/api/v1/clientes/*/devoluciones/**",
         "/api/v1/clientes/*/linea", "/api/v1/clientes/*/comprobantes/**"};
     static final String[] CAJA = {"/api/v1/cajas/**", "/api/v1/ventas/**", "/api/v1/comprobantes/**"};
+
+    /**
+     * El token de Authorization, salvo en POST /api/v1/auth/renovar-sesion: ahí manda la cookie, y un
+     * token vencido que el navegador todavía envíe no debe impedir renovar (V26).
+     */
+    private static BearerTokenResolver resolverDeToken() {
+        DefaultBearerTokenResolver porDefecto = new DefaultBearerTokenResolver();
+        return peticion -> HttpMethod.POST.matches(peticion.getMethod())
+                && "/api/v1/auth/renovar-sesion".equals(peticion.getRequestURI()) ? null : porDefecto.resolve(peticion);
+    }
 
     /**
      * Convierte el claim "rol" del token (ej. ADMIN) en la autoridad ROLE_ADMIN de Spring. Un token

@@ -70,6 +70,14 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.UNPROCESSABLE_CONTENT, "Operación no permitida", e.getMessage());
     }
 
+    /** Falta un dato que llega por cuerpo o cookie: la misma respuesta que da @Valid. */
+    @ExceptionHandler(CampoObligatorioException.class)
+    ResponseEntity<ProblemDetail> campoObligatorio(CampoObligatorioException e) {
+        ProblemDetail problema = problema(HttpStatus.BAD_REQUEST, "Datos inválidos", "Revisa los campos marcados");
+        problema.setProperty("errores", Map.of(e.getCampo(), e.getMessage()));
+        return ResponseEntity.badRequest().body(problema);
+    }
+
     /** Validación de @Valid: devuelve qué campo falló y por qué. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,

@@ -50,7 +50,6 @@ public final class ActivacionDtos {
             @NotNull(message = "Falta la solicitud")
             Long solicitudId,
 
-            @NotBlank(message = "Falta el secreto del equipo")
             @Size(max = 100, message = "El secreto del equipo no es válido")
             String secreto,
 

@@ -71,7 +71,7 @@ public class AvisoController {
         if (suscriptor.sesionId() == null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        SseEmitter conexion = avisos.suscribirOperador(suscriptor.sesionId());
+        SseEmitter conexion = avisos.suscribirOperador(suscriptor.sesionId(), suscriptor.estacionId(), suscriptor.usuarioId());
         // Un primer evento abre la conexión en el navegador (sin datos, EventSource sigue "conectando").
         avisos.enviar(conexion, "conectado", Map.of("sesionId", suscriptor.sesionId()));
         // Si el administrador respondió antes de que la pantalla se conectara, se avisa ya.

@@ -272,7 +272,11 @@ Se manejan en un solo lugar, una clase `@RestControllerAdvice` en `comun/`.
 
 ---
 
-## 6. Panel web — Django
+## 6. Panel web — Django (retirado)
+
+> El panel Django se retiró el 20/11/26 (etiqueta `v2-panel-django`) y se rehace en React. Las
+> convenciones del frontend nuevo están en [`v2/frontend.md`](v2/frontend.md). Esta sección queda como
+> referencia; las reglas de Python (PEP 8, tipos, `Decimal`) siguen valiendo para `analitica/` e `ia/`.
 
 Python 3.14 · Django 6.1
 

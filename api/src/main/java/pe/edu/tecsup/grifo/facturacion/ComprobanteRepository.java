@@ -3,8 +3,10 @@ package pe.edu.tecsup.grifo.facturacion;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +26,10 @@ public interface ComprobanteRepository extends JpaRepository<Comprobante, Long> 
     @Query("SELECT c FROM Comprobante c WHERE c.venta.id = :ventaId ORDER BY c.id")
     List<Comprobante> deVenta(Long ventaId);
 
+    /** Los comprobantes de varias ventas en una sola consulta (para listar sin una consulta por venta). */
+    @Query("SELECT c FROM Comprobante c WHERE c.venta.id IN :ventaIds ORDER BY c.id")
+    List<Comprobante> deVentas(Collection<Long> ventaIds);
+
     @Query("""
             SELECT c FROM Comprobante c
             WHERE c.referencia.id = :comprobanteId AND c.tipo = '07' AND c.estado <> 'RECHAZADO'""")
@@ -35,9 +41,11 @@ public interface ComprobanteRepository extends JpaRepository<Comprobante, Long> 
               AND (:estado IS NULL OR c.estado = :estado)
               AND (:tipo IS NULL OR c.tipo = :tipo)
               AND (:estacionId IS NULL OR s.estacion.id = :estacionId)
+              AND (:operadorId IS NULL OR c.venta.caja.operador.id = :operadorId)
+              AND (c.fechaEmision < :antesDeFecha OR (c.fechaEmision = :antesDeFecha AND c.id < :antesDeId))
             ORDER BY c.fechaEmision DESC, c.id DESC""")
     List<Comprobante> buscar(OffsetDateTime desde, OffsetDateTime hasta, String estado, String tipo,
-            Short estacionId);
+            Short estacionId, Integer operadorId, OffsetDateTime antesDeFecha, Long antesDeId, Limit limite);
 
     /**
      * El comprobante en cola, bloqueado para enviarlo. SKIP LOCKED: si otro proceso ya lo tomó, no

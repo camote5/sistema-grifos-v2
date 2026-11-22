@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Size;
  * equipo, el operador que tocó su nombre y su PIN.
  */
 public record LoginPinRequest(
-        @NotBlank(message = "La credencial de la terminal es obligatoria")
         @Size(max = 100, message = "La credencial de la terminal no es válida")
         String terminal,
 

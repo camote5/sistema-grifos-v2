@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,16 @@ public class AuthService {
     private final IntentosDeLogin intentos;
     private final TokenService tokens;
     private final TerminalService terminales;
+    private final SesionesDeNavegador sesionesDeNavegador;
+    /** Vida del token de acceso del navegador, que se renueva con la cookie (V26). */
+    private final Duration accesoNavegador;
+
+    /**
+     * Lo que responde un ingreso: el cuerpo y, solo para el navegador, la cookie de renovación (null si
+     * no lleva cookie).
+     */
+    public record Ingreso(TokenResponse respuesta, SesionesDeNavegador.CookieNueva renovacion) {
+    }
 
     // Hash de relleno: si el usuario no existe se compara igual contra algo, para que la
     // respuesta tarde lo mismo y no delate qué usuarios existen por el tiempo de respuesta.
@@ -48,8 +59,11 @@ public class AuthService {
 
     public AuthService(UsuarioRepository usuarios, RolRepository roles,
             PasswordEncoder passwordEncoder, TokenService tokens, TerminalService terminales,
-            IntentosDeLogin intentos) {
+            IntentosDeLogin intentos, SesionesDeNavegador sesionesDeNavegador,
+            @Value("${grifo.sesion.acceso-navegador}") Duration accesoNavegador) {
         this.terminales = terminales;
+        this.sesionesDeNavegador = sesionesDeNavegador;
+        this.accesoNavegador = accesoNavegador;
         this.intentos = intentos;
         this.usuarios = usuarios;
         this.roles = roles;
@@ -61,11 +75,11 @@ public class AuthService {
     /**
      * Cinco contraseñas incorrectas seguidas bloquean ese nombre de usuario 15 minutos (V23), exista o no
      * la cuenta. La cuenta de fallos se guarda aunque la petición termine en error: por eso no se deshace
-     * la transacción con esas excepciones.
+     * la transacción con esas excepciones. Con navegador, acceso corto y cookie de renovación (V26).
      */
     @Transactional(noRollbackFor = {CredencialesInvalidasException.class, DemasiadosIntentosException.class,
             AccesoDenegadoException.class})
-    public TokenResponse iniciarSesion(LoginRequest solicitud) {
+    public Ingreso iniciarSesion(LoginRequest solicitud, boolean navegador) {
         String username = solicitud.username().trim().toLowerCase();
         OffsetDateTime ahora = Fechas.ahora();
         intentos.exigirSinBloqueo(username, ahora);
@@ -90,15 +104,13 @@ public class AuthService {
             if ("OPERADOR".equals(rol)) {
                 throw new AccesoDenegadoException("Los operadores inician sesión desde una terminal registrada");
             }
-            return TokenResponse.bearer(tokens.emitir(usuario), tokens.getDuracion().toSeconds(),
-                    UsuarioResponse.de(usuario), null);
+            return responder(usuario, null, navegador);
         }
         Terminal terminal = terminales.porCredencial(solicitud.terminal().trim())
                 .orElseThrow(() -> new AccesoDenegadoException(
                         "Este equipo no es una terminal activa; pide al administrador que lo active"));
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
-        return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
-                UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
+        return responder(usuario, sesion, navegador);
     }
 
     /** Los operadores que pueden entrar con PIN, para la pantalla de ingreso de la terminal. */
@@ -116,7 +128,7 @@ public class AuthService {
      * petición termine en error: por eso no se deshace la transacción con esas excepciones.
      */
     @Transactional(noRollbackFor = {CredencialesInvalidasException.class, AccesoDenegadoException.class})
-    public TokenResponse iniciarSesionConPin(LoginPinRequest solicitud) {
+    public Ingreso iniciarSesionConPin(LoginPinRequest solicitud, boolean navegador) {
         Terminal terminal = terminalActiva(solicitud.terminal());
         Usuario usuario = usuarios.findById(solicitud.usuarioId())
                 .filter(u -> u.estaActivo() && u.tienePin() && "OPERADOR".equals(u.getRol().getCodigo()))
@@ -140,16 +152,28 @@ public class AuthService {
         }
         usuario.acertarPin();
         SesionTerminal sesion = terminales.abrirSesion(usuario, terminal);
-        return TokenResponse.bearer(tokens.emitir(usuario, sesion), tokens.getDuracion().toSeconds(),
-                UsuarioResponse.de(usuario), TerminalDeSesion.de(sesion));
+        return responder(usuario, sesion, navegador);
     }
 
     /**
      * Cuando el administrador aprueba el ingreso, la terminal cambia el token pendiente por uno de
-     * trabajo sin que el operador vuelva a escribir su PIN (4.2).
+     * trabajo sin que el operador vuelva a escribir su PIN (4.2). El navegador recibe aquí su cookie, una
+     * sola vez y solo al cambiar un token pendiente: un token del navegador (nav) no se cambia por otro
+     * aquí, ni por uno de 8 horas; se renueva con POST /auth/renovar-sesion (V26).
+     *
+     * @param navegador       la petición trae X-Grifo-Cliente: navegador
+     * @param tokenNavegador  el token tiene el claim nav
+     * @param tokenPendiente  el token tiene el claim pen
      */
     @Transactional
-    public TokenResponse renovar(Sesion sesion) {
+    public Ingreso renovar(Sesion sesion, boolean navegador, boolean tokenNavegador, boolean tokenPendiente) {
+        if ((navegador || tokenNavegador) && !tokenPendiente) {
+            throw new AccesoDenegadoException(
+                    "En el navegador la sesión se renueva con POST /auth/renovar-sesion");
+        }
+        if (tokenNavegador && !navegador) {
+            throw new AccesoDenegadoException("Este token es del navegador: envía la cabecera X-Grifo-Cliente");
+        }
         if (!sesion.enTerminal()) {
             throw new ReglaDeNegocioException("Solo se renueva el token de una sesión de terminal");
         }
@@ -165,9 +189,61 @@ public class AuthService {
             throw new ReglaDeNegocioException("Tu ingreso aún espera la aprobación del administrador");
         }
         Usuario usuario = actual.getUsuario();
+        if (!usuario.estaActivo()) {
+            throw new CredencialesInvalidasException("Tu cuenta está desactivada; pide ayuda al administrador");
+        }
         terminales.renovarVencimiento(actual);  // la sesión vale lo mismo que el token nuevo (4.14)
-        return TokenResponse.bearer(tokens.emitir(usuario, actual), tokens.getDuracion().toSeconds(),
-                UsuarioResponse.de(usuario), TerminalDeSesion.de(actual));
+        return responder(usuario, actual, navegador);
+    }
+
+    /**
+     * Sale del navegador: revoca la familia de la cookie (si llegó) y cierra la sesión de terminal del
+     * token (si la hay), en una sola transacción.
+     */
+    @Transactional
+    public void salir(Sesion sesion, String cookie) {
+        sesionesDeNavegador.revocarFamiliaDe(cookie);
+        if (sesion.enTerminal()) {
+            terminales.cerrarSesion(sesion.sesionId(), sesion.usuarioId());
+        }
+    }
+
+    /**
+     * Cambia la cookie de renovación del navegador por un acceso nuevo y la cookie siguiente (V26). Sin
+     * transacción aquí: la rotación corre en las suyas (SesionesDeNavegador.rotar).
+     */
+    public Ingreso renovarSesion(String cookie) {
+        if (cookie == null || cookie.isBlank()) {
+            throw new CredencialesInvalidasException("Tu sesión venció; vuelve a iniciar sesión");
+        }
+        SesionesDeNavegador.Renovada renovada = sesionesDeNavegador.rotar(cookie);
+        SesionTerminal sesion = renovada.sesion();
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(renovada.usuario(), sesion, accesoNavegador, true),
+                accesoNavegador.toSeconds(), UsuarioResponse.de(renovada.usuario()),
+                sesion == null ? null : TerminalDeSesion.de(sesion)),
+                new SesionesDeNavegador.CookieNueva(renovada.nuevoValor(), renovada.venceEn()));
+    }
+
+    /**
+     * Sin navegador, el token de siempre (8 horas) y sin cookie: la app móvil y la IA no cambian. Con
+     * navegador el token lleva nav, y el acceso es corto con cookie de renovación, salvo un ingreso
+     * pendiente: su token solo sirve para esperar, dura como hoy y la cookie llega al cambiarlo ya
+     * aprobado (4.2).
+     */
+    private Ingreso responder(Usuario usuario, SesionTerminal sesion, boolean navegador) {
+        TerminalDeSesion terminal = sesion == null ? null : TerminalDeSesion.de(sesion);
+        if (!navegador) {
+            String token = sesion == null ? tokens.emitir(usuario) : tokens.emitir(usuario, sesion);
+            return new Ingreso(TokenResponse.bearer(token, tokens.getDuracion().toSeconds(),
+                    UsuarioResponse.de(usuario), terminal), null);
+        }
+        if (sesion != null && sesion.estaPendiente()) {
+            return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, tokens.getDuracion(), true),
+                    tokens.getDuracion().toSeconds(), UsuarioResponse.de(usuario), terminal), null);
+        }
+        SesionesDeNavegador.CookieNueva renovacion = sesionesDeNavegador.abrir(usuario, sesion);
+        return new Ingreso(TokenResponse.bearer(tokens.emitir(usuario, sesion, accesoNavegador, true),
+                accesoNavegador.toSeconds(), UsuarioResponse.de(usuario), terminal), renovacion);
     }
 
     private Terminal terminalActiva(String credencial) {

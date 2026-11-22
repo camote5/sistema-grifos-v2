@@ -2,9 +2,11 @@ package pe.edu.tecsup.grifo.estacion;
 
 import java.util.Comparator;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -23,11 +25,14 @@ public class EstacionService {
     private final EstacionRepository estaciones;
     private final EmpresaRepository empresas;
     private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher eventos;
 
-    public EstacionService(EstacionRepository estaciones, EmpresaRepository empresas, JdbcTemplate jdbc) {
+    public EstacionService(EstacionRepository estaciones, EmpresaRepository empresas, JdbcTemplate jdbc,
+            ApplicationEventPublisher eventos) {
         this.estaciones = estaciones;
         this.empresas = empresas;
         this.jdbc = jdbc;
+        this.eventos = eventos;
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +109,8 @@ public class EstacionService {
         } else {
             estacion.desbloquear();
         }
+        eventos.publishEvent(new EventosDeOperacion.EstacionBloqueada(estacion.getId(), estacion.estaBloqueada(),
+                estacion.getBloqueoMotivo()));
         return EstacionResponse.de(estacion);
     }
 

@@ -6,16 +6,24 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.caja.CajaService;
 import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.cliente.Cliente;
 import pe.edu.tecsup.grifo.cliente.ClienteRepository;
 import pe.edu.tecsup.grifo.comun.AccesoDenegadoException;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -75,12 +83,15 @@ public class VentaService {
     private final VerificacionDocumentos verificacion;
     private final UnidadService unidades;
     private final LibroCredito libro;
+    private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher eventos;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
             ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
-            VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro) {
+            VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro,
+            JdbcTemplate jdbc, ApplicationEventPublisher eventos) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -95,6 +106,8 @@ public class VentaService {
         this.verificacion = verificacion;
         this.unidades = unidades;
         this.libro = libro;
+        this.jdbc = jdbc;
+        this.eventos = eventos;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -103,6 +116,10 @@ public class VentaService {
 
     @Transactional
     public Registro registrar(VentaRequest solicitud, Sesion sesion) {
+        // Dos envíos simultáneos del mismo uuid: el segundo espera aquí al commit del primero y lo encuentra.
+        UUID uuid = solicitud.uuid();
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> {
+        }, uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits());
         var existente = ventas.findByUuid(solicitud.uuid());
         if (existente.isPresent()) {
             Venta venta = existente.get();
@@ -204,6 +221,10 @@ public class VentaService {
         }
         Comprobante comprobante = emision.emitir(venta, tipo, datos, caja.getEstacion().getId(), sesion.usuarioId(),
                 ahora);
+        // Se avisa al administrador tras el commit; una venta repetida (arriba) no vuelve a avisar.
+        String medio = solicitud.pagos().size() > 1 ? "MIXTO" : solicitud.pagos().getFirst().medio();
+        eventos.publishEvent(new EventosDeOperacion.VentaRegistrada(venta.getId(), caja.getEstacion().getId(),
+                terminal.getIsla() != null ? terminal.getIsla().getId().intValue() : null, caja.getId(), total, medio));
         return new Registro(venta.getId(), comprobante.getId(), true);
     }
 
@@ -238,14 +259,61 @@ public class VentaService {
         return respuesta(venta);
     }
 
-    /** Ventas de un día (hoy si no se indica). Un operador solo ve las suyas. */
+    /** Una parte de la lista de ventas y el cursor para pedir la siguiente (nulo si no hay más). */
+    public record Parte(List<VentaResponse> ventas, Cursor siguiente) {
+    }
+
+    /**
+     * Ventas de un día (si no se indica, el del cursor o hoy). Un operador solo ve las suyas. Con límite devuelve esa
+     * cantidad, las más nuevas primero, y el cursor de la siguiente parte si quedan más; antesDe es el
+     * cursor de la parte anterior.
+     */
     @Transactional(readOnly = true)
-    public List<VentaResponse> listar(LocalDate fecha, Integer cajaId, Short estacionId, Sesion sesion) {
-        LocalDate dia = fecha != null ? fecha : LocalDate.now(Fechas.ZONA);
-        OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+    public Parte listar(LocalDate fecha, Integer cajaId, Short estacionId, Integer limite, Cursor antesDe,
+            Sesion sesion) {
         Integer operador = "OPERADOR".equals(sesion.rol()) ? sesion.usuarioId() : null;
-        return ventas.buscar(desde, desde.plusDays(1), cajaId, estacionId, operador).stream()
-                .map(this::respuesta).toList();
+        OffsetDateTime enCursor = null;
+        if (antesDe != null) {
+            try {
+                enCursor = OffsetDateTime.parse(antesDe.clave());
+            } catch (DateTimeParseException e) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+        }
+        // Sin fecha, el día del cursor: una lista abierta antes de la medianoche sigue en su día.
+        LocalDate dia = fecha != null ? fecha
+                : enCursor != null ? Cursor.diaReciente(enCursor) : LocalDate.now(Fechas.ZONA);
+        OffsetDateTime desde = dia.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+        OffsetDateTime hasta = desde.plusDays(1);
+        // Sin cursor, "antes de el final del día" equivale a no acotar.
+        OffsetDateTime antesDeFecha = hasta;
+        long antesDeId = Long.MAX_VALUE;
+        if (enCursor != null) {
+            antesDeFecha = enCursor;
+            // Un cursor verdadero cae dentro del día pedido; uno alterado no debe llegar a la base.
+            if (antesDeFecha.isBefore(desde) || antesDeFecha.isAfter(hasta)) {
+                throw new ReglaDeNegocioException(Cursor.INVALIDO);
+            }
+            antesDeId = antesDe.id();
+        }
+        // Pide una fila de más: si llega, hay otra parte.
+        Limit tope = limite == null ? Limit.unlimited() : Limit.of(limite + 1);
+        List<Venta> filas = ventas.buscar(desde, hasta, cajaId, estacionId, operador, antesDeFecha, antesDeId, tope);
+        Cursor siguiente = null;
+        if (limite != null && filas.size() > limite) {
+            filas = filas.subList(0, limite);
+            Venta ultima = filas.getLast();
+            siguiente = new Cursor(ultima.getFechaHora().toString(), ultima.getId());
+        }
+        List<Long> idsDeVentas = filas.stream().map(Venta::getId).toList();
+        if (!idsDeVentas.isEmpty()) {
+            ventas.conDetalle(idsDeVentas);
+        }
+        Map<Long, List<Comprobante>> porVenta = comprobantes.deVentas(idsDeVentas)
+                .stream().collect(Collectors.groupingBy(c -> c.getVenta().getId()));
+        List<VentaResponse> respuestas = filas.stream()
+                .map(v -> respuesta(v, porVenta.getOrDefault(v.getId(), List.of()))).toList();
+        return new Parte(respuestas, siguiente);
     }
 
     // ---------- reglas ----------
@@ -390,7 +458,10 @@ public class VentaService {
     }
 
     private VentaResponse respuesta(Venta venta) {
-        List<Comprobante> deLaVenta = comprobantes.deVenta(venta.getId());
+        return respuesta(venta, comprobantes.deVenta(venta.getId()));
+    }
+
+    private VentaResponse respuesta(Venta venta, List<Comprobante> deLaVenta) {
         Comprobante principal = deLaVenta.stream()
                 .filter(c -> !"07".equals(c.getTipo()) && !Comprobante.RECHAZADO.equals(c.getEstado()))
                 .findFirst()

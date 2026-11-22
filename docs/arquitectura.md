@@ -3,6 +3,10 @@
 Cómo se reparte el trabajo entre las tres aplicaciones, qué decisiones ya están tomadas y
 cuáles siguen abiertas. Documento vivo: cuando una decisión cambie, se actualiza aquí.
 
+> **Desactualizado en v2.** Este documento describe la primera versión (panel Django, tokens HS256).
+> Lo vigente está en [`v2/backend.md`](v2/backend.md) (API, analítica en Django de solo lectura,
+> tokens RS256) y en [`v2/frontend.md`](v2/frontend.md) (frontend React, en diseño).
+
 ## La idea en una frase
 
 Una sola API con toda la lógica del negocio y un solo modelo de datos; el panel web y la app

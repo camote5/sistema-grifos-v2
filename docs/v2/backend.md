@@ -93,9 +93,20 @@ en la playa):
    rechazar con un motivo.
 3. El personal escribe el código en el equipo (`POST /activacion/canje {solicitudId, secreto,
    codigo}`, público). Solo sirve con el secreto del navegador que pidió, una vez; 5 códigos
-   incorrectos anulan la solicitud. La terminal recibe una **credencial** nueva (cookie HttpOnly de 5
-   años), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
+   incorrectos anulan la solicitud. La terminal recibe una **credencial** nueva (cookie HttpOnly de 400
+   días), la del equipo anterior deja de servir y sus sesiones abiertas se cierran.
 4. La activación antigua (el administrador iniciaba sesión en el equipo) ya no existe.
+
+**En el navegador** (cabecera `X-Grifo-Cliente: navegador`) el secreto y la credencial no pasan por
+JavaScript: `POST /activacion/solicitudes` deja la cookie `grifo_activacion` (`HttpOnly`,
+`SameSite=Strict`, `Path=/api/v1/activacion`, `Max-Age` de 45 minutos: los 30 de la solicitud más los 15 del código, que se reinician al aprobar) y `secreto` va
+en `null` en el cuerpo; `POST /activacion/canje` toma el secreto de esa cookie si el cuerpo no lo trae,
+deja `grifo_terminal` (`Path=/api/v1/auth`, `Max-Age` de 400 días, el tope de Chrome) y borra la de
+activación, y `credencial` va en `null`. `POST /auth/terminal/operadores` y `/auth/login-pin` toman la
+credencial de `grifo_terminal` si el cuerpo no trae `terminal`, y `/auth/login` lo hace solo con
+`desdeTerminal: true` (sin eso es un ingreso del panel y la cookie se ignora); cada uso la reemite con
+su plazo completo. Sin cuerpo ni cookie, 400 con el mensaje de siempre. Al desvincular el equipo la
+cookie queda en el navegador y falla como cualquier credencial inválida. Sin la cabecera nada cambia.
 
 **Control de terminales (V22).** En el panel, «Terminales» muestra un cuadro por terminal (código,
 estado, quién trabaja y desde cuándo) y cada cuadro abre su detalle:
@@ -172,10 +183,57 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      se corta, el navegador pide otro ticket. Nada consulta a la API cada pocos segundos. Las
      conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
      Si la terminal se conecta después de la respuesta, la recibe al conectarse.
+     Eventos de la operación (se envían después del commit: si la transacción se deshace, no llega
+     nada). El administrador recibe todos; la terminal del operador, solo `precio`, `bloqueo` de su
+     estación y `caja` de su propia caja:
+     `venta` `{ventaId, estacionId, islaId, cajaId, total, medio}` (solo venta nueva; `medio` es el
+     pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
+     cambia el estado ante SUNAT; un reintento que lo deja igual no avisa), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
+     entregar, cerrar), `precio` `{productoId, precio}` (llega a todos) y `bloqueo`
+     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`.
+6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
+   `/auth/login-pin` y `/auth/renovar`. Con esa cabecera el token de acceso dura **15 minutos**
+   (`GRIFO_ACCESO_NAVEGADOR`) y la respuesta deja la cookie `grifo_renovacion` (`HttpOnly; Secure;
+   SameSite=Strict; Path=/api/v1/auth`; `Secure` se quita solo en desarrollo con
+   `GRIFO_COOKIES_SEGURAS=false`). Sin la cabecera todo sigue igual: 8 horas y sin cookie (app móvil e IA).
+   - *La cookie*: 32 bytes aleatorios; en `sesion_renovacion` se guarda solo su SHA-256. Vence a las
+     12 horas del ingreso (`GRIFO_RENOVACION_DURACION`), en una terminal nunca después que su sesión
+     (`sesion_terminal.vence_en`), y renovar no la alarga: su `Max-Age` es lo que le queda.
+   - *Tokens del navegador*: llevan `nav: true` y solo se renuevan con la cookie. `POST /auth/renovar`
+     con un token `nav` de trabajo, o con la cabecera y un token que no es pendiente, responde 403.
+   - *`POST /auth/renovar-sesion`* (sin token): exige la cabecera (403 sin ella: otro sitio no puede
+     ponerla) y una cookie vigente (401). Marca la cookie como usada y responde un acceso nuevo y otra
+     cookie de la misma familia (la cadena de un ingreso). Aquí se ignora `Authorization`: un token
+     vencido que el navegador todavía envíe no impide renovar.
+   - *Cookie copiada*: si llega una ya usada o revocada, se revoca **toda la familia**, también la
+     última emitida, y responde 401. La revocación va en su propia transacción y queda aunque la
+     respuesta sea un error. En esa misma transacción se cierra su sesión de terminal, si sigue abierta,
+     con `motivo_fin = REVOCADA` (V28): el operador vuelve a ingresar con su PIN sin que el administrador
+     la libere, y el token de acceso que tenga quien copió la cookie ya no vende. También responde 401 y revoca si la cuenta está desactivada o la sesión
+     de terminal ya se cerró; si esa sesión ya venció o la terminal está desactivada, responde 401 sin
+     revocar.
+   - *Terminal*: la fila guarda su `sesion_terminal_id` y el acceso renovado lleva la misma sesión. Un
+     ingreso pendiente (5) no recibe cookie y su token dura como hoy (8 horas, con `nav`): la cookie
+     llega al cambiarlo en `/auth/renovar`, ya aprobado y con la cabecera (sin ella, 403). Una sesión
+     de terminal tiene una sola familia en toda su vida: repetir el cambio responde 409 (el cliente sale
+     con `POST /auth/salir` y el token pendiente, que cierra esa sesión, y vuelve al PIN); si la familia
+     se revocó por una cookie copiada, la sesión ya está cerrada y responde 403 (hay que ingresar de
+     nuevo); `/auth/renovar` rechaza además a un usuario desactivado.
+   - *Qué revoca las cookies*, en la misma transacción del hecho: `POST /auth/salir` (la familia de su
+     cookie, y siempre la borra con `Max-Age=0`); cerrar la sesión de terminal (al salir, el administrador
+     o al desactivar al usuario o la terminal), rechazar el ingreso y desvincular o reactivar el equipo
+     (las de cada sesión cerrada); desactivar al usuario, cambiar su contraseña y que el administrador se
+     la restablezca (todas las suyas, también las del panel). Dos hechos no revocan todas de forma
+     explícita: desactivar al trabajador (`TrabajadorService.actualizar`) revoca solo las de su sesión de
+     terminal abierta, y «Cerrar turno» (`JornadaService.cerrarActual`) no revoca ninguna. Las que quedan
+     se rechazan, y su familia se revoca, en la siguiente renovación, que exige la cuenta activa y la
+     sesión de terminal abierta.
 
 ### 4.3 Venta (guardar primero, emitir después)
 En **una sola transacción**:
-1. Si el `uuid` ya existe, se devuelve la venta registrada (un doble clic no duplica).
+1. Si el `uuid` ya existe, se devuelve la venta registrada (un doble clic no duplica). Si llegan dos envíos del mismo `uuid` a la vez, un bloqueo
+   de transacción sobre el `uuid` (`pg_advisory_xact_lock`) hace que el segundo espere al primero y
+   reciba la misma venta (200), no un 409.
 2. Se valida: sesión de terminal vigente, caja abierta del operador en esa estación, mangueras
    activas de la estación, precio vigente, datos del cliente según el comprobante y pagos que suman
    el total.
@@ -198,6 +256,12 @@ a 2 decimales (tasa configurable).
 
 **Medios de pago:** efectivo, tarjeta, billetera digital (Yape, Plin) y crédito. Pueden
 combinarse; deben sumar exactamente el total y no repetir medio.
+
+**Listar por partes.** `GET /ventas?limite=1..200&antesDe=<cursor>`: con `limite` responde esa cantidad (las más
+nuevas primero) y, si quedan más, la cabecera `X-Siguiente` trae el cursor para enviar como `antesDe`; la última
+parte no la trae. El cuerpo sigue siendo una lista y, sin `limite`, devuelve todas las del día como siempre.
+`antesDe` sin `limite` devuelve todo el resto del día, sin `X-Siguiente`. Sin `fecha`, el día es el del cursor
+(hoy o ayer, si la lista quedó abierta pasada la medianoche; otro día es un cursor inválido, 422).
 
 ### 4.4 Emisión electrónica (outbox)
 | Estado | Significado |
@@ -280,6 +344,10 @@ contra ayer a la misma hora, islas con quién trabaja en cada una y su total, ca
 terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas, cola de SUNAT y
 alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
 Se consulta cada 10–15 s.
+La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LATERAL` sobre
+`ix_venta_detalle_venta`), sin recorrer la historia. Ese índice (V25) es un `CREATE INDEX` simple, que bloquea
+las escrituras en `venta_detalle` mientras se construye: en una base con historia, la migración se aplica fuera
+del horario de venta.
 
 **Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
 (`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
@@ -538,7 +606,8 @@ pendientes, `docs/superpowers/specs/2026-11-07-credito-contado-y-pendientes-desi
 analítica (`analitica/`, Django + DRF) **solo lee** lo que ya pasó: reportes, tendencias y
 exportaciones. Lo que pasa ahora (monitoreo en vivo, avisos) y los documentos con reglas (estado de
 cuenta de crédito y su CSV) siguen en Spring. El panel web Django se retiró (etiqueta
-`v2-panel-django`); el frontend se rehará en React.
+`v2-panel-django`); el frontend se rehará en React ([`frontend.md`](frontend.md); lo que la API
+debe cambiar para él: `docs/superpowers/plans/2026-11-20-api-para-react.md`).
 
 **Tokens RS256.** Spring firma con una llave privada RSA (`GRIFO_JWT_CLAVE_PRIVADA`, PEM PKCS#8) y
 publica la pública en `GET /api/v1/auth/jwks` (público). Sin llave genera una temporal al arrancar
@@ -583,13 +652,15 @@ hasta que la IA y React lean de la analítica.
 
 \* Vender exige una sesión iniciada en una terminal registrada, también para el administrador.
 
+`GET /v3/api-docs` (documento OpenAPI que usa el front para generar sus tipos; sin Swagger UI) es solo del ADMIN; con `GRIFO_OPENAPI_PUBLICO=true` se lee sin token.
+
 ## 6. Endpoints implementados
 
 Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 9457.
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/renovar-sesion` (cookie del navegador, 4.2), `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `GET /terminales/{id}/sesiones`, `GET /terminales/{id}/equipos`, `POST /terminales/{id}/desvincular` (V22), `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |
@@ -600,8 +671,8 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |
-| Comprobantes | `GET /comprobantes`, `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
-| Clientes | `GET/POST /clientes`, `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
+| Comprobantes | `GET /comprobantes` (también por partes: `limite` y `antesDe`, igual que ventas; `numero` no pagina), `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
+| Clientes | `GET/POST /clientes` (el `GET` por partes con `limite` y `antesDe`, por razón social; `q` filtra en la base), `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
 | Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional |
 | Monitoreo | `GET /monitoreo/resumen`, `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |

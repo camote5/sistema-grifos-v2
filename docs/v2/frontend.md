@@ -1,0 +1,164 @@
+# Frontend v2 — React
+
+**Estado:** diseñado el 20/11/26; `front/` se crea en el trabajo 2. Decisiones y su porqué:
+[`docs/superpowers/specs/2026-11-20-frontend-react-design.md`](../superpowers/specs/2026-11-20-frontend-react-design.md).
+Este documento son las **convenciones** que sigue todo el código de `front/`, escrito por personas o
+por agentes.
+
+## 1. Estructura
+
+```
+front/
+├── terminal/src/
+│   ├── pantallas/            una carpeta por pantalla: venta/, ingreso/, espera/, entrega/
+│   ├── componentes/          piezas propias de la terminal (TecladoNumerico, SelectorDeManguera)
+│   ├── consultas/            hooks de TanStack Query de la terminal (useVentasDeCaja)
+│   └── main.tsx
+├── panel/src/
+│   ├── secciones/            una carpeta por sección del menú: resumen/, comprobantes/, tanques/…
+│   ├── componentes/
+│   ├── consultas/
+│   └── rutas.tsx             cada sección se carga por partes (lazy)
+└── compartido/
+    ├── api/                  tipos generados (no se editan a mano), cliente, claves de consulta
+    ├── sesion/               acceso en memoria, renovación, roles
+    ├── en-vivo/              conexión SSE y respaldo
+    └── ui/                   Boton, Campo, Monto, Pastilla, Tabla…
+```
+
+Una pantalla o sección no importa nada de otra; lo que dos usan va a `compartido/`.
+
+## 2. Nombres
+
+Mismo criterio que el [estándar](../estandar-codigo.md): dominio en español sin tildes, lo técnico
+del framework en inglés.
+
+| Qué | Cómo | Ejemplo |
+|---|---|---|
+| Componentes y su archivo | `PascalCase` | `TecladoNumerico.tsx` |
+| Hooks | `use` + español | `useVentasDeCaja`, `useSesion` |
+| Props y variables | `camelCase` | `montoInicial`, `mangueraId` |
+| Props de eventos | `on` + verbo | `onElegir`, `onConfirmar` |
+| Tipos | `PascalCase` | `VentaResumen`, `NivelDeTanque` |
+| Pruebas | junto al archivo | `TecladoNumerico.test.tsx` |
+
+## 3. Props
+
+1. **Tipadas** con `type <Componente>Props`, sin `any`. Los opcionales llevan su valor por defecto en
+   la desestructuración: `function Pastilla({ tono = 'gris', children }: PastillaProps)`.
+2. **Las mínimas, con forma del dominio.** Se pasa lo que el componente usa: `venta: VentaResumen` o
+   `ventaId`, no doce campos sueltos ni un objeto enorme del que se leen dos.
+3. **Composición antes que interruptores.** `children` o props que reciben elementos, en vez de
+   varias props booleanas que cambian el diseño. Para variantes, una sola prop con valores cerrados:
+   `variante: 'primario' | 'secundario' | 'peligro'`.
+4. **Los datos del servidor no viajan por props más de un nivel.** El componente que los necesita
+   llama a su hook de consulta; TanStack Query evita pedirlos dos veces.
+5. **Contexto solo para tres cosas:** la sesión, la terminal actual y el estado de la conexión en
+   vivo. Nada de un contexto "global" con todo.
+6. **Las props no se modifican.** Lo que se deriva de ellas se calcula al pintar, no con `useEffect`
+   + `useState`.
+7. **Los eventos entregan el dato, no el evento del DOM:** `onElegir(mangueraId)`.
+8. **`key` estable** con el id del dominio; nunca el índice de la lista.
+9. **`{...props}` solo en envoltorios de un elemento nativo:** `Boton` acepta
+   `ComponentProps<'button'>` y los pasa al `<button>`; ningún otro componente reparte props a ciegas.
+10. **Formularios de dinero y PIN controlados**, con el valor como texto.
+11. **`memo`, `useMemo` y `useCallback` solo con una medición** que muestre que hacen falta.
+
+## 4. Estado
+
+| Tipo | Dónde |
+|---|---|
+| Datos de la API | TanStack Query; las claves están en `compartido/api/claves.ts` |
+| Interfaz local (qué combustible está elegido) | `useState` en el componente más bajo que lo necesita |
+| Filtros del panel | En la URL (`?fecha=…&estado=…`), para poder compartir y volver |
+| Sesión | En memoria (`compartido/sesion`); nunca en `localStorage` ni `sessionStorage` |
+
+## 5. Dinero y cantidades
+
+- La API manda montos y volúmenes como texto decimal; así se guardan y se muestran.
+- Se muestran con `Intl.NumberFormat('es-PE')`: `S/ 1,024.80`, `4.785 gal`, `35.20 m³`.
+- El frontend **no calcula** montos que se guardan. La vista previa (galones que equivalen a un monto)
+  se calcula con enteros (céntimos y milésimas), nunca con `number` decimal.
+
+## 6. Ventas, sesión y tiempo real
+
+- **Venta:** un `crypto.randomUUID()` por intento de venta, que se conserva en todos los reintentos.
+  Mientras no hay respuesta, la venta se muestra "por confirmar" y el botón queda bloqueado.
+- **Sesión:** todas las peticiones llevan `X-Grifo-Cliente: navegador`. El acceso se renueva cuando
+  le queda menos de un minuto, o una vez ante un 401.
+- **En vivo:** `useEnVivo` abre la conexión SSE con ticket y, con cada evento, invalida la consulta
+  afectada para que se vuelva a pedir; nunca usa los datos del evento como estado (los eventos de una
+  conexión no llegan en orden: se envían en hilos paralelos). Si la conexión cae, consulta cada
+  30–60 s y lo dice en pantalla.
+
+### Contrato del cliente
+
+Lo que la API espera del React (docs/v2/backend.md 4.2 y 4.3):
+
+- **Una sola renovación a la vez**, compartida entre pestañas (Web Locks API o `BroadcastChannel`):
+  dos `POST /auth/renovar-sesion` con la misma cookie se toman como robo, revocan la familia y
+  cierran la sesión de terminal.
+- **`/auth/renovar-sesion` sin `Authorization`.** La API lo ignora, pero no se depende de eso.
+- **Ante un evento, invalidar y volver a pedir**, nunca aplicar sus datos.
+- **Listas por partes:** enviar `fecha` junto con `antesDe` (y `limite`). `antesDe` sin `limite`
+  devuelve todo el resto, sin `X-Siguiente`.
+- **`/auth/salir` necesita un acceso vigente:** renovar antes y, ante un 401, renovar y repetir. Si
+  no, en una terminal compartida la cookie del operador anterior sigue viva hasta que se revoque o
+  venza.
+- **409 en `/auth/renovar`** (se perdió la respuesta del cambio): `POST /auth/salir` con el token
+  pendiente que aún se tiene, que cierra esa sesión, y mostrar la pantalla del PIN.
+- **Cambiar la contraseña** termina también la sesión de este navegador en la siguiente renovación:
+  tras un cambio exitoso, llevar al usuario a la pantalla de ingreso.
+- **Tras una revocación por cookie copiada** la sesión de terminal queda cerrada (`REVOCADA`):
+  mostrar la pantalla del PIN.
+
+## 7. Modern Web Guidance
+
+El plugin de Google Chrome está instalado en el proyecto (`.claude/settings.json`). **Antes de
+escribir HTML, CSS o JavaScript de interfaz** se consulta la guía del patrón (`/modern-web-guidance
+<tema>`) y se aplica, con sus respaldos. Los patrones ya acordados en el diseño:
+
+- **Tablas** (`responsive-table`): contenedor con `tabindex="0"`, `role="region"` y nombre;
+  encabezado fijo; `border-collapse: separate`; en menos de 600 px, filas como tarjetas con
+  `@container`.
+- **Áreas táctiles** (`form-factor-adaptation`): 44 × 44 px en la terminal y con `pointer: coarse`
+  en el panel; 24 × 24 como mínimo con ratón.
+- **Menú del panel** (`navbar`): un solo `<nav>`; en pantallas angostas se abre como `popover`; la
+  sección actual con `aria-current="page"` y una marca que no sea solo de color.
+
+**Navegadores:**
+
+- **Terminal:** es un equipo controlado (Chrome o Edge actualizados), así que puede usar funciones
+  Baseline "recién disponibles" sin respaldo.
+- **Panel:** Baseline "ampliamente disponible". Lo más nuevo, con el respaldo que indique la guía.
+
+## 8. Accesibilidad
+
+- Elementos nativos: `<button>`, `<a href>`, `<label>` para cada campo, `<dialog>` para confirmar.
+- Contraste de 4.5:1 en texto. Los estados (nivel de tanque, estado SUNAT) llevan texto, no solo color.
+- El resultado de una venta se anuncia con `aria-live`; los errores, con `role="alert"`.
+- Foco visible siempre (`:focus-visible`).
+
+## 9. Rendimiento
+
+| Medida | Terminal | Panel |
+|---|---|---|
+| JavaScript inicial (gzip) | ≤ 150 KB | ≤ 250 KB; cada sección se carga aparte |
+| INP | < 200 ms | < 200 ms |
+| Librerías de gráficos y tablas grandes | No | Solo en la sección que las usa |
+
+El CI falla si se pasa el presupuesto.
+
+## 10. Seguridad
+
+- Ningún token en el almacenamiento del navegador; la renovación vive en una cookie HttpOnly.
+- Nada de `dangerouslySetInnerHTML`.
+- nginx envía `Content-Security-Policy` con `script-src 'self'`.
+
+## 11. Pruebas
+
+- **Componentes:** Vitest + Testing Library. Se busca por rol y por etiqueta, como un usuario
+  (`getByRole('button', { name: 'Generar venta' })`).
+- **API simulada:** MSW, con las respuestas tipadas desde OpenAPI.
+- **De punta a punta:** Playwright. Como mínimo, una venta completa en la terminal y una venta con la
+  red cortada a mitad, que no debe duplicarse al volver.

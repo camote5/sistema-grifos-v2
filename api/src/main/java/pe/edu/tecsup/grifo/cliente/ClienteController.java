@@ -1,8 +1,11 @@
 package pe.edu.tecsup.grifo.cliente;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +21,7 @@ import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteActualizacion;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteRequest;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.ClienteResponse;
 import pe.edu.tecsup.grifo.cliente.dto.ClienteDtos.DocumentoConsultado;
+import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.Sesion;
 
 /** Clientes con crédito. Consultar: las personas del grifo. Registrar y editar: ADMIN. */
@@ -31,9 +35,21 @@ public class ClienteController {
         this.servicio = servicio;
     }
 
+    /**
+     * Sin limite responde todos, como siempre. Con limite (1 a 200) responde esa parte, y si quedan más pone en
+     * X-Siguiente el cursor que se envía como antesDe para pedir la siguiente.
+     */
     @GetMapping
-    public List<ClienteResponse> listar(@RequestParam(required = false) String q) {
-        return servicio.listar(q);
+    public ResponseEntity<List<ClienteResponse>> listar(@RequestParam(required = false) String q,
+            @RequestParam(required = false) @Min(1) @Max(200) Integer limite,
+            @RequestParam(required = false) String antesDe) {
+        Cursor cursor = antesDe == null ? null : Cursor.decodificar(antesDe);
+        ClienteService.Parte parte = servicio.listar(q, limite, cursor);
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (parte.siguiente() != null) {
+            respuesta.header("X-Siguiente", parte.siguiente().codificar());
+        }
+        return respuesta.body(parte.clientes());
     }
 
     /** Autocompletar en la terminal: valida el documento y trae el nombre si ya se conoce. */
