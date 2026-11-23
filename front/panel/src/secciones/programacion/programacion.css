@@ -38,3 +38,32 @@
 .programacion-pie .g-campo {
   flex: 1 1 320px;
 }
+.programacion-nota {
+  color: var(--g-texto-suave);
+}
+.programacion-pendientes {
+  display: grid;
+  gap: 12px;
+}
+.programacion-lista-pendientes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.programacion-lista-pendientes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.programacion-lista-pendientes li > div {
+  display: grid;
+  gap: 2px;
+}
+.programacion-motivo {
+  color: var(--g-texto-suave);
+  font-size: 0.875rem;
+}

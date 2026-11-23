@@ -181,4 +181,41 @@ describe('Formulario de cuenta de acceso', () => {
     expect(await screen.findByText('Solo el administrador puede gestionar las cuentas de acceso.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
   });
+
+  it('con ?trabajador=10 llega con ese trabajador y el rol OPERADOR elegidos', async () => {
+    preparar();
+    montar('/personal/cuentas/nueva?trabajador=10&volver=/programacion');
+    const selector = await screen.findByLabelText('Trabajador');
+    await waitFor(() => expect(selector).toHaveValue('10'));
+    expect(screen.getByLabelText('Rol')).toHaveValue('OPERADOR');
+  });
+
+  it('al guardar con volver interno navega ahí; un volver externo se ignora', async () => {
+    const envios = preparar();
+    aceptar(envios, '/usuarios', () => HttpResponse.json({ ...CUENTA, id: 30, username: 'mperez' }, { status: 201 }));
+    const usuario = userEvent.setup();
+    const enrutador = montar('/personal/cuentas/nueva?volver=/programacion?semana=2026-11-23');
+    await usuario.type(await screen.findByLabelText('Usuario'), 'mperez');
+    await usuario.type(screen.getByLabelText('Contraseña inicial'), 'clave-segura-1');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/programacion'));
+    expect(enrutador.state.location.search).toBe('?semana=2026-11-23');
+  });
+
+  it.each(['https://otro.sitio', '//otro'])('con volver=%s guarda y vuelve a Personal', async (externo) => {
+    const envios = preparar();
+    aceptar(envios, '/usuarios', () => HttpResponse.json({ ...CUENTA, id: 30, username: 'mperez' }, { status: 201 }));
+    const usuario = userEvent.setup();
+    const enrutador = montar(`/personal/cuentas/nueva?volver=${encodeURIComponent(externo)}`);
+    await usuario.type(await screen.findByLabelText('Usuario'), 'mperez');
+    await usuario.type(screen.getByLabelText('Contraseña inicial'), 'clave-segura-1');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/personal'));
+  });
+
+  it('«Cancelar» con volver interno lleva ahí', async () => {
+    preparar();
+    montar('/personal/cuentas/nueva?volver=/programacion');
+    expect(await screen.findByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/programacion');
+  });
 });

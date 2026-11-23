@@ -11,7 +11,7 @@ import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useAccionesDePersonal, useTrabajador } from '../../consultas/usePersonal';
 import type { Trabajador } from '../../consultas/usePersonal';
 import { erroresDeApi } from './errores';
-import { VolverAPersonal, idDeRuta } from './vistas';
+import { VolverAPersonal, idDeRuta, useVolver } from './vistas';
 import './personal.css';
 
 type Campos = 'dni' | 'nombres' | 'apellidos' | 'telefono' | 'fechaIngreso';
@@ -56,6 +56,7 @@ function Editar({ id }: { id: number }) {
 
 function Pagina({ trabajador }: { trabajador?: Trabajador }) {
   const navegar = useNavigate();
+  const volver = useVolver();
   const acciones = useAccionesDePersonal();
   const [dni, fijarDni] = useCampoEditable('');
   const [nombres, fijarNombres] = useCampoEditable(trabajador?.nombres ?? '');
@@ -98,7 +99,12 @@ function Pagina({ trabajador }: { trabajador?: Trabajador }) {
         trabajador === undefined
           ? await acciones.crearTrabajador({ dni: dni.trim(), ...comunes, ...(ingreso !== '' && { fechaIngreso: ingreso }) })
           : await acciones.actualizarTrabajador(trabajador.id ?? 0, { ...comunes, activo });
-      navegar('/personal', { state: { aviso: `${guardado.nombreCompleto} guardado.` } });
+      // Desde Programación, un trabajador nuevo sigue a crear su cuenta de operador y luego vuelve allí.
+      if (volver !== null && trabajador === undefined && guardado.id != null) {
+        navegar(`/personal/cuentas/nueva?trabajador=${guardado.id}&volver=${encodeURIComponent(volver)}`);
+      } else {
+        navegar(volver ?? '/personal', { state: { aviso: `${guardado.nombreCompleto} guardado.` } });
+      }
     } catch (fallo) {
       const { campos, general: mensaje } = erroresDeApi(fallo, CAMPOS, 'No se pudo guardar al trabajador; inténtalo de nuevo', (error) =>
         error.detalle.includes('DNI') ? 'dni' : undefined,

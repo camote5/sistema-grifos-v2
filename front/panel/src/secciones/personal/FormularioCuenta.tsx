@@ -2,7 +2,7 @@ import { ErrorDeApi } from '@grifo/compartido/api';
 import { Boton, Campo } from '@grifo/compartido/ui';
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { mensajeDeError } from '../../componentes/Aviso';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { PaginaConMensaje, SoloAdmin } from '../../componentes/SoloAdmin';
@@ -11,7 +11,7 @@ import { useAccionesDePersonal, useCuenta, useTrabajadores } from '../../consult
 import type { Cuenta } from '../../consultas/usePersonal';
 import { erroresDeApi } from './errores';
 import { ROLES_DE_CUENTA } from './etiquetas';
-import { VolverAPersonal, idDeRuta } from './vistas';
+import { VolverAPersonal, idDeRuta, useVolver } from './vistas';
 import './personal.css';
 
 type Campos = 'username' | 'email' | 'password' | 'rol' | 'trabajadorId';
@@ -59,12 +59,15 @@ function Editar({ id }: { id: number }) {
 
 function Pagina({ cuenta }: { cuenta?: Cuenta }) {
   const navegar = useNavigate();
+  const volver = useVolver();
+  // Desde Programación: `?trabajador=<id>` llega con ese trabajador elegido.
+  const previo = idDeRuta(useSearchParams()[0].get('trabajador') ?? undefined);
   const acciones = useAccionesDePersonal();
   const trabajadores = useTrabajadores('');
   const [username, fijarUsername] = useCampoEditable('');
   const [email, fijarEmail] = useCampoEditable(cuenta?.email ?? '');
   const [rol, fijarRol] = useCampoEditable(cuenta?.rol ?? 'OPERADOR');
-  const [trabajadorId, fijarTrabajador] = useCampoEditable(cuenta?.trabajadorId == null ? '' : String(cuenta.trabajadorId));
+  const [trabajadorId, fijarTrabajador] = useCampoEditable(cuenta === undefined ? (typeof previo === 'number' ? String(previo) : '') : cuenta.trabajadorId == null ? '' : String(cuenta.trabajadorId));
   const [activo, fijarActivo] = useCampoEditable(cuenta?.activo ?? true);
   // La contraseña inicial solo vive en este estado mientras se escribe: al enviar se vacía y nunca se guarda.
   const [password, setPassword] = useState('');
@@ -101,7 +104,7 @@ function Pagina({ cuenta }: { cuenta?: Cuenta }) {
         cuenta === undefined
           ? await acciones.crearCuenta({ username: username.trim(), password: clave, ...comunes })
           : await acciones.actualizarCuenta(cuenta.id ?? 0, { ...comunes, activo });
-      navegar('/personal', { state: { aviso: `Cuenta ${guardada.username} guardada.` } });
+      navegar(volver ?? '/personal', { state: { aviso: `Cuenta ${guardada.username} guardada.` } });
     } catch (fallo) {
       const { campos, general: mensaje } = erroresDeApi(fallo, CAMPOS, 'No se pudo guardar la cuenta; inténtalo de nuevo', (error) =>
         /correo/i.test(error.detalle) ? 'email' : /nombre/i.test(error.detalle) ? 'username' : undefined,

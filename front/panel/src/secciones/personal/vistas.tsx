@@ -1,8 +1,14 @@
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { volverSeguro } from '../../componentes/destinoSeguro';
+
+/** `?volver=` si es una ruta interna segura (por ejemplo, desde Programación); `null` si no hay o no es segura. */
+export function useVolver(): string | null {
+  return volverSeguro(useSearchParams()[0].get('volver'));
+}
 
 export function VolverAPersonal({ texto = 'Volver a Personal' }: { texto?: string }) {
   return (
-    <Link className="g-boton g-boton--secundario personal-enlace" to="/personal">
+    <Link className="g-boton g-boton--secundario personal-enlace" to={useVolver() ?? '/personal'}>
       {texto}
     </Link>
   );
