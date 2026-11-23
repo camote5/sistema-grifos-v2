@@ -33,7 +33,14 @@ export function CambiarClave() {
       navegar('/ingreso', { replace: true });
     },
     onError: (fallo) => {
-      setErrores({ actual: fallo instanceof ErrorDeApi ? fallo.detalle : 'No se pudo cambiar la contraseña; inténtalo de nuevo' });
+      const detalle = fallo instanceof ErrorDeApi ? fallo.detalle : 'No se pudo cambiar la contraseña; inténtalo de nuevo';
+      // La API responde 422 tanto por la actual («no es correcta») como por la nueva («distinta de la actual»).
+      if (fallo instanceof ErrorDeApi && fallo.estado === 422 && /nueva/i.test(detalle)) {
+        setErrores({ nueva: detalle });
+        campoNueva.current?.focus();
+        return;
+      }
+      setErrores({ actual: detalle });
       campoActual.current?.focus();
     },
   });
@@ -48,7 +55,10 @@ export function CambiarClave() {
     // Se valida todo antes de enviar y el foco va al primer campo con error.
     const encontrados: Errores = {
       ...(actual === '' && { actual: 'Escribe tu contraseña actual' }),
-      ...((nueva.length < MINIMO || nueva.length > MAXIMO) && { nueva: `La contraseña nueva debe tener de ${MINIMO} a ${MAXIMO} caracteres` }),
+      ...(nueva !== '' && nueva.trim() === '' && { nueva: 'La contraseña nueva no puede ser solo espacios' }),
+      ...(nueva.trim() !== '' && (nueva.length < MINIMO || nueva.length > MAXIMO) && {
+        nueva: `La contraseña nueva debe tener de ${MINIMO} a ${MAXIMO} caracteres`,
+      }),
       ...(nueva !== repetida && { repetida: 'Las contraseñas nuevas no coinciden' }),
     };
     setErrores(encontrados);

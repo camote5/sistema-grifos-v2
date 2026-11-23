@@ -1,12 +1,8 @@
 import type { FiltrosComprobantes } from '@grifo/compartido/api';
+import { hoyEnLima } from '../../componentes/texto';
 
 /** Los filtros tal como los muestra el formulario: texto, vacío = sin filtrar. */
 export type FiltrosDeLista = { fecha: string; estado: string; tipo: string; numero: string };
-
-/** Hoy en Lima como `AAAA-MM-DD` (el formato `en-CA` ya es ese). */
-export function hoyEnLima(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
-}
 
 /** Lee los filtros de la URL; sin `fecha`, hoy en Lima. */
 export function leerFiltros(parametros: URLSearchParams): FiltrosDeLista {

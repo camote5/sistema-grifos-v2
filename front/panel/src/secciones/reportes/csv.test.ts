@@ -41,7 +41,7 @@ describe('reporteACsv', () => {
 
   it('sin estacion dice «Todas las estaciones»', () => {
     const base = reporte();
-    const csv = reporteACsv(reporte({ periodo: { ...base.periodo, estacionCodigo: undefined } }));
+    const csv = reporteACsv(reporte({ periodo: { ...base.periodo, estacionCodigo: '' } }));
     expect(lineas(csv)[0]).toBe('﻿Reporte,DIARIO,2026-11-22,Todas las estaciones');
   });
 

@@ -103,6 +103,49 @@ describe('Cajas', () => {
     expect(new URLSearchParams(enrutador.state.location.search).get('fecha')).toBe('2026-11-18');
   });
 
+  it('«Ver» y «Volver a las cajas» conservan la estación, la pestaña y la fecha', async () => {
+    preparar([caja(1)]);
+    catalogoDeEstaciones([
+      { id: 1, nombre: 'Grifo Central' },
+      { id: 2, nombre: 'Grifo Norte' },
+    ]);
+    servidor.use(http.get(`${BASE}/api/v1/cajas/1`, () => HttpResponse.json(caja(1, { estado: 'CERRADO' }))));
+    const enrutador = montar('/cajas?estacion=2&estado=CERRADO&fecha=2026-11-20');
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('link', { name: 'Ver la caja de Operador 1' }));
+    const volver = await screen.findByRole('link', { name: 'Volver a las cajas' });
+    expect(enrutador.state.location.pathname).toBe('/cajas/1');
+    expect(new URLSearchParams(enrutador.state.location.search).get('estacion')).toBe('2');
+
+    await usuario.click(volver);
+    await screen.findByRole('rowheader', { name: 'Operador 1' });
+    expect(enrutador.state.location.pathname).toBe('/cajas');
+    const parametros = new URLSearchParams(enrutador.state.location.search);
+    expect([parametros.get('estacion'), parametros.get('estado'), parametros.get('fecha')]).toEqual(['2', 'CERRADO', '2026-11-20']);
+  });
+
+  it('si falla la lista de estaciones avisa en la cabecera con «Reintentar» y no sigue en silencio', async () => {
+    preparar([caja(1)]);
+    let llamadas = 0;
+    servidor.use(
+      http.get(`${BASE}/api/v1/estaciones`, () => {
+        llamadas += 1;
+        return llamadas <= 2
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json([
+              { id: 1, nombre: 'Grifo Central' },
+              { id: 2, nombre: 'Grifo Norte' },
+            ]);
+      }),
+    );
+    montar('/cajas');
+    const aviso = await screen.findByRole('alert', {}, { timeout: 4000 });
+    expect(aviso).toHaveTextContent('No se pudieron cargar las estaciones');
+    await userEvent.setup().click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByLabelText('Estación')).toBeInTheDocument();
+    expect(screen.queryByText('No se pudieron cargar las estaciones', { exact: false })).not.toBeInTheDocument();
+  });
+
   it('una lista vacia dice «No hay cajas por cerrar»', async () => {
     preparar([]);
     montar('/cajas');

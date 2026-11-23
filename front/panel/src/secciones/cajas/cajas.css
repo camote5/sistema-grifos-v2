@@ -1,4 +1,4 @@
-/* Turnos y cajas: pestañas como enlaces, filtro de fecha en tarjeta y tabla. Nada en estilos en línea (CSP). */
+/* Turnos y cajas: filtro de fecha en tarjeta y tabla (las pestañas y la alerta son de panel.css). Nada en estilos en línea (CSP). */
 .cajas {
   display: grid;
   gap: 20px;
@@ -14,37 +14,6 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-}
-.cajas-pestanas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cajas-pestanas a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: max(40px, var(--g-tamano-objetivo));
-  box-sizing: border-box;
-  padding: 0 16px;
-  border: 1px solid var(--g-borde);
-  border-radius: 10px;
-  background: var(--g-tarjeta);
-  color: var(--g-texto);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.cajas-pestanas a[aria-current='page'] {
-  border-color: var(--g-primario);
-  background: var(--g-primario);
-  color: var(--g-primario-texto);
-  font-weight: 800;
-}
-@media (forced-colors: active) {
-  .cajas-pestanas a[aria-current='page'] {
-    border-color: Highlight;
-    border-width: 3px;
-  }
 }
 .cajas-filtro {
   display: flex;
@@ -74,12 +43,6 @@
 }
 .cajas-lista > p {
   padding: 16px 20px;
-}
-.cajas-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
 }
 .cajas-ver {
   color: var(--g-primario);

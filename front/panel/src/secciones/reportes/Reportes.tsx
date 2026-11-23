@@ -3,7 +3,7 @@ import { Boton } from '@grifo/compartido/ui';
 import { useSearchParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
-import { guardar } from '../../consultas/useAccionesDeComprobante';
+import { guardar } from '../../consultas/guardar';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';
 import { useReporte } from '../../consultas/useReporte';
 import type { TipoDeReporte } from '../../consultas/useReporte';
@@ -12,7 +12,6 @@ import { IndicadoresDelReporte, SeccionesDelReporte } from './SeccionesDelReport
 import { SelectorDePeriodo, TIPOS } from './SelectorDePeriodo';
 import type { Alcance } from './SelectorDePeriodo';
 import './reportes.css';
-import '../cajas/cajas.css';
 
 const leerTipo = (valor: string | null): TipoDeReporte => TIPOS.find((t) => t.tipo === valor)?.tipo ?? 'diario';
 
@@ -68,7 +67,7 @@ export function Reportes() {
             reporte &&
             guardar(
               new Blob([reporteACsv(reporte)], { type: 'text/csv;charset=utf-8' }),
-              `reporte-${reporte.periodo.tipo.toLowerCase()}-${reporte.periodo.clave}.csv`,
+              `reporte-${(reporte.periodo.tipo ?? '').toLowerCase()}-${reporte.periodo.clave}.csv`,
             )
           }
         >
@@ -84,7 +83,7 @@ export function Reportes() {
       />
       {consulta.isError && (
         // El mensaje de la API (por ejemplo una clave inválida); los controles de arriba siguen usables.
-        <div role="alert" className="cajas-error">
+        <div role="alert" className="panel-error">
           <p>{consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudo cargar el reporte'}</p>
           <Boton onClick={() => void consulta.refetch()}>Reintentar</Boton>
         </div>

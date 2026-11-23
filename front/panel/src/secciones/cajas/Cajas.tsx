@@ -7,7 +7,7 @@ import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
 import { useCajas } from '../../consultas/useCajas';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';
-import { hoyEnLima } from '../comprobantes/filtrosDeUrl';
+import { hoyEnLima } from '../../componentes/texto';
 import { TablaDeCajas } from './TablaDeCajas';
 import './cajas.css';
 
@@ -53,7 +53,7 @@ export function Cajas() {
         <SelectorDeEstacion />
       </CabeceraDePagina>
       <div className="cajas-barra">
-        <nav aria-label="Estado de las cajas" className="cajas-pestanas">
+        <nav aria-label="Estado de las cajas" className="panel-pestanas">
           {PESTANAS.map((p) => (
             <Link key={p.estado} to={hacia(p.estado)} aria-current={p.estado === estado ? 'page' : undefined}>
               {p.nombre}
@@ -74,7 +74,7 @@ export function Cajas() {
         )}
       </div>
       {consulta.isError && (
-        <div role="alert" className="cajas-error">
+        <div role="alert" className="panel-error">
           <p>{consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudieron cargar las cajas'}</p>
           <Boton onClick={() => void consulta.refetch()}>Reintentar</Boton>
         </div>

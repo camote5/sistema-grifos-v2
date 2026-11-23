@@ -1,6 +1,6 @@
 import { Boton } from '@grifo/compartido/ui';
 import { useRef, useSyncExternalStore } from 'react';
-import { Link, NavLink, useSearchParams } from 'react-router';
+import { NavLink, useSearchParams } from 'react-router';
 
 export type Rol = 'ADMIN' | 'DUENO';
 
@@ -157,9 +157,9 @@ export function MenuPrincipal({ usuario, alSalir }: MenuPrincipalProps) {
             <span className="g-solo-lector"> · </span>
             <span className="panel-menu__rol">{textoDelRol(rol)}</span>
           </p>
-          <Link className="panel-menu__clave" to="/cuenta/clave">
+          <NavLink className="panel-menu__clave" to="/cuenta/clave">
             Cambiar contraseña
-          </Link>
+          </NavLink>
           <Boton className="panel-menu__salir" onClick={alSalir}>
             Salir
           </Boton>

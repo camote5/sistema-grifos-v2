@@ -1,5 +1,5 @@
 import { Pastilla, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Dinero } from '../../componentes/Dinero';
 import { textoDeDiferencia } from '../../componentes/texto';
 import type { Caja } from '../../consultas/useCajas';
@@ -18,8 +18,9 @@ function Opcional({ valor }: { valor: number | undefined }) {
   return valor === undefined ? <span>—</span> : <Dinero valor={valor} />;
 }
 
-/** Tabla de cajas; la columna Estación solo aparece si la lista trae más de una. */
+/** Tabla de cajas; la columna Estación solo aparece si la lista trae más de una. «Ver» lleva la búsqueda actual al detalle. */
 export function TablaDeCajas({ cajas, vacio }: TablaDeCajasProps) {
+  const { search } = useLocation();
   const variasEstaciones = new Set(cajas.map((c) => c.estacionId)).size > 1;
   return (
     <Tabla
@@ -42,7 +43,7 @@ export function TablaDeCajas({ cajas, vacio }: TablaDeCajasProps) {
           clave: 'ver',
           titulo: 'Detalle',
           celda: (c) => (
-            <Link className="cajas-ver" to={`/cajas/${c.id}`} aria-label={`Ver la caja de ${c.operadorNombre}`}>
+            <Link className="cajas-ver" to={{ pathname: `/cajas/${c.id}`, search }} aria-label={`Ver la caja de ${c.operadorNombre}`}>
               Ver
             </Link>
           ),

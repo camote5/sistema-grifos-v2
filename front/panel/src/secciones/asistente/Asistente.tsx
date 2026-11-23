@@ -45,7 +45,6 @@ export function Asistente() {
     enviando.current = true;
     const id = reintentoDe ?? siguienteId.current++;
     setAviso('');
-    setTexto('');
     if (reintentoDe === undefined) setMensajes((previos) => [...previos, { id, tipo: 'persona', texto: limpia, hora: ahora() }]);
     preguntar(limpia, {
       onSuccess: (respuesta) => {
@@ -58,7 +57,8 @@ export function Asistente() {
         if (esCancelacion(error)) {
           // Se quita la pregunta de la lista y vuelve al campo para reenviarla.
           setMensajes((previos) => previos.filter((m) => m.id !== id));
-          setTexto(limpia);
+          // Solo si el campo sigue vacío: no pisa lo que se haya escrito mientras tanto.
+          setTexto((actual) => (actual === '' ? limpia : actual));
           setAviso('Consulta cancelada. Tu pregunta sigue escrita.');
           return;
         }
@@ -90,7 +90,9 @@ export function Asistente() {
 
   function alEnviar(evento: SyntheticEvent) {
     evento.preventDefault();
-    enviar(texto);
+    const pregunta = texto;
+    enviar(pregunta);
+    if (pregunta.trim().length >= 2) setTexto('');
   }
 
   // Enter envía; Mayús+Enter agrega una línea.
@@ -116,8 +118,7 @@ export function Asistente() {
             Nueva conversación
           </Boton>
         </div>
-        <Conversacion mensajes={mensajes} alReintentar={alReintentar} deshabilitado={pendiente} />
-        <div ref={fin} />
+        <Conversacion mensajes={mensajes} alReintentar={alReintentar} deshabilitado={pendiente} fin={fin} />
         {/* Siempre en la página: así se anuncia lo que aparece dentro (guía de accesibilidad de MWG). */}
         <div role="status" aria-live="polite" className="asistente-estado">
           {pendiente ? (

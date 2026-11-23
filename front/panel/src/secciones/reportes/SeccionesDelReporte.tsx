@@ -30,8 +30,13 @@ function Dato({ titulo, children }: { titulo: string; children: ReactNode }) {
 function Variacion({ valor, sinDato }: { valor: number | null | undefined; sinDato: string }) {
   const texto = decimal(valor);
   if (texto === null) return <>{sinDato}</>;
+  if (Number(texto) === 0) return <>0 %</>;
   const baja = texto.startsWith('-');
-  return <>{`${baja ? '▼' : '▲'} ${baja ? texto : `+${texto}`} %`}</>;
+  return (
+    <>
+      <span aria-hidden="true">{baja ? '▼' : '▲'}</span> {`${baja ? texto : `+${texto}`} %`}
+    </>
+  );
 }
 
 function Diferencia({ valor }: { valor: number | null | undefined }) {
@@ -70,7 +75,7 @@ export function IndicadoresDelReporte({ reporte }: { reporte: Reporte }) {
       <article className="g-tarjeta reportes-indicador">
         <p className="reportes-indicador__titulo">Diferencia de cajas</p>
         <strong className="reportes-indicador__valor">
-          <Dinero valor={cajas.diferenciaTotal ?? 0} />
+          <Diferencia valor={cajas.diferenciaTotal ?? 0} />
         </strong>
         <span className="reportes-indicador__detalle">
           {cajas.cerradas} {cajas.cerradas === 1 ? 'cerrada' : 'cerradas'} · {cajas.abiertas} {cajas.abiertas === 1 ? 'abierta' : 'abiertas'}
@@ -151,7 +156,7 @@ export function SeccionesDelReporte({ reporte }: { reporte: Reporte }) {
         <Tabla
           nombre="Combustible por producto"
           filas={filasDe(combustible.porProducto)}
-          clave={(p) => p.codigo ?? p.nombre}
+          clave={(p) => p.codigo ?? p.nombre ?? ''}
           columnas={[
             { clave: 'nombre', titulo: 'Combustible', encabezadoDeFila: true, celda: (p) => p.nombre },
             { clave: 'cantidad', titulo: 'Cantidad', alinear: 'fin', celda: (p) => formatoVolumen(decimal(p.galones) ?? '0', p.unidad ?? 'GAL') },
@@ -184,7 +189,7 @@ export function SeccionesDelReporte({ reporte }: { reporte: Reporte }) {
         <Tabla
           nombre="Operadores"
           filas={filasDe(reporte.operadores)}
-          clave={(o) => o.operador ?? o.nombre}
+          clave={(o) => o.operador ?? o.nombre ?? ''}
           columnas={[
             { clave: 'nombre', titulo: 'Operador', encabezadoDeFila: true, celda: (o) => o.nombre },
             { clave: 'terminales', titulo: 'Terminales', celda: (o) => (o.terminales ?? []).join(', ') },

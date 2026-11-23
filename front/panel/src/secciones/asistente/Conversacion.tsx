@@ -1,5 +1,6 @@
 import type { RespuestaAsistente } from '@grifo/compartido/api';
 import { Boton } from '@grifo/compartido/ui';
+import type { RefObject } from 'react';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
@@ -31,12 +32,14 @@ type ConversacionProps = {
   /** Repite la pregunta de un error «no disponible» (sin duplicar la pregunta en la lista). */
   alReintentar: (mensaje: Extract<Mensaje, { tipo: 'error' }>) => void;
   deshabilitado: boolean;
+  /** Último hijo del registro: al mostrarlo se desplaza el propio registro (el contenedor con scroll). */
+  fin: RefObject<HTMLDivElement | null>;
 };
 
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
-export function Conversacion({ mensajes, alReintentar, deshabilitado }: ConversacionProps) {
+export function Conversacion({ mensajes, alReintentar, deshabilitado, fin }: ConversacionProps) {
   return (
-    <div role="log" aria-label="Conversación con el asistente" className="asistente-mensajes">
+    <div role="log" tabIndex={0} aria-label="Conversación con el asistente" className="asistente-mensajes">
       {mensajes.length === 0 && <p className="asistente-vacio">¿Qué quieres consultar? Elige una sugerencia o escribe tu pregunta.</p>}
       {mensajes.map((m) =>
         m.tipo === 'persona' ? (
@@ -53,7 +56,7 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado }: Conversa
             </p>
           </div>
         ) : (
-          <div key={m.id} role="alert" className="asistente-burbuja asistente-burbuja--error">
+          <div key={m.id} className="asistente-burbuja asistente-burbuja--error">
             <p className="asistente-burbuja__texto">{m.texto}</p>
             <p className="asistente-burbuja__pie">
               {m.reintentoDe !== undefined && (
@@ -66,6 +69,7 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado }: Conversa
           </div>
         ),
       )}
+      <div ref={fin} />
     </div>
   );
 }

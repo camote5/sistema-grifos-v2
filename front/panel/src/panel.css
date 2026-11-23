@@ -391,3 +391,41 @@ body {
 .panel-cargando {
   padding: 1rem;
 }
+/* Pestañas como enlaces y alerta con «Reintentar»: las usan Cajas y Reportes. */
+.panel-pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.panel-pestanas a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: max(40px, var(--g-tamano-objetivo));
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--g-borde);
+  border-radius: 10px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.panel-pestanas a[aria-current='page'] {
+  border-color: var(--g-primario);
+  background: var(--g-primario);
+  color: var(--g-primario-texto);
+  font-weight: 800;
+}
+@media (forced-colors: active) {
+  .panel-pestanas a[aria-current='page'] {
+    border-color: Highlight;
+    border-width: 3px;
+  }
+}
+.panel-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

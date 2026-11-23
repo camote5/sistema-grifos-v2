@@ -79,6 +79,7 @@ export function textoDeDiferencia(diferencia: number | string | null | undefined
 }
 
 const MENSAJE_EFECTIVO = 'Escribe el efectivo contado con números, por ejemplo 125.50';
+const MENSAJE_MILES = 'Escribe el monto sin separador de miles, por ejemplo 1500.50';
 const MENSAJE_LIMITE = 'Hasta 10 enteros y 2 decimales';
 
 /** Lo que escribió la persona, listo para enviar: sin espacios y con punto decimal (acepta la coma). Sigue siendo texto. */
@@ -92,6 +93,8 @@ export function efectivoComoTexto(texto: string): string {
  */
 export function validarEfectivo(texto: string): string | null {
   const limpio = efectivoComoTexto(texto);
+  // «1,500» y «1,500.50»: la coma separa miles, no decimales (la coma decimal lleva 1 o 2 cifras).
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(texto.trim())) return MENSAJE_MILES;
   if (/^\d{1,10}(\.\d{1,2})?$/.test(limpio)) return null;
   return /^\d+(\.\d+)?$/.test(limpio) ? MENSAJE_LIMITE : MENSAJE_EFECTIVO;
 }
@@ -105,4 +108,9 @@ export function textoDeVolumenes(
     return formatoVolumen(decimal(galones) ?? '0', 'GAL');
   }
   return volumenes.map((v) => formatoVolumen(decimal(v.cantidad) ?? '0', v.unidad ?? 'GAL')).join(' · ');
+}
+
+/** Hoy en Lima como `AAAA-MM-DD` (el formato `en-CA` ya es ese). */
+export function hoyEnLima(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 }

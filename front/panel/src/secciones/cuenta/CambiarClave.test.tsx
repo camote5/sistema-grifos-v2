@@ -109,6 +109,27 @@ describe('CambiarClave', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Cambiar contraseña' })).toBeInTheDocument();
   });
 
+  it('un 422 sobre la contraseña nueva se muestra bajo «Contraseña nueva» y lleva el foco ahi', async () => {
+    preparar(() => HttpResponse.json({ title: 'Error', detail: 'La contraseña nueva debe ser distinta de la actual' }, { status: 422 }));
+    montar('/cuenta/clave');
+    await screen.findByRole('heading', { level: 1, name: 'Cambiar contraseña' });
+    await escribir('misma-12345', 'otra-123456', 'otra-123456');
+    expect(await screen.findByText('La contraseña nueva debe ser distinta de la actual')).toBeInTheDocument();
+    await waitFor(() => expect(nueva()).toHaveFocus());
+    expect(nueva()).toHaveAccessibleDescription(/La contraseña nueva debe ser distinta de la actual/);
+    expect(actual()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('una contraseña nueva de solo espacios se rechaza antes de enviar', async () => {
+    const api = preparar();
+    montar('/cuenta/clave');
+    await screen.findByRole('heading', { level: 1, name: 'Cambiar contraseña' });
+    await escribir('actual-123', '        ', '        ');
+    expect(await screen.findByText('La contraseña nueva no puede ser solo espacios')).toBeInTheDocument();
+    expect(nueva()).toHaveFocus();
+    expect(api.cambios).toHaveLength(0);
+  });
+
   it('con exito envia actual y nueva, cierra la sesion y vuelve al ingreso con el aviso', async () => {
     const api = preparar();
     const enrutador = montar('/cuenta/clave');

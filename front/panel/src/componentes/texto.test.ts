@@ -89,6 +89,7 @@ describe('textoDeDiferencia', () => {
 describe('validarEfectivo', () => {
   const NUMEROS = 'Escribe el efectivo contado con números, por ejemplo 125.50';
   const LIMITE = 'Hasta 10 enteros y 2 decimales';
+  const MILES = 'Escribe el monto sin separador de miles, por ejemplo 1500.50';
 
   it.each([
     ['', NUMEROS],
@@ -96,7 +97,9 @@ describe('validarEfectivo', () => {
     ['abc', NUMEROS],
     ['-3', NUMEROS],
     ['1e3', NUMEROS],
-    ['1,000.50', NUMEROS],
+    ['1,000.50', MILES],
+    ['1,500', MILES],
+    ['1,234,567.5', MILES],
     ['12.505', LIMITE],
     ['12345678901', LIMITE],
     ['12345678901.5', LIMITE],

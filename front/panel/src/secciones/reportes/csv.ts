@@ -1,6 +1,6 @@
 import { decimal } from '../../componentes/texto';
 import type { Reporte, VolumenDeReporte } from '../../consultas/useReporte';
-import { celda, texto } from '../comprobantes/csvDelDia';
+import { celda, texto } from '../../componentes/csv';
 
 const BOM = '﻿';
 const SALTO = '\r\n';

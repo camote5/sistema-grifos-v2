@@ -115,6 +115,36 @@ describe('Reportes', () => {
     expect(screen.queryByText('Pendiente: 0')).not.toBeInTheDocument();
   });
 
+  it('los indicadores usan «Faltan/Sobran S/ x», la variación 0 va sin flecha y las flechas son decorativas', async () => {
+    preparar();
+    montar('/reportes');
+    await screen.findByRole('heading', { level: 2, name: 'Ventas' });
+    const indicadores = screen.getByRole('region', { name: 'Indicadores del reporte' });
+    expect(within(indicadores).getByText('Faltan S/ 2.00')).toBeInTheDocument();
+    const flecha = within(indicadores).getByText('▲');
+    expect(flecha).toHaveAttribute('aria-hidden', 'true');
+    expect(within(indicadores).getByText('+13.9 %', { exact: false })).toBeInTheDocument();
+  });
+
+  it('una variación de 0 dice «0 %» sin flecha', async () => {
+    preparar({ diario: () => HttpResponse.json(reporte('DIARIO', '2026-11-22', { comparacion: { periodoAnterior: '2026-11-21', ventasAnterior: 40, variacionTotal: 0, variacionGalones: 0 } })) });
+    montar('/reportes');
+    await screen.findByRole('heading', { level: 2, name: 'Ventas' });
+    const indicadores = screen.getByRole('region', { name: 'Indicadores del reporte' });
+    expect(within(indicadores).getByText('0 %')).toBeInTheDocument();
+    expect(screen.queryByText('▲')).not.toBeInTheDocument();
+    expect(screen.queryByText('▼')).not.toBeInTheDocument();
+  });
+
+  it('el formato de la semana y del mes es ayuda visible del campo, no solo placeholder', async () => {
+    preparar();
+    montar('/reportes?tipo=semanal');
+    await screen.findByRole('heading', { level: 2, name: 'Ventas' });
+    expect(screen.getByLabelText('Semana')).toHaveAccessibleDescription('Formato AAAA-Www, por ejemplo 2026-W47');
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Mensual' }));
+    expect(await screen.findByLabelText('Mes')).toHaveAccessibleDescription('Formato AAAA-MM, por ejemplo 2026-11');
+  });
+
   it('cambiar a «Mensual» pide /mensual y pone ?tipo=mensual', async () => {
     const pedidos = preparar();
     const enrutador = montar('/reportes');

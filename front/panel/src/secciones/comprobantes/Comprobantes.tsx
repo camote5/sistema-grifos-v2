@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
-import { guardar } from '../../consultas/useAccionesDeComprobante';
+import { guardar } from '../../consultas/guardar';
 import { useComprobantes, useComprobantesDelDia } from '../../consultas/useComprobantes';
 import type { Comprobante } from '../../consultas/useComprobantes';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';

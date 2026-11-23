@@ -32,5 +32,14 @@ export function useEstacionElegida() {
     });
   }
 
-  return { estaciones, elegida, estacionId: elegida?.id, elegir, listo: !consulta.isPending };
+  return {
+    estaciones,
+    elegida,
+    estacionId: elegida?.id,
+    elegir,
+    listo: !consulta.isPending,
+    /** La lista no llegó: las secciones piden todas las estaciones hasta que se reintente. */
+    falla: consulta.isError,
+    reintentar: () => void consulta.refetch(),
+  };
 }

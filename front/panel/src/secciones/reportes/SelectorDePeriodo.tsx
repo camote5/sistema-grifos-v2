@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { TipoDeReporte } from '../../consultas/useReporte';
 
-export const TIPOS: ReadonlyArray<{ tipo: TipoDeReporte; nombre: string; campo: string; ejemplo: string; patron: string }> = [
+export const TIPOS: ReadonlyArray<{ tipo: TipoDeReporte; nombre: string; campo: string; ejemplo: string; patron: string; formato?: string }> = [
   { tipo: 'diario', nombre: 'Diario', campo: 'Fecha', ejemplo: '2026-11-22', patron: '\\d{4}-\\d{2}-\\d{2}' },
-  { tipo: 'semanal', nombre: 'Semanal', campo: 'Semana', ejemplo: '2026-W47', patron: '\\d{4}-W\\d{2}' },
-  { tipo: 'mensual', nombre: 'Mensual', campo: 'Mes', ejemplo: '2026-11', patron: '\\d{4}-\\d{2}' },
+  { tipo: 'semanal', nombre: 'Semanal', campo: 'Semana', ejemplo: '2026-W47', patron: '\\d{4}-W\\d{2}', formato: 'AAAA-Www' },
+  { tipo: 'mensual', nombre: 'Mensual', campo: 'Mes', ejemplo: '2026-11', patron: '\\d{4}-\\d{2}', formato: 'AAAA-MM' },
 ];
 
 export type Alcance = 'estacion' | 'todas';
@@ -52,7 +52,7 @@ export function SelectorDePeriodo({ tipo, clave, alcance, hrefDeTipo, alFiltrar 
 
   return (
     <div className="reportes-periodo">
-      <nav aria-label="Tipo de reporte" className="cajas-pestanas">
+      <nav aria-label="Tipo de reporte" className="panel-pestanas">
         {TIPOS.map((t) => (
           <Link key={t.tipo} to={hrefDeTipo(t.tipo)} aria-current={t.tipo === tipo ? 'page' : undefined}>
             {t.nombre}
@@ -71,7 +71,10 @@ export function SelectorDePeriodo({ tipo, clave, alcance, hrefDeTipo, alFiltrar 
             if (mensaje === null) alFiltrar({ clave: borrador.clave.trim(), alcance: borrador.alcance });
           }}
         >
-          <Campo etiqueta={definicion.campo} {...(error !== undefined && { error })}>
+          <Campo
+            etiqueta={definicion.campo}
+            {...(definicion.formato !== undefined && { ayuda: `Formato ${definicion.formato}, por ejemplo ${definicion.ejemplo}` })}
+            {...(error !== undefined && { error })}>
             <input
               type={tipoDeCampo(tipo)}
               name="clave"

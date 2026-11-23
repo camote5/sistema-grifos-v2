@@ -2,7 +2,7 @@ import { ErrorDeApi } from '@grifo/compartido/api';
 import { Boton, Pastilla, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { Dinero } from '../../componentes/Dinero';
 import { etiqueta, textoDeDiferencia } from '../../componentes/texto';
@@ -12,11 +12,15 @@ import { CerrarCaja } from './CerrarCaja';
 import type { AvisoDeCierre } from './CerrarCaja';
 import './cajas.css';
 
-const VOLVER = (
-  <Link className="g-boton g-boton--secundario caja-volver" to="/cajas">
-    Volver a las cajas
-  </Link>
-);
+/** Vuelve a la lista con la misma búsqueda (estación, pestaña y fecha) con la que se llegó. */
+function Volver() {
+  const { search } = useLocation();
+  return (
+    <Link className="g-boton g-boton--secundario caja-volver" to={{ pathname: '/cajas', search }}>
+      Volver a las cajas
+    </Link>
+  );
+}
 
 function PastillaDeEstado({ estado }: { estado: string | undefined }) {
   if (estado === 'CERRADO') return <Pastilla tono="gris">Cerrada</Pastilla>;
@@ -43,7 +47,7 @@ function NoEncontrada() {
       <CabeceraDePagina titulo="Caja" />
       <section className="g-tarjeta caja-vacia">
         <p>No encontramos esa caja</p>
-        {VOLVER}
+        <Volver />
       </section>
     </div>
   );
@@ -62,10 +66,10 @@ function DetalleDeCaja({ id }: { id: number }) {
       <div className="cajas">
         <CabeceraDePagina titulo="Caja" />
         {consulta.isError ? (
-          <div role="alert" className="cajas-error">
+          <div role="alert" className="panel-error">
             <p>{consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudo cargar la caja'}</p>
             <Boton onClick={() => void consulta.refetch()}>Reintentar</Boton>
-            {VOLVER}
+            <Volver />
           </div>
         ) : (
           <p aria-busy="true">Cargando…</p>
@@ -195,7 +199,7 @@ function DetalleDeCaja({ id }: { id: number }) {
       </section>
 
       {puedeCerrar && <CerrarCaja id={id} operadorNombre={nombre} alTerminar={setAviso} />}
-      {VOLVER}
+      <Volver />
     </div>
   );
 }

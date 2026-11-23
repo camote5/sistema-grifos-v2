@@ -139,12 +139,12 @@ describe('Asistente', () => {
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.click(enviar());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
     expect(pedidos.map((p) => p.cuerpo.pregunta)).toEqual(['¿Cuánto se vendió ayer?', '¿Cuánto se vendió ayer?']);
     expect(screen.getAllByText('¿Cuánto se vendió ayer?')).toHaveLength(1);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).not.toBeInTheDocument();
   });
 
   it('un error de red tambien dice que no esta disponible', async () => {
@@ -154,7 +154,7 @@ describe('Asistente', () => {
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 
@@ -165,8 +165,54 @@ describe('Asistente', () => {
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('El asistente es para el dueño y el administrador');
+    expect(await screen.findByText('El asistente es para el dueño y el administrador')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  });
+
+  it('cada mensaje nuevo se desplaza dentro del registro con scroll (el centinela vive dentro del role="log")', async () => {
+    const llamadas: Element[] = [];
+    // jsdom no trae scrollIntoView: se simula y `afterEach` lo retira.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      llamadas.push(this);
+    };
+    preparar();
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.click(enviar());
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    const registro = screen.getByRole('log', { name: 'Conversación con el asistente' });
+    expect(llamadas.length).toBeGreaterThan(0);
+    expect(llamadas.at(-1)!.closest('[role="log"]')).toBe(registro);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('el registro con scroll se alcanza con el teclado y el error no lleva role="alert" dentro', async () => {
+    preparar(() => new HttpResponse(null, { status: 503 }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    expect(screen.getByRole('log', { name: 'Conversación con el asistente' })).toHaveAttribute('tabindex', '0');
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('un borrador escrito no se pisa al tocar una sugerencia ni al reintentar', async () => {
+    const pedidos = preparar((n) => (n === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(RESPUESTA)));
+    montar('/asistente');
+    const grupo = await screen.findByRole('group', { name: 'Sugerencias' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'borrador a medias');
+    await usuario.click(within(grupo).getByRole('button', { name: 'Ventas de ayer' }));
+    await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(campo()).toHaveValue('borrador a medias');
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    expect(campo()).toHaveValue('borrador a medias');
+    expect(pedidos).toHaveLength(2);
   });
 
   it('el DUENO ve 3 sugerencias y el ADMIN las 6', async () => {
