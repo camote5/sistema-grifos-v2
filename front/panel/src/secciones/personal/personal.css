@@ -34,3 +34,49 @@
   font-size: 14px;
   color: var(--g-texto-suave);
 }
+.personal-vacio,
+.personal-formulario,
+.personal-tarjeta {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.personal-vacio {
+  justify-items: start;
+}
+.personal-formulario {
+  max-inline-size: 720px;
+}
+.personal-campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.personal-activo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo);
+  font-weight: 600;
+}
+.personal-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.personal-ayuda {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.personal-columnas {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.personal-lateral {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}

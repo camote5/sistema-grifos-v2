@@ -1,6 +1,6 @@
 import { ErrorDeApi, claves, exigir } from '@grifo/compartido/api';
 import type { components } from '@grifo/compartido/api';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clienteApi } from './cliente';
 
 type Esquemas = components['schemas'];
@@ -40,4 +40,56 @@ export function useResumenDePersonal(desde: string, hasta: string, habilitada: b
     enabled: habilitada,
     retry: sinReintentar4xx,
   });
+}
+
+/** Un trabajador. Un 4xx (por ejemplo un 404) no se reintenta. */
+export function useTrabajador(id: number) {
+  return useQuery({
+    queryKey: claves.personal.trabajador(id),
+    queryFn: async () => exigir(await clienteApi().GET('/api/v1/trabajadores/{id}', { params: { path: { id } } })),
+    retry: sinReintentar4xx,
+  });
+}
+
+/** Una cuenta de acceso (ADMIN). */
+export function useCuenta(id: number) {
+  return useQuery({
+    queryKey: claves.personal.usuario(id),
+    queryFn: async () => exigir(await clienteApi().GET('/api/v1/usuarios/{id}', { params: { path: { id } } })),
+    retry: sinReintentar4xx,
+  });
+}
+
+export type DatosDeTrabajador = { nombres: string; apellidos: string; telefono?: string };
+export type DatosDeCuenta = { rol: string; email?: string; trabajadorId?: number };
+
+/**
+ * Las escrituras de personal. Son funciones comunes (no `useMutation`): las contraseñas y los PIN que viajan
+ * en el cuerpo no deben quedar guardados en la caché de mutaciones (frontend.md, seguridad). Tras guardar,
+ * con éxito o error, se vuelven a pedir los datos de personal (otro administrador pudo cambiar lo mismo).
+ */
+export function useAccionesDePersonal() {
+  const cliente = useQueryClient();
+  const refrescar = () => cliente.invalidateQueries({ queryKey: claves.personal.todo() });
+  const conRefresco = async <T>(accion: () => Promise<T>): Promise<T> => {
+    try {
+      return await accion();
+    } finally {
+      void refrescar();
+    }
+  };
+  return {
+    crearTrabajador: (datos: DatosDeTrabajador & { dni: string; fechaIngreso?: string }) =>
+      conRefresco(async () => exigir(await clienteApi().POST('/api/v1/trabajadores', { body: datos }))),
+    actualizarTrabajador: (id: number, datos: DatosDeTrabajador & { activo: boolean }) =>
+      conRefresco(async () => exigir(await clienteApi().PUT('/api/v1/trabajadores/{id}', { params: { path: { id } }, body: datos }))),
+    crearCuenta: (datos: DatosDeCuenta & { username: string; password: string }) =>
+      conRefresco(async () => exigir(await clienteApi().POST('/api/v1/usuarios', { body: datos }))),
+    actualizarCuenta: (id: number, datos: DatosDeCuenta & { activo: boolean }) =>
+      conRefresco(async () => exigir(await clienteApi().PUT('/api/v1/usuarios/{id}', { params: { path: { id } }, body: datos }))),
+    restablecerClave: (id: number, password: string) =>
+      conRefresco(async () => exigir(await clienteApi().POST('/api/v1/usuarios/{id}/clave', { params: { path: { id } }, body: { password } }))),
+    asignarPin: (id: number, pin: string) =>
+      conRefresco(async () => exigir(await clienteApi().POST('/api/v1/usuarios/{id}/pin', { params: { path: { id } }, body: { pin } }))),
+  };
 }
