@@ -100,7 +100,12 @@ export type DatosDeCuenta = { rol: string; email?: string; trabajadorId?: number
  */
 export function useAccionesDePersonal() {
   const cliente = useQueryClient();
-  const refrescar = () => cliente.invalidateQueries({ queryKey: claves.personal.todo() });
+  // La programación también: vincular o dar de baja a alguien cambia las filas y nombres de la cuadrícula.
+  const refrescar = () =>
+    Promise.all([
+      cliente.invalidateQueries({ queryKey: claves.personal.todo() }),
+      cliente.invalidateQueries({ queryKey: claves.programacion.todo() }),
+    ]);
   const conRefresco = async <T>(accion: () => Promise<T>): Promise<T> => {
     try {
       return await accion();

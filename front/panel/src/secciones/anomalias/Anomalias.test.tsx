@@ -58,6 +58,24 @@ describe('Anomalías', () => {
     expect(screen.getByText(/del 16\/11\/2026 al 30\/11\/2026/)).toBeInTheDocument();
   });
 
+  it('dos intentos rechazados del mismo trabajador el mismo día son dos filas, sin claves repetidas', async () => {
+    preparar();
+    servidor.use(
+      http.get(`${BASE}/api/v1/personal/anomalias`, () =>
+        HttpResponse.json([
+          { tipo: 'SESION_DOBLE', trabajadorId: 7, trabajador: 'Luis Pérez', fecha: '2026-11-22', detalle: 'Ingreso rechazado 08:00' },
+          { tipo: 'SESION_DOBLE', trabajadorId: 7, trabajador: 'Luis Pérez', fecha: '2026-11-22', detalle: 'Ingreso rechazado 08:00' },
+        ]),
+      ),
+    );
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    montar('/anomalias');
+    const tabla = within(await screen.findByRole('table', { name: 'Anomalías del personal' }));
+    await waitFor(() => expect(tabla.getAllByText('Ingreso rechazado 08:00')).toHaveLength(2));
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key|unique "key"/);
+    error.mockRestore();
+  });
+
   it('el período va en la URL y «Desde» posterior a «Hasta» avisa sin consultar', async () => {
     const pedidos = preparar();
     const enrutador = montar('/anomalias');

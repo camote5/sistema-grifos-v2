@@ -102,6 +102,29 @@ describe('Formulario de trabajador', () => {
     expect(envios[0]).toEqual({ metodo: 'PUT', ruta: '/trabajadores/7', cuerpo: { nombres: 'Luis', apellidos: 'Pérez', telefono: '987654321', activo: false } });
   });
 
+  it('guardar un trabajador vuelve a pedir la programación (sus nombres salen en la cuadrícula)', async () => {
+    const envios = preparar();
+    let pedidosDeProgramacion = 0;
+    servidor.use(
+      http.get(`${BASE}/api/v1/programacion/turnos`, () => HttpResponse.json([])),
+      http.get(`${BASE}/api/v1/programacion`, () => {
+        pedidosDeProgramacion += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    aceptar(envios, 'put', '/trabajadores/7', () => HttpResponse.json(LUIS));
+    const enrutador = montar('/programacion');
+    await waitFor(() => expect(pedidosDeProgramacion).toBe(1));
+    await enrutador.navigate('/personal/trabajadores/7');
+    await screen.findByRole('heading', { name: 'Editar a Luis Pérez' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(envios).toHaveLength(1));
+    await screen.findByText('Luis Pérez guardado.');
+    // Se vuelve a la cuadrícula dentro del tiempo de frescura: aun así se pide de nuevo.
+    await enrutador.navigate('/programacion');
+    await waitFor(() => expect(pedidosDeProgramacion).toBe(2));
+  });
+
   it('un trabajador que no existe dice que no se encontró', async () => {
     preparar();
     servidor.use(http.get(`${BASE}/api/v1/trabajadores/99`, () => HttpResponse.json({ title: 'No encontrado', detail: 'No existe' }, { status: 404 })));

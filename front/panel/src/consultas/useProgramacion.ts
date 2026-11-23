@@ -1,6 +1,7 @@
 import { ErrorDeApi, claves, exigir } from '@grifo/compartido/api';
 import type { components } from '@grifo/compartido/api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { sumarDias } from '../componentes/periodo';
 import { clienteApi } from './cliente';
 
 export type ProgramacionDeTrabajador = components['schemas']['ProgramacionDeTrabajador'];
@@ -53,7 +54,10 @@ export function useAccionesDeProgramacion() {
       ),
     copiarSemana: async (lunes: string) => {
       try {
-        return exigir(await clienteApi().POST('/api/v1/programacion/copiar-semana', { body: { desde: lunes } }));
+        const semana = exigir(await clienteApi().POST('/api/v1/programacion/copiar-semana', { body: { desde: lunes } }));
+        // La respuesta es la semana nueva: se muestra de inmediato y la consulta posterior solo la confirma.
+        cliente.setQueryData(claves.programacion.semana(lunes, sumarDias(lunes, 6)), semana);
+        return semana;
       } finally {
         void refrescar();
       }

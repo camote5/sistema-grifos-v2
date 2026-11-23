@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
@@ -146,6 +146,66 @@ describe('Programación', () => {
     await usuario.click(screen.getByRole('button', { name: 'Guardar programación' }));
     await waitFor(() => expect(pedidos.envios).toHaveLength(1));
     expect(pedidos.envios[0]!.cuerpo).toEqual({ trabajadorId: 7, fecha: '2026-11-24', motivo: 'Descanso médico con certificado' });
+    // Guardado todo, el motivo no se arrastra al siguiente cambio.
+    await screen.findByText('Programación guardada (1 día).');
+    expect(screen.getByLabelText(/^Motivo/)).toHaveValue('');
+  });
+
+  it('con tres cambios y el 2.º rechazado se mandan los tres, solo la celda fallida sigue elegida y conserva el motivo; el siguiente «Guardar» reenvía solo esa', async () => {
+    const { pedidos, datos } = preparar();
+    let fallar = true;
+    aceptar(pedidos, 'put', '/programacion', (cuerpo) => {
+      const c = cuerpo as { fecha: string; trabajadorId: number };
+      if (fallar && c.trabajadorId === 10 && c.fecha === '2026-11-26') {
+        return HttpResponse.json({ title: 'Operación no permitida', status: 422, detail: 'Día pasado: escribe el motivo' }, { status: 422 });
+      }
+      if (c.trabajadorId === 7) datos.luis[c.fecha] = 3;
+      return new HttpResponse(null, { status: 200 });
+    });
+    montar('/programacion');
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(await celda('Luis Pérez', '24/11/2026'), '3');
+    await usuario.selectOptions(await celda('Rosa Díaz', '26/11/2026'), '2');
+    await usuario.selectOptions(await celda('Luis Pérez', '27/11/2026'), '3');
+    await usuario.type(screen.getByLabelText(/^Motivo/), 'Reprogramación');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar programación' }));
+    await waitFor(() => expect(pedidos.envios).toHaveLength(3));
+    expect(await screen.findByText('Programación guardada (2 días).')).toBeInTheDocument();
+    expect(await screen.findByText('Rosa Díaz, 26/11/2026: Día pasado: escribe el motivo')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Rosa Díaz, 26/11/2026' })).toHaveValue('2'));
+    expect(screen.getByLabelText(/^Motivo/)).toHaveValue('Reprogramación');
+
+    fallar = false;
+    await usuario.click(screen.getByRole('button', { name: 'Guardar programación' }));
+    await waitFor(() => expect(pedidos.envios).toHaveLength(4));
+    expect(pedidos.envios[3]!.cuerpo).toEqual({ trabajadorId: 10, fecha: '2026-11-26', turnoId: 2, motivo: 'Reprogramación' });
+  });
+
+  it('mientras se guarda los selects y el motivo están deshabilitados', async () => {
+    const { pedidos } = preparar();
+    servidor.use(
+      http.put(`${BASE}/api/v1/programacion`, async () => {
+        await delay(150);
+        return new HttpResponse(null, { status: 200 });
+      }),
+    );
+    montar('/programacion');
+    const usuario = userEvent.setup();
+    const martes = await celda('Luis Pérez', '24/11/2026');
+    await usuario.selectOptions(martes, '2');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar programación' }));
+    await waitFor(() => expect(martes).toBeDisabled());
+    expect(screen.getByLabelText(/^Motivo/)).toBeDisabled();
+    await waitFor(() => expect(martes).toBeEnabled());
+    expect(pedidos.envios).toEqual([]);
+  });
+
+  it('un turno sin horas no muestra «undefined»', async () => {
+    preparar();
+    servidor.use(http.get(`${BASE}/api/v1/programacion/turnos`, () => HttpResponse.json([{ id: 1, nombre: 'Mañana' }])));
+    montar('/programacion');
+    const martes = await celda('Luis Pérez', '24/11/2026');
+    expect(within(martes).getAllByRole('option').map((o) => o.textContent)).toEqual(['Descanso', 'Mañana']);
   });
 
   it('sin cambios avisa y no envía nada', async () => {
@@ -195,6 +255,26 @@ describe('Programación', () => {
     expect(pedidos.envios[0]).toEqual({ metodo: 'POST', ruta: '/programacion/copiar-semana', cuerpo: { desde: '2026-11-23' } });
     expect(await screen.findByText('Se copió la semana anterior (los días ya trabajados o pasados no cambian).')).toBeInTheDocument();
     await waitFor(() => expect(pedidos.semanas.length).toBeGreaterThan(antes));
+  });
+
+  it('al copiar, la semana nueva de la respuesta se ve sin esperar a la nueva consulta', async () => {
+    const { pedidos } = preparar();
+    montar('/programacion');
+    const usuario = userEvent.setup();
+    expect(await celda('Luis Pérez', '24/11/2026')).toHaveValue('1');
+    servidor.use(
+      http.post(`${BASE}/api/v1/programacion/copiar-semana`, () =>
+        HttpResponse.json([{ trabajadorId: 7, nombre: 'Luis Pérez', dias: semana('2026-11-23', { '2026-11-24': 3 }) }, { trabajadorId: 10, nombre: 'Rosa Díaz', dias: semana('2026-11-23', {}) }]),
+      ),
+      http.get(`${BASE}/api/v1/programacion`, async () => {
+        await delay(400);
+        return HttpResponse.json([]);
+      }),
+    );
+    await usuario.click(screen.getByRole('button', { name: 'Copiar semana anterior' }));
+    await usuario.click(within(await screen.findByRole('dialog', { name: 'Copiar la semana anterior' })).getByRole('button', { name: 'Sí, copiar' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Luis Pérez, 24/11/2026' })).toHaveValue('3'), { timeout: 300 });
+    expect(pedidos.envios).toEqual([]);
   });
 
   it('si la API rechaza la copia muestra su motivo dentro del diálogo', async () => {

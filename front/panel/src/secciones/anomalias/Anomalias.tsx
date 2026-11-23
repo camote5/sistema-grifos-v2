@@ -60,8 +60,10 @@ function Pagina() {
         ) : (
           <Tabla
             nombre="Anomalías del personal"
-            filas={consulta.data}
-            clave={(a) => `${a.tipo}|${a.trabajadorId ?? a.trabajador}|${a.fecha}`}
+            // Varios intentos rechazados del mismo trabajador el mismo día son filas distintas: el índice las separa
+            // (la lista llega entera de la API y no se reordena aquí).
+            filas={consulta.data.map((a, i) => ({ ...a, i }))}
+            clave={(a) => `${a.i}|${a.tipo}|${a.trabajadorId ?? a.trabajador}|${a.fecha}`}
             vacio="Sin anomalías en el período."
             columnas={[
               { clave: 'fecha', titulo: 'Fecha', encabezadoDeFila: true, celda: (a) => (a.fecha == null ? '—' : fechaCorta(a.fecha)) },

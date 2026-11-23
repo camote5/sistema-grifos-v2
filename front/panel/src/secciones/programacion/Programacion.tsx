@@ -18,7 +18,8 @@ function encabezadoDeDia(fecha: string): string {
 }
 
 /** `{06:00:00, 14:00:00}` -> `Mañana 06:00–14:00`; las horas son las que manda la API, recortadas. */
-const nombreDeTurno = (t: Turno): string => `${t.nombre} ${t.horaInicio?.slice(0, 5)}–${t.horaFin?.slice(0, 5)}`;
+const nombreDeTurno = (t: Turno): string =>
+  t.horaInicio == null || t.horaFin == null ? (t.nombre ?? '') : `${t.nombre} ${t.horaInicio.slice(0, 5)}–${t.horaFin.slice(0, 5)}`;
 
 const claveDeCelda = (trabajadorId: number | undefined, fecha: string | undefined) => `${trabajadorId}|${fecha}`;
 
@@ -90,6 +91,8 @@ function Semana({ lunes }: { lunes: string }) {
       texto: guardados.length === 0 ? '' : `Programación guardada (${guardados.length} ${guardados.length === 1 ? 'día' : 'días'}).`,
       errores,
     });
+    // Todo guardado: el motivo no se arrastra al siguiente cambio; con fallos se conserva para reintentar.
+    if (errores.length === 0) setMotivo('');
     setGuardando(false);
   }
 
@@ -188,6 +191,7 @@ function Semana({ lunes }: { lunes: string }) {
                       <select
                         name={`c_${f.trabajadorId}_${fecha}`}
                         aria-label={`${f.nombre}, ${fechaCorta(fecha)}`}
+                        disabled={guardando}
                         value={borradores[claveDeCelda(f.trabajadorId, fecha)] ?? original(dia.turnoId)}
                         onChange={(e) => {
                           const elegido = e.target.value;
@@ -209,7 +213,7 @@ function Semana({ lunes }: { lunes: string }) {
           </section>
           <div className="g-tarjeta programacion-pie">
             <Campo etiqueta="Motivo (solo para cambiar días pasados, por ejemplo un descanso médico)">
-              <input name="motivo" maxLength={200} autoComplete="off" placeholder="Descanso médico con certificado" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+              <input name="motivo" maxLength={200} disabled={guardando} autoComplete="off" placeholder="Descanso médico con certificado" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
             </Campo>
             <Boton type="submit" variante="primario" disabled={guardando}>
               Guardar programación
