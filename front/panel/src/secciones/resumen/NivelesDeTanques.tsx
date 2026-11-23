@@ -1,6 +1,6 @@
 import { Pastilla, formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { SIN_DATO, decimal } from './texto';
+import { SIN_DATO, decimal } from '../../componentes/texto';
 
 const NIVELES = {
   NORMAL: { texto: 'Normal', tono: 'verde' },

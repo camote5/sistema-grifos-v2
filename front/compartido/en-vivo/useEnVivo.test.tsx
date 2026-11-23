@@ -3,7 +3,7 @@ import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnVivoProvider } from './EnVivoProvider';
-import { useEnVivo, useEstadoDeConexion, useIntervaloDeRespaldo } from './useEnVivo';
+import { useAlRecibir, useEnVivo, useEstadoDeConexion, useIntervaloDeRespaldo } from './useEnVivo';
 
 class EventSourceFalso {
   static instancias: EventSourceFalso[] = [];
@@ -175,3 +175,50 @@ function Sonda() {
   useEstadoDeConexion();
   return null;
 }
+
+describe('useAlRecibir', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    EventSourceFalso.instancias = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('llama a fn por cada evento de la lista, sin datos y sin invalidar nada', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    const fn = vi.fn();
+    renderHook(() => useAlRecibir(['venta', 'comprobante'], fn), { wrapper: envoltura(cliente) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+
+    act(() => {
+      ultima().emitir('venta');
+      ultima().emitir('venta');
+      ultima().emitir('comprobante');
+      ultima().emitir('caja');
+    });
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(fn).toHaveBeenCalledWith();
+    expect(invalidar).not.toHaveBeenCalled();
+  });
+
+  it('usa siempre la última fn y deja de escuchar al desmontar', async () => {
+    const cliente = new QueryClient();
+    const primera = vi.fn();
+    const segunda = vi.fn();
+    const { rerender, unmount } = renderHook(({ fn }) => useAlRecibir(['venta'], fn), {
+      wrapper: envoltura(cliente),
+      initialProps: { fn: primera },
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+    rerender({ fn: segunda });
+    act(() => ultima().emitir('venta'));
+    expect(primera).not.toHaveBeenCalled();
+    expect(segunda).toHaveBeenCalledTimes(1);
+
+    unmount();
+    act(() => ultima().emitir('venta'));
+    expect(segunda).toHaveBeenCalledTimes(1);
+  });
+});

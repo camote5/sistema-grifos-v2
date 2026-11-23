@@ -1,0 +1,68 @@
+/* Comprobantes: filtros en línea, conteos en cuadrícula intrínseca y acciones que se acomodan. */
+.comprobantes {
+  display: grid;
+  gap: 1rem;
+}
+.comprobantes h1,
+.comprobantes h2,
+.comprobantes p {
+  margin: 0;
+}
+.comprobantes-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+.comprobantes-conteos {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  margin: 0;
+}
+.comprobantes-conteos div {
+  padding: 0.5rem 0.75rem;
+  background: var(--g-superficie);
+  border: 1px solid var(--g-borde);
+  border-radius: 0.5rem;
+}
+.comprobantes-conteos dt {
+  font-size: 0.875rem;
+  color: var(--g-texto-suave);
+}
+.comprobantes-conteos dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.comprobantes-nota {
+  font-size: 0.875rem;
+  color: var(--g-texto-suave);
+}
+.comprobantes-lista {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+.comprobantes-avisos:empty {
+  display: none;
+}
+.comprobantes-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.comprobantes-anular {
+  display: grid;
+  gap: 0.75rem;
+}
+.comprobantes-error {
+  color: var(--g-rojo-texto);
+}
+/* Con puntero táctil los botones de la tabla alcanzan 44 px (frontend.md §7). */
+@media (pointer: coarse) {
+  .comprobantes-acciones .g-boton {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}

@@ -102,3 +102,22 @@ export function useEnVivo(
     }
   }, [estado, invalidar]);
 }
+
+/**
+ * Llama a `fn` con cada evento de la lista, sin pasarle datos del evento y sin invalidar nada.
+ * Para avisos que el usuario decide aplicar (p. ej. «3 nuevos · mostrar»), a diferencia de `useEnVivo`.
+ * Siempre se llama a la última `fn`; no hace falta envolverla en `useCallback`.
+ */
+export function useAlRecibir(eventos: EventoEnVivo[], fn: () => void): void {
+  const { conexion } = usarContexto();
+  const fnActual = useRef(fn);
+  fnActual.current = fn;
+  // La lista llega nueva en cada render: se compara por contenido para no re-suscribir sin motivo.
+  const claveDeEventos = eventos.join(',');
+  useEffect(() => {
+    const quitar = (claveDeEventos === '' ? [] : (claveDeEventos.split(',') as EventoEnVivo[])).map((evento) =>
+      conexion.alRecibir(evento, () => fnActual.current()),
+    );
+    return () => quitar.forEach((q) => q());
+  }, [conexion, claveDeEventos]);
+}

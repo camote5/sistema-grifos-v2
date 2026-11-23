@@ -1,7 +1,7 @@
 import { formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { Dinero } from './Dinero';
-import { SIN_DATO, decimal } from './texto';
+import { Dinero } from '../../componentes/Dinero';
+import { SIN_DATO, decimal } from '../../componentes/texto';
 
 /** Variación contra ayer a la misma hora: flecha y texto, nunca solo color. */
 function Variacion({ variacion }: { variacion: number | string | null | undefined }) {

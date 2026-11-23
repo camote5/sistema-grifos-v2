@@ -1,7 +1,7 @@
 import { Pastilla, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { Dinero } from './Dinero';
-import { etiqueta } from './texto';
+import { Dinero } from '../../componentes/Dinero';
+import { etiqueta } from '../../componentes/texto';
 
 type Venta = NonNullable<EstacionEnVivo['ultimasVentas']>[number];
 type VentaConId = Venta & { ventaId: number };

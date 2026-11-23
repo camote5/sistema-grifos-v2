@@ -1,6 +1,6 @@
 import { Pastilla } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { Dinero } from './Dinero';
+import { Dinero } from '../../componentes/Dinero';
 
 export function IslasYCajas({
   islas,

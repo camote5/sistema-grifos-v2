@@ -1,0 +1,63 @@
+import { claves, exigir, leerSiguiente } from '@grifo/compartido/api';
+import type { components, FiltrosComprobantes } from '@grifo/compartido/api';
+import { useEnVivo, useIntervaloDeRespaldo } from '@grifo/compartido/en-vivo';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { clienteApi } from './cliente';
+
+export type Comprobante = components['schemas']['ComprobanteResponse'];
+export type EnviosSunat = components['schemas']['EnviosSunatResponse'];
+
+/** Una parte de la lista y el cursor (`X-Siguiente`) de la siguiente, o null si no hay más. */
+export type ParteDeComprobantes = { filas: Comprobante[]; siguiente: string | null };
+
+export const TAMANO_DE_PARTE = 50;
+
+/**
+ * Lista de comprobantes por partes de 50 (los más nuevos primero). Cada parte lleva `fecha` y `limite`
+ * y, desde la segunda, `antesDe` con el cursor de la anterior. Con `numero` la API busca directo y no
+ * pagina: no se manda `limite`.
+ *
+ * La lista no se mueve sola (regla P): sin refresco al volver a la ventana ni por intervalo; las filas
+ * nuevas se piden cuando el usuario lo decide (reiniciar la consulta) y las acciones reemplazan su fila.
+ */
+export function useComprobantes(filtros: FiltrosComprobantes) {
+  return useInfiniteQuery({
+    queryKey: claves.comprobantes.lista(filtros),
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }): Promise<ParteDeComprobantes> => {
+      const buscaPorNumero = filtros.numero !== undefined;
+      const { data, response } = await clienteApi()
+        .GET('/api/v1/comprobantes', {
+          params: {
+            query: {
+              ...(filtros.fecha !== undefined && { fecha: filtros.fecha }),
+              ...(filtros.estado !== undefined && { estado: filtros.estado }),
+              ...(filtros.tipo !== undefined && { tipo: filtros.tipo }),
+              ...(buscaPorNumero && { numero: filtros.numero }),
+              ...(!buscaPorNumero && { limite: TAMANO_DE_PARTE }),
+              ...(pageParam !== null && { antesDe: pageParam }),
+            },
+          },
+        })
+        .then((resultado) => ({ data: exigir(resultado), response: resultado.response }));
+      return { filas: data, siguiente: leerSiguiente(response) };
+    },
+    getNextPageParam: (ultima) => ultima.siguiente ?? undefined,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Conteos de la cola de envíos a SUNAT. Sí se invalida con cada evento de venta o comprobante (a lo
+ * más una vez cada 5 s) y, sin conexión en vivo, se pide cada 30 s.
+ */
+export function useEnviosSunat() {
+  const consulta = useQuery({
+    queryKey: claves.comprobantes.envios(),
+    queryFn: async () => exigir(await clienteApi().GET('/api/v1/comprobantes/envios', { params: { query: {} } })),
+    refetchInterval: useIntervaloDeRespaldo(),
+  });
+  const clave = claves.comprobantes.envios();
+  useEnVivo({ venta: [clave], comprobante: [clave] }, { cadaMs: 5000 });
+  return consulta;
+}

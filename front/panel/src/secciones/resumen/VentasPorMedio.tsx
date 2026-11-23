@@ -1,6 +1,6 @@
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { Dinero } from './Dinero';
-import { etiqueta } from './texto';
+import { Dinero } from '../../componentes/Dinero';
+import { etiqueta } from '../../componentes/texto';
 
 export function VentasPorMedio({ porMedio }: { porMedio: NonNullable<NonNullable<EstacionEnVivo['hoy']>['porMedioDePago']> }) {
   const medios = Object.entries(porMedio);
