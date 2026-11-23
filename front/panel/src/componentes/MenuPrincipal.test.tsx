@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fingirPantalla } from '../pruebas/pantalla';
+import { useTotalDeSolicitudes } from '../consultas/useSolicitudes';
 import { iniciales, MenuPrincipal } from './MenuPrincipal';
 
 function montar(ruta: string, alSalir = vi.fn(), rol = 'ADMIN') {
@@ -14,8 +15,40 @@ function montar(ruta: string, alSalir = vi.fn(), rol = 'ADMIN') {
   return alSalir;
 }
 
+// El contador real se prueba con la aplicación completa en ContadorDeSolicitudes.test.tsx.
+vi.mock('../consultas/useSolicitudes', () => ({ useTotalDeSolicitudes: vi.fn(() => undefined) }));
+
 describe('MenuPrincipal', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.mocked(useTotalDeSolicitudes).mockReturnValue(undefined);
+  });
+
+  it('el grupo «Equipos» ofrece Terminales y Solicitudes de ingreso al administrador, con el contador ámbar', () => {
+    fingirPantalla(true);
+    vi.mocked(useTotalDeSolicitudes).mockReturnValue(3);
+    montar('/');
+    const grupo = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('list', { name: 'Equipos' });
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales', 'Solicitudes de ingreso · 3 pendientes']);
+    expect(within(grupo).getByRole('link', { name: /^Solicitudes de ingreso.*3.*pendientes$/ })).toHaveAttribute('href', '/solicitudes');
+  });
+
+  it('sin pendientes no hay contador', () => {
+    fingirPantalla(true);
+    vi.mocked(useTotalDeSolicitudes).mockReturnValue(0);
+    montar('/');
+    expect(screen.getByRole('link', { name: 'Solicitudes de ingreso' })).toBeInTheDocument();
+  });
+
+  it('el dueño no ve Solicitudes de ingreso ni su contador, y no se consulta', () => {
+    fingirPantalla(true);
+    vi.mocked(useTotalDeSolicitudes).mockClear();
+    vi.mocked(useTotalDeSolicitudes).mockReturnValue(3);
+    montar('/', vi.fn(), 'DUENO');
+    const grupo = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('list', { name: 'Equipos' });
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales']);
+    expect(useTotalDeSolicitudes).not.toHaveBeenCalled();
+  });
 
   it('es un solo nav con Resumen, Comprobantes, el usuario y Salir', () => {
     fingirPantalla(true);

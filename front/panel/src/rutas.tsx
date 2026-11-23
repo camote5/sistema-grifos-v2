@@ -121,6 +121,10 @@ export function crearRutas(): RouteObject[] {
           lazy: async () => ({ Component: (await import('./secciones/terminales/Terminal')).Terminal }),
         },
         {
+          path: '/solicitudes',
+          lazy: async () => ({ Component: (await import('./secciones/solicitudes/Solicitudes')).Solicitudes }),
+        },
+        {
           path: '/comprobantes',
           lazy: async () => ({
             Component: (await import('./secciones/comprobantes/Comprobantes')).Comprobantes,

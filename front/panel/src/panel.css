@@ -216,6 +216,25 @@ body {
   font-weight: 500;
   text-decoration: none;
 }
+.panel-menu__lista a {
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Contador de pendientes (prototipo): insignia ámbar de 22 px; el texto «pendientes» es solo para lectores. */
+.panel-menu__contador {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 22px;
+  block-size: 22px;
+  padding-inline: 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+}
 .panel-menu__lista a:hover {
   color: var(--g-menu-texto);
   background: var(--g-menu-linea);

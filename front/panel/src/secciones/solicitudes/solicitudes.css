@@ -1,0 +1,35 @@
+/* Solicitudes de ingreso: dos tablas con acciones y el código de activación. Nada en estilos en línea (CSP). */
+.solicitudes {
+  display: grid;
+  gap: 20px;
+}
+.solicitudes h1,
+.solicitudes h2,
+.solicitudes p {
+  margin: 0;
+}
+.solicitudes-seccion {
+  display: grid;
+  gap: 12px;
+}
+.solicitudes-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.solicitudes-asignar {
+  display: grid;
+  gap: 4px;
+}
+.solicitudes-codigo {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  border-color: var(--g-primario);
+}
+.solicitudes-codigo__valor {
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}

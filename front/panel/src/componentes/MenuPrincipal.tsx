@@ -1,12 +1,13 @@
 import { Boton } from '@grifo/compartido/ui';
 import { useRef, useSyncExternalStore } from 'react';
 import { NavLink, useSearchParams } from 'react-router';
+import { ContadorDeSolicitudes } from './ContadorDeSolicitudes';
 
 export type Rol = 'ADMIN' | 'DUENO';
 
 export type GrupoDelMenu = {
   titulo: string;
-  items: { a: string; nombre: string; roles?: Rol[] }[];
+  items: { a: string; nombre: string; roles?: Rol[]; contador?: 'solicitudes' }[];
 };
 
 /** Las secciones que existen hoy; las partes siguientes del panel agregan las suyas aquí. */
@@ -39,7 +40,10 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
   },
   {
     titulo: 'Equipos',
-    items: [{ a: '/terminales', nombre: 'Terminales', roles: ['ADMIN', 'DUENO'] }],
+    items: [
+      { a: '/terminales', nombre: 'Terminales', roles: ['ADMIN', 'DUENO'] },
+      { a: '/solicitudes', nombre: 'Solicitudes de ingreso', roles: ['ADMIN'], contador: 'solicitudes' },
+    ],
   },
 ];
 
@@ -157,6 +161,7 @@ export function MenuPrincipal({ usuario, alSalir }: MenuPrincipalProps) {
                 <li key={item.a}>
                   <NavLink to={{ pathname: item.a, search: busqueda }} end={item.a === '/'}>
                     {item.nombre}
+                    {item.contador === 'solicitudes' && <ContadorDeSolicitudes />}
                   </NavLink>
                 </li>
               ))}
