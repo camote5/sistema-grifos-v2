@@ -1,0 +1,36 @@
+/* Personal: lista, formularios y ficha. Tarjetas, tablas y campos son los compartidos; nada en estilos en línea (CSP). */
+.personal {
+  display: grid;
+  gap: 20px;
+}
+.personal h1,
+.personal h2,
+.personal p {
+  margin: 0;
+}
+.personal-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.personal-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.personal-lista > p {
+  padding: 16px 20px;
+}
+.personal-cuentas {
+  display: grid;
+  gap: 12px;
+}
+.personal-calificacion {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.personal-suave {
+  display: block;
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}

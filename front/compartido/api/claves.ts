@@ -51,6 +51,23 @@ export const claves = {
     uno: (tipo: 'diario' | 'semanal' | 'mensual', clave?: string, estacionId?: number) =>
       ['reportes', tipo, clave, estacionId] as const,
   },
+  personal: {
+    todo: () => ['personal'] as const,
+    trabajadores: (q: string) => ['personal', 'trabajadores', q] as const,
+    trabajador: (id: number) => ['personal', 'trabajador', id] as const,
+    usuarios: () => ['personal', 'usuarios'] as const,
+    usuario: (id: number) => ['personal', 'usuario', id] as const,
+    resumen: (desde: string, hasta: string) => ['personal', 'resumen', desde, hasta] as const,
+    jornadas: (trabajadorId: number, desde: string, hasta: string) =>
+      ['personal', 'jornadas', trabajadorId, desde, hasta] as const,
+    anomalias: (desde: string, hasta: string) => ['personal', 'anomalias', desde, hasta] as const,
+  },
+  programacion: {
+    todo: () => ['programacion'] as const,
+    /** La cuadrícula de una semana (lunes a domingo); también sirve para el horario de 7 días de la ficha. */
+    semana: (desde: string, hasta: string) => ['programacion', 'semana', desde, hasta] as const,
+    turnos: () => ['programacion', 'turnos'] as const,
+  },
   monitoreo: {
     estaciones: () => ['monitoreo', 'estaciones'] as const,
   },
