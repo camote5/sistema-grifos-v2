@@ -3180,6 +3180,7 @@ export interface components {
             comprobante?: string;
             estadoComprobante?: string;
             estado?: string;
+            unidad?: string;
         };
         Cambio: {
             /** Format: int64 */

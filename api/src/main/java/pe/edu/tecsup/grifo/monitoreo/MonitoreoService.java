@@ -268,6 +268,9 @@ public class MonitoreoService {
                        (SELECT string_agg(DISTINCT p.nombre, ', ') FROM venta_detalle vd
                           JOIN producto p ON p.id = vd.producto_id WHERE vd.venta_id = v.id) AS productos,
                        (SELECT sum(vd.cantidad) FROM venta_detalle vd WHERE vd.venta_id = v.id) AS galones,
+                       (SELECT CASE WHEN count(DISTINCT p.unidad) = 1 THEN max(p.unidad) END
+                          FROM venta_detalle vd JOIN producto p ON p.id = vd.producto_id
+                          WHERE vd.venta_id = v.id) AS unidad,
                        (SELECT CASE WHEN count(*) > 1 THEN 'MIXTO' ELSE max(p.medio_pago) END
                           FROM pago_venta p WHERE p.venta_id = v.id) AS medio,
                        (SELECT i.codigo FROM venta_detalle vd JOIN despacho d ON d.id = vd.despacho_id
@@ -283,7 +286,7 @@ public class MonitoreoService {
                 (rs, n) -> new VentaReciente(rs.getLong("id"), enPeru(rs.getObject("fecha_hora")), rs.getString("isla"),
                         rs.getString("operador"), rs.getString("productos"), rs.getBigDecimal("galones"),
                         rs.getBigDecimal("total"), rs.getString("medio"), rs.getString("comprobante"),
-                        rs.getString("estado_comprobante"), rs.getString("estado")),
+                        rs.getString("estado_comprobante"), rs.getString("estado"), rs.getString("unidad")),
                 id);
     }
 

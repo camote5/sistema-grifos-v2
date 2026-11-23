@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.prueba.Escenario;
+import pe.edu.tecsup.grifo.prueba.Playa;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
 
 /**
@@ -91,7 +92,32 @@ class MonitoreoControllerTest {
                 .andExpect(jsonPath("$.ultimasVentas[0].operador").value("Rosa Quispe"))
                 .andExpect(jsonPath("$.ultimasVentas[0].isla").value("V-I1"))
                 .andExpect(jsonPath("$.ultimasVentas[0].medioPago").value("EFECTIVO"))
+                .andExpect(jsonPath("$.ultimasVentas[0].unidad").value("GAL"))
                 .andExpect(jsonPath("$.cajasAbiertas[0].operadorNombre").value("Rosa Quispe"));
+    }
+
+    @Test
+    void laVentaRecienteIndicaSuUnidadONullSiMezclaUnidades() throws Exception {
+        int gnv = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad) "
+                + "VALUES ('V-GNV', 'GNV', 'COMBUSTIBLE', 'M3') RETURNING id", Integer.class);
+        jdbc.update("INSERT INTO precio_producto (producto_id, precio, vigente_desde, registrado_por) "
+                + "VALUES (?, 2.00, now() - interval '1 day', ?)", gnv, e.admin);
+        int tanque = jdbc.queryForObject("INSERT INTO tanque (estacion_id, codigo, producto_id, capacidad_gal, "
+                + "nivel_minimo_gal, nivel_critico_gal) VALUES (?, 'V-TQ-GNV', ?, 3000, 600, 200) RETURNING id",
+                Integer.class, e.estacion, gnv);
+        int manguera = Playa.manguera(jdbc, jdbc.queryForObject("SELECT surtidor_id FROM manguera WHERE id = ?",
+                Integer.class, e.manguera), tanque);
+        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VentaJson.boleta().galones(manguera, "5").pago("EFECTIVO", "10.00").json()));
+        estacion().andExpect(jsonPath("$.ultimasVentas[0].unidad").value("M3"));
+
+        long ventaId = jdbc.queryForObject("SELECT max(id) FROM venta", Long.class);
+        int tienda = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad) "
+                + "VALUES ('V-AGUA', 'Agua', 'TIENDA', 'UND') RETURNING id", Integer.class);
+        jdbc.update("INSERT INTO venta_detalle (venta_id, producto_id, cantidad, precio_unitario, importe) "
+                + "VALUES (?, ?, 1, 3.00, 3.00)", ventaId, tienda);
+        estacion().andExpect(jsonPath("$.ultimasVentas[0].unidad").isEmpty());
     }
 
     @Test

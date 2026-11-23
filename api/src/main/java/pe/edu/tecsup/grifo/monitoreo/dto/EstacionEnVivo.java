@@ -41,10 +41,13 @@ public record EstacionEnVivo(Short estacionId, String codigo, String nombre, boo
             BigDecimal capacidadGal, BigDecimal porcentaje, String nivel, String unidad) {
     }
 
-    /** medioPago es MIXTO si se pagó con más de un medio. */
+    /**
+     * medioPago es MIXTO si se pagó con más de un medio. unidad es la unidad común de los productos de
+     * la venta (galones suma toda la cantidad); null si la venta mezcla unidades.
+     */
     public record VentaReciente(Long ventaId, OffsetDateTime fechaHora, String isla, String operador,
             String productos, BigDecimal galones, BigDecimal total, String medioPago, String comprobante,
-            String estadoComprobante, String estado) {
+            String estadoComprobante, String estado, String unidad) {
     }
 
     public record ComprobantesEnVivo(long enCola, long rechazadosHoy, OffsetDateTime colaDesde) {
