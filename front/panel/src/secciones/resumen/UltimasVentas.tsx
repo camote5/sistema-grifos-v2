@@ -27,7 +27,7 @@ export function UltimasVentas({ ventas }: { ventas: Venta[] }) {
       <Tabla<VentaConId>
         nombre="Últimas transacciones"
         // Una venta sin id no se puede identificar de forma estable: se omite.
-        filas={ventas.filter((v): v is VentaConId => v.ventaId !== undefined)}
+        filas={ventas.filter((v): v is VentaConId => v.ventaId != null)}
         clave={(v) => v.ventaId}
         vacio="Todavía no hay ventas hoy"
         columnas={[

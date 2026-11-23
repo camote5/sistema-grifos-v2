@@ -24,7 +24,7 @@ export function ConteosDelDia({ dia, fallo = false, onReintentar }: ConteosDelDi
         {GRUPOS.map((grupo) => (
           <div key={grupo.nombre} className="g-tarjeta comprobantes-dia__conteo">
             <Pastilla tono={grupo.tono}>{grupo.nombre}</Pastilla>
-            <strong>{dia === undefined ? '–' : dia.filter((c) => c.estado !== undefined && grupo.estados.some((e) => e === c.estado)).length}</strong>
+            <strong>{dia === undefined ? '–' : dia.filter((c) => c.estado != null && grupo.estados.some((e) => e === c.estado)).length}</strong>
           </div>
         ))}
       </section>

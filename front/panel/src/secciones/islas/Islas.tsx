@@ -42,7 +42,7 @@ export function Islas() {
           </p>
           <Boton
             variante="primario"
-            disabled={ocupado || estacionId === undefined}
+            disabled={ocupado || estacionId === undefined || consulta.data === undefined}
             onClick={() =>
               estacionId !== undefined &&
               void operar(

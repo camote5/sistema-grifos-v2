@@ -13,11 +13,11 @@ function DetalleDeCaja({ caja }: { caja: Caja }) {
   const hora = caja.desde ? horaDeLima(caja.desde) : '';
   const desde = hora === '' ? '' : ` desde las ${hora}`;
   // Sin cantidad de ventas no se inventa un 0: se omite esa parte.
-  const ventas = caja.ventas === undefined ? '' : ` · ${caja.ventas} ventas`;
+  const ventas = caja.ventas == null ? '' : ` · ${caja.ventas} ventas`;
   return (
     <>
       <span className="resumen-isla__operador">{`${caja.operadorNombre ?? caja.operador ?? SIN_OPERADOR} · Terminal ${caja.terminalActual ?? ''}`.trimEnd()}</span>
-      <span className="resumen-isla__detalle">{`Caja #${caja.cajaId}${caja.cajaId === undefined ? '' : ' abierta'}${desde}${ventas}`}</span>
+      <span className="resumen-isla__detalle">{`Caja #${caja.cajaId}${caja.cajaId == null ? '' : ' abierta'}${desde}${ventas}`}</span>
       {caja.turno && <span className="resumen-isla__detalle">{`Turno ${caja.turno}`}</span>}
     </>
   );
@@ -72,13 +72,13 @@ export function IslasYCajas({
   terminales: NonNullable<EstacionEnVivo['terminales']>;
 }) {
   // Sin id de isla o de caja la tarjeta no se puede identificar de forma estable: se omite.
-  const cajasConId = cajas.filter((c) => c.cajaId !== undefined);
-  const terminalesDe = (isla: Isla) => terminales.filter((t) => t.isla !== undefined && (t.isla === isla.nombre || t.isla === isla.codigo));
+  const cajasConId = cajas.filter((c) => c.cajaId != null);
+  const terminalesDe = (isla: Isla) => terminales.filter((t) => t.isla != null && (t.isla === isla.nombre || t.isla === isla.codigo));
   const deLaIsla = (isla: Isla) => {
     const codigos = new Set(terminalesDe(isla).map((t) => t.codigo));
-    return cajasConId.filter((c) => c.terminalActual !== undefined && codigos.has(c.terminalActual));
+    return cajasConId.filter((c) => c.terminalActual != null && codigos.has(c.terminalActual));
   };
-  const tarjetas = islas.flatMap((isla) => (isla.islaId === undefined ? [] : [{ isla, cajas: deLaIsla(isla) }]));
+  const tarjetas = islas.flatMap((isla) => (isla.islaId == null ? [] : [{ isla, cajas: deLaIsla(isla) }]));
   // Una caja abierta que no se puede ubicar en ninguna isla igual se muestra: no se esconde dinero a la vista.
   const ubicadas = new Set(tarjetas.flatMap((t) => t.cajas.map((c) => c.cajaId)));
   const sueltas = cajasConId.filter((c) => !ubicadas.has(c.cajaId));

@@ -9,6 +9,7 @@ import { ZonaDeAviso, mensajeDeError, operar } from '../../componentes/Aviso';
 import type { Aviso } from '../../componentes/Aviso';
 import { BotonEliminar } from '../../componentes/BotonEliminar';
 import { decimal, simboloDeUnidad } from '../../componentes/texto';
+import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';
 import { useAccionesDeTanques, useCombustibles, useTanque } from '../../consultas/useTanques';
 import type { Tanque } from '../../consultas/useTanques';
@@ -86,7 +87,7 @@ function EditarTanque({ id }: { id: number }) {
 
 /** Registrado hace menos de una hora: el formulario ofrece corregir código, combustible y capacidad. La API decide. */
 function esReciente(tanque: Tanque): boolean {
-  return tanque.creadoEn !== undefined && Date.now() - new Date(tanque.creadoEn).getTime() < 60 * 60 * 1000;
+  return tanque.creadoEn != null && Date.now() - new Date(tanque.creadoEn).getTime() < 60 * 60 * 1000;
 }
 
 type Errores = Partial<Record<'codigo' | 'producto' | 'capacidad' | 'minimo' | 'critico' | 'ramales', string | undefined>>;
@@ -103,22 +104,26 @@ function PaginaDelTanque({ tanque }: { tanque?: Tanque }) {
 
   const corregible = tanque === undefined || esReciente(tanque);
   const ramalesActivos = tanque?.ramales?.filter((r) => r.activo).length ?? 0;
-  const [codigo, setCodigo] = useState(tanque?.codigo ?? '');
-  const [productoId, setProductoId] = useState(tanque?.productoId === undefined ? '' : String(tanque.productoId));
-  const [capacidad, setCapacidad] = useState(decimal(tanque?.capacidadGal) ?? '');
-  const [minimo, setMinimo] = useState(decimal(tanque?.nivelMinimoGal) ?? '');
-  const [critico, setCritico] = useState(decimal(tanque?.nivelCriticoGal) ?? '');
-  const [activo, setActivo] = useState(tanque?.activo ?? true);
-  const [ramales, setRamales] = useState(tanque === undefined ? '1' : String(ramalesActivos));
+  // Cada campo sigue a los datos del tanque hasta que se edita: tras retirar un ramal o si otro administrador
+  // cambia algo, el formulario no conserva el valor viejo (y «Guardar» no lo reenvía como si fuera un cambio).
+  const [codigo, setCodigo] = useCampoEditable(tanque?.codigo ?? '');
+  const [productoId, setProductoId] = useCampoEditable(tanque?.productoId == null ? '' : String(tanque.productoId));
+  const [capacidad, setCapacidad] = useCampoEditable(decimal(tanque?.capacidadGal) ?? '');
+  const [minimo, setMinimo] = useCampoEditable(decimal(tanque?.nivelMinimoGal) ?? '');
+  const [critico, setCritico] = useCampoEditable(decimal(tanque?.nivelCriticoGal) ?? '');
+  const [activo, setActivo] = useCampoEditable(tanque?.activo ?? true);
+  const [ramales, setRamales] = useCampoEditable(tanque === undefined ? '1' : String(ramalesActivos));
+  // La API no cambia el combustible de un tanque que ya tiene ramales (aunque estén retirados).
+  const combustibleEditable = tanque === undefined || (tanque.ramales ?? []).length === 0;
 
   // Las opciones son los combustibles activos; si el del tanque ya no lo está se conserva para no perderlo.
   const opciones = [...(combustibles.data ?? [])];
-  if (tanque?.productoId !== undefined && !opciones.some((p) => p.id === tanque.productoId)) {
+  if (tanque?.productoId != null && !opciones.some((p) => p.id === tanque.productoId)) {
     opciones.unshift({
       id: tanque.productoId,
-      ...(tanque.productoCodigo !== undefined && { codigo: tanque.productoCodigo }),
-      ...(tanque.productoNombre !== undefined && { nombre: tanque.productoNombre }),
-      ...(tanque.unidad !== undefined && { unidad: tanque.unidad }),
+      ...(tanque.productoCodigo != null && { codigo: tanque.productoCodigo }),
+      ...(tanque.productoNombre != null && { nombre: tanque.productoNombre }),
+      ...(tanque.unidad != null && { unidad: tanque.unidad }),
     });
   }
   const elegido = opciones.find((p) => String(p.id) === productoId);
@@ -174,7 +179,7 @@ function PaginaDelTanque({ tanque }: { tanque?: Tanque }) {
           activo,
           // Solo viaja lo que cambió: sin cambios la API no aplica la regla de corrección (4.11).
           ...(corregible && codigo.trim() !== tanque.codigo && { codigo: codigo.trim() }),
-          ...(corregible && Number(productoId) !== tanque.productoId && { productoId: Number(productoId) }),
+          ...(corregible && combustibleEditable && Number(productoId) !== tanque.productoId && { productoId: Number(productoId) }),
           ...(corregible && !mismoNivel(capacidad, actual) && { capacidad: nivelComoTexto(capacidad) }),
           ...(nRamales !== ramalesActivos && { ramales: nRamales }),
         });
@@ -243,23 +248,25 @@ function PaginaDelTanque({ tanque }: { tanque?: Tanque }) {
                   }}
                 />
               </Campo>
-              <Campo etiqueta="Combustible" {...(errores.producto !== undefined && { error: errores.producto })}>
-                <select
-                  name="producto"
-                  value={productoId}
-                  onChange={(e) => {
-                    setProductoId(e.target.value);
-                    setErrores((previos) => ({ ...previos, producto: undefined }));
-                  }}
-                >
-                  {(tanque === undefined || elegido === undefined) && <option value="">Elige un combustible</option>}
-                  {opciones.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {`${p.codigo} · ${p.nombre} (${simboloDeUnidad(p.unidad)})`}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
+              {combustibleEditable && (
+                <Campo etiqueta="Combustible" {...(errores.producto !== undefined && { error: errores.producto })}>
+                  <select
+                    name="producto"
+                    value={productoId}
+                    onChange={(e) => {
+                      setProductoId(e.target.value);
+                      setErrores((previos) => ({ ...previos, producto: undefined }));
+                    }}
+                  >
+                    {(tanque === undefined || elegido === undefined) && <option value="">Elige un combustible</option>}
+                    {opciones.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {`${p.codigo} · ${p.nombre} (${simboloDeUnidad(p.unidad)})`}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+              )}
               {campoDeNivel('capacidad', 'Capacidad', capacidad, setCapacidad)}
             </>
           )}
@@ -354,6 +361,7 @@ function PaginaDelTanque({ tanque }: { tanque?: Tanque }) {
           <BotonEliminar
             codigo={tanque.codigo ?? ''}
             que={`el tanque ${tanque.codigo}`}
+            deshabilitado={pendiente}
             eliminar={() =>
               acciones.eliminar
                 .mutateAsync(tanque.id ?? 0)

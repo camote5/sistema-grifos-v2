@@ -3,7 +3,7 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Pastilla, Tabla, formatoVolumen } from '@grifo/compartido/ui';
 import { Link, useLocation } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { ZonaDeAviso, avisoDeNavegacion } from '../../componentes/Aviso';
+import { ZonaDeAviso, useAvisoDeNavegacion } from '../../componentes/Aviso';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
 import { SIN_DATO, decimal } from '../../componentes/texto';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';
@@ -21,7 +21,8 @@ export function Tanques() {
   const esAdmin = estado.tipo === 'activa' && estado.usuario.rol === 'ADMIN';
   const { estacionId, listo } = useEstacionElegida();
   const consulta = useTanques(estacionId, listo);
-  const { search, state } = useLocation();
+  const { search } = useLocation();
+  const [avisoInicial] = useAvisoDeNavegacion();
 
   return (
     <div className="tanques">
@@ -36,7 +37,7 @@ export function Tanques() {
           </Link>
         )}
       </CabeceraDePagina>
-      <ZonaDeAviso aviso={avisoDeNavegacion(state)} />
+      <ZonaDeAviso aviso={avisoInicial} />
       {consulta.isError && (
         <div role="alert" className="panel-error">
           <p>{consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudieron cargar los tanques'}</p>

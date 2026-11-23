@@ -68,7 +68,7 @@ export function TablaDeComprobantes({ filas }: TablaDeComprobantesProps) {
       <Tabla<ComprobanteConId>
         nombre="Comprobantes"
         // Sin id no hay forma estable de identificar la fila ni de actuar sobre ella: se omite.
-        filas={filas.filter((c): c is ComprobanteConId => c.id !== undefined)}
+        filas={filas.filter((c): c is ComprobanteConId => c.id != null)}
         clave={(c) => c.id}
         vacio="No hay comprobantes con estos filtros"
         columnas={[

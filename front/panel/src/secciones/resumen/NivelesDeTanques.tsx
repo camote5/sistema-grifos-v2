@@ -28,7 +28,7 @@ export function NivelesDeTanques({ tanques }: { tanques: NonNullable<EstacionEnV
         <ul className="resumen-lista resumen-lista--tanques">
           {/* Un tanque sin id no se puede identificar de forma estable: se omite. */}
           {tanques.flatMap((t) => {
-            if (t.tanqueId === undefined) return [];
+            if (t.tanqueId == null) return [];
             const nivel = NIVELES[t.nivel as keyof typeof NIVELES] ?? { texto: t.nivel ?? SIN_DATO, tono: 'gris' as const };
             const unidad = t.unidad ?? 'GAL';
             const stock = decimal(t.stockGal);

@@ -223,7 +223,8 @@ describe('Islas', () => {
   });
 
   it('corregir una isla envia solo lo que cambio (el codigo no viaja si es el mismo) y valida el codigo', async () => {
-    const estado = preparar();
+    // Una isla sin número (creada antes de la numeración) es la única cuyo código se corrige.
+    const estado = preparar('ADMIN', [isla({ numero: null })]);
     aceptar(estado, 'put', '/islas/1', () => HttpResponse.json(isla()));
     montar('/islas');
     const usuario = userEvent.setup();
@@ -244,6 +245,55 @@ describe('Islas', () => {
     await usuario.click(tarjetaIsla.getByRole('button', { name: 'Guardar corrección' }));
     expect(await screen.findByText('Isla I-01 corregida.')).toBeInTheDocument();
     expect(estado.envios.at(-1)).toEqual({ metodo: 'PUT', ruta: '/islas/1', cuerpo: { nombre: 'Isla norte', activo: true } });
+  });
+
+  it('una isla numerada no ofrece corregir el codigo (la API lo rechaza), solo el nombre', async () => {
+    const estado = preparar();
+    aceptar(estado, 'put', '/islas/1', () => HttpResponse.json(isla()));
+    montar('/islas');
+    await screen.findByRole('region', { name: 'I-01 · Isla 1' });
+    const tarjetaIsla = tarjeta('I-01 · Isla 1');
+    expect(tarjetaIsla.queryByLabelText('Código')).not.toBeInTheDocument();
+    const nombre = tarjetaIsla.getByLabelText('Nombre');
+    await userEvent.setup().clear(nombre);
+    await userEvent.setup().type(nombre, 'Isla norte');
+    await userEvent.setup().click(tarjetaIsla.getByRole('button', { name: 'Guardar corrección' }));
+    expect(await screen.findByText('Isla I-01 corregida.')).toBeInTheDocument();
+    expect(estado.envios.at(-1)).toEqual({ metodo: 'PUT', ruta: '/islas/1', cuerpo: { nombre: 'Isla norte', activo: true } });
+  });
+
+  it('la correccion se actualiza con los datos nuevos si no se editó (otro administrador cambió el nombre)', async () => {
+    const estado = preparar();
+    aceptar(estado, 'put', '/islas/1', () => {
+      estado.islas = [isla({ nombre: 'Isla del otro admin', activo: false })];
+      return HttpResponse.json(isla({ activo: false }));
+    });
+    montar('/islas');
+    await screen.findByRole('region', { name: 'I-01 · Isla 1' });
+    expect(tarjeta('I-01 · Isla 1').getByLabelText('Nombre')).toHaveValue('Isla 1');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Desactivar isla I-01' }));
+    await waitFor(() => expect(tarjeta('I-01 · Isla del otro admin').getByLabelText('Nombre')).toHaveValue('Isla del otro admin'));
+  });
+
+  it('«Agregar isla» espera a que carguen las islas', async () => {
+    preparar();
+    servidor.use(
+      http.get(`${BASE}/api/v1/islas`, async () => {
+        await new Promise((resolver) => setTimeout(resolver, 150));
+        return HttpResponse.json([isla()]);
+      }),
+    );
+    montar('/islas');
+    expect(await screen.findByRole('button', { name: /^Agregar isla/ })).toBeDisabled();
+    await screen.findByRole('region', { name: 'I-01 · Isla 1' });
+    expect(screen.getByRole('button', { name: 'Agregar isla 2' })).toBeEnabled();
+  });
+
+  it('el resumen «Eliminar el surtidor» lleva el codigo para el lector de pantalla', async () => {
+    preparar();
+    montar('/islas');
+    const resumen = await screen.findByText(/^Eliminar el surtidor/, { selector: 'summary' });
+    expect(resumen.querySelector('.g-solo-lector')).toHaveTextContent('S2-I1');
   });
 
   it('un 409 al desactivar se muestra tal cual y la lista se vuelve a pedir', async () => {

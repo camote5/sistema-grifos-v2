@@ -3,13 +3,14 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Campo, Pastilla, Tabla, formatoFechaHora, formatoSoles } from '@grifo/compartido/ui';
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { ZonaDeAviso, avisoDeNavegacion, mensajeDeError, operar } from '../../componentes/Aviso';
+import { ZonaDeAviso, mensajeDeError, operar, useAvisoDeNavegacion } from '../../componentes/Aviso';
 import type { Aviso } from '../../componentes/Aviso';
 import { BotonEliminar } from '../../componentes/BotonEliminar';
 import { Dinero } from '../../componentes/Dinero';
 import { decimal, etiqueta, simboloDeUnidad } from '../../componentes/texto';
+import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useAccionesDeProductos, usePrecios, useProducto } from '../../consultas/useProductos';
 import type { Producto } from '../../consultas/useProductos';
 import { CambiarPrecio } from './CambiarPrecio';
@@ -42,16 +43,15 @@ function NoEncontrado() {
   );
 }
 
-/** Registrado hace menos de una hora: el formulario ofrece corregir código y unidad. La API decide. */
+/** Registrado hace menos de una hora: el formulario ofrece corregir código, nombre y unidad. La API decide. */
 function esReciente(producto: Producto): boolean {
-  return producto.creadoEn !== undefined && Date.now() - new Date(producto.creadoEn).getTime() < 60 * 60 * 1000;
+  return producto.creadoEn != null && Date.now() - new Date(producto.creadoEn).getTime() < 60 * 60 * 1000;
 }
 
 function PaginaDelProducto({ id }: { id: number }) {
   const consulta = useProducto(id);
-  const { state } = useLocation();
   // El aviso con el que se llegó (tras registrar) y los de esta página (precio, datos) comparten la zona.
-  const [aviso, setAviso] = useState<Aviso | undefined>(() => avisoDeNavegacion(state));
+  const [aviso, setAviso] = useAvisoDeNavegacion();
   const producto = consulta.data;
 
   if (producto === undefined) {
@@ -143,8 +143,8 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
             vacio={precios.data === undefined ? 'Cargando…' : 'Sin precios registrados.'}
             columnas={[
               { clave: 'precio', titulo: 'Precio', encabezadoDeFila: true, alinear: 'fin', celda: (p) => <Dinero valor={p.precio} /> },
-              { clave: 'desde', titulo: 'Desde', celda: (p) => (p.vigenteDesde === undefined ? '—' : formatoFechaHora(p.vigenteDesde)) },
-              { clave: 'hasta', titulo: 'Hasta', celda: (p) => (p.vigenteHasta === undefined ? '—' : formatoFechaHora(p.vigenteHasta)) },
+              { clave: 'desde', titulo: 'Desde', celda: (p) => (p.vigenteDesde == null ? '—' : formatoFechaHora(p.vigenteDesde)) },
+              { clave: 'hasta', titulo: 'Hasta', celda: (p) => (p.vigenteHasta == null ? '—' : formatoFechaHora(p.vigenteHasta)) },
               { clave: 'estado', titulo: 'Estado', celda: (p) => (p.vigente ? <Pastilla tono="verde">Vigente</Pastilla> : '') },
             ]}
           />
@@ -155,14 +155,15 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
   );
 }
 
-/** Nombre y estado siempre; código y unidad solo en la primera hora (y la API decide). Solo viaja lo que cambió. */
+/** Solo «Activo» siempre; código, nombre y unidad solo en la primera hora (y la API decide). Solo viaja lo que cambió. */
 function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (aviso: Aviso) => void }) {
   const { actualizar } = useAccionesDeProductos();
   const reciente = esReciente(producto);
-  const [codigo, setCodigo] = useState(producto.codigo ?? '');
-  const [nombre, setNombre] = useState(producto.nombre ?? '');
-  const [unidad, setUnidad] = useState(producto.unidad ?? 'GAL');
-  const [activo, setActivo] = useState(producto.activo === true);
+  // Cada campo sigue al producto hasta que se edita (otro administrador puede cambiarlo mientras tanto).
+  const [codigo, setCodigo] = useCampoEditable(producto.codigo ?? '');
+  const [nombre, setNombre] = useCampoEditable(producto.nombre ?? '');
+  const [unidad, setUnidad] = useCampoEditable(producto.unidad ?? 'GAL');
+  const [activo, setActivo] = useCampoEditable(producto.activo === true);
   const [errores, setErrores] = useState<{ codigo?: string | undefined; nombre?: string | undefined }>({});
 
   function enviar(evento: SyntheticEvent) {
@@ -170,7 +171,7 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
     if (actualizar.isPending) return;
     const encontrados = {
       codigo: reciente && !CODIGO_VALIDO.test(codigo.trim()) ? 'Solo letras, números y guion.' : undefined,
-      nombre: nombre.trim() === '' ? 'El nombre es obligatorio' : undefined,
+      nombre: reciente && nombre.trim() === '' ? 'El nombre es obligatorio' : undefined,
     };
     setErrores(encontrados);
     if (encontrados.codigo !== undefined || encontrados.nombre !== undefined) return;
@@ -178,7 +179,7 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
       () =>
         actualizar.mutateAsync({
           id: producto.id ?? 0,
-          nombre: nombre.trim(),
+          nombre: reciente ? nombre.trim() : (producto.nombre ?? ''),
           activo,
           ...(reciente && codigo.trim() !== producto.codigo && { codigo: codigo.trim() }),
           ...(reciente && unidad !== producto.unidad && { unidad }),
@@ -203,9 +204,11 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
           />
         </Campo>
       )}
-      <Campo etiqueta="Nombre" {...(errores.nombre !== undefined && { error: errores.nombre })}>
-        <input name="nombre" maxLength={80} autoComplete="off" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-      </Campo>
+      {reciente && (
+        <Campo etiqueta="Nombre" {...(errores.nombre !== undefined && { error: errores.nombre })}>
+          <input name="nombre" maxLength={80} autoComplete="off" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        </Campo>
+      )}
       {reciente && (
         <Campo etiqueta="Unidad">
           <select name="unidad" value={unidad} onChange={(e) => setUnidad(e.target.value)}>
@@ -223,7 +226,7 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
       <p className="combustibles-ayuda">
         {reciente
           ? `Tipo: ${etiqueta(producto.tipo)}. Registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el nombre y la unidad, o eliminarlo.`
-          : `Tipo: ${etiqueta(producto.tipo)} · Unidad: ${simboloDeUnidad(producto.unidad)} (no editables).`}
+          : `Tipo: ${etiqueta(producto.tipo)} · Unidad: ${simboloDeUnidad(producto.unidad)}. El código, el nombre y la unidad no se editan.`}
       </p>
       <div>
         <Boton type="submit" variante="primario" disabled={actualizar.isPending}>

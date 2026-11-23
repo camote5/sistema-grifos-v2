@@ -3,9 +3,9 @@ import type { FiltrosProductos } from '@grifo/compartido/api';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Campo, Pastilla, Tabla } from '@grifo/compartido/ui';
 import { useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { ZonaDeAviso, avisoDeNavegacion } from '../../componentes/Aviso';
+import { ZonaDeAviso, useAvisoDeNavegacion } from '../../componentes/Aviso';
 import { Dinero } from '../../componentes/Dinero';
 import { etiqueta, simboloDeUnidad } from '../../componentes/texto';
 import { useProductos } from '../../consultas/useProductos';
@@ -23,7 +23,7 @@ export function Combustibles() {
   const [parametros, fijarParametros] = useSearchParams();
   const tipo = leerTipo(parametros);
   const consulta = useProductos({ ...(tipo !== undefined && { tipo }) });
-  const { state } = useLocation();
+  const [avisoInicial] = useAvisoDeNavegacion();
 
   return (
     <div className="combustibles">
@@ -34,7 +34,7 @@ export function Combustibles() {
           </Link>
         )}
       </CabeceraDePagina>
-      <ZonaDeAviso aviso={avisoDeNavegacion(state)} />
+      <ZonaDeAviso aviso={avisoInicial} />
       <FiltroDeTipo
         tipo={tipo}
         alFiltrar={(nuevo) =>
@@ -79,7 +79,7 @@ export function Combustibles() {
                 clave: 'precio',
                 titulo: 'Precio vigente',
                 alinear: 'fin',
-                celda: (p) => (p.precioVigente === undefined ? <span>Sin precio</span> : <Dinero valor={p.precioVigente} />),
+                celda: (p) => (p.precioVigente == null ? <span>Sin precio</span> : <Dinero valor={p.precioVigente} />),
               },
               {
                 clave: 'estado',

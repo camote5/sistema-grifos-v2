@@ -138,7 +138,8 @@ export function Surtidor({ isla, surtidor, esAdmin, operaciones }: SurtidorProps
       {esAdmin && surtidor.numero !== 1 && (
         <details className="islas-correccion">
           <summary>
-            Eliminar el surtidor <span className="islas-ayuda">(solo el último de la isla, sin mangueras y en la primera hora)</span>
+            Eliminar el surtidor<span className="g-solo-lector"> {nombre}</span>{' '}
+            <span className="islas-ayuda">(solo el último de la isla, sin mangueras y en la primera hora)</span>
           </summary>
           <BotonEliminar
             codigo={nombre}

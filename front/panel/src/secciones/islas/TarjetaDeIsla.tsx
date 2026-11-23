@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { BotonEliminar } from '../../componentes/BotonEliminar';
 import { operar } from '../../componentes/Aviso';
+import { useCampoEditable } from '../../componentes/useCampoEditable';
 import type { Isla } from '../../consultas/useIslas';
 import type { Operaciones } from './operaciones';
 import { Surtidor } from './Surtidor';
@@ -74,7 +75,7 @@ export function TarjetaDeIsla({ isla, esAdmin, operaciones }: TarjetaDeIslaProps
                 () => acciones.agregarSurtidor.mutateAsync(id),
                 (actualizada) => {
                   const ultimo = actualizada.surtidores?.at(-1)?.codigo;
-                  return ultimo === undefined ? 'Surtidor agregado.' : `Surtidor ${ultimo} agregado.`;
+                  return ultimo == null ? 'Surtidor agregado.' : `Surtidor ${ultimo} agregado.`;
                 },
                 avisar,
               )
@@ -88,20 +89,22 @@ export function TarjetaDeIsla({ isla, esAdmin, operaciones }: TarjetaDeIslaProps
   );
 }
 
-/** Corregir el código y el nombre de una isla recién registrada; el código solo viaja si cambió. */
+/** Corregir el nombre de una isla recién registrada y, si aún no tiene número, su código (la API no cambia el de una numerada). */
 function CorreccionDeIsla({ isla, operaciones }: { isla: Isla; operaciones: Operaciones }) {
   const { acciones, avisar, ocupado } = operaciones;
-  const [codigo, setCodigo] = useState(isla.codigo ?? '');
-  const [nombre, setNombre] = useState(isla.nombre ?? '');
+  const corrigeCodigo = isla.numero == null;
+  const [codigo, setCodigo] = useCampoEditable(isla.codigo ?? '');
+  const [nombre, setNombre] = useCampoEditable(isla.nombre ?? '');
   const [errores, setErrores] = useState<{ codigo?: string; nombre?: string }>({});
 
   function enviar(evento: SyntheticEvent) {
     evento.preventDefault();
     if (ocupado) return;
+    const codigoActual = isla.codigo ?? '';
     const nuevoCodigo = codigo.trim();
     const nuevoNombre = nombre.trim();
     const encontrados = {
-      ...(!CODIGO_VALIDO.test(nuevoCodigo) && { codigo: 'Solo letras, números y guion.' }),
+      ...(corrigeCodigo && !CODIGO_VALIDO.test(nuevoCodigo) && { codigo: 'Solo letras, números y guion.' }),
       ...(nuevoNombre === '' && { nombre: 'El nombre es obligatorio' }),
     };
     setErrores(encontrados);
@@ -112,18 +115,20 @@ function CorreccionDeIsla({ isla, operaciones }: { isla: Isla; operaciones: Oper
           id: isla.id ?? 0,
           nombre: nuevoNombre,
           activo: isla.activo === true,
-          ...(nuevoCodigo !== isla.codigo && { codigo: nuevoCodigo }),
+          ...(corrigeCodigo && nuevoCodigo !== isla.codigo && { codigo: nuevoCodigo }),
         }),
-      `Isla ${nuevoCodigo.toUpperCase()} corregida.`,
+      `Isla ${(corrigeCodigo ? nuevoCodigo : codigoActual).toUpperCase()} corregida.`,
       avisar,
     );
   }
 
   return (
     <form className="islas-correccion__form" noValidate onSubmit={enviar}>
-      <Campo etiqueta="Código" {...(errores.codigo !== undefined && { error: errores.codigo })}>
-        <input name="codigo" maxLength={10} autoComplete="off" autoCapitalize="none" spellCheck={false} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
-      </Campo>
+      {corrigeCodigo && (
+        <Campo etiqueta="Código" {...(errores.codigo !== undefined && { error: errores.codigo })}>
+          <input name="codigo" maxLength={10} autoComplete="off" autoCapitalize="none" spellCheck={false} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+        </Campo>
+      )}
       <Campo etiqueta="Nombre" {...(errores.nombre !== undefined && { error: errores.nombre })}>
         <input name="nombre" maxLength={50} autoComplete="off" value={nombre} onChange={(e) => setNombre(e.target.value)} />
       </Campo>

@@ -209,6 +209,93 @@ describe('Tanques', () => {
     expect(envios[0]!.cuerpo).toMatchObject({ ramales: 3 });
   });
 
+  it('tras retirar un ramal, guardar solo un nivel no envia ramales (la API crearia uno nuevo)', async () => {
+    const { envios } = preparar();
+    let actual = tanque();
+    servidor.use(http.get(`${BASE}/api/v1/tanques/1`, () => HttpResponse.json(actual)));
+    aceptar(envios, 'delete', '/tanques/1/ramales/72', () => {
+      actual = tanque({
+        ramales: [
+          { id: 71, codigo: 'G-R-1', numero: 1, activo: true, mangueraCodigo: 'M-1-1' },
+          { id: 72, codigo: 'G-R-2', numero: 2, activo: false },
+          { id: 73, codigo: 'G-R-3', numero: 3, activo: false },
+        ],
+      });
+      return new HttpResponse(null, { status: 204 });
+    });
+    aceptar(envios, 'put', '/tanques/1', () => HttpResponse.json(tanque()));
+    montar('/tanques/1');
+    const usuario = userEvent.setup();
+    expect(await screen.findByLabelText('Ramales activos')).toHaveValue('2');
+    await usuario.click(await screen.findByRole('button', { name: 'Retirar G-R-2' }));
+    await waitFor(() => expect(screen.getByLabelText('Ramales activos')).toHaveValue('1'));
+    const minimo = screen.getByLabelText('Nivel mínimo (gal)');
+    await usuario.clear(minimo);
+    await usuario.type(minimo, '1800');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(envios).toHaveLength(2));
+    expect(envios[1]).toEqual({
+      metodo: 'PUT',
+      ruta: '/tanques/1',
+      cuerpo: { nivelMinimoGal: '1800', nivelCriticoGal: '500.5', activo: true },
+    });
+  });
+
+  it('los campos sin editar siguen los datos nuevos (otro administrador); lo editado no se pisa', async () => {
+    const { envios } = preparar();
+    let actual = tanque();
+    servidor.use(http.get(`${BASE}/api/v1/tanques/1`, () => HttpResponse.json(actual)));
+    aceptar(envios, 'delete', '/tanques/1/ramales/72', () => {
+      actual = tanque({ nivelMinimoGal: 1500, nivelCriticoGal: 300, activo: false });
+      return new HttpResponse(null, { status: 204 });
+    });
+    montar('/tanques/1');
+    const usuario = userEvent.setup();
+    const critico = await screen.findByLabelText('Nivel crítico (gal)');
+    await usuario.clear(critico);
+    await usuario.type(critico, '450');
+    await usuario.click(await screen.findByRole('button', { name: 'Retirar G-R-2' }));
+    await waitFor(() => expect(screen.getByLabelText('Nivel mínimo (gal)')).toHaveValue('1500'));
+    expect(screen.getByLabelText('Nivel crítico (gal)')).toHaveValue('450');
+    expect(screen.getByLabelText('Activo')).not.toBeChecked();
+  });
+
+  it('un tanque con ramales no ofrece cambiar el combustible; sin ramales si', async () => {
+    preparar('ADMIN', [tanque({ creadoEn: new Date().toISOString() })]);
+    montar('/tanques/1');
+    await screen.findByLabelText('Capacidad (gal)');
+    expect(screen.queryByLabelText('Combustible')).not.toBeInTheDocument();
+  });
+
+  it('un tanque recien registrado y sin ramales si ofrece el combustible', async () => {
+    preparar('ADMIN', [tanque({ creadoEn: new Date().toISOString(), ramales: [] })]);
+    montar('/tanques/1');
+    expect(await screen.findByLabelText('Combustible')).toHaveValue('5');
+  });
+
+  it('«Eliminar» del tanque espera mientras se guarda', async () => {
+    const { envios } = preparar();
+    servidor.use(
+      http.put(`${BASE}/api/v1/tanques/1`, async () => {
+        await new Promise((resolver) => setTimeout(resolver, 200));
+        return HttpResponse.json(tanque());
+      }),
+    );
+    montar('/tanques/1');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Guardar' }));
+    expect(screen.getByRole('button', { name: 'Eliminar TQ-01' })).toBeDisabled();
+    expect(envios).toHaveLength(0);
+    await screen.findByText('Tanque TQ-01 actualizado.');
+  });
+
+  it('el aviso de la lista se limpia del historial para que no reaparezca al recargar', async () => {
+    preparar();
+    const enrutador = montar('/tanques', undefined, { aviso: 'Tanque TQ-01 registrado.' });
+    expect(await screen.findByText('Tanque TQ-01 registrado.')).toBeInTheDocument();
+    await waitFor(() => expect(enrutador.state.location.state).toBeNull());
+    expect(screen.getByText('Tanque TQ-01 registrado.')).toBeInTheDocument();
+  });
+
   it('un tanque recien registrado deja corregir codigo, combustible y capacidad', async () => {
     const { envios } = preparar('ADMIN', [tanque({ creadoEn: new Date().toISOString() })]);
     aceptar(envios, 'put', '/tanques/1', () => HttpResponse.json(tanque()));

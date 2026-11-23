@@ -22,7 +22,7 @@ function producto(sobrescribir: Record<string, unknown> = {}) {
 }
 
 const HISTORIAL = [
-  { precio: 16.9, vigenteDesde: '2026-11-22T15:00:00Z', vigente: true },
+  { precio: 16.9, vigenteDesde: '2026-11-22T15:00:00Z', vigenteHasta: null, vigente: true },
   { precio: 16.5, vigenteDesde: '2026-11-10T15:00:00Z', vigenteHasta: '2026-11-22T15:00:00Z', vigente: false },
   { precio: 16, vigenteDesde: '2026-10-01T15:00:00Z', vigenteHasta: '2026-11-10T15:00:00Z', vigente: false },
 ];
@@ -34,7 +34,7 @@ function preparar(rol = 'ADMIN', unico = producto(), enVivo = false) {
   const pedidos = { lista: [] as URLSearchParams[], detalle: 0 };
   const lista = [
     producto(),
-    producto({ id: 6, codigo: 'D2', nombre: 'Diésel B5', precioVigente: undefined, activo: false }),
+    producto({ id: 6, codigo: 'D2', nombre: 'Diésel B5', precioVigente: null, activo: false }),
     producto({ id: 7, codigo: 'AGUA', nombre: 'Agua 500 ml', tipo: 'TIENDA', unidad: 'UND', precioVigente: 2.5 }),
   ];
   estacionesVacias();
@@ -155,7 +155,7 @@ describe('Detalle de un producto', () => {
     expect(historial.getByText('S/ 16.00')).toBeInTheDocument();
     expect(historial.getByText('Vigente')).toBeInTheDocument();
     expect(historial.getAllByText('—')).toHaveLength(1);
-    expect(screen.getByText(/Tipo: Combustible · Unidad: gal \(no editables\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Tipo: Combustible · Unidad: gal\. El código, el nombre y la unidad no se editan/)).toBeInTheDocument();
   });
 
   it('cambiar precio valida lo escrito, envia texto con dos decimales y avisa con la respuesta', async () => {
@@ -224,19 +224,62 @@ describe('Detalle de un producto', () => {
     expect(envios[0]!.cuerpo).toEqual({ precio: '17.00' });
   });
 
-  it('editar los datos de un producto antiguo envia nombre y estado (tipo y unidad no se editan)', async () => {
+  it('un producto antiguo solo deja cambiar «Activo»: nombre, codigo y unidad quedan fuera (la API los rechaza)', async () => {
     const { envios } = preparar();
     aceptar(envios, 'put', '/productos/5', () => HttpResponse.json(producto()));
     montar('/combustibles/5');
     const usuario = userEvent.setup();
-    const nombre = await screen.findByLabelText('Nombre');
+    await screen.findByRole('heading', { name: 'Datos del producto' });
+    expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Código')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Unidad')).not.toBeInTheDocument();
-    await usuario.clear(nombre);
-    await usuario.type(nombre, 'Gasohol 90 Plus');
+    expect(screen.getByText(/El código, el nombre y la unidad no se editan/)).toBeInTheDocument();
     await usuario.click(screen.getByLabelText('Activo'));
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Producto actualizado.')).toBeInTheDocument();
-    expect(envios[0]).toEqual({ metodo: 'PUT', ruta: '/productos/5', cuerpo: { nombre: 'Gasohol 90 Plus', activo: false } });
+    expect(envios[0]).toEqual({ metodo: 'PUT', ruta: '/productos/5', cuerpo: { nombre: 'Gasohol 90', activo: false } });
+  });
+
+  it('el historial muestra «—» en «Hasta» del precio vigente (la API manda null), no 1969', async () => {
+    preparar();
+    montar('/combustibles/5');
+    const tabla = within(await screen.findByRole('table', { name: 'Historial de precios' }));
+    const vigente = (await tabla.findByText('S/ 16.90')).closest('tr')!;
+    expect(within(vigente).getByText('—')).toBeInTheDocument();
+    expect(vigente).not.toHaveTextContent('1969');
+    expect(vigente).not.toHaveTextContent('Sin dato');
+  });
+
+  it('un producto con precio null muestra «Todavia no tiene precio» en el detalle', async () => {
+    preparar('ADMIN', producto({ precioVigente: null }));
+    montar('/combustibles/5');
+    expect(await screen.findByText('Todavía no tiene precio.')).toBeInTheDocument();
+  });
+
+  it('«Activo» sigue al producto cuando cambia en el servidor y no se editó (otro administrador)', async () => {
+    const { envios } = preparar();
+    let actual = producto();
+    servidor.use(http.get(`${BASE}/api/v1/productos/5`, () => HttpResponse.json(actual)));
+    aceptar(envios, 'put', '/productos/5/precio', () => {
+      actual = producto({ activo: false, precioVigente: 17 });
+      return HttpResponse.json(actual);
+    });
+    montar('/combustibles/5');
+    const usuario = userEvent.setup();
+    expect(await screen.findByLabelText('Activo')).toBeChecked();
+    await usuario.click(screen.getByRole('button', { name: 'Cambiar precio' }));
+    const dialogo = await screen.findByRole('dialog');
+    await usuario.type(within(dialogo).getByLabelText('Nuevo precio (S/)'), '17');
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Guardar precio' }));
+    await waitFor(() => expect(screen.getByLabelText('Activo')).not.toBeChecked());
+  });
+
+  it('el aviso con el que se llega al detalle se limpia del historial del navegador', async () => {
+    preparar();
+    const enrutador = montar('/combustibles/5', undefined, { aviso: 'Producto G90 registrado.' });
+    expect(await screen.findByText('Producto G90 registrado.')).toBeInTheDocument();
+    await waitFor(() => expect(enrutador.state.location.state).toBeNull());
+    expect(screen.getByText('Producto G90 registrado.')).toBeInTheDocument();
   });
 
   it('un producto recien registrado deja corregir el codigo y la unidad; solo viaja lo que cambio', async () => {
@@ -247,9 +290,12 @@ describe('Detalle de un producto', () => {
     const codigo = await screen.findByLabelText('Código');
     await usuario.clear(codigo);
     await usuario.type(codigo, 'G90-A');
+    const nombre = screen.getByLabelText('Nombre');
+    await usuario.clear(nombre);
+    await usuario.type(nombre, 'Gasohol 90 Plus');
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(envios).toHaveLength(1));
-    expect(envios[0]!.cuerpo).toEqual({ nombre: 'Gasohol 90', activo: true, codigo: 'G90-A' });
+    expect(envios[0]!.cuerpo).toEqual({ nombre: 'Gasohol 90 Plus', activo: true, codigo: 'G90-A' });
   });
 
   it('eliminar pide confirmacion; un 409 se muestra y el producto sigue ahi', async () => {
