@@ -29,7 +29,7 @@ describe('MenuPrincipal', () => {
     vi.mocked(useTotalDeSolicitudes).mockReturnValue(3);
     montar('/');
     const grupo = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('list', { name: 'Equipos' });
-    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales', 'Solicitudes de ingreso · 3 pendientes', 'Estaciones']);
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales', 'Solicitudes de ingreso · 3 pendientes', 'Estaciones', 'Historial de cambios']);
     expect(within(grupo).getByRole('link', { name: /^Solicitudes de ingreso.*3.*pendientes$/ })).toHaveAttribute('href', '/solicitudes');
   });
 
@@ -46,7 +46,7 @@ describe('MenuPrincipal', () => {
     vi.mocked(useTotalDeSolicitudes).mockReturnValue(3);
     montar('/', vi.fn(), 'DUENO');
     const grupo = within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('list', { name: 'Equipos' });
-    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales', 'Estaciones']);
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Terminales', 'Estaciones', 'Historial de cambios']);
     expect(useTotalDeSolicitudes).not.toHaveBeenCalled();
   });
 
