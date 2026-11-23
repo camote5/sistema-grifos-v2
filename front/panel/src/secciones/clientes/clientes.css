@@ -163,11 +163,14 @@
   font-weight: 600;
 }
 
-/* El estado de cuenta de un mes: mientras llega otro, los datos del anterior se ven atenuados. */
+/* El estado de cuenta de un mes: mientras llega otro, los datos del anterior se marcan con un borde
+   punteado (sin atenuar el texto, para no bajar del contraste mínimo). */
 .clientes-cuenta {
   display: grid;
   gap: 20px;
 }
 .clientes-cuenta--cargando {
-  opacity: 0.6;
+  cursor: progress;
+  outline: 2px dashed var(--g-borde);
+  outline-offset: 6px;
 }

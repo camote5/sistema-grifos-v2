@@ -41,7 +41,8 @@ export function EstadoDeCuenta({ cuenta, periodos, mes, obsoleta = false, alEleg
       </div>
       <p role="group" aria-label="Resumen del mes" className="clientes-resumen">
         <span>Mes {mesDeLosDatos}:</span>
-        {obsoleta && <span role="status">{`Cargando ${mes}…`}</span>}
+        {/* La región existe siempre, para que el lector de pantalla anuncie el texto cuando aparece. */}
+        <span role="status">{obsoleta ? `Cargando ${mes}…` : ''}</span>
         <span>
           cargado <Dinero valor={cuenta.cargado} />
         </span>
