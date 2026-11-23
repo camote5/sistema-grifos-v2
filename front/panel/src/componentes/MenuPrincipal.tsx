@@ -1,6 +1,6 @@
 import { Boton } from '@grifo/compartido/ui';
 import { useRef, useSyncExternalStore } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useSearchParams } from 'react-router';
 
 export type Rol = 'ADMIN' | 'DUENO';
 
@@ -16,6 +16,14 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
     items: [
       { a: '/', nombre: 'Resumen' },
       { a: '/comprobantes', nombre: 'Comprobantes' },
+      { a: '/cajas', nombre: 'Turnos y cajas' },
+    ],
+  },
+  {
+    titulo: 'Análisis',
+    items: [
+      { a: '/reportes', nombre: 'Reportes' },
+      { a: '/asistente', nombre: 'Asistente' },
     ],
   },
 ];
@@ -87,6 +95,9 @@ export function MenuPrincipal({ usuario, alSalir }: MenuPrincipalProps) {
   const ancha = usarPantallaAncha();
   const cuerpo = useRef<HTMLDivElement>(null);
   const rol = usuario.rol;
+  // Entre secciones se conserva la estación elegida (?estacion=); las demás búsquedas no.
+  const estacion = useSearchParams()[0].get('estacion');
+  const busqueda = estacion === null ? '' : `?${new URLSearchParams({ estacion })}`;
 
   // Al elegir una sección el menú desplegable se cierra (navegar dentro de la SPA no lo hace solo).
   const cerrar = () => {
@@ -129,7 +140,7 @@ export function MenuPrincipal({ usuario, alSalir }: MenuPrincipalProps) {
             <ul aria-labelledby={grupo.id} className="panel-menu__lista">
               {grupo.items.map((item) => (
                 <li key={item.a}>
-                  <NavLink to={item.a} end={item.a === '/'}>
+                  <NavLink to={{ pathname: item.a, search: busqueda }} end={item.a === '/'}>
                     {item.nombre}
                   </NavLink>
                 </li>
@@ -146,6 +157,9 @@ export function MenuPrincipal({ usuario, alSalir }: MenuPrincipalProps) {
             <span className="g-solo-lector"> · </span>
             <span className="panel-menu__rol">{textoDelRol(rol)}</span>
           </p>
+          <NavLink className="panel-menu__clave" to="/cuenta/clave">
+            Cambiar contraseña
+          </NavLink>
           <Boton className="panel-menu__salir" onClick={alSalir}>
             Salir
           </Boton>

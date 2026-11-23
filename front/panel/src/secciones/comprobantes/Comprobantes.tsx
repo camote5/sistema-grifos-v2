@@ -5,9 +5,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { guardar } from '../../consultas/useAccionesDeComprobante';
+import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
+import { guardar } from '../../consultas/guardar';
 import { useComprobantes, useComprobantesDelDia } from '../../consultas/useComprobantes';
 import type { Comprobante } from '../../consultas/useComprobantes';
+import { useEstacionElegida } from '../../consultas/useEstacionElegida';
 import { Conteos } from './Conteos';
 import { ConteosDelDia } from './ConteosDelDia';
 import { Filtros } from './Filtros';
@@ -21,7 +23,8 @@ export function Comprobantes() {
   const [parametros, fijarParametros] = useSearchParams();
   const filtros = leerFiltros(parametros);
   // El día completo alimenta conteos, título, pie y CSV; no es la lista paginada y no la reinicia.
-  const consultaDelDia = useComprobantesDelDia(filtros.fecha);
+  const { estacionId, listo } = useEstacionElegida();
+  const consultaDelDia = useComprobantesDelDia(filtros.fecha, estacionId, listo);
   const dia = consultaDelDia.data;
 
   function cambiar(cambio: Partial<FiltrosDeLista>) {
@@ -38,6 +41,7 @@ export function Comprobantes() {
   return (
     <div className="comprobantes">
       <CabeceraDePagina titulo="Comprobantes" subtitulo="Boletas, facturas y notas de crédito, con su estado en SUNAT">
+        <SelectorDeEstacion />
         <Boton
           className="comprobantes-csv"
           disabled={dia === undefined}
@@ -51,9 +55,9 @@ export function Comprobantes() {
       </CabeceraDePagina>
       <Filtros filtros={filtros} onCambiar={cambiar} />
       <ConteosDelDia dia={dia} fallo={consultaDelDia.isError && dia === undefined} onReintentar={() => void consultaDelDia.refetch()} />
-      <Conteos />
-      {/* Con otros filtros cambia la clave: el contador de nuevos y la lista parten de cero. */}
-      <Resultados key={JSON.stringify(paraConsulta(filtros))} filtros={filtros} dia={dia} />
+      <Conteos estacionId={estacionId} listo={listo} />
+      {/* Con otros filtros o estación cambia la clave: el contador de nuevos y la lista parten de cero. */}
+      {listo && <Resultados key={JSON.stringify(paraConsulta(filtros, estacionId))} filtros={filtros} estacionId={estacionId} dia={dia} />}
     </div>
   );
 }
@@ -69,8 +73,16 @@ function fechaCorta(fecha: string): string {
   return `${dia}/${mes}`;
 }
 
-function Resultados({ filtros, dia }: { filtros: FiltrosDeLista; dia: ReadonlyArray<Comprobante> | undefined }) {
-  const consulta = useComprobantes(paraConsulta(filtros));
+function Resultados({
+  filtros,
+  estacionId,
+  dia,
+}: {
+  filtros: FiltrosDeLista;
+  estacionId: number | undefined;
+  dia: ReadonlyArray<Comprobante> | undefined;
+}) {
+  const consulta = useComprobantes(paraConsulta(filtros, estacionId));
   const cliente = useQueryClient();
   const conexion = useEstadoDeConexion();
   const [nuevos, setNuevos] = useState(0);
@@ -83,8 +95,8 @@ function Resultados({ filtros, dia }: { filtros: FiltrosDeLista; dia: ReadonlyAr
   // Vuelve a la primera parte con lo más nuevo: el usuario decide cuándo se mueve la lista.
   function mostrar() {
     setNuevos(0);
-    void cliente.resetQueries({ queryKey: claves.comprobantes.lista(paraConsulta(filtros)) });
-    void cliente.invalidateQueries({ queryKey: claves.comprobantes.delDia(filtros.fecha) });
+    void cliente.resetQueries({ queryKey: claves.comprobantes.lista(paraConsulta(filtros, estacionId)) });
+    void cliente.invalidateQueries({ queryKey: claves.comprobantes.delDia(filtros.fecha, estacionId) });
   }
   const totalDelDia = dia === undefined || busquedaPorNumero ? undefined : delDiaFiltrados(dia, filtros);
   const titulo = busquedaPorNumero

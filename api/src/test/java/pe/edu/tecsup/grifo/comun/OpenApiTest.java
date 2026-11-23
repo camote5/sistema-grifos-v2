@@ -76,6 +76,20 @@ class OpenApiTest {
     }
 
     @Test
+    void losEsquemasConNombreAmbiguoTienenNombreUnico() throws Exception {
+        mvc.perform(get("/v3/api-docs").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.CierreDeCajaRequest").exists())
+                .andExpect(jsonPath("$.components.schemas.CombustibleDelReporte").exists())
+                .andExpect(jsonPath("$.components.schemas.OperadorDelReporte").exists())
+                .andExpect(jsonPath("$.components.schemas.ClienteDelComprobanteRequest").exists())
+                .andExpect(jsonPath("$.components.schemas.PagoDeCreditoRequest").exists())
+                .andExpect(jsonPath("$.components.schemas.PagoDeVentaRequest").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/cajas/{id}/cierre'].post.requestBody.content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/CierreDeCajaRequest"));
+    }
+
+    @Test
     void laVersionYamlTieneLasMismasReglas() throws Exception {
         mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isUnauthorized());
         mvc.perform(get("/v3/api-docs.yaml").header("Authorization", "Bearer " + operador))

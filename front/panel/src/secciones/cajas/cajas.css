@@ -1,0 +1,138 @@
+/* Turnos y cajas: filtro de fecha en tarjeta y tabla (las pestañas y la alerta son de panel.css). Nada en estilos en línea (CSP). */
+.cajas {
+  display: grid;
+  gap: 20px;
+}
+.cajas h1,
+.cajas h2,
+.cajas p {
+  margin: 0;
+}
+.cajas-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cajas-filtro {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.cajas-filtro .g-campo__etiqueta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.cajas-filtro .g-campo__etiqueta input {
+  block-size: 40px;
+  box-sizing: border-box;
+  font-size: 15px;
+  color: var(--g-texto);
+}
+.cajas-filtro > .g-boton {
+  block-size: 40px;
+  padding-inline: 18px;
+  font-weight: 700;
+}
+.cajas-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.cajas-lista > p {
+  padding: 16px 20px;
+}
+.cajas-ver {
+  color: var(--g-primario);
+  font-weight: 700;
+}
+
+/* Detalle de una caja */
+.caja-aviso:empty {
+  display: none;
+}
+.caja-aviso {
+  padding: 12px 16px;
+  border: 1px solid var(--g-borde);
+  border-radius: 12px;
+  background: var(--g-tarjeta);
+  font-weight: 600;
+}
+.caja-aviso--error {
+  border-color: var(--g-peligro);
+}
+.caja-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.caja-datos > div {
+  display: grid;
+  gap: 4px;
+}
+.caja-datos dt {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.caja-datos dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.caja-datos__nota {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.caja-datos__ancho {
+  grid-column: 1 / -1;
+}
+.caja-columnas {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.caja-tabla {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.caja-movimientos {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.caja-cierre {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 640px;
+}
+.caja-cierre__ayuda {
+  color: var(--g-texto-suave);
+}
+.caja-cierre__campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.caja-cierre > .g-boton {
+  justify-self: start;
+  block-size: 44px;
+  padding-inline: 20px;
+  font-weight: 700;
+}
+.caja-vacia {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.caja-volver {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

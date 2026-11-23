@@ -1,0 +1,272 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BASE, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
+import { fingirPantalla } from '../../pruebas/pantalla';
+import { servidor } from '../../pruebas/preparar';
+
+const RESPUESTA = {
+  respuesta: 'Ayer se vendieron S/ 1,024.80 en 42 ventas.',
+  origen: 'modelo',
+  herramienta: 'ventas',
+  verificada: true,
+  generadoEn: '2026-11-22T19:05:00-05:00',
+};
+
+type Pedido = { cuerpo: { pregunta: string }; autorizacion: string | null; cliente: string | null };
+
+/** Sesión del rol dado; el asistente responde lo que digan las pruebas (sin modelo real: solo MSW). */
+function preparar(responder: (n: number) => Response | Promise<Response> = () => HttpResponse.json(RESPUESTA), rol = 'ADMIN') {
+  const pedidos: Pedido[] = [];
+  estacionesVacias();
+  catalogoDeEstaciones();
+  servidor.use(
+    http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken(rol)),
+    http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+    http.post(`${BASE}/api/v1/asistente/preguntar`, async ({ request }) => {
+      pedidos.push({
+        cuerpo: (await request.json()) as { pregunta: string },
+        autorizacion: request.headers.get('Authorization'),
+        cliente: request.headers.get('X-Grifo-Cliente'),
+      });
+      return responder(pedidos.length);
+    }),
+  );
+  return pedidos;
+}
+
+/** Una respuesta que se libera cuando la prueba quiere: permite ver el estado «Pensando…». */
+function compuerta() {
+  let abrir: () => void = () => undefined;
+  const abierta = new Promise<void>((resolver) => {
+    abrir = resolver;
+  });
+  return { abierta, abrir };
+}
+
+const campo = () => screen.getByLabelText('Tu pregunta');
+const enviar = () => screen.getByRole('button', { name: 'Enviar' });
+
+describe('Asistente', () => {
+  beforeEach(() => fingirPantalla(true));
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('enviar muestra la pregunta, «Pensando…» y luego la respuesta con su pie y la hora', async () => {
+    const { abierta, abrir } = compuerta();
+    const pedidos = preparar(async () => {
+      await abierta;
+      return HttpResponse.json(RESPUESTA);
+    });
+    montar('/asistente');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asistente' })).toBeInTheDocument();
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.click(enviar());
+
+    const conversacion = screen.getByRole('log', { name: 'Conversación con el asistente' });
+    expect(within(conversacion).getByText('¿Cuánto se vendió ayer?')).toBeInTheDocument();
+    const pensando = screen.getByText('Pensando…');
+    expect(pensando.closest('[aria-live="polite"]')).not.toBeNull();
+    expect(enviar()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+
+    abrir();
+    expect(await within(conversacion).findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+    expect(within(conversacion).getByText('Redactado por la IA con cifras verificadas · consulta ventas')).toBeInTheDocument();
+    expect(screen.queryByText('Pensando…')).not.toBeInTheDocument();
+    expect(campo()).toHaveValue('');
+    // El mismo fetch con sesión del resto del panel: token y cabecera de navegador.
+    expect(pedidos).toEqual([{ cuerpo: { pregunta: '¿Cuánto se vendió ayer?' }, autorizacion: 'Bearer token-1', cliente: 'navegador' }]);
+  });
+
+  it('una respuesta armada con datos del sistema lo dice; fuera de alcance no nombra consulta', async () => {
+    preparar(() => HttpResponse.json({ ...RESPUESTA, origen: 'plantilla', herramienta: 'fuera_de_alcance', respuesta: 'Respondo sobre ventas.' }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    expect(await screen.findByText('Respuesta armada con los datos del sistema')).toBeInTheDocument();
+  });
+
+  it('un doble clic en Enviar manda una sola pregunta', async () => {
+    const { abierta, abrir } = compuerta();
+    const pedidos = preparar(async () => {
+      await abierta;
+      return HttpResponse.json(RESPUESTA);
+    });
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.dblClick(enviar());
+    abrir();
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    expect(pedidos).toHaveLength(1);
+  });
+
+  it('«Cancelar» aborta, quita «Pensando…» y deja la pregunta escrita para reenviarla', async () => {
+    const { abierta } = compuerta();
+    const pedidos = preparar((n) => (n === 1 ? abierta.then(() => HttpResponse.json(RESPUESTA)) : HttpResponse.json(RESPUESTA)));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.click(enviar());
+    await usuario.click(await screen.findByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByText('Pensando…')).not.toBeInTheDocument());
+    expect(campo()).toHaveValue('¿Cuánto se vendió ayer?');
+    expect(screen.queryByRole('log')?.textContent ?? '').not.toContain('Ayer se vendieron');
+    expect(screen.getByText('Consulta cancelada. Tu pregunta sigue escrita.')).toBeInTheDocument();
+    expect(enviar()).toBeEnabled();
+
+    await usuario.click(enviar());
+    expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+    expect(pedidos).toHaveLength(2);
+  });
+
+  it('un 503 dice que no esta disponible y «Reintentar» repite la misma pregunta sin duplicarla', async () => {
+    const pedidos = preparar((n) => (n === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(RESPUESTA)));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.click(enviar());
+
+    expect(await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+    expect(pedidos.map((p) => p.cuerpo.pregunta)).toEqual(['¿Cuánto se vendió ayer?', '¿Cuánto se vendió ayer?']);
+    expect(screen.getAllByText('¿Cuánto se vendió ayer?')).toHaveLength(1);
+    expect(screen.queryByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).not.toBeInTheDocument();
+  });
+
+  it('un error de red tambien dice que no esta disponible', async () => {
+    preparar(() => HttpResponse.error());
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    expect(await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('un 4xx muestra el detail de la respuesta, sin «Reintentar»', async () => {
+    preparar(() => HttpResponse.json({ detail: 'El asistente es para el dueño y el administrador' }, { status: 403 }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    expect(await screen.findByText('El asistente es para el dueño y el administrador')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  });
+
+  it('cada mensaje nuevo se desplaza dentro del registro con scroll (el centinela vive dentro del role="log")', async () => {
+    const llamadas: Element[] = [];
+    // jsdom no trae scrollIntoView: se simula y el `afterEach` lo retira.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      llamadas.push(this);
+    };
+    preparar();
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cuánto se vendió ayer?');
+    await usuario.click(enviar());
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    const registro = screen.getByRole('log', { name: 'Conversación con el asistente' });
+    expect(llamadas.length).toBeGreaterThan(0);
+    expect(llamadas.at(-1)!.closest('[role="log"]')).toBe(registro);
+  });
+
+  it('el registro con scroll se alcanza con el teclado y el error no lleva role="alert" dentro', async () => {
+    preparar(() => new HttpResponse(null, { status: 503 }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    expect(screen.getByRole('log', { name: 'Conversación con el asistente' })).toHaveAttribute('tabindex', '0');
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('un borrador escrito no se pisa al tocar una sugerencia ni al reintentar', async () => {
+    const pedidos = preparar((n) => (n === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(RESPUESTA)));
+    montar('/asistente');
+    const grupo = await screen.findByRole('group', { name: 'Sugerencias' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'borrador a medias');
+    await usuario.click(within(grupo).getByRole('button', { name: 'Ventas de ayer' }));
+    await screen.findByText('El asistente no está disponible en este momento. Intenta en unos minutos.');
+    expect(campo()).toHaveValue('borrador a medias');
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    expect(campo()).toHaveValue('borrador a medias');
+    expect(pedidos).toHaveLength(2);
+  });
+
+  it('el DUENO ve 3 sugerencias y el ADMIN las 6', async () => {
+    preparar(undefined, 'DUENO');
+    montar('/asistente');
+    const grupo = await screen.findByRole('group', { name: 'Sugerencias' });
+    expect(within(grupo).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ventas de ayer', 'Stock de tanques', 'Merma del mes']);
+  });
+
+  it('el ADMIN ve las sugerencias de personal, y tocar una la envia', async () => {
+    const pedidos = preparar();
+    montar('/asistente');
+    const grupo = await screen.findByRole('group', { name: 'Sugerencias' });
+    expect(within(grupo).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Ventas de ayer',
+      'Stock de tanques',
+      'Merma del mes',
+      'Turnos de mañana',
+      'Tardanzas de hoy',
+      'Anomalías de la semana',
+    ]);
+    await userEvent.setup().click(within(grupo).getByRole('button', { name: 'Tardanzas de hoy' }));
+    expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+    expect(pedidos[0]!.cuerpo.pregunta).toBe('¿Quién llegó tarde hoy?');
+  });
+
+  it('la conversacion no va al almacenamiento del navegador y «Nueva conversación» la vacia', async () => {
+    preparar();
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+
+    await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' }));
+    expect(screen.queryByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).not.toBeInTheDocument();
+  });
+
+  it('el contador cuenta hasta 500 y el campo no admite mas', async () => {
+    preparar();
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    expect(campo()).toHaveAttribute('maxLength', '500');
+    await userEvent.setup().type(campo(), 'hola');
+    expect(screen.getByText('4/500')).toBeInTheDocument();
+  });
+
+  it('el menu tiene «Asistente» en «Análisis»', async () => {
+    preparar();
+    montar('/asistente');
+    const grupo = await screen.findByRole('list', { name: 'Análisis' });
+    expect(within(grupo).getByRole('link', { name: 'Asistente' })).toHaveAttribute('href', '/asistente');
+  });
+});

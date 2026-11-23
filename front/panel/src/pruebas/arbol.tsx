@@ -20,8 +20,14 @@ export function respuestaDeToken(rol = 'ADMIN') {
   });
 }
 
+/** Catálogo de estaciones (`GET /estaciones`); por defecto una sola, sin selector. */
+export function catalogoDeEstaciones(lista: Array<{ id: number; nombre: string }> = [{ id: 1, nombre: 'Grifo Central' }]) {
+  servidor.use(http.get(`${BASE}/api/v1/estaciones`, () => HttpResponse.json(lista)));
+}
+
 /** Monitoreo vacío: las pruebas que llegan al Resumen sin interesarse en él no dejan una petición sin manejador. */
 export function estacionesVacias() {
+  catalogoDeEstaciones([]);
   servidor.use(http.get(`${BASE}/api/v1/monitoreo/estaciones`, () => HttpResponse.json([])));
 }
 
@@ -39,4 +45,20 @@ export function montar(ruta: string, envoltura: (hijo: ReactElement) => ReactEle
   const enrutador = createMemoryRouter(crearRutas(), { initialEntries: [ruta] });
   render(envoltura(<App raiz={crearRaiz({ base: BASE, enrutador })} />));
   return enrutador;
+}
+
+/** EventSource falso: las pruebas lo instalan con `vi.stubGlobal('EventSource', FuenteFalsa)` y emiten eventos a mano. */
+export class FuenteFalsa {
+  static todas: FuenteFalsa[] = [];
+  oyentes = new Map<string, Array<() => void>>();
+  constructor(public url: string) {
+    FuenteFalsa.todas.push(this);
+  }
+  addEventListener(nombre: string, fn: () => void) {
+    this.oyentes.set(nombre, [...(this.oyentes.get(nombre) ?? []), fn]);
+  }
+  close() {}
+  emitir(nombre: string) {
+    this.oyentes.get(nombre)?.forEach((fn) => fn());
+  }
 }

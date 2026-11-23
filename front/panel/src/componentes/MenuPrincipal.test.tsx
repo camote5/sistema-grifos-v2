@@ -32,8 +32,15 @@ describe('MenuPrincipal', () => {
     montar('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     const grupo = within(nav).getByRole('list', { name: 'Operación' });
-    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Resumen', 'Comprobantes']);
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Resumen', 'Comprobantes', 'Turnos y cajas']);
     expect(within(grupo).getByRole('link', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('«Cambiar contraseña» es un enlace de navegación y se marca como actual en su página', () => {
+    fingirPantalla(true);
+    montar('/cuenta/clave');
+    expect(screen.getByRole('link', { name: 'Cambiar contraseña' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Resumen' })).not.toHaveAttribute('aria-current');
   });
 
   it('al pie muestra iniciales, nombre y el rol en texto', () => {

@@ -33,6 +33,7 @@ export function useComprobantes(filtros: FiltrosComprobantes) {
               ...(filtros.fecha !== undefined && { fecha: filtros.fecha }),
               ...(filtros.estado !== undefined && { estado: filtros.estado }),
               ...(filtros.tipo !== undefined && { tipo: filtros.tipo }),
+              ...(filtros.estacionId !== undefined && { estacionId: filtros.estacionId }),
               ...(buscaPorNumero && { numero: filtros.numero }),
               ...(!buscaPorNumero && { limite: TAMANO_DE_PARTE }),
               ...(pageParam !== null && { antesDe: pageParam }),
@@ -53,12 +54,13 @@ export function useComprobantes(filtros: FiltrosComprobantes) {
  * Alimenta los conteos por estado, el título, el pie y el CSV. Es otra consulta que la lista paginada:
  * se invalida con los avisos en vivo (a lo más una vez cada 5 s) y nunca reinicia la tabla.
  */
-export function useComprobantesDelDia(fecha: string) {
-  const clave = claves.comprobantes.delDia(fecha);
+export function useComprobantesDelDia(fecha: string, estacionId?: number, habilitada = true) {
+  const clave = claves.comprobantes.delDia(fecha, estacionId);
   const consulta = useQuery({
     queryKey: clave,
     queryFn: async () =>
-      exigir(await clienteApi().GET('/api/v1/comprobantes', { params: { query: { fecha } } })),
+      exigir(await clienteApi().GET('/api/v1/comprobantes', { params: { query: { fecha, ...(estacionId !== undefined && { estacionId }) } } })),
+    enabled: habilitada,
     refetchInterval: useIntervaloDeRespaldo(),
   });
   useEnVivo({ venta: [clave], comprobante: [clave] }, { cadaMs: 5000 });
@@ -69,13 +71,19 @@ export function useComprobantesDelDia(fecha: string) {
  * Conteos de la cola de envíos a SUNAT. Sí se invalida con cada evento de venta o comprobante (a lo
  * más una vez cada 5 s) y, sin conexión en vivo, se pide cada 30 s.
  */
-export function useEnviosSunat() {
+export function useEnviosSunat(estacionId?: number, habilitada = true) {
+  const clave = claves.comprobantes.envios(estacionId);
   const consulta = useQuery({
-    queryKey: claves.comprobantes.envios(),
-    queryFn: async () => exigir(await clienteApi().GET('/api/v1/comprobantes/envios', { params: { query: {} } })),
+    queryKey: clave,
+    queryFn: async () =>
+      exigir(
+        await clienteApi().GET('/api/v1/comprobantes/envios', {
+          params: { query: estacionId === undefined ? {} : { estacionId } },
+        }),
+      ),
+    enabled: habilitada,
     refetchInterval: useIntervaloDeRespaldo(),
   });
-  const clave = claves.comprobantes.envios();
   useEnVivo({ venta: [clave], comprobante: [clave] }, { cadaMs: 5000 });
   return consulta;
 }

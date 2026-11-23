@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio } from './texto';
+import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia, validarEfectivo, efectivoComoTexto } from './texto';
 
 describe('decimal', () => {
   it.each([
@@ -67,5 +67,52 @@ describe('fechaDeHoy y horaDeLima', () => {
     expect(horaDeLima('no-es-fecha')).toBe('');
     expect(horaDeLima('')).toBe('');
     expect(fechaDeHoy(new Date('x'))).toBe('');
+  });
+});
+
+describe('textoDeDiferencia', () => {
+  it.each([
+    [0, 'Cuadra'],
+    [-2, 'Faltan S/ 2.00'],
+    [3.5, 'Sobran S/ 3.50'],
+    [-1024.8, 'Faltan S/ 1,024.80'],
+    ['-0.5', 'Faltan S/ 0.50'],
+  ])('%j -> %j', (entrada, esperado) => {
+    expect(textoDeDiferencia(entrada)).toBe(esperado);
+  });
+
+  it.each([null, undefined, '', NaN])('%j -> sin dato', (entrada) => {
+    expect(textoDeDiferencia(entrada)).toBeNull();
+  });
+});
+
+describe('validarEfectivo', () => {
+  const NUMEROS = 'Escribe el efectivo contado con números, por ejemplo 125.50';
+  const LIMITE = 'Hasta 10 enteros y 2 decimales';
+  const MILES = 'Escribe el monto sin separador de miles, por ejemplo 1500.50';
+
+  it.each([
+    ['', NUMEROS],
+    ['   ', NUMEROS],
+    ['abc', NUMEROS],
+    ['-3', NUMEROS],
+    ['1e3', NUMEROS],
+    ['1,000.50', MILES],
+    ['1,500', MILES],
+    ['1,234,567.5', MILES],
+    ['12.505', LIMITE],
+    ['12345678901', LIMITE],
+    ['12345678901.5', LIMITE],
+  ])('%j -> mensaje', (texto, mensaje) => {
+    expect(validarEfectivo(texto)).toBe(mensaje);
+  });
+
+  it.each(['0', '125', '125.5', '125.50', '12,50', ' 12,5 ', '1234567890.99'])('%j es valido', (texto) => {
+    expect(validarEfectivo(texto)).toBeNull();
+  });
+
+  it('la coma decimal se envia como punto y el texto no pasa por number', () => {
+    expect(efectivoComoTexto(' 12,50 ')).toBe('12.50');
+    expect(efectivoComoTexto('125.50')).toBe('125.50');
   });
 });

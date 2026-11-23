@@ -1,3 +1,5 @@
+import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
+
 // Decimales en texto plano, con 20 dígitos de fracción como máximo y sin separador de miles.
 const PLANO = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
 
@@ -63,4 +65,52 @@ export function horaDeLima(iso: string): string {
   if (Number.isNaN(fecha.getTime())) return '';
   const partes = Object.fromEntries(horaMinuto.formatToParts(fecha).map((p) => [p.type, p.value]));
   return `${partes['hour']}:${partes['minute']}`;
+}
+
+/**
+ * La diferencia de una caja con el signo que manda la API: `Cuadra`, `Sobran S/ x` o `Faltan S/ x`.
+ * Sin aritmética: el signo se lee del texto decimal y el monto es el mismo texto sin el signo.
+ */
+export function textoDeDiferencia(diferencia: number | string | null | undefined): string | null {
+  const texto = decimal(diferencia);
+  if (texto === null) return null;
+  if (Number(texto) === 0) return 'Cuadra';
+  return texto.startsWith('-') ? `Faltan ${formatoSoles(texto.slice(1))}` : `Sobran ${formatoSoles(texto)}`;
+}
+
+const MENSAJE_EFECTIVO = 'Escribe el efectivo contado con números, por ejemplo 125.50';
+const MENSAJE_MILES = 'Escribe el monto sin separador de miles, por ejemplo 1500.50';
+const MENSAJE_LIMITE = 'Hasta 10 enteros y 2 decimales';
+
+/** Lo que escribió la persona, listo para enviar: sin espacios y con punto decimal (acepta la coma). Sigue siendo texto. */
+export function efectivoComoTexto(texto: string): string {
+  return texto.trim().replace(',', '.');
+}
+
+/**
+ * Valida el efectivo contado que se escribe (misma regla que la API: de 0, hasta 10 enteros y 2
+ * decimales). Devuelve el mensaje de error o `null` si es válido. El valor nunca pasa por `number`.
+ */
+export function validarEfectivo(texto: string): string | null {
+  const limpio = efectivoComoTexto(texto);
+  // «1,500» y «1,500.50»: la coma separa miles, no decimales (la coma decimal lleva 1 o 2 cifras).
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(texto.trim())) return MENSAJE_MILES;
+  if (/^\d{1,10}(\.\d{1,2})?$/.test(limpio)) return null;
+  return /^\d+(\.\d+)?$/.test(limpio) ? MENSAJE_LIMITE : MENSAJE_EFECTIVO;
+}
+
+/** Totales por unidad de la API -> `1,024.80 gal · 35.20 m³` (galones y m³ no se suman). Sin desglose, los galones. */
+export function textoDeVolumenes(
+  volumenes: ReadonlyArray<{ unidad?: string | null | undefined; cantidad?: number | null | undefined }> | null | undefined,
+  galones: number | null | undefined,
+): string {
+  if (volumenes === null || volumenes === undefined || volumenes.length === 0) {
+    return formatoVolumen(decimal(galones) ?? '0', 'GAL');
+  }
+  return volumenes.map((v) => formatoVolumen(decimal(v.cantidad) ?? '0', v.unidad ?? 'GAL')).join(' · ');
+}
+
+/** Hoy en Lima como `AAAA-MM-DD` (el formato `en-CA` ya es ese). */
+export function hoyEnLima(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 }

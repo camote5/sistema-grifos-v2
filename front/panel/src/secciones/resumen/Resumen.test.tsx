@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BASE, montar, respuestaDeToken } from '../../pruebas/arbol';
+import { BASE, catalogoDeEstaciones, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
 
@@ -86,7 +86,13 @@ class FuenteFalsa {
   }
 }
 
-function sesionActiva(estaciones: () => Response | Promise<Response>, ticketCaido = true) {
+const DOS_ESTACIONES = [
+  { id: 1, nombre: 'Grifo Central' },
+  { id: 2, nombre: 'Grifo Norte' },
+];
+
+function sesionActiva(estaciones: () => Response | Promise<Response>, ticketCaido = true, catalogo = [DOS_ESTACIONES[0]!]) {
+  catalogoDeEstaciones(catalogo);
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken()),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () =>
@@ -184,6 +190,8 @@ describe('Resumen', () => {
   it('con dos estaciones hay selector, por defecto la primera, y al elegir otra la URL lleva ?estacion=', async () => {
     sesionActiva(() =>
       HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte', hoy: { ...estacion().hoy, total: 99 } })]),
+      true,
+      DOS_ESTACIONES,
     );
     const enrutador = montar('/');
     const selector = await screen.findByLabelText('Estación');
@@ -196,7 +204,7 @@ describe('Resumen', () => {
   });
 
   it('?estacion= en la URL elige la estacion al abrir', async () => {
-    sesionActiva(() => HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte' })]));
+    sesionActiva(() => HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte' })]), true, DOS_ESTACIONES);
     montar('/?estacion=2');
     expect(await screen.findByRole('heading', { level: 2, name: 'Grifo Norte' })).toBeInTheDocument();
     expect(screen.getByLabelText('Estación')).toHaveValue('2');

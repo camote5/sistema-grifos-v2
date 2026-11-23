@@ -2,6 +2,7 @@ import { claves, exigir } from '@grifo/compartido/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { clienteApi } from './cliente';
+import { guardar } from './guardar';
 import type { Comprobante, ParteDeComprobantes } from './useComprobantes';
 
 /**
@@ -24,7 +25,7 @@ function reemplazarFila(cliente: QueryClient, nueva: Comprobante) {
 
 /** Tras una acción cambian los conteos de la cola y los del día: se vuelven a pedir (la lista no se toca). */
 function actualizarEnvios(cliente: QueryClient) {
-  void cliente.invalidateQueries({ queryKey: claves.comprobantes.envios() });
+  void cliente.invalidateQueries({ queryKey: [...claves.comprobantes.todo(), 'envios'] });
   void cliente.invalidateQueries({ queryKey: [...claves.comprobantes.todo(), 'delDia'] });
 }
 
@@ -79,18 +80,6 @@ function nombreDeArchivo(respuesta: Response, { numeroCompleto, formato }: Solic
   const dado = cabecera?.match(/filename="?([^";]+)"?/i)?.[1];
   if (dado) return dado;
   return formato === 'xml' ? `${numeroCompleto}.xml` : `R-${numeroCompleto}.zip`;
-}
-
-/** Entrega un Blob al navegador como descarga: enlace temporal con `download`. */
-export function guardar(blob: Blob, nombre: string) {
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = nombre;
-  document.body.append(enlace);
-  enlace.click();
-  enlace.remove();
-  URL.revokeObjectURL(url);
 }
 
 /**

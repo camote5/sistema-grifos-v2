@@ -1,3 +1,4 @@
+import { celda, texto } from '../../componentes/csv';
 import { decimal, etiqueta, horaDeLima } from '../../componentes/texto';
 import type { Comprobante } from '../../consultas/useComprobantes';
 
@@ -11,16 +12,6 @@ const diaDeLima = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' })
 function fecha(iso: string | undefined): string {
   if (!iso || Number.isNaN(new Date(iso).getTime())) return '';
   return `${diaDeLima.format(new Date(iso))} ${horaDeLima(iso)}`;
-}
-
-/** Texto libre: una celda que empieza con `= + - @` la tomaría una hoja de cálculo por fórmula. */
-function texto(valor: string | undefined): string {
-  const limpio = valor ?? '';
-  return /^[=+\-@\t\r]/.test(limpio) ? `'${limpio}` : limpio;
-}
-
-function celda(valor: string): string {
-  return /[",\r\n]/.test(valor) ? `"${valor.replaceAll('"', '""')}"` : valor;
 }
 
 /**

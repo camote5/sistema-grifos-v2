@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.venta.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -42,6 +43,7 @@ public final class VentaDtos {
     }
 
     /** El cliente que figura en el comprobante. Vacío o NINGUNO: boleta sin identificar. */
+    @Schema(name = "ClienteDelComprobanteRequest")
     public record ClienteRequest(
             @NotBlank(message = "El tipo de documento es obligatorio")
             @Pattern(regexp = "NINGUNO|DNI|CE|RUC|PASAPORTE",
@@ -58,6 +60,7 @@ public final class VentaDtos {
             String direccion) {
     }
 
+    @Schema(name = "PagoDeVentaRequest")
     public record PagoRequest(
             @NotBlank(message = "El medio de pago es obligatorio")
             @Pattern(regexp = "EFECTIVO|TARJETA|BILLETERA|CREDITO",
