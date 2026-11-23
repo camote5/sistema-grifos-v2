@@ -147,3 +147,18 @@
 .clientes-dialogo p {
   margin: 0;
 }
+
+/* Unidades autorizadas */
+.clientes-combustibles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.clientes-combustibles legend {
+  padding: 0;
+  margin-block-end: 4px;
+  font-weight: 600;
+}

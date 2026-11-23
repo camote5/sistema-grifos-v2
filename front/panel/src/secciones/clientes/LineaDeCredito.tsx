@@ -14,6 +14,7 @@ import { CambioDeLinea } from './CambioDeLinea';
 import { DescargaZip } from './DescargaZip';
 import { Devoluciones } from './Devoluciones';
 import { Pagos } from './Pagos';
+import { Unidades } from './Unidades';
 import { RegistrarPago } from './RegistrarPago';
 import { EstadoDeCuenta } from './EstadoDeCuenta';
 import { HistorialDeLinea } from './HistorialDeLinea';
@@ -162,6 +163,8 @@ function Pagina({ id }: { id: number }) {
         {esAdmin && <RegistrarPago clienteId={id} deuda={linea.data?.deuda} alAvisar={fijarAviso} />}
         <DescargaZip clienteId={id} />
       </div>
+
+      <Unidades clienteId={id} esAdmin={esAdmin} alAvisar={fijarAviso} />
 
       {linea.data !== undefined && <HistorialDeLinea historial={linea.data.historial ?? []} />}
     </div>
