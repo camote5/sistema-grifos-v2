@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.credito.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -57,6 +58,7 @@ public final class CreditoDtos {
             String estado) {
     }
 
+    @Schema(name = "PagoDeCreditoRequest")
     public record PagoRequest(
             @NotNull(message = "Indica el monto")
             @DecimalMin(value = "0.01", message = "El monto debe ser mayor que cero")

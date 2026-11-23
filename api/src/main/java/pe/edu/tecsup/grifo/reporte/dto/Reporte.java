@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.reporte.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -28,6 +29,7 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacio
     }
 
     /** galones suma todo, como antes; volumenes lo separa por unidad (gal y m³ no se suman). */
+    @Schema(name = "CombustibleDelReporte")
     public record Combustible(BigDecimal galones, List<Producto> porProducto, List<Manguera> porManguera,
             List<Volumen> volumenes) {
     }
@@ -41,6 +43,7 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacio
     }
 
     /** Resultado de cada operador; terminales son los códigos de las terminales donde vendió. */
+    @Schema(name = "OperadorDelReporte")
     public record Operador(Integer operadorId, String operador, String nombre, long ventas, BigDecimal total, BigDecimal galones,
             List<String> terminales, List<Volumen> volumenes) {
     }

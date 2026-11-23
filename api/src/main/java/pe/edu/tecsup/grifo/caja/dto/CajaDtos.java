@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.caja.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -29,6 +30,7 @@ public final class CajaDtos {
             BigDecimal montoInicial) {
     }
 
+    @Schema(name = "CierreDeCajaRequest")
     public record CierreRequest(
             @NotNull(message = "El efectivo contado es obligatorio")
             @DecimalMin(value = "0", message = "El efectivo contado no puede ser negativo")

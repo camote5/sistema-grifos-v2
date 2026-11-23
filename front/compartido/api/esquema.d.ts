@@ -2169,7 +2169,7 @@ export interface components {
             productos?: number[];
             productosNombres?: string[];
         };
-        ClienteRequest: {
+        ClienteDelComprobanteRequest: {
             tipoDocumento: string;
             numero?: string;
             nombre?: string;
@@ -2181,7 +2181,7 @@ export interface components {
             galones?: number;
             importe?: number;
         };
-        PagoRequest: {
+        PagoDeVentaRequest: {
             medio: string;
             monto: number;
             referencia?: string;
@@ -2191,10 +2191,10 @@ export interface components {
             uuid: string;
             items: components["schemas"]["ItemRequest"][];
             comprobante: string;
-            cliente?: components["schemas"]["ClienteRequest"];
+            cliente?: components["schemas"]["ClienteDelComprobanteRequest"];
             /** Format: int32 */
             clienteCreditoId?: number;
-            pagos: components["schemas"]["PagoRequest"][];
+            pagos: components["schemas"]["PagoDeVentaRequest"][];
             /** Format: int32 */
             unidadId?: number;
             /** Format: int32 */
@@ -2474,6 +2474,23 @@ export interface components {
             motivo: string;
             descripcion: string;
         };
+        ClienteRequest: {
+            ruc: string;
+            razonSocial?: string;
+            direccion?: string;
+            telefono?: string;
+            /** Format: email */
+            email?: string;
+            limiteCredito: number;
+        };
+        PagoDeCreditoRequest: {
+            monto: number;
+            medio: string;
+            referencia?: string;
+            observacion?: string;
+            /** Format: uuid */
+            uuid?: string;
+        };
         AdjuntoResponse: {
             /** Format: int32 */
             id?: number;
@@ -2631,6 +2648,10 @@ export interface components {
             tipo: string;
             monto: number;
             motivo: string;
+        };
+        CierreDeCajaRequest: {
+            efectivoContado: number;
+            observacion?: string;
         };
         EntregaRequest: {
             efectivoDeclarado: number;
@@ -2920,6 +2941,12 @@ export interface components {
             contado?: number;
             diferencia?: number;
         };
+        CombustibleDelReporte: {
+            galones?: number;
+            porProducto?: components["schemas"]["Producto"][];
+            porManguera?: components["schemas"]["Manguera"][];
+            volumenes?: components["schemas"]["Volumen"][];
+        };
         Comparacion: {
             periodoAnterior?: string;
             /** Format: int64 */
@@ -2938,6 +2965,31 @@ export interface components {
             totalAnulado?: number;
             rechazados?: components["schemas"]["Rechazado"][];
         };
+        Manguera: {
+            /** Format: int32 */
+            mangueraId?: number;
+            estacion?: string;
+            isla?: string;
+            surtidor?: string;
+            /** Format: int32 */
+            numero?: number;
+            producto?: string;
+            galones?: number;
+            importe?: number;
+            unidad?: string;
+        };
+        OperadorDelReporte: {
+            /** Format: int32 */
+            operadorId?: number;
+            operador?: string;
+            nombre?: string;
+            /** Format: int64 */
+            ventas?: number;
+            total?: number;
+            galones?: number;
+            terminales?: string[];
+            volumenes?: components["schemas"]["Volumen"][];
+        };
         PeriodoInfo: {
             tipo?: string;
             clave?: string;
@@ -2949,6 +3001,13 @@ export interface components {
             estacionId?: number;
             estacionCodigo?: string;
         };
+        Producto: {
+            codigo?: string;
+            nombre?: string;
+            galones?: number;
+            importe?: number;
+            unidad?: string;
+        };
         Rechazado: {
             numero?: string;
             tipo?: string;
@@ -2959,8 +3018,8 @@ export interface components {
             periodo?: components["schemas"]["PeriodoInfo"];
             ventas?: components["schemas"]["Ventas"];
             comparacion?: components["schemas"]["Comparacion"];
-            combustible?: components["schemas"]["Combustible"];
-            operadores?: components["schemas"]["Operador"][];
+            combustible?: components["schemas"]["CombustibleDelReporte"];
+            operadores?: components["schemas"]["OperadorDelReporte"][];
             cajas?: components["schemas"]["Cajas"];
             inventario?: components["schemas"]["Tanque"][];
             comprobantes?: components["schemas"]["Comprobantes"];
@@ -5010,7 +5069,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PagoRequest"];
+                "application/json": components["schemas"]["PagoDeCreditoRequest"];
             };
         };
         responses: {
@@ -5273,7 +5332,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CierreRequest"];
+                "application/json": components["schemas"]["CierreDeCajaRequest"];
             };
         };
         responses: {
