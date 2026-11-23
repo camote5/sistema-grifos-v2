@@ -1869,6 +1869,7 @@ export interface components {
             nombre?: string;
             /** Format: date-time */
             desde?: string;
+            pendiente?: boolean;
         };
         TerminalResponse: {
             /** Format: int32 */
@@ -3163,6 +3164,7 @@ export interface components {
             isla?: string;
             ocupante?: string;
             ocupanteNombre?: string;
+            ocupantePendiente?: boolean;
         };
         VentaReciente: {
             /** Format: int64 */

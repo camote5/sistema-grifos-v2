@@ -11,7 +11,7 @@
   --g-texto: #0f172a;
   --g-texto-suave: #475569;
   --g-borde-tarjeta: #e2e8f0;
-  --g-borde: #94a3b8; /* controles */
+  --g-borde: #64748b; /* controles: 4.76:1 sobre blanco, mínimo 3:1 (WCAG 1.4.11) */
   --g-primario: #1d4ed8;
   --g-primario-hover: #1e3a8a;
   --g-primario-texto: #ffffff;

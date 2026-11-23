@@ -100,7 +100,13 @@ describe('Resumen', () => {
     fingirPantalla(true);
     FuenteFalsa.todas = [];
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // Reloj falso solo en lo que usa la ventana y el reintento; avanza también solo para no frenar a msw ni al DOM.
+  const relojFalso = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
 
   it('muestra indicadores, tanques con nivel en texto, medios de pago, cajas y la tabla de ultimas ventas', async () => {
     sesionActiva(() => HttpResponse.json([estacion()]));
@@ -196,6 +202,7 @@ describe('Resumen', () => {
   });
 
   it('un evento venta vuelve a pedir el monitoreo, pero no antes de que cierre la ventana de 5 s', async () => {
+    relojFalso();
     vi.stubGlobal('EventSource', FuenteFalsa);
     let pedidos = 0;
     sesionActiva(() => {
@@ -211,12 +218,14 @@ describe('Resumen', () => {
     await waitFor(() => expect(pedidos).toBe(2));
 
     FuenteFalsa.todas[0]!.emitir('venta');
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.advanceTimersByTimeAsync(400);
     expect(pedidos).toBe(2); // sin consulta inmediata extra
-    await waitFor(() => expect(pedidos).toBe(3), { timeout: 6000 }); // una al cerrar la ventana
-  }, 15_000);
+    await vi.advanceTimersByTimeAsync(4_700); // cierra la ventana de 5 s
+    await waitFor(() => expect(pedidos).toBe(3)); // una al cerrar la ventana
+  });
 
   it('con la API caida muestra el error en un alert y Reintentar vuelve a pedir', async () => {
+    relojFalso();
     let caida = true;
     sesionActiva(() =>
       caida
@@ -224,7 +233,8 @@ describe('Resumen', () => {
         : HttpResponse.json([estacion()]),
     );
     montar('/');
-    const alerta = await screen.findByRole('alert', {}, { timeout: 5000 });
+    // vi.waitFor adelanta el reloj falso en cada intento: el reintento de la consulta (1 s) no cuesta tiempo real.
+    const alerta = await vi.waitFor(() => screen.getByRole('alert'), { timeout: 5_000 });
     expect(alerta).toHaveTextContent('Servicio no disponible');
     caida = false;
     await userEvent.setup().click(within(alerta).getByRole('button', { name: 'Reintentar' }));
@@ -233,6 +243,7 @@ describe('Resumen', () => {
   });
 
   it('un refetch fallido deja los datos a la vista y pone el error con Reintentar encima', async () => {
+    relojFalso();
     vi.stubGlobal('EventSource', FuenteFalsa);
     let pedidos = 0;
     sesionActiva(() => {
@@ -248,14 +259,15 @@ describe('Resumen', () => {
     await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
     FuenteFalsa.todas[0]!.emitir('open'); // la puesta al día vuelve a pedir y falla (con un reintento)
 
-    const alerta = await screen.findByRole('alert', {}, { timeout: 5000 });
+    // vi.waitFor adelanta el reloj falso en cada intento: el reintento de la consulta (1 s) no cuesta tiempo real.
+    const alerta = await vi.waitFor(() => screen.getByRole('alert'), { timeout: 5_000 });
     expect(alerta).toHaveTextContent('Servicio no disponible');
     expect(screen.getByRole('heading', { level: 2, name: 'Grifo Central' })).toBeInTheDocument();
     expect(screen.getByText('S/ 1,024.80')).toBeInTheDocument();
     await userEvent.setup().click(within(alerta).getByRole('button', { name: 'Reintentar' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText('S/ 1,024.80')).toBeInTheDocument();
-  }, 15_000);
+  });
 
   it('montos en cero o diminutos se muestran como soles; los ausentes dicen Sin dato y no inventan 0', async () => {
     const hoy = { ...estacion().hoy, total: 0, porMedioDePago: { EFECTIVO: 1e-7 } };
@@ -316,6 +328,38 @@ describe('Resumen', () => {
     expect(within(cajas).getAllByText('Sin operador')).toHaveLength(2);
     expect(within(cajas).getByText('Luis Pérez · Terminal T1')).toBeInTheDocument();
     expect(within(cajas).getByText('Caja #128 abierta desde las 06:00 · 20 ventas')).toBeInTheDocument();
+  });
+
+  it('una isla cuya terminal espera aprobar el ingreso dice Por aprobar, con el nombre del operador', async () => {
+    sesionActiva(() =>
+      HttpResponse.json([
+        estacion({
+          cajasAbiertas: [],
+          terminales: [{ terminalId: 1, codigo: 'T1', nombre: 'Terminal 1', isla: 'Isla 1', ocupante: 'mrios', ocupanteNombre: 'Marta Ríos', ocupantePendiente: true }],
+        }),
+      ]),
+    );
+    montar('/');
+    const cajas = await screen.findByRole('region', { name: 'Islas y cajas' });
+    const isla = within(cajas).getByRole('heading', { name: 'Isla 1' }).closest('article')!;
+    expect(within(isla).getByText('Por aprobar')).toHaveClass('g-pastilla--ambar');
+    expect(within(isla).getByText('Ingreso de Marta Ríos por aprobar')).toBeInTheDocument();
+    expect(within(isla).queryByText('Sin operador')).not.toBeInTheDocument();
+    expect(within(isla).queryByText('Atendiendo')).not.toBeInTheDocument();
+  });
+
+  it('con una caja abierta la isla sigue en Atendiendo aunque otro ingreso espere aprobar', async () => {
+    sesionActiva(() =>
+      HttpResponse.json([
+        estacion({
+          terminales: [{ terminalId: 1, codigo: 'T1', nombre: 'Terminal 1', isla: 'Isla 1', ocupante: 'mrios', ocupanteNombre: 'Marta Ríos', ocupantePendiente: true }],
+        }),
+      ]),
+    );
+    montar('/');
+    const cajas = await screen.findByRole('region', { name: 'Islas y cajas' });
+    expect(within(cajas).getByText('Atendiendo')).toBeInTheDocument();
+    expect(within(cajas).queryByText('Por aprobar')).not.toBeInTheDocument();
   });
 
   it('un total ausente dice Sin dato, no S/ 0.00', async () => {

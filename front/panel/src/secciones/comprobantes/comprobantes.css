@@ -170,7 +170,7 @@
   padding-inline: 10px;
   border-radius: 8px;
   font-size: 13px;
-  --g-contorno: #cbd5e1;
+  --g-contorno: var(--g-borde);
 }
 .comprobantes-acciones .g-boton--secundario {
   border-color: var(--g-contorno);
@@ -180,7 +180,7 @@
 }
 .comprobantes-acciones .g-boton--peligro {
   background: var(--g-tarjeta);
-  border-color: #fca5a5;
+  border-color: #ef4444; /* 3.76:1 sobre blanco */
   color: #991b1b;
 }
 @media (prefers-color-scheme: dark) {
@@ -205,4 +205,10 @@
 }
 .comprobantes-error {
   color: var(--g-rojo-texto);
+}
+.comprobantes-dia__fallo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }

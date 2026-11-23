@@ -33,8 +33,11 @@ export function Filtros({ filtros, onCambiar }: FiltrosProps) {
         method="get"
         onSubmit={(evento) => {
           evento.preventDefault();
+          // Sin fecha escrita queda la ya aplicada; el campo la muestra en vez de seguir vacío.
+          const fecha = borrador.fecha || filtros.fecha;
+          fijar({ fecha });
           onCambiar({
-            fecha: borrador.fecha || filtros.fecha,
+            fecha,
             estado: borrador.estado,
             tipo: borrador.tipo,
             numero: borrador.numero.trim(),

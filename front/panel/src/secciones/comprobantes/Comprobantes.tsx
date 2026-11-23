@@ -21,7 +21,8 @@ export function Comprobantes() {
   const [parametros, fijarParametros] = useSearchParams();
   const filtros = leerFiltros(parametros);
   // El día completo alimenta conteos, título, pie y CSV; no es la lista paginada y no la reinicia.
-  const dia = useComprobantesDelDia(filtros.fecha).data;
+  const consultaDelDia = useComprobantesDelDia(filtros.fecha);
+  const dia = consultaDelDia.data;
 
   function cambiar(cambio: Partial<FiltrosDeLista>) {
     fijarParametros((previos) => {
@@ -49,7 +50,7 @@ export function Comprobantes() {
         </Boton>
       </CabeceraDePagina>
       <Filtros filtros={filtros} onCambiar={cambiar} />
-      <ConteosDelDia dia={dia} />
+      <ConteosDelDia dia={dia} fallo={consultaDelDia.isError && dia === undefined} onReintentar={() => void consultaDelDia.refetch()} />
       <Conteos />
       {/* Con otros filtros cambia la clave: el contador de nuevos y la lista parten de cero. */}
       <Resultados key={JSON.stringify(paraConsulta(filtros))} filtros={filtros} dia={dia} />
@@ -125,13 +126,15 @@ function Resultados({ filtros, dia }: { filtros: FiltrosDeLista; dia: ReadonlyAr
       ) : (
         <>
           <TablaDeComprobantes filas={filas} />
-          {!busquedaPorNumero && (totalDelDia !== undefined || consulta.hasNextPage) && (
+          {!busquedaPorNumero && totalDelDia !== 0 && (totalDelDia !== undefined || consulta.hasNextPage) && (
             <div className="comprobantes-pie">
               <span className="comprobantes-nota">
                 {totalDelDia === undefined
                   ? ''
                   : filas.length >= totalDelDia
-                    ? `Mostrando los ${totalDelDia} comprobantes`
+                    ? totalDelDia === 1
+                      ? 'Mostrando el comprobante'
+                      : `Mostrando los ${totalDelDia} comprobantes`
                     : `Mostrando los ${filas.length} más recientes de ${totalDelDia}`}
               </span>
               {consulta.hasNextPage && (

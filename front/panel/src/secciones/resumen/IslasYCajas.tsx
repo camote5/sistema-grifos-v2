@@ -33,14 +33,22 @@ type TarjetaProps = { titulo: string; cajas: Caja[]; terminales: Terminal[]; tot
 
 function TarjetaDeIsla({ titulo, cajas, terminales, total }: TarjetaProps) {
   const atendiendo = cajas.length > 0;
+  // Sin caja abierta, un ingreso que espera aprobación se muestra como «Por aprobar».
+  const pendiente = atendiendo ? undefined : terminales.find((t) => t.ocupantePendiente);
   return (
     <article className="g-tarjeta resumen-isla">
       <div className="resumen-isla__cabecera">
         <h4 className="resumen-isla__nombre">{titulo}</h4>
-        <Pastilla tono={atendiendo ? 'verde' : 'gris'}>{atendiendo ? 'Atendiendo' : SIN_OPERADOR}</Pastilla>
+        {pendiente ? (
+          <Pastilla tono="ambar">Por aprobar</Pastilla>
+        ) : (
+          <Pastilla tono={atendiendo ? 'verde' : 'gris'}>{atendiendo ? 'Atendiendo' : SIN_OPERADOR}</Pastilla>
+        )}
       </div>
       {atendiendo ? (
         cajas.map((caja) => <DetalleDeCaja key={caja.cajaId} caja={caja} />)
+      ) : pendiente ? (
+        <span className="resumen-isla__operador">{`Ingreso de ${pendiente.ocupanteNombre ?? pendiente.ocupante ?? 'un operador'} por aprobar`}</span>
       ) : (
         terminales.length > 0 && (
           <span className="resumen-isla__operador">{`${SIN_OPERADOR} · Terminal ${terminales.map((t) => t.codigo).join(', ')}`}</span>
@@ -55,7 +63,7 @@ function TarjetaDeIsla({ titulo, cajas, terminales, total }: TarjetaProps) {
 
 /**
  * Una tarjeta por isla. El estado sale de los datos: «Atendiendo» si hay una caja abierta en una terminal
- * de la isla. «Por aprobar» (ingreso pendiente) no se muestra: el monitoreo no expone los ingresos pendientes.
+ * de la isla; «Por aprobar» si no hay caja y el ocupante de una terminal de la isla espera la aprobación de su ingreso.
  */
 export function IslasYCajas({
   islas,

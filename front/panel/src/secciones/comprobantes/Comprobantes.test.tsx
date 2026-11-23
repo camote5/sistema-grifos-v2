@@ -526,6 +526,58 @@ describe('Comprobantes', () => {
     expect(api.dia).toHaveLength(1);
   });
 
+  it('el pie dice «el comprobante» cuando el día tiene uno solo', async () => {
+    preparar([comprobante(1)]);
+    montar('/comprobantes?fecha=2026-11-20');
+    expect(await screen.findByText('Mostrando el comprobante')).toBeInTheDocument();
+  });
+
+  it('un día sin comprobantes no muestra el pie de la lista', async () => {
+    preparar([]);
+    montar('/comprobantes?fecha=2026-11-20');
+    expect(await screen.findByRole('heading', { level: 2, name: '0 comprobantes del 20/11' })).toBeInTheDocument();
+    expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
+  });
+
+  it('con la Fecha vacía, Filtrar aplica la fecha de hoy y el campo muestra la fecha aplicada', async () => {
+    const api = preparar([comprobante(1)]);
+    montar('/comprobantes?fecha=2026-11-20');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(1));
+    const usuario = userEvent.setup();
+    const fecha = screen.getByLabelText('Fecha');
+    await usuario.clear(fecha);
+    expect(fecha).toHaveValue('');
+    await usuario.click(screen.getByRole('button', { name: 'Filtrar' }));
+    // Sin fecha escrita queda la que ya estaba aplicada y el campo la muestra, no se queda vacío.
+    expect(screen.getByLabelText('Fecha')).toHaveValue('2026-11-20');
+    expect(api.listas.every((pedido) => pedido.get('fecha') === '2026-11-20')).toBe(true);
+  });
+
+  it('si falla la consulta del día avisa con Reintentar, deja el CSV apagado y se recupera', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    const api = preparar([comprobante(1)]);
+    let caida = true;
+    servidor.use(
+      http.get(`${BASE}/api/v1/comprobantes`, ({ request }) => {
+        const parametros = new URL(request.url).searchParams;
+        if (caida && !parametros.has('limite') && !parametros.has('numero')) {
+          return HttpResponse.json({ title: 'Error', detail: 'Servicio no disponible', status: 503 }, { status: 503 });
+        }
+        return undefined; // el resto lo atiende `preparar`
+      }),
+    );
+    montar('/comprobantes?fecha=2026-11-20');
+    // vi.waitFor adelanta el reloj falso: el reintento de la consulta (1 s) no cuesta tiempo real.
+    const aviso = await vi.waitFor(() => screen.getByText('No pudimos cargar el resumen del día').closest<HTMLElement>('[role="alert"]')!, { timeout: 5_000 });
+    expect(screen.getByRole('button', { name: 'Descargar CSV del día' })).toBeDisabled();
+    caida = false;
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(conteoDe('Aceptados')).toHaveTextContent('1'));
+    expect(screen.queryByText('No pudimos cargar el resumen del día')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Descargar CSV del día' })).toBeEnabled();
+    expect(api.dia.length).toBeGreaterThan(0);
+  });
+
   it('muestra la nota bajo la pastilla: proximo intento en cola y codigo del rechazo', async () => {
     preparar([
       comprobante(2, { estado: 'PENDIENTE', proximoIntento: '2026-11-22T19:46:00Z' }),
