@@ -162,3 +162,12 @@
   margin-block-end: 4px;
   font-weight: 600;
 }
+
+/* El estado de cuenta de un mes: mientras llega otro, los datos del anterior se ven atenuados. */
+.clientes-cuenta {
+  display: grid;
+  gap: 20px;
+}
+.clientes-cuenta--cargando {
+  opacity: 0.6;
+}

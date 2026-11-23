@@ -144,25 +144,24 @@ function Pagina({ id }: { id: number }) {
           <p aria-busy="true">Cargando…</p>
         )
       ) : (
-        <EstadoDeCuenta
-          cuenta={cuenta.data}
-          periodos={periodos.data ?? []}
-          mes={mes}
-          alElegirMes={(elegido) =>
-            fijarParametros((previos) => {
-              const siguientes = new URLSearchParams(previos);
-              siguientes.set('mes', elegido);
-              return siguientes;
-            })
-          }
-        />
-      )}
-
-      {cuenta.data !== undefined && (
-        <>
+        // Mientras llega otro mes se ven los datos del anterior, rotulados con su mes y con el bloque ocupado.
+        <div data-cuenta className={cuenta.isPlaceholderData ? 'clientes-cuenta clientes-cuenta--cargando' : 'clientes-cuenta'} aria-busy={cuenta.isPlaceholderData}>
+          <EstadoDeCuenta
+            cuenta={cuenta.data}
+            periodos={periodos.data ?? []}
+            mes={mes}
+            obsoleta={cuenta.isPlaceholderData}
+            alElegirMes={(elegido) =>
+              fijarParametros((previos) => {
+                const siguientes = new URLSearchParams(previos);
+                siguientes.set('mes', elegido);
+                return siguientes;
+              })
+            }
+          />
           <Pagos clienteId={id} pagos={cuenta.data.pagos ?? []} esAdmin={esAdmin} alAvisar={fijarAviso} />
           <Devoluciones clienteId={id} devoluciones={cuenta.data.devoluciones ?? []} esAdmin={esAdmin} alAvisar={fijarAviso} />
-        </>
+        </div>
       )}
 
       <div className="clientes-cabecera-de-linea">

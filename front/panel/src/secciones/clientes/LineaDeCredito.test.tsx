@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, montar } from '../../pruebas/arbol';
-import { cuenta, linea, preparar } from '../../pruebas/credito';
+import { PERIODOS, cuenta, linea, preparar } from '../../pruebas/credito';
 import type { Envio } from '../../pruebas/credito';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
@@ -199,6 +199,39 @@ describe('Línea de crédito', () => {
     expect(screen.getByRole('table', { name: 'Cargos a crédito del mes' })).toBeInTheDocument();
     await screen.findByText('Pagado');
     expect(selector).toHaveFocus();
+  });
+
+  it('mientras llega el mes nuevo nada afirma ser ese mes con las cifras del anterior; el bloque queda ocupado', async () => {
+    preparar('ADMIN', { cuenta: { pagos: [] } });
+    servidor.use(
+      http.get(`${BASE}/api/v1/clientes/1/cuenta`, async ({ request }) => {
+        const mes = new URL(request.url).searchParams.get('mes');
+        if (mes === '2026-10') await delay(200);
+        return HttpResponse.json(cuenta(mes ?? '2026-11'));
+      }),
+    );
+    // El mes pedido no figura en los periodos: su opcion no puede llevar el estado del mes anterior.
+    servidor.use(http.get(`${BASE}/api/v1/clientes/1/periodos`, () => HttpResponse.json([PERIODOS[0]])));
+    const enrutador = montar('/clientes/1/credito');
+    const selector = await screen.findByRole('combobox', { name: 'Mes' });
+    await screen.findByText(/Mes 2026-11:/);
+    const bloque = screen.getByRole('table', { name: 'Pagos del mes' }).closest('[data-cuenta]')!;
+    expect(bloque).not.toHaveAttribute('aria-busy', 'true');
+    // Se pide un mes que no figura en los periodos (por ejemplo desde un enlace).
+    await act(() => enrutador.navigate('/clientes/1/credito?mes=2026-10'));
+    expect(screen.getByRole('combobox', { name: 'Mes' })).toHaveValue('2026-10');
+    // Las cifras que se ven son las de noviembre y asi se rotulan.
+    expect(screen.queryByText(/Mes 2026-10:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Mes 2026-11:/)).toBeInTheDocument();
+    expect(screen.getByText('Cargando 2026-10…')).toBeInTheDocument();
+    expect(bloque).toHaveAttribute('aria-busy', 'true');
+    // La opcion del mes pedido no usa el estado del mes anterior.
+    expect(within(selector).getByRole('option', { name: '2026-10' })).toBeInTheDocument();
+    expect(within(selector).queryByRole('option', { name: '2026-10 · Parcial' })).not.toBeInTheDocument();
+    // Llega el mes nuevo: sus cifras, su rotulo y el bloque libre.
+    expect(await screen.findByText(/Mes 2026-10:/)).toBeInTheDocument();
+    expect(screen.queryByText('Cargando 2026-10…')).not.toBeInTheDocument();
+    expect(bloque).not.toHaveAttribute('aria-busy', 'true');
   });
 
   it('«Volver a clientes» y el cambio de mes conservan la busqueda ?q=', async () => {

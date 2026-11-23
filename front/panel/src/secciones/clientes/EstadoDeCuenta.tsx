@@ -7,16 +7,20 @@ import { datosDelMes, mesDe, nombreDeEstado } from './etiquetas';
 type EstadoDeCuentaProps = {
   cuenta: CuentaDelMes;
   periodos: ReadonlyArray<PeriodoDeCredito>;
-  /** El mes mostrado (`AAAA-MM`). */
+  /** El mes elegido en el selector (`AAAA-MM`). */
   mes: string;
+  /** `cuenta` es la del mes anterior mientras llega la del elegido: se rotula con su mes y no con el elegido. */
+  obsoleta?: boolean;
   alElegirMes: (mes: string) => void;
 };
 
 /** El estado de cuenta de un mes: selector de período, resumen (cargado, pagado, pendiente) y las ventas a crédito. */
-export function EstadoDeCuenta({ cuenta, periodos, mes, alElegirMes }: EstadoDeCuentaProps) {
+export function EstadoDeCuenta({ cuenta, periodos, mes, obsoleta = false, alElegirMes }: EstadoDeCuentaProps) {
   const opciones = periodos.map((p) => ({ mes: mesDe(p.mes) ?? '', estado: p.estado }));
-  // El mes mostrado siempre es una opción, aunque aún no figure en los períodos.
-  if (!opciones.some((o) => o.mes === mes)) opciones.unshift({ mes, estado: cuenta.estado });
+  // El mes elegido siempre es una opción, aunque aún no figure en los períodos; con datos de otro mes no se
+  // le pone el estado de ese otro mes.
+  if (!opciones.some((o) => o.mes === mes)) opciones.unshift({ mes, estado: obsoleta ? undefined : cuenta.estado });
+  const mesDeLosDatos = mesDe(cuenta.mes) ?? mes;
   const delMes = datosDelMes(cuenta.estado);
 
   return (
@@ -29,14 +33,15 @@ export function EstadoDeCuenta({ cuenta, periodos, mes, alElegirMes }: EstadoDeC
           <select name="mes" value={mes} onChange={(e) => alElegirMes(e.target.value)}>
             {opciones.map((o) => (
               <option key={o.mes} value={o.mes}>
-                {`${o.mes} · ${nombreDeEstado(o.estado)}`}
+                {o.estado == null ? o.mes : `${o.mes} · ${nombreDeEstado(o.estado)}`}
               </option>
             ))}
           </select>
         </Campo>
       </div>
       <p role="group" aria-label="Resumen del mes" className="clientes-resumen">
-        <span>Mes {mes}:</span>
+        <span>Mes {mesDeLosDatos}:</span>
+        {obsoleta && <span role="status">{`Cargando ${mes}…`}</span>}
         <span>
           cargado <Dinero valor={cuenta.cargado} />
         </span>
