@@ -6,6 +6,8 @@ type Columna<T> = {
   titulo: string;
   celda: (fila: T) => ReactNode;
   alinear?: 'inicio' | 'fin';
+  /** La celda identifica la fila (por ejemplo la hora): se pinta como `<th scope="row">`. */
+  encabezadoDeFila?: boolean;
 };
 
 type TablaProps<T> = {
@@ -52,11 +54,17 @@ export function Tabla<T>({ nombre, columnas, filas, clave, vacio = 'Sin datos' }
           ) : (
             filas.map((fila) => (
               <tr key={clave(fila)}>
-                {columnas.map((columna) => (
-                  <td key={columna.clave} data-etiqueta={columna.titulo} className={clasesAlinear(columna.alinear)}>
-                    {columna.celda(fila)}
-                  </td>
-                ))}
+                {columnas.map((columna) =>
+                  columna.encabezadoDeFila ? (
+                    <th key={columna.clave} scope="row" className={clasesAlinear(columna.alinear)}>
+                      {columna.celda(fila)}
+                    </th>
+                  ) : (
+                    <td key={columna.clave} data-etiqueta={columna.titulo} className={clasesAlinear(columna.alinear)}>
+                      {columna.celda(fila)}
+                    </td>
+                  ),
+                )}
               </tr>
             ))
           )}

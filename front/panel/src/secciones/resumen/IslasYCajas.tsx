@@ -1,50 +1,93 @@
 import { Pastilla } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Dinero } from '../../componentes/Dinero';
+import { horaDeLima } from '../../componentes/texto';
 
+type Isla = NonNullable<EstacionEnVivo['islas']>[number];
+type Caja = NonNullable<EstacionEnVivo['cajasAbiertas']>[number];
+type Terminal = NonNullable<EstacionEnVivo['terminales']>[number];
+
+const SIN_OPERADOR = 'Sin operador';
+
+function DetalleDeCaja({ caja }: { caja: Caja }) {
+  const desde = caja.desde ? ` desde las ${horaDeLima(caja.desde)}` : '';
+  return (
+    <>
+      <span className="resumen-isla__operador">{`${caja.operadorNombre ?? caja.operador ?? SIN_OPERADOR} · Terminal ${caja.terminalActual ?? ''}`.trimEnd()}</span>
+      <span className="resumen-isla__detalle">{`Caja #${caja.cajaId}${caja.cajaId === undefined ? '' : ' abierta'}${desde} · ${caja.ventas ?? 0} ventas`}</span>
+      {caja.turno && <span className="resumen-isla__detalle">{`Turno ${caja.turno}`}</span>}
+    </>
+  );
+}
+
+/** Suma de las cajas abiertas, solo para mostrar; si ninguna trae total, no hay dato. */
+function totalDeCajas(cajas: Caja[]): number | undefined {
+  const totales = cajas.flatMap((c) => (c.total === undefined ? [] : [Math.round(c.total * 100)]));
+  return totales.length === 0 ? undefined : totales.reduce((a, b) => a + b, 0) / 100;
+}
+
+type TarjetaProps = { titulo: string; cajas: Caja[]; terminales: Terminal[]; total: number | undefined };
+
+function TarjetaDeIsla({ titulo, cajas, terminales, total }: TarjetaProps) {
+  const atendiendo = cajas.length > 0;
+  return (
+    <article className="g-tarjeta resumen-isla">
+      <div className="resumen-isla__cabecera">
+        <h4 className="resumen-isla__nombre">{titulo}</h4>
+        <Pastilla tono={atendiendo ? 'verde' : 'gris'}>{atendiendo ? 'Atendiendo' : SIN_OPERADOR}</Pastilla>
+      </div>
+      {atendiendo ? (
+        cajas.map((caja) => <DetalleDeCaja key={caja.cajaId} caja={caja} />)
+      ) : (
+        terminales.length > 0 && (
+          <span className="resumen-isla__operador">{`${SIN_OPERADOR} · Terminal ${terminales.map((t) => t.codigo).join(', ')}`}</span>
+        )
+      )}
+      <strong className="resumen-isla__total">
+        <Dinero valor={cajas.length > 0 ? totalDeCajas(cajas) : total} />
+      </strong>
+    </article>
+  );
+}
+
+/**
+ * Una tarjeta por isla. El estado sale de los datos: «Atendiendo» si hay una caja abierta en una terminal
+ * de la isla. «Por aprobar» (ingreso pendiente) no se muestra: el monitoreo no expone los ingresos pendientes.
+ */
 export function IslasYCajas({
   islas,
   cajas,
+  terminales,
 }: {
   islas: NonNullable<EstacionEnVivo['islas']>;
   cajas: NonNullable<EstacionEnVivo['cajasAbiertas']>;
+  terminales: NonNullable<EstacionEnVivo['terminales']>;
 }) {
+  // Sin id de isla o de caja la tarjeta no se puede identificar de forma estable: se omite.
+  const cajasConId = cajas.filter((c) => c.cajaId !== undefined);
+  const terminalesDe = (isla: Isla) => terminales.filter((t) => t.isla !== undefined && (t.isla === isla.nombre || t.isla === isla.codigo));
+  const deLaIsla = (isla: Isla) => {
+    const codigos = new Set(terminalesDe(isla).map((t) => t.codigo));
+    return cajasConId.filter((c) => c.terminalActual !== undefined && codigos.has(c.terminalActual));
+  };
+  const tarjetas = islas.flatMap((isla) => (isla.islaId === undefined ? [] : [{ isla, cajas: deLaIsla(isla) }]));
+  // Una caja abierta que no se puede ubicar en ninguna isla igual se muestra: no se esconde dinero a la vista.
+  const ubicadas = new Set(tarjetas.flatMap((t) => t.cajas.map((c) => c.cajaId)));
+  const sueltas = cajasConId.filter((c) => !ubicadas.has(c.cajaId));
   return (
-    <section aria-labelledby="resumen-cajas" className="resumen-seccion">
-      <h3 id="resumen-cajas">Islas y cajas abiertas</h3>
-      <ul className="resumen-lista">
-        {/* Sin id de isla o de caja la fila no se puede identificar de forma estable: se omite. */}
-        {islas.flatMap((isla) =>
-          isla.islaId === undefined
-            ? []
-            : [
-                <li key={isla.islaId} className="resumen-fila">
-                  <span>
-                    {isla.nombre} ({isla.surtidores ?? 0} surtidores)
-                  </span>
-                  <Pastilla tono={isla.activa ? 'verde' : 'gris'}>{isla.activa ? 'Activa' : 'Inactiva'}</Pastilla>
-                </li>,
-              ],
-        )}
-      </ul>
-      {cajas.length === 0 ? (
-        <p>Sin cajas abiertas</p>
-      ) : (
-        <ul className="resumen-lista">
-          {cajas.flatMap((caja) =>
-            caja.cajaId === undefined
-              ? []
-              : [
-                  <li key={caja.cajaId} className="resumen-fila">
-                    <span>
-                      <strong>{caja.operadorNombre ?? caja.operador}</strong> <span>{`Turno ${caja.turno ?? ''}`}</span>
-                    </span>
-                    <Dinero valor={caja.total} />
-                  </li>,
-                ],
-          )}
-        </ul>
-      )}
+    <section aria-labelledby="resumen-cajas" className="resumen-islas">
+      <h3 id="resumen-cajas" className="g-tarjeta__titulo">
+        Islas y cajas
+      </h3>
+      <div className="resumen-islas__tarjetas">
+        {tarjetas.map(({ isla, cajas: deEsta }) => (
+          <TarjetaDeIsla key={isla.islaId} titulo={isla.nombre ?? isla.codigo ?? ''} cajas={deEsta} terminales={terminalesDe(isla)} total={isla.total} />
+        ))}
+        {sueltas.map((caja) => (
+          <TarjetaDeIsla key={`caja-${caja.cajaId}`} titulo="Sin isla asignada" cajas={[caja]} terminales={[]} total={caja.total} />
+        ))}
+      </div>
+      {tarjetas.length === 0 && sueltas.length === 0 && <p>Sin islas ni cajas abiertas</p>}
     </section>
   );
 }

@@ -244,6 +244,10 @@ body {
   color: var(--g-texto);
   font-weight: 700;
 }
+.g-tabla tbody th {
+  background: var(--g-tarjeta);
+  font-weight: 600;
+}
 .g-tabla__celda--fin {
   text-align: end;
 }
@@ -256,6 +260,10 @@ body {
 @container tabla (width < 600px) {
   .g-tabla :is(table, thead, tbody, tr, th, td) {
     display: block;
+  }
+  .g-tabla tbody th {
+    background: var(--g-superficie);
+    border-radius: 10px 10px 0 0;
   }
   .g-tabla thead {
     display: none; /* oculto también para lectores: la etiqueta va en cada celda */

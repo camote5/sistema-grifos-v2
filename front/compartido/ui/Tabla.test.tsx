@@ -33,6 +33,12 @@ describe('Tabla', () => {
     expect(screen.getByRole('cell', { name: 'Diésel' })).toHaveAttribute('data-etiqueta', 'Producto');
   });
 
+  it('una columna marcada como encabezado de fila pinta th scope=row', () => {
+    const conEncabezado = [{ ...columnas[0]!, encabezadoDeFila: true }, columnas[1]!];
+    render(<Tabla nombre="Surtidores" columnas={conEncabezado} filas={filas} clave={(f) => f.id} />);
+    expect(screen.getByRole('rowheader', { name: 'Surtidor 1' })).toHaveAttribute('scope', 'row');
+  });
+
   it('muestra el texto de vacío cuando no hay filas', () => {
     render(<Tabla nombre="Surtidores" columnas={columnas} filas={[]} clave={(f) => f.id} vacio="Sin surtidores" />);
     expect(screen.getByText('Sin surtidores')).toBeInTheDocument();

@@ -1,7 +1,8 @@
-import { Pastilla, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
+import { Pastilla, Tabla, formatoVolumen } from '@grifo/compartido/ui';
+import { Link } from 'react-router';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Dinero } from '../../componentes/Dinero';
-import { etiqueta } from '../../componentes/texto';
+import { decimal, etiqueta, horaDeLima } from '../../componentes/texto';
 
 type Venta = NonNullable<EstacionEnVivo['ultimasVentas']>[number];
 type VentaConId = Venta & { ventaId: number };
@@ -14,29 +15,44 @@ function tonoDelComprobante(estado: string | undefined) {
 
 export function UltimasVentas({ ventas }: { ventas: Venta[] }) {
   return (
-    <section aria-labelledby="resumen-ventas" className="resumen-seccion">
-      <h3 id="resumen-ventas">Últimas ventas</h3>
+    <section aria-labelledby="resumen-ventas" className="g-tarjeta resumen-seccion">
+      <div className="resumen-seccion__cabecera">
+        <h3 id="resumen-ventas" className="g-tarjeta__titulo">
+          Últimas transacciones
+        </h3>
+        <Link to="/comprobantes" className="resumen-enlace">
+          Ver todas en Comprobantes
+        </Link>
+      </div>
       <Tabla<VentaConId>
-        nombre="Últimas ventas"
+        nombre="Últimas transacciones"
         // Una venta sin id no se puede identificar de forma estable: se omite.
         filas={ventas.filter((v): v is VentaConId => v.ventaId !== undefined)}
         clave={(v) => v.ventaId}
         vacio="Todavía no hay ventas hoy"
         columnas={[
-          { clave: 'hora', titulo: 'Hora', celda: (v) => (v.fechaHora ? formatoFechaHora(v.fechaHora) : '') },
+          { clave: 'hora', titulo: 'Hora', encabezadoDeFila: true, celda: (v) => (v.fechaHora ? horaDeLima(v.fechaHora) : '') },
           { clave: 'isla', titulo: 'Isla', celda: (v) => v.isla },
           { clave: 'operador', titulo: 'Operador', celda: (v) => v.operador },
-          { clave: 'productos', titulo: 'Productos', celda: (v) => v.productos },
-          { clave: 'total', titulo: 'Total', alinear: 'fin', celda: (v) => <Dinero valor={v.total} /> },
-          { clave: 'medio', titulo: 'Medio de pago', celda: (v) => etiqueta(v.medioPago) },
+          { clave: 'combustible', titulo: 'Combustible', celda: (v) => v.productos },
           {
-            clave: 'comprobante',
-            titulo: 'Comprobante',
+            clave: 'volumen',
+            titulo: 'Volumen',
+            alinear: 'fin',
+            celda: (v) => {
+              const galones = decimal(v.galones);
+              return galones === null ? '' : formatoVolumen(galones, 'GAL');
+            },
+          },
+          { clave: 'monto', titulo: 'Monto', alinear: 'fin', celda: (v) => <Dinero valor={v.total} /> },
+          { clave: 'pago', titulo: 'Pago', celda: (v) => etiqueta(v.medioPago) },
+          { clave: 'comprobante', titulo: 'Comprobante', celda: (v) => v.comprobante ?? '' },
+          {
+            clave: 'sunat',
+            titulo: 'SUNAT',
             celda: (v) =>
               v.comprobante ? (
-                <>
-                  <span>{v.comprobante}</span> <Pastilla tono={tonoDelComprobante(v.estadoComprobante)}>{etiqueta(v.estadoComprobante)}</Pastilla>
-                </>
+                <Pastilla tono={tonoDelComprobante(v.estadoComprobante)}>{etiqueta(v.estadoComprobante)}</Pastilla>
               ) : (
                 <Pastilla>Sin comprobante</Pastilla>
               ),

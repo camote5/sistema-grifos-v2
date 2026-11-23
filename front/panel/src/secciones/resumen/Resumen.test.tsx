@@ -30,7 +30,7 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
     islas: [{ islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2 }],
     cajasAbiertas: [
       {
-        cajaId: 7,
+        cajaId: 128,
         operador: 'lperez',
         operadorNombre: 'Luis Pérez',
         desde: '2026-11-22T11:00:00Z',
@@ -42,7 +42,7 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
       },
     ],
     cajasPorCerrar: 0,
-    terminales: [],
+    terminales: [{ terminalId: 1, codigo: 'T1', nombre: 'Terminal 1', isla: 'Isla 1', ocupante: 'lperez', ocupanteNombre: 'Luis Pérez' }],
     tanques: [
       { tanqueId: 1, tanque: 'T-01', producto: 'Diésel B5', stockGal: 4785, capacidadGal: 8000, porcentaje: 59.8, nivel: 'NORMAL', unidad: 'GAL' },
       { tanqueId: 2, tanque: 'T-02', producto: 'Gasohol 90', stockGal: 900, capacidadGal: 8000, porcentaje: 11.3, nivel: 'BAJO', unidad: 'GAL' },
@@ -112,36 +112,46 @@ describe('Resumen', () => {
     const indicadores = screen.getByRole('region', { name: 'Indicadores de hoy' });
     expect(within(indicadores).getByText('S/ 1,024.80')).toBeInTheDocument();
     expect(within(indicadores).getByText('42')).toBeInTheDocument();
+    expect(within(indicadores).getByText('Ticket promedio S/ 24.40')).toBeInTheDocument();
     expect(within(indicadores).getByText('210.500 gal')).toBeInTheDocument();
-    expect(within(indicadores).getByText('35.20 m³')).toBeInTheDocument();
-    expect(within(indicadores).getByText(/\+12\.5 % vs ayer/)).toBeInTheDocument();
+    expect(within(indicadores).getByText('y 35.20 m³ de GNV')).toBeInTheDocument();
+    expect(within(indicadores).getByText(/\+12\.5 % frente a ayer a esta hora/)).toBeInTheDocument();
+    expect(within(indicadores).getByText('Gasohol 90 (T-02) al 11.3 %: nivel bajo')).toBeInTheDocument();
 
-    const tanques = screen.getByRole('region', { name: 'Niveles de tanques' });
+    const tanques = screen.getByRole('region', { name: 'Niveles de combustible' });
     const normal = within(tanques).getByRole('listitem', { name: /T-01/ });
-    expect(within(normal).getByText('Diésel B5')).toBeInTheDocument();
-    expect(within(normal).getByText('4,785.000 gal de 8,000.000 gal')).toBeInTheDocument();
+    expect(within(normal).getByText('T-01 · Diésel B5')).toBeInTheDocument();
+    expect(within(normal).getByText('4,785.000 gal de 8,000.000 gal · 59.8 %')).toBeInTheDocument();
     expect(within(normal).getByText('Normal')).toBeInTheDocument();
-    expect(within(normal).getByRole('meter')).toHaveAttribute('value', '59.8');
+    expect(within(normal).getByRole('img', { name: 'Diésel B5: 59.8 %, nivel normal' })).toBeInTheDocument();
     const bajo = within(tanques).getByRole('listitem', { name: /T-02/ });
     expect(within(bajo).getByText('Bajo')).toBeInTheDocument();
 
     const medios = screen.getByRole('region', { name: 'Ventas por medio de pago' });
     expect(within(medios).getByText('S/ 800.30')).toBeInTheDocument();
+    expect(within(medios).getByText('78 %')).toBeInTheDocument();
     expect(within(medios).getByText('Tarjeta')).toBeInTheDocument();
+    expect(within(medios).getByRole('img', { name: 'Efectivo 78 %, tarjeta 22 %' })).toBeInTheDocument();
     expect(within(medios).getByText('S/ 224.50')).toBeInTheDocument();
 
-    const cajas = screen.getByRole('region', { name: 'Islas y cajas abiertas' });
-    expect(within(cajas).getByText('Luis Pérez')).toBeInTheDocument();
+    const cajas = screen.getByRole('region', { name: 'Islas y cajas' });
+    expect(within(cajas).getByRole('heading', { name: 'Isla 1' })).toBeInTheDocument();
+    expect(within(cajas).getByText('Atendiendo')).toBeInTheDocument();
+    expect(within(cajas).getByText('Luis Pérez · Terminal T1')).toBeInTheDocument();
+    expect(within(cajas).getByText('Caja #128 abierta desde las 06:00 · 20 ventas')).toBeInTheDocument();
     expect(within(cajas).getByText(/Mañana/)).toBeInTheDocument();
     expect(within(cajas).getByText('S/ 500.00')).toBeInTheDocument();
 
-    const tabla = screen.getByRole('table', { name: 'Últimas ventas' });
+    const tabla = screen.getByRole('table', { name: 'Últimas transacciones' });
+    expect(within(tabla).getByRole('rowheader', { name: '14:05' })).toBeInTheDocument();
+    expect(within(tabla).getByText('Diésel B5')).toBeInTheDocument();
+    expect(within(tabla).getByText('5.000 gal')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver todas en Comprobantes' })).toHaveAttribute('href', '/comprobantes');
     expect(within(tabla).getByText('S/ 82.50')).toBeInTheDocument();
     expect(within(tabla).getByText('B001-123')).toBeInTheDocument();
     expect(within(tabla).getByText('Aceptado')).toBeInTheDocument();
 
-    expect(screen.getByRole('region', { name: 'Alertas' })).toHaveTextContent('Gasohol 90 (T-02) al 11.3 %: nivel bajo');
-    expect(screen.queryByText('Estación bloqueada')).not.toBeInTheDocument();
+        expect(screen.queryByText('Estación bloqueada')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Estación')).not.toBeInTheDocument();
   });
 
@@ -154,7 +164,7 @@ describe('Resumen', () => {
   it('variacion negativa se muestra con texto y flecha', async () => {
     sesionActiva(() => HttpResponse.json([estacion({ hoy: { ...estacion().hoy, variacion: -3.4 } })]));
     montar('/');
-    expect(await screen.findByText(/-3\.4 % vs ayer/)).toBeInTheDocument();
+    expect(await screen.findByText(/-3\.4 % frente a ayer a esta hora/)).toBeInTheDocument();
   });
 
   it('una estacion bloqueada lo dice con pastilla y motivo', async () => {
@@ -256,9 +266,56 @@ describe('Resumen', () => {
     expect(within(indicadores).getByText('S/ 0.00')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Ventas por medio de pago' })).getByText('S/ 0.00')).toBeInTheDocument();
     // Tanque sin porcentaje: texto y sin barra.
-    const tanque = within(screen.getByRole('region', { name: 'Niveles de tanques' })).getByRole('listitem', { name: /T-01/ });
-    expect(within(tanque).getByText('Nivel: Sin dato')).toBeInTheDocument();
-    expect(within(tanque).queryByRole('meter')).not.toBeInTheDocument();
+    const tanque = within(screen.getByRole('region', { name: 'Niveles de combustible' })).getByRole('listitem', { name: /T-01/ });
+    expect(within(tanque).getByText('4,785.000 gal de 8,000.000 gal · Sin dato')).toBeInTheDocument();
+    expect(within(tanque).getByRole('img', { name: 'Diésel B5: Sin dato' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('NaN');
+  });
+
+  it('un tanque sin capacidad dice Sin dato y su barra queda en 0 %', async () => {
+    const { capacidadGal: _c, porcentaje: _p, ...sinCapacidad } = estacion().tanques[0]!;
+    sesionActiva(() => HttpResponse.json([estacion({ tanques: [sinCapacidad] })]));
+    montar('/');
+    const tanque = within(await screen.findByRole('region', { name: 'Niveles de combustible' })).getByRole('listitem', { name: /T-01/ });
+    expect(within(tanque).getByText('Sin dato')).toBeInTheDocument();
+    expect(tanque.querySelector('.resumen-barra__relleno--normal')).toHaveAttribute('width', '0%');
+  });
+
+  it('con total 0 los porcentajes por medio de pago son 0 y no hay NaN', async () => {
+    const hoy = { ...estacion().hoy, ventas: 0, total: 0, porMedioDePago: { EFECTIVO: 0, TARJETA: 0 } };
+    sesionActiva(() => HttpResponse.json([estacion({ hoy })]));
+    montar('/');
+    const medios = await screen.findByRole('region', { name: 'Ventas por medio de pago' });
+    expect(within(medios).getAllByText('0 %')).toHaveLength(2);
+    expect(document.body).not.toHaveTextContent('NaN');
+  });
+
+  it('la cabecera trae la fecha de hoy en Lima, se actualiza con cada venta y la pastilla de conexión', async () => {
+    sesionActiva(() => HttpResponse.json([estacion()]));
+    montar('/');
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const cabecera = titulo.closest('header')!;
+    expect(cabecera).toHaveTextContent(/[A-ZÁÉÍÓÚ][a-záéíóú]+ \d{1,2} de [a-záéíóú]+ · se actualiza con cada venta/);
+    await waitFor(() => expect(within(cabecera).getByRole('status')).toHaveTextContent('Respaldo: cada 30 s'));
+  });
+
+  it('una caja sin terminal conocida en ninguna isla igual se muestra, y una isla sin caja dice Sin operador', async () => {
+    sesionActiva(() =>
+      HttpResponse.json([
+        estacion({
+          terminales: [],
+          islas: [
+            { islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2 },
+            { islaId: 2, codigo: 'I2', nombre: 'Isla 2', activa: true, surtidores: 2, total: 0 },
+          ],
+        }),
+      ]),
+    );
+    montar('/');
+    const cajas = await screen.findByRole('region', { name: 'Islas y cajas' });
+    expect(within(cajas).getAllByText('Sin operador')).toHaveLength(2);
+    expect(within(cajas).getByText('Luis Pérez · Terminal T1')).toBeInTheDocument();
+    expect(within(cajas).getByText('Caja #128 abierta desde las 06:00 · 20 ventas')).toBeInTheDocument();
   });
 
   it('un total ausente dice Sin dato, no S/ 0.00', async () => {

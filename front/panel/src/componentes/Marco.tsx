@@ -3,7 +3,6 @@ import { EnVivoProvider } from '@grifo/compartido/en-vivo';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Outlet, useNavigate } from 'react-router';
 import { clienteApi } from '../consultas/cliente';
-import { EstadoDeConexion } from './EstadoDeConexion';
 import { MenuPrincipal } from './MenuPrincipal';
 
 async function pedirTicket(): Promise<string> {
@@ -34,9 +33,6 @@ export function Marco() {
       <div className="panel-pagina">
         <MenuPrincipal usuario={usuario} alSalir={alSalir} />
         <div className="panel-columna">
-          <div className="panel-estado">
-            <EstadoDeConexion />
-          </div>
           <main id="contenido" className="panel-contenido">
             <Outlet />
           </main>

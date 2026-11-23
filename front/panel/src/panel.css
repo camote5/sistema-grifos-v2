@@ -27,11 +27,6 @@ body {
   display: flex;
   flex-direction: column;
 }
-.panel-estado {
-  display: flex;
-  justify-content: flex-end;
-  padding: 16px 16px 0;
-}
 .panel-contenido {
   box-sizing: border-box;
   padding: 16px;
@@ -44,12 +39,46 @@ body {
     display: grid;
     grid-template-columns: 240px minmax(0, 1fr);
   }
-  .panel-estado {
-    padding: 32px 32px 0;
-  }
   .panel-contenido {
     padding: 32px;
   }
+}
+
+/* ---- Cabecera de página: título a la izquierda; conexión y controles a la derecha ---- */
+.cabecera-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.cabecera-pagina__titulo {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+.cabecera-pagina__subtitulo {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--g-texto-suave);
+}
+.cabecera-pagina__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.cabecera-pagina .g-campo__etiqueta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.cabecera-pagina .g-campo__etiqueta select {
+  font-size: 15px;
+  color: var(--g-texto);
 }
 
 /* ---- Pastilla de conexión ---- */

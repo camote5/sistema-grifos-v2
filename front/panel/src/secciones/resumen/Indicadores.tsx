@@ -1,56 +1,62 @@
-import { formatoVolumen } from '@grifo/compartido/ui';
+import type { ReactNode } from 'react';
+import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Dinero } from '../../componentes/Dinero';
-import { SIN_DATO, decimal } from '../../componentes/texto';
+import { SIN_DATO, decimal, promedio } from '../../componentes/texto';
+
+type Detalle = { texto: string; tono?: 'sube' | 'baja' | 'alerta' };
 
 /** Variación contra ayer a la misma hora: flecha y texto, nunca solo color. */
-function Variacion({ variacion }: { variacion: number | string | null | undefined }) {
+function detalleDeVariacion(variacion: number | string | null | undefined): Detalle {
   const texto = decimal(variacion);
-  if (texto === null) return <span>Sin datos de ayer</span>;
+  if (texto === null) return { texto: 'Sin datos de ayer' };
   const baja = texto.startsWith('-');
-  const signo = baja ? texto : `+${texto}`;
+  return {
+    texto: `${baja ? '▼' : '▲'} ${baja ? texto : `+${texto}`} % frente a ayer a esta hora`,
+    tono: baja ? 'baja' : 'sube',
+  };
+}
+
+function detalleDeTicket(total: number | undefined, ventas: number | undefined): Detalle {
+  const medio = total === undefined || ventas === undefined ? null : promedio(total, ventas);
+  if (medio === null) return { texto: ventas === 0 ? 'Sin ventas todavía' : `Ticket promedio ${SIN_DATO}` };
+  return { texto: `Ticket promedio ${formatoSoles(String(medio))}` };
+}
+
+function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: ReactNode; detalle: Detalle }) {
   return (
-    <span className={baja ? 'resumen-variacion resumen-variacion--baja' : 'resumen-variacion resumen-variacion--sube'}>
-      <span aria-hidden="true">{baja ? '▼' : '▲'}</span> {`${signo} % vs ayer`}
-    </span>
+    <article className="g-tarjeta resumen-indicador">
+      <h4 className="resumen-indicador__titulo">{titulo}</h4>
+      <strong className="resumen-indicador__valor">{valor}</strong>
+      <span className={`resumen-indicador__detalle${detalle.tono ? ` resumen-indicador__detalle--${detalle.tono}` : ''}`}>
+        {detalle.texto}
+      </span>
+    </article>
   );
 }
 
-export function Indicadores({ hoy }: { hoy: NonNullable<EstacionEnVivo['hoy']> }) {
+export function Indicadores({ hoy, alertas }: { hoy: NonNullable<EstacionEnVivo['hoy']>; alertas: string[] }) {
+  const volumenes = (hoy.volumenes ?? []).filter((v) => v.unidad !== undefined);
+  const galones = volumenes.find((v) => v.unidad === 'GAL')?.cantidad ?? hoy.galones;
+  const gnv = decimal(volumenes.find((v) => v.unidad === 'M3')?.cantidad);
+  const galonesTexto = decimal(galones);
   return (
-    <section aria-labelledby="resumen-indicadores" className="resumen-seccion">
+    <section aria-labelledby="resumen-indicadores" className="resumen-indicadores">
       <h3 id="resumen-indicadores" className="g-solo-lector">
         Indicadores de hoy
       </h3>
-      <div className="resumen-tarjetas">
-        <div className="resumen-tarjeta">
-          <p className="resumen-tarjeta__titulo">Ventas de hoy</p>
-          <p className="resumen-tarjeta__valor">{hoy.ventas ?? SIN_DATO}</p>
-        </div>
-        <div className="resumen-tarjeta">
-          <p className="resumen-tarjeta__titulo">Total</p>
-          <p className="resumen-tarjeta__valor">
-            <Dinero valor={hoy.total} />
-          </p>
-        </div>
-        <div className="resumen-tarjeta">
-          <p className="resumen-tarjeta__titulo">Volumen</p>
-          <ul className="resumen-tarjeta__lista">
-            {/* Sin unidad no hay forma estable de identificar la fila: se omite. */}
-            {(hoy.volumenes ?? []).flatMap((v) => {
-              if (v.unidad === undefined) return [];
-              const cantidad = decimal(v.cantidad);
-              return [<li key={v.unidad}>{cantidad === null ? `${SIN_DATO} (${v.unidad})` : formatoVolumen(cantidad, v.unidad)}</li>];
-            })}
-          </ul>
-        </div>
-        <div className="resumen-tarjeta">
-          <p className="resumen-tarjeta__titulo">Contra ayer a la misma hora</p>
-          <p className="resumen-tarjeta__valor">
-            <Variacion variacion={hoy.variacion} />
-          </p>
-        </div>
-      </div>
+      <Tarjeta titulo="Ventas de hoy" valor={<Dinero valor={hoy.total} />} detalle={detalleDeVariacion(hoy.variacion)} />
+      <Tarjeta titulo="Transacciones" valor={hoy.ventas ?? SIN_DATO} detalle={detalleDeTicket(hoy.total, hoy.ventas)} />
+      <Tarjeta
+        titulo="Volumen despachado"
+        valor={galonesTexto === null ? SIN_DATO : formatoVolumen(galonesTexto, 'GAL')}
+        detalle={{ texto: gnv === null ? '' : `y ${formatoVolumen(gnv, 'M3')} de GNV` }}
+      />
+      <Tarjeta
+        titulo="Alertas"
+        valor={alertas.length}
+        detalle={alertas.length === 0 ? { texto: 'Sin alertas' } : { texto: alertas.join(' · '), tono: 'alerta' }}
+      />
     </section>
   );
 }

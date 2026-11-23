@@ -4,6 +4,7 @@ import { Boton } from '@grifo/compartido/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { useComprobantes } from '../../consultas/useComprobantes';
 import { Conteos } from './Conteos';
 import { Filtros } from './Filtros';
@@ -29,7 +30,7 @@ export function Comprobantes() {
 
   return (
     <div className="comprobantes">
-      <h1>Comprobantes</h1>
+      <CabeceraDePagina titulo="Comprobantes" subtitulo="Facturas y boletas de las ventas" />
       <Conteos />
       <Filtros filtros={filtros} onCambiar={cambiar} />
       {/* Con otros filtros cambia la clave: el contador de nuevos y la lista parten de cero. */}

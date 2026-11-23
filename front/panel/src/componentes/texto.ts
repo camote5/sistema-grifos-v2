@@ -20,3 +20,44 @@ export function etiqueta(codigo: string | undefined): string {
 }
 
 export const SIN_DATO = 'Sin dato';
+
+const aCentimos = (monto: number): number => (Number.isFinite(monto) ? Math.round(monto * 100) : 0);
+
+/**
+ * Porcentaje de cada monto sobre el total, solo para mostrar: enteros que suman 100 (método del mayor
+ * resto) calculados sobre céntimos enteros. Si el total es 0, todos 0. No altera ningún monto mostrado.
+ */
+export function porcentajes(montos: number[]): number[] {
+  const centimos = montos.map((m) => Math.max(0, aCentimos(m)));
+  const total = centimos.reduce((a, b) => a + b, 0);
+  if (total === 0) return centimos.map(() => 0);
+  const base = centimos.map((c) => Math.floor((c * 100) / total));
+  const resto = centimos.map((c, i) => ({ i, resto: (c * 100) % total }));
+  resto.sort((a, b) => b.resto - a.resto || a.i - b.i);
+  const faltan = 100 - base.reduce((a, b) => a + b, 0);
+  for (const { i } of resto.slice(0, faltan)) base[i] = (base[i] ?? 0) + 1;
+  return base;
+}
+
+/** Ticket promedio en soles con dos decimales, calculado en céntimos enteros; `null` sin transacciones. */
+export function promedio(total: number, cantidad: number): number | null {
+  if (!Number.isFinite(total) || !Number.isFinite(cantidad) || cantidad <= 0) return null;
+  return Math.round(aCentimos(total) / cantidad) / 100;
+}
+
+const ZONA = 'America/Lima';
+const diaDeLaSemana = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long' });
+const horaMinuto = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** `Jueves 20 de noviembre`: el día de hoy en Lima, con la primera letra en mayúscula. */
+export function fechaDeHoy(ahora: Date = new Date()): string {
+  const partes = Object.fromEntries(diaDeLaSemana.formatToParts(ahora).map((p) => [p.type, p.value]));
+  const texto = `${partes['weekday']} ${partes['day']} de ${partes['month']}`;
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** Instante ISO 8601 -> `"06:00"` en hora de Lima. */
+export function horaDeLima(iso: string): string {
+  const partes = Object.fromEntries(horaMinuto.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${partes['hour']}:${partes['minute']}`;
+}

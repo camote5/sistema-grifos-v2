@@ -1,11 +1,12 @@
-/* Resumen en vivo. Tarjetas en cuadrícula intrínseca (guía css-layout: auto-fit + minmax). */
+/* Resumen en vivo, como docs/v2/prototipo/PanelResumen.dc.html. Las tarjetas usan .g-tarjeta; los anchos de
+   las barras van como atributos SVG (la CSP no admite estilos en línea). */
 .resumen {
   display: grid;
-  gap: 1rem;
+  gap: 20px;
 }
-.resumen h1,
 .resumen h2,
 .resumen h3,
+.resumen h4,
 .resumen p {
   margin: 0;
 }
@@ -15,79 +16,218 @@
   align-items: center;
   gap: 0.5rem 1rem;
 }
+.resumen-estacion h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
 .resumen-seccion {
   display: grid;
-  gap: 0.5rem;
+  gap: 14px;
   align-content: start;
 }
-.resumen-tarjetas,
-.resumen-columnas {
+.resumen-seccion__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.resumen-enlace {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--g-primario);
+}
+.resumen-enlace:hover {
+  color: var(--g-primario-hover);
+}
+
+/* Indicadores */
+.resumen-indicadores,
+.resumen-islas__tarjetas {
   display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
 }
-.resumen-columnas {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+.resumen-islas__tarjetas {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
-.resumen-tarjeta {
-  container-type: inline-size;
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
-  background: var(--g-superficie);
+.resumen-indicador {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
 }
-.resumen-tarjeta__titulo {
+.resumen-indicador__titulo {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--g-texto-suave);
-  font-size: 0.875rem;
 }
-.resumen-tarjeta__valor {
-  font-size: 1.5rem;
-  font-weight: 700;
+.resumen-indicador__valor {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
-.resumen-tarjeta__lista {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.resumen-indicador__detalle {
+  min-block-size: 1lh;
+  font-size: 13px;
+  color: var(--g-texto-suave);
 }
-.resumen-variacion--sube {
+.resumen-indicador__detalle--sube {
+  font-weight: 600;
   color: var(--g-verde-texto);
 }
-.resumen-variacion--baja {
+.resumen-indicador__detalle--baja {
+  font-weight: 600;
   color: var(--g-rojo-texto);
 }
-.resumen-lista {
+.resumen-indicador__detalle--alerta {
+  font-weight: 600;
+  color: var(--g-ambar-texto);
+}
+
+/* Tanques y medios de pago en dos columnas intrínsecas */
+.resumen-columnas {
   display: grid;
-  gap: 0.5rem;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+}
+.resumen-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.resumen-fila {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
 .resumen-tanque {
-  display: grid;
-  gap: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .resumen-tanque__cabecera {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: 8px;
 }
-.resumen-tanque meter {
+.resumen-tanque__nombre {
+  font-size: 15px;
+  font-weight: 600;
+}
+.resumen-tanque__volumen {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+
+/* Barras SVG */
+.resumen-barra {
+  display: block;
   inline-size: 100%;
+  overflow: hidden;
 }
-.resumen-tanque__volumen,
-.resumen-tanque__porcentaje {
-  font-variant-numeric: tabular-nums;
+.resumen-barra--fina {
+  block-size: 12px;
+  border-radius: 999px;
 }
+.resumen-barra--apilada {
+  block-size: 20px;
+  border-radius: 6px;
+}
+.resumen-barra__pista {
+  fill: var(--g-borde-tarjeta);
+}
+.resumen-barra__relleno--normal {
+  fill: #15803d;
+}
+.resumen-barra__relleno--bajo {
+  fill: #d97706;
+}
+.resumen-barra__relleno--critico {
+  fill: #b91c1c;
+}
+.resumen-barra--apilada rect {
+  stroke: var(--g-tarjeta);
+  stroke-width: 2px;
+}
+.resumen-medio--uno {
+  fill: #1d4ed8;
+  background: #1d4ed8;
+}
+.resumen-medio--dos {
+  fill: #0f766e;
+  background: #0f766e;
+}
+.resumen-medio--tres {
+  fill: #c2410c;
+  background: #c2410c;
+}
+.resumen-medio--cuatro {
+  fill: #7e22ce;
+  background: #7e22ce;
+}
+.resumen-lista--medios {
+  gap: 10px;
+}
+.resumen-medio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.resumen-medio__muestra {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.resumen-medio__nombre {
+  flex: 1;
+}
+.resumen-medio__porcentaje {
+  inline-size: 48px;
+  text-align: end;
+  color: var(--g-texto-suave);
+}
+.resumen-medio__monto {
+  inline-size: 120px;
+  text-align: end;
+}
+
+/* Islas y cajas */
+.resumen-islas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.resumen-isla {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+}
+.resumen-isla__cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.resumen-isla__nombre {
+  font-size: 16px;
+  font-weight: 700;
+}
+.resumen-isla__operador {
+  font-size: 14px;
+  color: var(--g-gris-texto);
+}
+.resumen-isla__detalle {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.resumen-isla__total {
+  font-size: 20px;
+  font-weight: 800;
+}
+
 .resumen-error {
   display: flex;
   flex-wrap: wrap;
@@ -95,5 +235,11 @@
   gap: 0.75rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--g-peligro);
-  border-radius: 0.5rem;
+  border-radius: 10px;
+}
+
+/* Tablas de las tarjetas: sin doble borde */
+.resumen-seccion .g-tabla {
+  border: 0;
+  border-radius: 0;
 }

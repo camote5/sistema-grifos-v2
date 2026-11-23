@@ -1,6 +1,8 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
 import { Boton, Campo, Pastilla } from '@grifo/compartido/ui';
 import { useSearchParams } from 'react-router';
+import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
+import { fechaDeHoy } from '../../componentes/texto';
 import { useEstacionesEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Indicadores } from './Indicadores';
 import { IslasYCajas } from './IslasYCajas';
@@ -18,7 +20,19 @@ export function Resumen() {
 
   return (
     <div className="resumen">
-      <h1>Resumen</h1>
+      <CabeceraDePagina titulo="Resumen" subtitulo={`${fechaDeHoy()} · se actualiza con cada venta`}>
+        {elegida !== undefined && estaciones.length > 1 && (
+          <Campo etiqueta="Estación">
+            <select value={String(elegida.estacionId)} onChange={(e) => fijarParametros({ estacion: e.target.value })}>
+              {estaciones.map((e) => (
+                <option key={e.estacionId} value={String(e.estacionId)}>
+                  {e.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
+      </CabeceraDePagina>
       {consulta.isError && (
         // Con datos previos el error se suma encima: no se esconde lo último que se supo.
         <div role="alert" className="resumen-error">
@@ -32,17 +46,6 @@ export function Resumen() {
         <p>No hay estaciones para mostrar</p>
       ) : (
         <>
-          {estaciones.length > 1 && (
-            <Campo etiqueta="Estación">
-              <select value={String(elegida.estacionId)} onChange={(e) => fijarParametros({ estacion: e.target.value })}>
-                {estaciones.map((e) => (
-                  <option key={e.estacionId} value={String(e.estacionId)}>
-                    {e.nombre}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-          )}
           <header className="resumen-estacion">
             <h2>{elegida.nombre}</h2>
             {elegida.bloqueada && (
@@ -52,26 +55,14 @@ export function Resumen() {
               </>
             )}
           </header>
-          {elegida.hoy && <Indicadores hoy={elegida.hoy} />}
+          <Indicadores hoy={elegida.hoy ?? {}} alertas={elegida.alertas ?? []} />
           <div className="resumen-columnas">
             <NivelesDeTanques tanques={elegida.tanques ?? []} />
             <VentasPorMedio porMedio={elegida.hoy?.porMedioDePago ?? {}} />
-            <IslasYCajas islas={elegida.islas ?? []} cajas={elegida.cajasAbiertas ?? []} />
+            
           </div>
+          <IslasYCajas islas={elegida.islas ?? []} cajas={elegida.cajasAbiertas ?? []} terminales={elegida.terminales ?? []} />
           <UltimasVentas ventas={elegida.ultimasVentas ?? []} />
-          <section aria-labelledby="resumen-alertas" className="resumen-seccion">
-            <h3 id="resumen-alertas">Alertas</h3>
-            {(elegida.alertas ?? []).length === 0 ? (
-              <p>Sin alertas</p>
-            ) : (
-              <ul className="resumen-lista">
-                {/* Las alertas son textos sin id y pueden repetirse: índice + texto, la lista no se reordena. */}
-                {(elegida.alertas ?? []).map((alerta, i) => (
-                  <li key={`${i}-${alerta}`}>{alerta}</li>
-                ))}
-              </ul>
-            )}
-          </section>
         </>
       )}
     </div>
