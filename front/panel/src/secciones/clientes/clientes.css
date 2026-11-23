@@ -70,3 +70,55 @@
   align-items: center;
   gap: 12px;
 }
+
+/* Línea de crédito */
+.clientes-cabecera-de-linea {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+}
+.clientes-linea {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.clientes-linea__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.clientes-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+.clientes-cifras dt {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.clientes-cifras dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.clientes-tabla {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.clientes-cuenta__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.clientes-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
