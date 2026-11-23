@@ -43,6 +43,7 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
     items: [
       { a: '/terminales', nombre: 'Terminales', roles: ['ADMIN', 'DUENO'] },
       { a: '/solicitudes', nombre: 'Solicitudes de ingreso', roles: ['ADMIN'], contador: 'solicitudes' },
+      { a: '/estaciones', nombre: 'Estaciones', roles: ['ADMIN', 'DUENO'] },
     ],
   },
 ];
