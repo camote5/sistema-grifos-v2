@@ -6,4 +6,4 @@ export type { RespuestaAsistente } from './asistente';
 export type { FuenteDeToken, OpcionesCliente } from './cliente';
 export { ErrorDeApi, exigir } from './errores';
 export { claves } from './claves';
-export type { FiltrosCajas, FiltrosComprobantes, FiltrosProductos } from './claves';
+export type { FiltrosCajas, FiltrosComprobantes, FiltrosHistorial, FiltrosProductos } from './claves';

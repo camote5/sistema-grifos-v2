@@ -37,6 +37,10 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
       { a: '/asistente', nombre: 'Asistente' },
     ],
   },
+  {
+    titulo: 'Equipos',
+    items: [{ a: '/terminales', nombre: 'Terminales', roles: ['ADMIN', 'DUENO'] }],
+  },
 ];
 
 type MenuPrincipalProps = {

@@ -1,4 +1,4 @@
-import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
+import { formatoFechaHora, formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 
 // Decimales en texto plano, con 20 dígitos de fracción como máximo y sin separador de miles.
 const PLANO = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
@@ -121,4 +121,9 @@ const SIMBOLOS_DE_UNIDAD: Readonly<Record<string, string>> = { GAL: 'gal', L: 'L
 export function simboloDeUnidad(unidad: string | null | undefined): string {
   const codigo = unidad ?? 'GAL';
   return SIMBOLOS_DE_UNIDAD[codigo] ?? codigo;
+}
+
+/** Instante de la API en hora de Lima, o «—» si la API manda `null` (nunca se formatea un nulo). */
+export function fechaOGuion(iso: string | null | undefined): string {
+  return iso == null ? '—' : formatoFechaHora(iso);
 }

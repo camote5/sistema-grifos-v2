@@ -17,10 +17,40 @@ export type FiltrosProductos = {
   soloActivos?: boolean;
 };
 
+export type FiltrosHistorial = {
+  entidad?: string;
+  limite?: number;
+};
+
 /** Fábricas de claves de TanStack Query; `todo()` es el prefijo para invalidar un grupo. */
 export const claves = {
   estaciones: {
+    todo: () => ['estaciones'] as const,
+    /** Solo las activas: el selector de estación de las secciones. */
     lista: () => ['estaciones', 'lista'] as const,
+    /** Todas, también las inactivas: la sección Estaciones. */
+    completa: () => ['estaciones', 'completa'] as const,
+    una: (id: number) => ['estaciones', 'una', id] as const,
+  },
+  empresa: {
+    una: () => ['empresa'] as const,
+  },
+  terminales: {
+    todo: () => ['terminales'] as const,
+    lista: (estacionId?: number) => ['terminales', 'lista', estacionId] as const,
+    una: (id: number) => ['terminales', 'una', id] as const,
+    equipos: (id: number) => ['terminales', 'equipos', id] as const,
+    sesiones: (id: number, desde?: string, hasta?: string) => ['terminales', 'sesiones', id, desde, hasta] as const,
+  },
+  solicitudes: {
+    todo: () => ['solicitudes'] as const,
+    /** Ingresos de operadores que esperan aprobación. */
+    ingresos: () => ['solicitudes', 'ingresos'] as const,
+    /** Equipos que piden activarse como terminal. */
+    equipos: () => ['solicitudes', 'equipos'] as const,
+  },
+  historial: {
+    lista: (filtros: FiltrosHistorial) => ['historial', 'lista', filtros] as const,
   },
   cajas: {
     todo: () => ['cajas'] as const,
