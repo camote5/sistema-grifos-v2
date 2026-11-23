@@ -6,40 +6,46 @@ import type { FiltrosDeLista } from './filtrosDeUrl';
 
 type FiltrosProps = {
   filtros: FiltrosDeLista;
-  /** Cambia un filtro: la pantalla lo escribe en la URL y la lista vuelve a la primera parte. */
+  /** Aplica los filtros: la pantalla los escribe en la URL y la lista vuelve a la primera parte. */
   onCambiar: (cambio: Partial<FiltrosDeLista>) => void;
 };
 
 /**
- * Filtros de la lista dentro de `<search><form>` (GET: los valores viven en la URL). Fecha, estado y
- * tipo se aplican al cambiar; el número se aplica al enviar (Enter o «Buscar»).
+ * Filtros de la lista dentro de `<search><form>` (GET: los valores viven en la URL). Nada se aplica al
+ * cambiar un control: todo (fecha, estado, tipo y número) se aplica junto al enviar con «Filtrar».
  */
 export function Filtros({ filtros, onCambiar }: FiltrosProps) {
-  // El texto del número se edita en local y se aplica al enviar; si la URL cambia por fuera
-  // (atrás/adelante) se recoge ajustando el estado durante el render, sin efecto.
-  const [numero, setNumero] = useState(filtros.numero);
-  const [numeroDeUrl, setNumeroDeUrl] = useState(filtros.numero);
-  if (numeroDeUrl !== filtros.numero) {
-    setNumeroDeUrl(filtros.numero);
-    setNumero(filtros.numero);
+  // Lo escrito se edita en local y se aplica al enviar; si la URL cambia por fuera (atrás/adelante)
+  // se recoge ajustando el estado durante el render, sin efecto.
+  const [borrador, setBorrador] = useState(filtros);
+  const [deUrl, setDeUrl] = useState(filtros);
+  if (!(Object.keys(filtros) as Array<keyof FiltrosDeLista>).every((campo) => deUrl[campo] === filtros[campo])) {
+    setDeUrl(filtros);
+    setBorrador(filtros);
   }
+  const fijar = (cambio: Partial<FiltrosDeLista>) => setBorrador((previo) => ({ ...previo, ...cambio }));
 
   return (
     <search>
       <form
-        className="comprobantes-filtros"
+        className="g-tarjeta comprobantes-filtros"
         aria-label="Filtros de comprobantes"
         method="get"
         onSubmit={(evento) => {
           evento.preventDefault();
-          onCambiar({ numero: numero.trim() });
+          onCambiar({
+            fecha: borrador.fecha || filtros.fecha,
+            estado: borrador.estado,
+            tipo: borrador.tipo,
+            numero: borrador.numero.trim(),
+          });
         }}
       >
         <Campo etiqueta="Fecha">
-          <input type="date" name="fecha" value={filtros.fecha} onChange={(e) => e.target.value && onCambiar({ fecha: e.target.value })} />
+          <input type="date" name="fecha" value={borrador.fecha} onChange={(e) => fijar({ fecha: e.target.value })} />
         </Campo>
-        <Campo etiqueta="Estado">
-          <select name="estado" value={filtros.estado} onChange={(e) => onCambiar({ estado: e.target.value })}>
+        <Campo etiqueta="Estado en SUNAT">
+          <select name="estado" value={borrador.estado} onChange={(e) => fijar({ estado: e.target.value })}>
             <option value="">Todos</option>
             {ESTADOS.map((estado) => (
               <option key={estado} value={estado}>
@@ -49,7 +55,7 @@ export function Filtros({ filtros, onCambiar }: FiltrosProps) {
           </select>
         </Campo>
         <Campo etiqueta="Tipo">
-          <select name="tipo" value={filtros.tipo} onChange={(e) => onCambiar({ tipo: e.target.value })}>
+          <select name="tipo" value={borrador.tipo} onChange={(e) => fijar({ tipo: e.target.value })}>
             <option value="">Todos</option>
             {TIPOS.map((tipo) => (
               <option key={tipo.codigo} value={tipo.codigo}>
@@ -58,11 +64,20 @@ export function Filtros({ filtros, onCambiar }: FiltrosProps) {
             ))}
           </select>
         </Campo>
-        <Campo etiqueta="Número" ayuda="Busca un comprobante en cualquier fecha, p. ej. F001-312">
-          <input type="search" name="numero" value={numero} onChange={(e) => setNumero(e.target.value)} autoComplete="off" />
-        </Campo>
+        <div className="comprobantes-filtros__numero">
+          <Campo etiqueta="Buscar por número">
+            <input
+              type="search"
+              name="numero"
+              value={borrador.numero}
+              onChange={(e) => fijar({ numero: e.target.value })}
+              placeholder="B001-412"
+              autoComplete="off"
+            />
+          </Campo>
+        </div>
         <Boton type="submit" variante="primario">
-          Buscar
+          Filtrar
         </Boton>
       </form>
     </search>

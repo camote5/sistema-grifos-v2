@@ -5,10 +5,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { useComprobantes } from '../../consultas/useComprobantes';
+import { guardar } from '../../consultas/useAccionesDeComprobante';
+import { useComprobantes, useComprobantesDelDia } from '../../consultas/useComprobantes';
+import type { Comprobante } from '../../consultas/useComprobantes';
 import { Conteos } from './Conteos';
+import { ConteosDelDia } from './ConteosDelDia';
 import { Filtros } from './Filtros';
 import { TablaDeComprobantes } from './TablaDeComprobantes';
+import { comprobantesACsv } from './csvDelDia';
 import { leerFiltros, paraConsulta } from './filtrosDeUrl';
 import type { FiltrosDeLista } from './filtrosDeUrl';
 import './comprobantes.css';
@@ -16,6 +20,8 @@ import './comprobantes.css';
 export function Comprobantes() {
   const [parametros, fijarParametros] = useSearchParams();
   const filtros = leerFiltros(parametros);
+  // El día completo alimenta conteos, título, pie y CSV; no es la lista paginada y no la reinicia.
+  const dia = useComprobantesDelDia(filtros.fecha).data;
 
   function cambiar(cambio: Partial<FiltrosDeLista>) {
     fijarParametros((previos) => {
@@ -30,16 +36,39 @@ export function Comprobantes() {
 
   return (
     <div className="comprobantes">
-      <CabeceraDePagina titulo="Comprobantes" subtitulo="Boletas, facturas y notas de crédito, con su estado en SUNAT" />
-      <Conteos />
+      <CabeceraDePagina titulo="Comprobantes" subtitulo="Boletas, facturas y notas de crédito, con su estado en SUNAT">
+        <Boton
+          className="comprobantes-csv"
+          disabled={dia === undefined}
+          onClick={() =>
+            dia &&
+            guardar(new Blob([comprobantesACsv(dia)], { type: 'text/csv;charset=utf-8' }), `comprobantes-${filtros.fecha}.csv`)
+          }
+        >
+          Descargar CSV del día
+        </Boton>
+      </CabeceraDePagina>
       <Filtros filtros={filtros} onCambiar={cambiar} />
+      <ConteosDelDia dia={dia} />
+      <Conteos />
       {/* Con otros filtros cambia la clave: el contador de nuevos y la lista parten de cero. */}
-      <Resultados key={JSON.stringify(paraConsulta(filtros))} filtros={filtros} />
+      <Resultados key={JSON.stringify(paraConsulta(filtros))} filtros={filtros} dia={dia} />
     </div>
   );
 }
 
-function Resultados({ filtros }: { filtros: FiltrosDeLista }) {
+/** Cuántos comprobantes del día pasan el estado y el tipo elegidos (contar filas; no suma montos). */
+function delDiaFiltrados(dia: ReadonlyArray<Comprobante>, filtros: FiltrosDeLista): number {
+  return dia.filter((c) => (filtros.estado === '' || c.estado === filtros.estado) && (filtros.tipo === '' || c.tipo === filtros.tipo))
+    .length;
+}
+
+function fechaCorta(fecha: string): string {
+  const [, mes, dia] = fecha.split('-');
+  return `${dia}/${mes}`;
+}
+
+function Resultados({ filtros, dia }: { filtros: FiltrosDeLista; dia: ReadonlyArray<Comprobante> | undefined }) {
   const consulta = useComprobantes(paraConsulta(filtros));
   const cliente = useQueryClient();
   const conexion = useEstadoDeConexion();
@@ -54,19 +83,36 @@ function Resultados({ filtros }: { filtros: FiltrosDeLista }) {
   function mostrar() {
     setNuevos(0);
     void cliente.resetQueries({ queryKey: claves.comprobantes.lista(paraConsulta(filtros)) });
+    void cliente.invalidateQueries({ queryKey: claves.comprobantes.delDia(filtros.fecha) });
   }
+  const totalDelDia = dia === undefined || busquedaPorNumero ? undefined : delDiaFiltrados(dia, filtros);
+  const titulo = busquedaPorNumero
+    ? `${filas.length} ${filas.length === 1 ? 'resultado' : 'resultados'} para «${filtros.numero}»`
+    : totalDelDia === undefined
+      ? `Comprobantes del ${fechaCorta(filtros.fecha)}`
+      : `${totalDelDia} ${totalDelDia === 1 ? 'comprobante' : 'comprobantes'} del ${fechaCorta(filtros.fecha)}`;
 
   return (
-    <section aria-labelledby="comprobantes-lista" className="comprobantes-lista">
-      <h2 id="comprobantes-lista" className="g-solo-lector">
-        Lista de comprobantes
-      </h2>
-      <div role="status" className="comprobantes-avisos">
-        {conexion === 'respaldo' ? (
-          <Boton onClick={mostrar}>Actualizar</Boton>
-        ) : (
-          nuevos > 0 && <Boton onClick={mostrar}>{`${nuevos} ${nuevos === 1 ? 'nuevo' : 'nuevos'} · mostrar`}</Boton>
-        )}
+    <section aria-labelledby="comprobantes-lista" className="g-tarjeta comprobantes-lista">
+      <div className="comprobantes-lista__cabecera">
+        <h2 id="comprobantes-lista" className="g-tarjeta__titulo">
+          {titulo}
+        </h2>
+        <div role="status" className="comprobantes-avisos">
+          {conexion === 'respaldo' ? (
+            <Boton onClick={mostrar}>Actualizar</Boton>
+          ) : (
+            nuevos > 0 && (
+              <button type="button" className="comprobantes-nuevos" onClick={mostrar}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 19V5" />
+                  <path d="m5 12 7-7 7 7" />
+                </svg>
+                {`${nuevos} ${nuevos === 1 ? 'nuevo' : 'nuevos'} · mostrar`}
+              </button>
+            )
+          )}
+        </div>
       </div>
       {consulta.isError && (
         <div role="alert" className="comprobantes-error">
@@ -79,10 +125,21 @@ function Resultados({ filtros }: { filtros: FiltrosDeLista }) {
       ) : (
         <>
           <TablaDeComprobantes filas={filas} />
-          {!busquedaPorNumero && consulta.hasNextPage && (
-            <Boton onClick={() => void consulta.fetchNextPage()} disabled={consulta.isFetchingNextPage}>
-              Cargar 50 anteriores
-            </Boton>
+          {!busquedaPorNumero && (totalDelDia !== undefined || consulta.hasNextPage) && (
+            <div className="comprobantes-pie">
+              <span className="comprobantes-nota">
+                {totalDelDia === undefined
+                  ? ''
+                  : filas.length >= totalDelDia
+                    ? `Mostrando los ${totalDelDia} comprobantes`
+                    : `Mostrando los ${filas.length} más recientes de ${totalDelDia}`}
+              </span>
+              {consulta.hasNextPage && (
+                <Boton onClick={() => void consulta.fetchNextPage()} disabled={consulta.isFetchingNextPage}>
+                  Cargar 50 anteriores
+                </Boton>
+              )}
+            </div>
           )}
         </>
       )}

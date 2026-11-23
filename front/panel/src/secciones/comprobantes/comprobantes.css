@@ -1,19 +1,70 @@
-/* Comprobantes: filtros en línea, conteos en cuadrícula intrínseca y acciones que se acomodan. */
+/* Comprobantes, como docs/v2/prototipo/PanelComprobantes.dc.html: filtros, conteos del día y tabla con acciones.
+   Las tarjetas usan .g-tarjeta; nada va en estilos en línea (CSP). */
 .comprobantes {
   display: grid;
-  gap: 1rem;
+  gap: 20px;
 }
 .comprobantes h1,
 .comprobantes h2,
 .comprobantes p {
   margin: 0;
 }
+.comprobantes-csv {
+  block-size: 44px;
+  font-size: 15px;
+}
+
+/* Filtros */
 .comprobantes-filtros {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px 20px;
 }
+.comprobantes-filtros .g-campo__etiqueta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.comprobantes-filtros .g-campo__etiqueta :where(input, select) {
+  block-size: 40px;
+  box-sizing: border-box;
+  font-size: 15px;
+  color: var(--g-texto);
+}
+.comprobantes-filtros__numero {
+  flex: 1 1 220px;
+}
+.comprobantes-filtros__numero input {
+  inline-size: 100%;
+}
+.comprobantes-filtros > .g-boton {
+  block-size: 40px;
+  padding-inline: 18px;
+  font-weight: 700;
+}
+
+/* Cuatro conteos del día */
+.comprobantes-dia {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.comprobantes-dia__conteo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+.comprobantes-dia__conteo strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+/* Conteos de la cola de envíos (discretos: el prototipo no los muestra) */
 .comprobantes-conteos {
   display: grid;
   gap: 0.5rem;
@@ -22,9 +73,9 @@
 }
 .comprobantes-conteos div {
   padding: 0.5rem 0.75rem;
-  background: var(--g-superficie);
-  border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
+  background: var(--g-tarjeta);
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 10px;
 }
 .comprobantes-conteos dt {
   font-size: 0.875rem;
@@ -36,28 +87,110 @@
   font-weight: 600;
 }
 .comprobantes-nota {
-  font-size: 0.875rem;
+  font-size: 12px;
   color: var(--g-texto-suave);
 }
+
+/* Tabla */
 .comprobantes-lista {
   display: grid;
-  gap: 0.75rem;
+  gap: 12px;
   align-content: start;
+}
+.comprobantes-lista__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .comprobantes-avisos:empty {
   display: none;
 }
+.comprobantes-nuevos {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  block-size: 36px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-azul-fondo);
+  color: var(--g-azul-texto);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .comprobantes-nuevos {
+    min-block-size: 44px;
+  }
+}
+.comprobantes-lista .g-tabla {
+  border: 0;
+  border-radius: 0;
+  font-size: 14px;
+}
+.comprobantes-lista .g-tabla thead th {
+  color: var(--g-texto-suave);
+  font-weight: 600;
+}
+.comprobantes-sunat {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.comprobantes-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--g-borde-tarjeta);
+}
+.comprobantes-pie .comprobantes-nota {
+  font-size: 14px;
+}
+.comprobantes-pie .g-boton {
+  block-size: 44px;
+  font-size: 15px;
+}
+
+/* Acciones: Reintentar primario, XML y CDR de contorno gris, Anular de contorno rojo */
 .comprobantes-acciones {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  justify-content: flex-end;
+  gap: 6px;
 }
-.comprobantes-anular {
-  display: grid;
-  gap: 0.75rem;
+.comprobantes-acciones .g-boton {
+  min-block-size: 32px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  --g-contorno: #cbd5e1;
 }
-.comprobantes-error {
-  color: var(--g-rojo-texto);
+.comprobantes-acciones .g-boton--secundario {
+  border-color: var(--g-contorno);
+}
+.comprobantes-acciones .g-boton--primario {
+  font-weight: 700;
+}
+.comprobantes-acciones .g-boton--peligro {
+  background: var(--g-tarjeta);
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+@media (prefers-color-scheme: dark) {
+  .comprobantes-acciones .g-boton {
+    --g-contorno: var(--g-borde);
+  }
+  .comprobantes-acciones .g-boton--peligro {
+    border-color: var(--g-peligro);
+    color: var(--g-peligro);
+  }
 }
 /* Con puntero táctil los botones de la tabla alcanzan 44 px (frontend.md §7). */
 @media (pointer: coarse) {
@@ -65,4 +198,11 @@
     min-block-size: 44px;
     min-inline-size: 44px;
   }
+}
+.comprobantes-anular {
+  display: grid;
+  gap: 0.75rem;
+}
+.comprobantes-error {
+  color: var(--g-rojo-texto);
 }

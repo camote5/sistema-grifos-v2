@@ -61,15 +61,17 @@ class FuenteFalsa {
 }
 
 type Servidor = {
-  /** Parámetros de cada GET a la lista, en orden. */
+  /** Parámetros de cada GET a la lista paginada, en orden. */
   listas: URLSearchParams[];
+  /** Parámetros de cada GET del día completo (sin `limite`), en orden. */
+  dia: URLSearchParams[];
   envios: { cuenta: number };
   comprobantes: Comprobante[];
 };
 
 /** Sesión del rol dado, lista paginada con cursor (el desplazamiento) y envíos. */
 function preparar(comprobantes: Comprobante[], rol = 'ADMIN', enVivo = false): Servidor {
-  const estado: Servidor = { listas: [], envios: { cuenta: 0 }, comprobantes };
+  const estado: Servidor = { listas: [], dia: [], envios: { cuenta: 0 }, comprobantes };
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken(rol)),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () =>
@@ -82,6 +84,11 @@ function preparar(comprobantes: Comprobante[], rol = 'ADMIN', enVivo = false): S
     }),
     http.get(`${BASE}/api/v1/comprobantes`, ({ request }) => {
       const parametros = new URL(request.url).searchParams;
+      // Sin `limite` ni `numero` es la consulta del día completo: devuelve todo, sin cursor.
+      if (!parametros.has('limite') && !parametros.has('numero')) {
+        estado.dia.push(parametros);
+        return HttpResponse.json(estado.comprobantes);
+      }
       estado.listas.push(parametros);
       const numero = parametros.get('numero');
       if (numero) {
@@ -101,14 +108,18 @@ function preparar(comprobantes: Comprobante[], rol = 'ADMIN', enVivo = false): S
 }
 
 const filasDeDatos = () => screen.getAllByRole('row').slice(1);
-const idsEnPantalla = () => filasDeDatos().map((fila) => within(fila).getAllByRole('cell')[0]!.textContent);
+const conteoDe = (nombre: string) => screen.getByText(nombre).closest('div')!;
+const idsEnPantalla = () => filasDeDatos().map((fila) => within(fila).getByRole('rowheader').textContent);
 
 describe('Comprobantes', () => {
   beforeEach(() => {
     fingirPantalla(true);
     FuenteFalsa.todas = [];
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('pide 50 con fecha y limite, carga 50 anteriores sin repetir y al llegar a 120 el boton desaparece', async () => {
     const api = preparar(lote(120));
@@ -137,7 +148,7 @@ describe('Comprobantes', () => {
     expect(screen.queryByRole('button', { name: 'Cargar 50 anteriores' })).not.toBeInTheDocument();
   });
 
-  it('muestra numero, fecha, cliente, total, estado con texto y los conteos de envios', async () => {
+  it('muestra numero, hora, cliente, total, estado con texto y los conteos de envios', async () => {
     preparar([comprobante(1), comprobante(2, { estado: 'RECHAZADO', total: 10 })]);
     montar('/comprobantes');
 
@@ -145,7 +156,7 @@ describe('Comprobantes', () => {
     const fila = within(tabla).getByRole('row', { name: /B001-00000001/ });
     expect(within(fila).getByText('Cliente 1')).toBeInTheDocument();
     expect(within(fila).getByText('S/ 82.50')).toBeInTheDocument();
-    expect(within(fila).getByText('22/11/2026 14:05')).toBeInTheDocument();
+    expect(within(fila).getByText('14:05')).toBeInTheDocument();
     expect(within(fila).getByText('Aceptado')).toBeInTheDocument();
     expect(within(within(tabla).getByRole('row', { name: /B001-00000002/ })).getByText('Rechazado')).toBeInTheDocument();
 
@@ -157,29 +168,44 @@ describe('Comprobantes', () => {
     expect(within(conteos).getByText('Rechazados sin resolver').nextElementSibling).toHaveTextContent('4');
   });
 
-  it('cambiar el estado actualiza la URL y vuelve a pedir desde la primera pagina', async () => {
+  it('cambiar el estado no pide nada hasta Filtrar; entonces actualiza la URL y pide desde la primera pagina', async () => {
     const api = preparar([comprobante(3), comprobante(2, { estado: 'RECHAZADO' }), comprobante(1)]);
     const enrutador = montar('/comprobantes');
     await waitFor(() => expect(filasDeDatos()).toHaveLength(3));
+    const pedidos = api.listas.length;
 
-    await userEvent.setup().selectOptions(screen.getByLabelText('Estado'), 'Rechazado');
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(screen.getByLabelText('Estado en SUNAT'), 'Rechazado');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(api.listas).toHaveLength(pedidos);
+    expect(new URLSearchParams(enrutador.state.location.search).get('estado')).toBeNull();
+    expect(filasDeDatos()).toHaveLength(3);
+
+    await usuario.click(screen.getByRole('button', { name: 'Filtrar' }));
     await waitFor(() => expect(filasDeDatos()).toHaveLength(1));
     expect(new URLSearchParams(enrutador.state.location.search).get('estado')).toBe('RECHAZADO');
     expect(api.listas.at(-1)!.get('estado')).toBe('RECHAZADO');
     expect(api.listas.at(-1)!.get('antesDe')).toBeNull();
   });
 
-  it('los filtros de la URL llenan el formulario y el tipo se envia con su codigo', async () => {
+  it('los filtros de la URL llenan el formulario y el tipo se envia con su codigo al filtrar', async () => {
     const api = preparar([comprobante(1)]);
     montar('/comprobantes?fecha=2026-11-20&estado=ACEPTADO&tipo=01');
     await waitFor(() => expect(api.listas.length).toBeGreaterThan(0));
     expect(screen.getByLabelText('Fecha')).toHaveValue('2026-11-20');
-    expect(screen.getByLabelText('Estado')).toHaveValue('ACEPTADO');
+    expect(screen.getByLabelText('Estado en SUNAT')).toHaveValue('ACEPTADO');
     expect(screen.getByLabelText('Tipo')).toHaveValue('01');
     const pedido = api.listas[0]!;
     expect([pedido.get('fecha'), pedido.get('estado'), pedido.get('tipo')]).toEqual(['2026-11-20', 'ACEPTADO', '01']);
+    // La consulta del día lleva solo la fecha: ni estado, ni tipo, ni límite.
+    await waitFor(() => expect(api.dia.length).toBeGreaterThan(0));
+    expect([...api.dia[0]!.keys()]).toEqual(['fecha']);
 
-    await userEvent.setup().selectOptions(screen.getByLabelText('Tipo'), 'Nota de crédito');
+    const pedidos = api.listas.length;
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(screen.getByLabelText('Tipo'), 'Nota de crédito');
+    expect(api.listas).toHaveLength(pedidos);
+    await usuario.click(screen.getByRole('button', { name: 'Filtrar' }));
     await waitFor(() => expect(api.listas.at(-1)!.get('tipo')).toBe('07'));
   });
 
@@ -189,7 +215,8 @@ describe('Comprobantes', () => {
     await waitFor(() => expect(filasDeDatos()).toHaveLength(50));
 
     const usuario = userEvent.setup();
-    await usuario.type(screen.getByLabelText('Número'), 'B001-00000007{Enter}');
+    await usuario.type(screen.getByLabelText('Buscar por número'), 'B001-00000007');
+    await usuario.click(screen.getByRole('button', { name: 'Filtrar' }));
     await waitFor(() => expect(filasDeDatos()).toHaveLength(1));
     expect(new URLSearchParams(enrutador.state.location.search).get('numero')).toBe('B001-00000007');
     expect(api.listas.at(-1)!.get('numero')).toBe('B001-00000007');
@@ -211,6 +238,13 @@ describe('Comprobantes', () => {
 
     const pedidosAntes = api.listas.length;
     const antes = idsEnPantalla();
+    // El día se pidió al montar y otra vez al ponerse al día tras conectar: se espera a que termine.
+    await waitFor(() => expect(api.dia.length).toBeGreaterThanOrEqual(2));
+    const delDiaAntes = api.dia.length;
+    // Llega un comprobante nuevo al servidor: solo los conteos del día pueden enterarse solos.
+    api.comprobantes.unshift(comprobante(999, { estado: 'PENDIENTE' }));
+    // La puesta al día de `open` abrió la ventana de 5 s: se adelanta el reloj para ver el primer aviso.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6000 });
     FuenteFalsa.todas[0]!.emitir('venta');
     FuenteFalsa.todas[0]!.emitir('venta');
     FuenteFalsa.todas[0]!.emitir('comprobante');
@@ -218,6 +252,12 @@ describe('Comprobantes', () => {
     expect(idsEnPantalla()).toEqual(antes);
     expect(api.listas).toHaveLength(pedidosAntes);
     expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
+    // Los avisos piden de nuevo el día completo (con la ventana de 5 s) y los conteos lo reflejan.
+    // El primer aviso pide el día de inmediato; los otros dos esperan el fin de la ventana de 5 s.
+    await waitFor(() => expect(api.dia.length).toBe(delDiaAntes + 1));
+    expect(await within(conteoDe('Pendientes')).findByText('1')).toBeInTheDocument();
+    expect(api.listas).toHaveLength(pedidosAntes);
+    expect(idsEnPantalla()).toEqual(antes);
 
     await usuario.click(boton);
     await waitFor(() => expect(filasDeDatos()).toHaveLength(50));
@@ -452,6 +492,81 @@ describe('Comprobantes', () => {
     expect(cabecera).toBe('Bearer token-1');
     expect(crear).toHaveBeenCalledWith(expect.any(Blob));
     expect(enlaces[0]).toEqual({ href: 'blob:falso', download: '20123456789-03-B001-00000001.xml' });
+    clic.mockRestore();
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('cuenta el dia completo: 405 aceptados y observados, 3 pendientes y enviados, 1 rechazado, 3 anulados', async () => {
+    const dia = [
+      ...Array.from({ length: 402 }, (_, i) => comprobante(412 - i)),
+      comprobante(10, { estado: 'OBSERVADO' }),
+      comprobante(9, { estado: 'OBSERVADO' }),
+      comprobante(8, { estado: 'OBSERVADO' }),
+      comprobante(7, { estado: 'PENDIENTE' }),
+      comprobante(6, { estado: 'PENDIENTE' }),
+      comprobante(5, { estado: 'ENVIADO' }),
+      comprobante(4, { estado: 'RECHAZADO' }),
+      comprobante(3, { estado: 'ANULADO' }),
+      comprobante(2, { estado: 'ANULADO' }),
+      comprobante(1, { estado: 'ANULADO' }),
+    ];
+    const api = preparar(dia);
+    montar('/comprobantes?fecha=2026-11-20');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(50));
+
+    await waitFor(() => expect(conteoDe('Aceptados')).toHaveTextContent('405'));
+    expect(conteoDe('Pendientes')).toHaveTextContent('3');
+    expect(conteoDe('Rechazados')).toHaveTextContent('1');
+    expect(conteoDe('Anulados')).toHaveTextContent('3');
+    expect(screen.getByRole('heading', { level: 2, name: '412 comprobantes del 20/11' })).toBeInTheDocument();
+    expect(screen.getByText('Mostrando los 50 más recientes de 412')).toBeInTheDocument();
+    expect(screen.getByText('Boletas, facturas y notas de crédito, con su estado en SUNAT')).toBeInTheDocument();
+    // Una sola consulta del día, sin límite ni cursor, compartida por conteos, título y pie.
+    expect(api.dia).toHaveLength(1);
+  });
+
+  it('muestra la nota bajo la pastilla: proximo intento en cola y codigo del rechazo', async () => {
+    preparar([
+      comprobante(2, { estado: 'PENDIENTE', proximoIntento: '2026-11-22T19:46:00Z' }),
+      comprobante(1, { estado: 'RECHAZADO', codigoRespuesta: '2800', mensajeRespuesta: 'revisar el DNI' }),
+    ]);
+    montar('/comprobantes');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(2));
+    const cola = screen.getByRole('row', { name: /B001-00000002/ });
+    expect(within(cola).getByText('En cola · próximo intento 14:46')).toBeInTheDocument();
+    const rechazado = screen.getByRole('row', { name: /B001-00000001/ });
+    expect(within(rechazado).getByText('Código 2800: revisar el DNI')).toBeInTheDocument();
+  });
+
+  it('Descargar CSV del dia: BOM, columnas y todas las filas del dia, no solo las cargadas', async () => {
+    preparar([
+      ...lote(60),
+    ].map((c) => (c.id === 5 ? { ...c, clienteNombre: '=SUMA(A1)', clienteNumeroDocumento: '20123456789', total: 1234.5 } : c)));
+    const guardados: Blob[] = [];
+    Object.assign(URL, { createObjectURL: (blob: Blob) => (guardados.push(blob), 'blob:falso'), revokeObjectURL: vi.fn() });
+    const nombres: string[] = [];
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      nombres.push(this.download);
+    });
+    montar('/comprobantes?fecha=2026-11-20');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(50));
+    const boton = screen.getByRole('button', { name: 'Descargar CSV del día' });
+    await waitFor(() => expect(boton).toBeEnabled());
+    await userEvent.setup().click(boton);
+
+    await waitFor(() => expect(guardados).toHaveLength(1));
+    expect(nombres).toEqual(['comprobantes-2026-11-20.csv']);
+    const bytes = new Uint8Array(await new Promise<ArrayBuffer>((resolver) => {
+      const lector = new FileReader();
+      lector.onload = () => resolver(lector.result as ArrayBuffer);
+      lector.readAsArrayBuffer(guardados[0]!);
+    }));
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lineas = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes).split('\r\n');
+    expect(lineas[0]).toBe('\uFEFFNúmero,Fecha,Tipo,Cliente,Documento,Total,Estado');
+    expect(lineas.filter((l) => l !== '')).toHaveLength(61);
+    expect(lineas).toContain("B001-00000005,2026-11-22 14:05,Boleta,'=SUMA(A1),20123456789,1234.5,Aceptado");
     clic.mockRestore();
     Reflect.deleteProperty(URL, 'createObjectURL');
     Reflect.deleteProperty(URL, 'revokeObjectURL');

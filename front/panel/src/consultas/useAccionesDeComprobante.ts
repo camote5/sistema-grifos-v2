@@ -22,9 +22,10 @@ function reemplazarFila(cliente: QueryClient, nueva: Comprobante) {
   );
 }
 
-/** Tras una acción los conteos de la cola cambian: se vuelven a pedir. */
+/** Tras una acción cambian los conteos de la cola y los del día: se vuelven a pedir (la lista no se toca). */
 function actualizarEnvios(cliente: QueryClient) {
   void cliente.invalidateQueries({ queryKey: claves.comprobantes.envios() });
+  void cliente.invalidateQueries({ queryKey: [...claves.comprobantes.todo(), 'delDia'] });
 }
 
 /** «Reintentar» (ADMIN): pone el comprobante primero en la cola; la respuesta es el mismo comprobante. */
@@ -81,7 +82,7 @@ function nombreDeArchivo(respuesta: Response, { numeroCompleto, formato }: Solic
 }
 
 /** Entrega un Blob al navegador como descarga: enlace temporal con `download`. */
-function guardar(blob: Blob, nombre: string) {
+export function guardar(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement('a');
   enlace.href = url;

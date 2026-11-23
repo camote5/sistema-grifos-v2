@@ -1,9 +1,9 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
-import { Boton, Pastilla, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
+import { Boton, Pastilla, Tabla } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
 import { useState } from 'react';
 import { Dinero } from '../../componentes/Dinero';
-import { etiqueta } from '../../componentes/texto';
+import { etiqueta, horaDeLima } from '../../componentes/texto';
 import { useDescargar, useReintentar } from '../../consultas/useAccionesDeComprobante';
 import type { Comprobante } from '../../consultas/useComprobantes';
 import { DialogoAnular } from './DialogoAnular';
@@ -30,6 +30,15 @@ const validoAnteSunat = (c: Comprobante) => c.estado === 'ACEPTADO' || c.estado 
 // El CDR existe cuando SUNAT ya respondió (la API da 404 «todavía no tiene CDR» antes) o si hay enlace.
 const conCdr = (c: Comprobante) =>
   c.estado === 'ACEPTADO' || c.estado === 'OBSERVADO' || c.estado === 'RECHAZADO' || Boolean(c.enlaceCdr);
+
+/** Nota bajo la pastilla de SUNAT: cuándo se reintenta (en cola) o por qué se rechazó. */
+function notaDeSunat(c: Comprobante): string | null {
+  if (c.proximoIntento && enCola(c)) return `En cola · próximo intento ${horaDeLima(c.proximoIntento)}`;
+  if (c.estado === 'RECHAZADO' && (c.codigoRespuesta || c.mensajeRespuesta)) {
+    return `Código ${c.codigoRespuesta ?? 's/c'}: ${c.mensajeRespuesta ?? ''}`.trimEnd();
+  }
+  return null;
+}
 
 function mensajeDe(error: unknown, porDefecto: string) {
   return error instanceof ErrorDeApi ? error.detalle : porDefecto;
@@ -63,11 +72,23 @@ export function TablaDeComprobantes({ filas }: TablaDeComprobantesProps) {
         clave={(c) => c.id}
         vacio="No hay comprobantes con estos filtros"
         columnas={[
-          { clave: 'numero', titulo: 'Número', celda: (c) => c.numeroCompleto },
-          { clave: 'fecha', titulo: 'Fecha', celda: (c) => (c.fechaEmision ? formatoFechaHora(c.fechaEmision) : '') },
+          { clave: 'numero', titulo: 'Número', encabezadoDeFila: true, celda: (c) => c.numeroCompleto },
+          { clave: 'hora', titulo: 'Hora', celda: (c) => (c.fechaEmision ? horaDeLima(c.fechaEmision) : '') },
           { clave: 'cliente', titulo: 'Cliente', celda: (c) => c.clienteNombre },
           { clave: 'total', titulo: 'Total', alinear: 'fin', celda: (c) => <Dinero valor={c.total} /> },
-          { clave: 'estado', titulo: 'Estado', celda: (c) => <Pastilla tono={tono(c.estado)}>{etiqueta(c.estado)}</Pastilla> },
+          {
+            clave: 'sunat',
+            titulo: 'SUNAT',
+            celda: (c) => {
+              const nota = notaDeSunat(c);
+              return (
+                <div className="comprobantes-sunat">
+                  <Pastilla tono={tono(c.estado)}>{etiqueta(c.estado)}</Pastilla>
+                  {nota !== null && <span className="comprobantes-nota">{nota}</span>}
+                </div>
+              );
+            },
+          },
           {
             clave: 'acciones',
             titulo: 'Acciones',
@@ -75,6 +96,16 @@ export function TablaDeComprobantes({ filas }: TablaDeComprobantesProps) {
               const numero = c.numeroCompleto ?? String(c.id);
               return (
                 <div className="comprobantes-acciones">
+                  {esAdmin && enCola(c) && (
+                    <Boton
+                      variante="primario"
+                      aria-label={`Reintentar ${numero}`}
+                      disabled={reintentar.isPending}
+                      onClick={() => reintentar.mutate(c.id)}
+                    >
+                      Reintentar
+                    </Boton>
+                  )}
                   <Boton
                     aria-label={`XML ${numero}`}
                     disabled={descargar.isPending}
@@ -89,15 +120,6 @@ export function TablaDeComprobantes({ filas }: TablaDeComprobantesProps) {
                       onClick={() => descargar.mutate({ id: c.id, numeroCompleto: numero, formato: 'cdr' })}
                     >
                       CDR
-                    </Boton>
-                  )}
-                  {esAdmin && enCola(c) && (
-                    <Boton
-                      aria-label={`Reintentar ${numero}`}
-                      disabled={reintentar.isPending}
-                      onClick={() => reintentar.mutate(c.id)}
-                    >
-                      Reintentar
                     </Boton>
                   )}
                   {esAdmin && validoAnteSunat(c) && c.tipo !== CODIGO_NOTA_DE_CREDITO && (

@@ -49,6 +49,23 @@ export function useComprobantes(filtros: FiltrosComprobantes) {
 }
 
 /**
+ * Todos los comprobantes de un día (`GET /comprobantes?fecha=` sin `limite` devuelve el día completo).
+ * Alimenta los conteos por estado, el título, el pie y el CSV. Es otra consulta que la lista paginada:
+ * se invalida con los avisos en vivo (a lo más una vez cada 5 s) y nunca reinicia la tabla.
+ */
+export function useComprobantesDelDia(fecha: string) {
+  const clave = claves.comprobantes.delDia(fecha);
+  const consulta = useQuery({
+    queryKey: clave,
+    queryFn: async () =>
+      exigir(await clienteApi().GET('/api/v1/comprobantes', { params: { query: { fecha } } })),
+    refetchInterval: useIntervaloDeRespaldo(),
+  });
+  useEnVivo({ venta: [clave], comprobante: [clave] }, { cadaMs: 5000 });
+  return consulta;
+}
+
+/**
  * Conteos de la cola de envíos a SUNAT. Sí se invalida con cada evento de venta o comprobante (a lo
  * más una vez cada 5 s) y, sin conexión en vivo, se pide cada 30 s.
  */
