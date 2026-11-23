@@ -11,7 +11,7 @@ y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v
 
 | Carpeta | Qué es | Dueño |
 |---|---|---|
-| `api/` | API REST, lógica del negocio — Spring Boot 4.1, Java 21 | Manuel Vega |
+| `api/` | API REST, lógica del negocio — Spring Boot 4.2, Java 25 | Manuel Vega |
 | `analitica/` | API de analítica, solo lectura — Django 6.1 + DRF, Python 3.14 | Fabian Quispe |
 | `movil/` | App del playero — Kotlin 2.2, Jetpack Compose | Mia Castillo |
 | `datos/` | Modelo y migraciones — PostgreSQL 17, Flyway | Anders Diaz |

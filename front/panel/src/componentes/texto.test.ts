@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio } from './texto';
+
+describe('decimal', () => {
+  it.each([
+    [1024.8, '1024.8'],
+    [0, '0'],
+    [-0, '0'],
+    [-3.4, '-3.4'],
+    [0.1, '0.1'],
+    [1e-7, '0.0000001'],
+    [1e21, '1000000000000000000000'],
+    ['35.20', '35.20'],
+  ])('%j -> %j', (entrada, esperado) => {
+    expect(decimal(entrada)).toBe(esperado);
+  });
+
+  it.each([null, undefined, '', NaN, Infinity])('%j -> sin dato', (entrada) => {
+    expect(decimal(entrada)).toBeNull();
+  });
+});
+
+describe('porcentajes', () => {
+  it('reparte en enteros que suman 100, por céntimos', () => {
+    const resultado = porcentajes([86.2, 57.1, 29.4, 11.5]);
+    expect(resultado.reduce((a, b) => a + b, 0)).toBe(100);
+    expect(resultado).toEqual([47, 31, 16, 6]);
+  });
+
+  it('los montos de 0.1 y 0.2 no pierden un céntimo por coma flotante', () => {
+    expect(porcentajes([0.1, 0.2])).toEqual([33, 67]);
+  });
+
+  it('todos 0 si el total es 0, y vacío si no hay montos', () => {
+    expect(porcentajes([0, 0])).toEqual([0, 0]);
+    expect(porcentajes([])).toEqual([]);
+  });
+
+  it('un monto ausente o no finito cuenta como 0, nunca NaN', () => {
+    expect(porcentajes([10, Number.NaN])).toEqual([100, 0]);
+  });
+});
+
+describe('promedio', () => {
+  it('en céntimos enteros, redondeado', () => {
+    expect(promedio(18420.5, 412)).toBe(44.71);
+  });
+
+  it('null sin transacciones o con total ausente', () => {
+    expect(promedio(100, 0)).toBeNull();
+    expect(promedio(Number.NaN, 5)).toBeNull();
+  });
+});
+
+describe('fechaDeHoy y horaDeLima', () => {
+  it('la fecha es la de Lima (UTC-5), con día de la semana en mayúscula', () => {
+    // 03:00 UTC del 21 es todavía el 20 en Lima.
+    expect(fechaDeHoy(new Date('2026-11-21T03:00:00Z'))).toBe('Viernes 20 de noviembre');
+  });
+
+  it('la hora es HH:MM de Lima', () => {
+    expect(horaDeLima('2026-11-22T11:00:00Z')).toBe('06:00');
+    expect(horaDeLima('2026-11-22T19:05:00Z')).toBe('14:05');
+  });
+
+  it('una fecha inválida no lanza: queda vacía', () => {
+    expect(horaDeLima('no-es-fecha')).toBe('');
+    expect(horaDeLima('')).toBe('');
+    expect(fechaDeHoy(new Date('x'))).toBe('');
+  });
+});

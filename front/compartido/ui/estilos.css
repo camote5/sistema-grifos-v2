@@ -1,0 +1,328 @@
+/* Estilos compartidos del panel y la terminal. Clases con prefijo g- para no chocar con otras. */
+
+/* ---- Colores: variables en :root, esquema claro y oscuro (guía dark-mode) ----
+   El claro sigue docs/v2/prototipo/; el oscuro lo deriva el equipo (el prototipo no lo define). */
+:root {
+  --g-fuente: 'Inter Variable', Inter, system-ui, sans-serif;
+
+  --g-fondo: #eef1f5; /* fondo de la página */
+  --g-tarjeta: #ffffff; /* tarjetas, controles, diálogos */
+  --g-superficie: #f1f5f9; /* encabezados de tabla */
+  --g-texto: #0f172a;
+  --g-texto-suave: #475569;
+  --g-borde-tarjeta: #e2e8f0;
+  --g-borde: #64748b; /* controles: 4.76:1 sobre blanco, mínimo 3:1 (WCAG 1.4.11) */
+  --g-primario: #1d4ed8;
+  --g-primario-hover: #1e3a8a;
+  --g-primario-texto: #ffffff;
+  --g-peligro: #b3261e;
+  --g-peligro-texto: #ffffff;
+  --g-foco: #1d4ed8;
+
+  --g-menu: #0f172a;
+  --g-menu-texto: #ffffff;
+  --g-menu-suave: #cbd5e1;
+  --g-menu-titulo: #94a3b8;
+  --g-menu-actual: #1e3a8a;
+  --g-menu-marca: #93c5fd;
+  --g-menu-avatar: #1e40af;
+  --g-menu-linea: #1e293b;
+
+  --g-gris-fondo: #e2e8f0;
+  --g-gris-texto: #334155;
+  --g-verde-fondo: #dcfce7;
+  --g-verde-texto: #14532d;
+  --g-ambar-fondo: #fef3c7;
+  --g-ambar-texto: #78350f;
+  --g-rojo-fondo: #fee2e2;
+  --g-rojo-texto: #7f1d1d;
+  --g-azul-fondo: #dbeafe;
+  --g-azul-texto: #1e3a8a;
+  --g-punto-vivo: #16a34a;
+
+  --g-tamano-objetivo: 24px; /* mínimo con ratón (WCAG 2.5.8) */
+
+  /* Avisa al navegador de los dos esquemas: controles nativos, barras y lienzo se adaptan. */
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-fondo: #0b1220;
+    --g-tarjeta: #131c2e;
+    --g-superficie: #1a2438;
+    --g-texto: #e2e8f0;
+    --g-texto-suave: #a9b4c6;
+    --g-borde-tarjeta: #26334a;
+    --g-borde: #7b8aa3;
+    --g-primario: #7ab4f5;
+    --g-primario-hover: #a5cdf9;
+    --g-primario-texto: #0a1b2e;
+    --g-peligro: #f2958f;
+    --g-peligro-texto: #2d0a08;
+    --g-foco: #7ab4f5;
+
+    --g-menu: #060b16;
+    --g-menu-linea: #1e293b;
+
+    --g-gris-fondo: #283244;
+    --g-gris-texto: #e2e8f0;
+    --g-verde-fondo: #14351f;
+    --g-verde-texto: #bbf7d0;
+    --g-ambar-fondo: #3d2c08;
+    --g-ambar-texto: #fde68a;
+    --g-rojo-fondo: #4a1714;
+    --g-rojo-texto: #fecaca;
+    --g-azul-fondo: #172554;
+    --g-azul-texto: #bfdbfe;
+    --g-punto-vivo: #4ade80;
+  }
+}
+
+/* Con pantalla táctil, 44 x 44 (WCAG 2.5.5) */
+@media (pointer: coarse) {
+  :root {
+    --g-tamano-objetivo: 44px;
+  }
+}
+
+/* ---- Base: una sola fuente (Inter, empaquetada) y cifras alineadas ---- */
+body {
+  font-family: var(--g-fuente);
+  font-variant-numeric: tabular-nums;
+}
+:where(button, input, select, textarea) {
+  font-family: var(--g-fuente);
+}
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+:where(p) {
+  text-wrap: pretty;
+}
+
+/* ---- Foco siempre visible ---- */
+:where(a, button, input, select, textarea, [tabindex], summary):focus-visible,
+.g-dialogo:focus-visible {
+  outline: 3px solid var(--g-foco);
+  outline-offset: 2px;
+}
+
+.g-solo-lector {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Tarjeta ---- */
+.g-tarjeta {
+  box-sizing: border-box;
+  padding: 1.25rem;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.g-tarjeta__titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* ---- Botón ---- */
+.g-boton {
+  min-block-size: var(--g-tamano-objetivo);
+  min-inline-size: var(--g-tamano-objetivo);
+  padding-inline: 1rem;
+  border: 1px solid var(--g-borde);
+  border-radius: 10px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.g-boton--primario {
+  background: var(--g-primario);
+  border-color: var(--g-primario);
+  color: var(--g-primario-texto);
+}
+.g-boton--primario:not(:disabled):hover {
+  background: var(--g-primario-hover);
+  border-color: var(--g-primario-hover);
+}
+.g-boton--peligro {
+  background: var(--g-peligro);
+  border-color: var(--g-peligro);
+  color: var(--g-peligro-texto);
+}
+.g-boton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---- Campo ---- */
+.g-campo {
+  display: grid;
+  gap: 0.25rem;
+}
+.g-campo__etiqueta {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.g-campo__etiqueta :where(input, select, textarea) {
+  min-block-size: var(--g-tamano-objetivo);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--g-borde);
+  border-radius: 10px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-weight: 400;
+}
+.g-campo__ayuda {
+  margin: 0;
+  color: var(--g-texto-suave);
+  font-size: 0.875rem;
+}
+.g-campo__error {
+  margin: 0;
+  color: var(--g-peligro);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ---- Monto y pastilla ---- */
+.g-monto {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.g-pastilla {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.g-pastilla--gris { background: var(--g-gris-fondo); color: var(--g-gris-texto); }
+.g-pastilla--verde { background: var(--g-verde-fondo); color: var(--g-verde-texto); }
+.g-pastilla--ambar { background: var(--g-ambar-fondo); color: var(--g-ambar-texto); }
+.g-pastilla--rojo { background: var(--g-rojo-fondo); color: var(--g-rojo-texto); }
+.g-pastilla--azul { background: var(--g-azul-fondo); color: var(--g-azul-texto); }
+
+/* ---- Tabla (guía responsive-table) ---- */
+.g-tabla {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(32rem, 80vh);
+  container: tabla / inline-size;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.g-tabla table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.g-tabla thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.g-tabla th,
+.g-tabla td {
+  padding: 0.625rem 0.75rem;
+  text-align: start;
+  border-block-end: 1px solid var(--g-borde-tarjeta);
+}
+.g-tabla th {
+  background: var(--g-superficie);
+  color: var(--g-texto);
+  font-weight: 700;
+}
+.g-tabla tbody th {
+  background: var(--g-tarjeta);
+  font-weight: 600;
+}
+.g-tabla__celda--fin {
+  text-align: end;
+}
+.g-tabla__vacio {
+  color: var(--g-texto-suave);
+  text-align: center;
+}
+
+/* Bajo 600 px de ancho de la propia tabla: cada fila es una tarjeta con la etiqueta en cada celda */
+@container tabla (width < 600px) {
+  .g-tabla :is(table, thead, tbody, tr, th, td) {
+    display: block;
+  }
+  .g-tabla tbody th {
+    background: var(--g-superficie);
+    border-radius: 10px 10px 0 0;
+  }
+  .g-tabla thead {
+    display: none; /* oculto también para lectores: la etiqueta va en cada celda */
+  }
+  .g-tabla tr {
+    margin-block: 0.75rem;
+    border: 1px solid var(--g-borde-tarjeta);
+    border-radius: 10px;
+  }
+  .g-tabla td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: end;
+  }
+  .g-tabla td[data-etiqueta]::before {
+    content: attr(data-etiqueta) ": ";
+    font-weight: 600;
+    text-align: start;
+  }
+  .g-tabla .g-tabla__vacio {
+    display: block;
+    text-align: center;
+  }
+}
+
+/* ---- Diálogo (guía dialog) ---- */
+.g-dialogo {
+  max-inline-size: min(32rem, calc(100vw - 2rem));
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+}
+.g-dialogo:modal {
+  overscroll-behavior: contain; /* el desplazamiento no se pasa a la página de atrás */
+}
+.g-dialogo::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.g-dialogo__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 0.75rem;
+}
+.g-dialogo__cabecera h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  text-wrap: balance;
+}
+
+@media (forced-colors: active) {
+  .g-pastilla {
+    border: 1px solid CanvasText;
+  }
+}

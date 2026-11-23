@@ -131,6 +131,9 @@ PIN borra la cookie del equipo y pide que el administrador lo active de nuevo.
 `X-Grifo-Canal: admin|terminal`, que pone nginx. Por el del administrador entran ADMIN y DUEÑO; por
 el de terminales, solo OPERADOR. Cada uno abre solo sus páginas (lo demás, 404) y una sesión iniciada
 en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla.
+Lo aplica la API a los clientes navegador (`X-Grifo-Cliente: navegador`): `login`, `login-pin` y
+`renovar-sesion` responden 403 si el rol no corresponde al enlace (en `renovar-sesion` antes de gastar
+la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La app móvil no cambia.
 
 ### 4.2 Inicio de sesión del operador
 1. El panel envía usuario, contraseña y la credencial de la terminal. **O con PIN**: en una terminal
@@ -177,6 +180,8 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
       `POST /auth/renovar`. Aprobado, recibe un token de trabajo (sin `pen`) y entra a vender sin
       volver a escribir su PIN; rechazado, la API responde 403 con el motivo, el panel cierra la
       sesión y lo muestra en la pantalla de ingreso.
+   La lista de terminales (`GET /terminales`) trae `ocupante.pendiente`: `true` si el ocupante de esa terminal
+   aún espera la aprobación (paso 4); el panel lo usa para rotular la isla «Por aprobar».
    - *Avisos en vivo* (`GET /api/v1/eventos`, SSE): el navegador no tiene el token, así que abre
      la conexión con un ticket de un solo uso que vence en 60 segundos (`POST
      /auth/eventos/ticket`, lo pide el panel). Un latido cada 25 segundos la mantiene abierta; si
@@ -184,7 +189,7 @@ en uno no sirve en el otro. Una terminal solo vende con las mangueras de su isla
      conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
      Si la terminal se conecta después de la respuesta, la recibe al conectarse.
      Eventos de la operación (se envían después del commit: si la transacción se deshace, no llega
-     nada). El administrador recibe todos; la terminal del operador, solo `precio`, `bloqueo` de su
+     nada). Reciben todos los administradores y los dueños (misma suscripción); la terminal del operador, solo `precio`, `bloqueo` de su
      estación y `caja` de su propia caja:
      `venta` `{ventaId, estacionId, islaId, cajaId, total, medio}` (solo venta nueva; `medio` es el
      pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
@@ -343,7 +348,10 @@ tanque, comprobantes pendientes, rechazados y anulados.
 contra ayer a la misma hora, islas con quién trabaja en cada una y su total, cajas abiertas con la
 terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas, cola de SUNAT y
 alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
-Se consulta cada 10–15 s.
+Se consulta cada 10–15 s. Cada terminal de `terminales[]` trae `ocupantePendiente`: `true` si el ingreso
+de su ocupante aún espera la aprobación del administrador (4.2).
+Cada venta de `ultimasVentas[]` trae `unidad`: la unidad común de sus productos (`GAL`, `M3`…), o `null` si
+la venta mezcla unidades; `galones` es la cantidad total y se rotula con esa unidad.
 La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LATERAL` sobre
 `ix_venta_detalle_venta`), sin recorrer la historia. Ese índice (V25) es un `CREATE INDEX` simple, que bloquea
 las escrituras en `venta_detalle` mientras se construye: en una base con historia, la migración se aplica fuera

@@ -1,6 +1,6 @@
 # Frontend v2 — React
 
-**Estado:** diseñado el 20/11/26; `front/` se crea en el trabajo 2. Decisiones y su porqué:
+**Estado:** diseñado el 20/11/26; `front/` existe, el panel (parte 2a) está hecho y la terminal va en el trabajo 3. Decisiones y su porqué:
 [`docs/superpowers/specs/2026-11-20-frontend-react-design.md`](../superpowers/specs/2026-11-20-frontend-react-design.md).
 Este documento son las **convenciones** que sigue todo el código de `front/`, escrito por personas o
 por agentes.
@@ -75,7 +75,9 @@ del framework en inglés.
 
 ## 5. Dinero y cantidades
 
-- La API manda montos y volúmenes como texto decimal; así se guardan y se muestran.
+- La API manda montos y volúmenes como número JSON (el `BigDecimal` de Jackson); el front solo los convierte
+  a texto para mostrarlos, sin aritmética (exacto hasta 15 cifras). Si algún día calcula montos, se pide
+  texto a la API.
 - Se muestran con `Intl.NumberFormat('es-PE')`: `S/ 1,024.80`, `4.785 gal`, `35.20 m³`.
 - El frontend **no calcula** montos que se guardan. La vista previa (galones que equivalen a un monto)
   se calcula con enteros (céntimos y milésimas), nunca con `number` decimal.
@@ -98,6 +100,8 @@ Lo que la API espera del React (docs/v2/backend.md 4.2 y 4.3):
 - **Una sola renovación a la vez**, compartida entre pestañas (Web Locks API o `BroadcastChannel`):
   dos `POST /auth/renovar-sesion` con la misma cookie se toman como robo, revocan la familia y
   cierran la sesión de terminal.
+- **Solo HTTPS o localhost (contexto seguro):** la renovación entre pestañas usa Web Locks; el gateway lo
+  garantiza escuchando solo en 127.0.0.1 detrás de Funnel.
 - **`/auth/renovar-sesion` sin `Authorization`.** La API lo ignora, pero no se depende de eso.
 - **Ante un evento, invalidar y volver a pedir**, nunca aplicar sus datos.
 - **Listas por partes:** enviar `fecha` junto con `antesDe` (y `limite`). `antesDe` sin `limite`
@@ -125,6 +129,8 @@ escribir HTML, CSS o JavaScript de interfaz** se consulta la guía del patrón (
   en el panel; 24 × 24 como mínimo con ratón.
 - **Menú del panel** (`navbar`): un solo `<nav>`; en pantallas angostas se abre como `popover`; la
   sección actual con `aria-current="page"` y una marca que no sea solo de color.
+- **Aspecto:** el de cada pantalla sigue `docs/v2/prototipo/`; las secciones sin pantalla en el prototipo
+  usan sus mismas piezas (menú, tarjetas, pastillas, tablas).
 
 **Navegadores:**
 

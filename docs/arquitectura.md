@@ -22,7 +22,7 @@ flowchart TB
 
     web["web/ — Panel administrativo<br/>Django · Fabian"]
     movil["movil/ — App de playeros<br/>Kotlin + Compose · Mia"]
-    api["api/ — API REST<br/>Spring Boot 4 + Java 21 · Manuel<br/>toda la lógica del negocio"]
+    api["api/ — API REST<br/>Spring Boot 4 + Java 25 · Manuel<br/>toda la lógica del negocio"]
     db[("datos/ — PostgreSQL 17<br/>28 tablas · Anders<br/>fuente única del modelo")]
 
     admin --> web
@@ -88,7 +88,7 @@ dentro de la misma transacción.
 |---|---|---|
 | Local | PostgreSQL 17 en Docker | `cd datos && docker compose up -d` |
 | CI | PostgreSQL 17 como servicio del workflow | Automático en cada push y pull request |
-| Despliegue final | Por definir | GRIFO-72 |
+| Despliegue final | Gateway nginx ([`front/despliegue/nginx/`](../front/despliegue/nginx/)); resto por definir | GRIFO-72 |
 
 La API no lleva credenciales en el código: se configuran con `GRIFO_DB_URL`, `GRIFO_DB_USER` y
 `GRIFO_DB_PASSWORD`, y por defecto apuntan al contenedor local.

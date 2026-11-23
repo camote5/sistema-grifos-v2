@@ -46,6 +46,12 @@ public class TokenService {
 
     /** navegador marca el token con nav: solo se renueva con la cookie de renovación (V26). */
     public String emitir(Usuario usuario, SesionTerminal sesion, Duration vigencia, boolean navegador) {
+        return emitir(usuario, sesion, vigencia, navegador, null);
+    }
+
+    /** canal (admin o terminal) marca el token con can si no es null: solo sirve por ese enlace (4.1). */
+    public String emitir(Usuario usuario, SesionTerminal sesion, Duration vigencia, boolean navegador,
+            String canal) {
         Instant ahora = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(EMISOR)
@@ -64,6 +70,9 @@ public class TokenService {
         }
         if (navegador) {
             claims.claim(Sesion.CLAIM_NAVEGADOR, true);
+        }
+        if (canal != null) {
+            claims.claim(Sesion.CLAIM_CANAL, canal);
         }
         JwsHeader cabecera = JwsHeader.with(SignatureAlgorithm.RS256).keyId(kid).build();
         return encoder.encode(JwtEncoderParameters.from(cabecera, claims.build())).getTokenValue();

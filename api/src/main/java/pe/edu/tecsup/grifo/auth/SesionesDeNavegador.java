@@ -111,6 +111,16 @@ public class SesionesDeNavegador {
         return intento.renovada();
     }
 
+    /** El rol del dueño de la cookie, sin gastarla; null si no existe (para validar el enlace antes de rotar). */
+    @Transactional(readOnly = true)
+    public String rolDe(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return renovaciones.findByTokenHash(Secretos.sha256(valor))
+                .map(s -> s.getUsuario().getRol().getCodigo()).orElse(null);
+    }
+
     /** Revoca la familia de esta cookie, si existe (al salir). */
     @Transactional
     public void revocarFamiliaDe(String valor) {

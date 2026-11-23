@@ -18,6 +18,9 @@ public record Sesion(Integer usuarioId, String username, String rol, Integer ter
     /** true en los tokens emitidos al navegador (V26): se renuevan solo con la cookie, no con /auth/renovar. */
     public static final String CLAIM_NAVEGADOR = "nav";
 
+    /** El enlace (admin o terminal) por el que entró el navegador; el token solo sirve por él (4.1). */
+    public static final String CLAIM_CANAL = "can";
+
     public static Sesion de(Jwt token) {
         Number terminal = token.getClaim(CLAIM_TERMINAL);
         Number sesion = token.getClaim(CLAIM_SESION);

@@ -354,7 +354,8 @@ class RevocacionDeSesionTest {
             jdbc.update("UPDATE usuario SET activo = false WHERE id = ?", operador);
 
             assertThatThrownBy(() -> servicio.renovar(
-                    new Sesion(operador, "rev.operador", "OPERADOR", terminalId, sesion, null), true, false, true))
+                    new Sesion(operador, "rev.operador", "OPERADOR", terminalId, sesion, null),
+                    true, false, true, null))
                     .isInstanceOf(CredencialesInvalidasException.class);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM sesion_renovacion WHERE usuario_id = ?",
                     Integer.class, operador)).isZero();

@@ -32,6 +32,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
 
@@ -168,6 +169,7 @@ public class SeguridadConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(convertidorDeRoles()))
                         .authenticationEntryPoint(respuestas)
                         .accessDeniedHandler(respuestas))
+                .addFilterAfter(new CanalDeAccesoFilter(respuestas), BearerTokenAuthenticationFilter.class)
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(respuestas)
                         .accessDeniedHandler(respuestas))

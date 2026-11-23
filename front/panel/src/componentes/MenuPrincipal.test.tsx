@@ -1,0 +1,97 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fingirPantalla } from '../pruebas/pantalla';
+import { iniciales, MenuPrincipal } from './MenuPrincipal';
+
+function montar(ruta: string, alSalir = vi.fn(), rol = 'ADMIN') {
+  const enrutador = createMemoryRouter(
+    [{ path: '*', element: <MenuPrincipal usuario={{ nombre: 'Rosa Díaz', username: 'rosa', rol }} alSalir={alSalir} /> }],
+    { initialEntries: [ruta] },
+  );
+  render(<RouterProvider router={enrutador} />);
+  return alSalir;
+}
+
+describe('MenuPrincipal', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('es un solo nav con Resumen, Comprobantes, el usuario y Salir', () => {
+    fingirPantalla(true);
+    montar('/');
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Resumen' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Comprobantes' })).toHaveAttribute('href', '/comprobantes');
+    expect(screen.getByText('Rosa Díaz')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salir' })).toBeInTheDocument();
+  });
+
+  it('agrupa las secciones bajo «Operación» y marca Resumen como la actual', () => {
+    fingirPantalla(true);
+    montar('/');
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    const grupo = within(nav).getByRole('list', { name: 'Operación' });
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Resumen', 'Comprobantes']);
+    expect(within(grupo).getByRole('link', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('al pie muestra iniciales, nombre y el rol en texto', () => {
+    fingirPantalla(true);
+    montar('/');
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    expect(nav).toHaveTextContent('Rosa Díaz · Administrador');
+    expect(within(nav).getByText('RD')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('el rol DUENO se muestra como «Dueño»', () => {
+    fingirPantalla(true);
+    montar('/', vi.fn(), 'DUENO');
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toHaveTextContent('Rosa Díaz · Dueño');
+  });
+
+  it('muestra la marca GRIFO y «Panel»', () => {
+    fingirPantalla(true);
+    montar('/');
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    expect(within(nav).getByText('GRIFO')).toBeInTheDocument();
+    expect(within(nav).getByText('Panel')).toBeInTheDocument();
+  });
+
+  it('marca solo la sección actual con aria-current="page"', () => {
+    fingirPantalla(true);
+    montar('/comprobantes');
+    expect(screen.getByRole('link', { name: 'Comprobantes' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Resumen' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('en pantalla angosta el menú es un popover gobernado por el botón Menú', () => {
+    fingirPantalla(false);
+    montar('/');
+    const boton = screen.getByRole('button', { name: 'Menú' });
+    const lista = document.getElementById(boton.getAttribute('aria-controls') ?? '');
+    expect(lista).toHaveAttribute('popover', 'auto');
+    expect(boton).toHaveAttribute('popovertarget', lista?.id);
+  });
+
+  it('en pantalla ancha no hay botón Menú ni popover', () => {
+    fingirPantalla(true);
+    montar('/');
+    expect(screen.queryByRole('button', { name: 'Menú' })).not.toBeInTheDocument();
+    expect(document.getElementById('menu-principal')).not.toHaveAttribute('popover');
+  });
+
+  it('Salir avisa a quien lo usa', async () => {
+    fingirPantalla(true);
+    const alSalir = montar('/');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }));
+    expect(alSalir).toHaveBeenCalledOnce();
+  });
+
+  it('las iniciales salen del nombre y, sin nombre, del usuario', () => {
+    expect(iniciales('Rosa Díaz', 'rosa')).toBe('RD');
+    expect(iniciales('  ana maria quispe ', 'ana')).toBe('AM');
+    expect(iniciales(undefined, 'rosa')).toBe('R');
+    expect(iniciales('', 'jperez')).toBe('J');
+  });
+});

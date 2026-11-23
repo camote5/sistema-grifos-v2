@@ -28,8 +28,9 @@ public class RespuestasDeSeguridad implements AuthenticationEntryPoint, AccessDe
     @Override
     public void commence(HttpServletRequest peticion, HttpServletResponse respuesta,
             AuthenticationException e) throws IOException {
-        escribir(peticion, respuesta, HttpStatus.UNAUTHORIZED, "No autenticado",
-                "Inicia sesión y envía el token en la cabecera Authorization");
+        String detalle = e instanceof CanalDeAcceso.SesionDeOtroEnlaceException ? e.getMessage()
+                : "Inicia sesión y envía el token en la cabecera Authorization";
+        escribir(peticion, respuesta, HttpStatus.UNAUTHORIZED, "No autenticado", detalle);
     }
 
     /** Con un token válido, pero el rol no tiene permiso para la operación. */

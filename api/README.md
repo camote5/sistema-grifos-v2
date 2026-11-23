@@ -4,8 +4,10 @@ Responsable: **Manuel Vega** (Backend y API)
 
 Núcleo de negocio del sistema. Las tres aplicaciones consumen esta API.
 
-- Java 21 · Spring Boot 4.1.1 · Maven
+- Java 25 · Spring Boot 4.2.0 · Maven
 - Web MVC, Data JPA, Validation, Actuator, Flyway y el driver de PostgreSQL
+
+> La VM necesita JDK 25 antes de fusionar: el servicio de despliegue compila con `mvnw`.
 
 ## Levantar la API
 

@@ -182,6 +182,24 @@ class AprobacionDeIngresoTest {
         assertThat(eventos).contains("event:aprobada");
     }
 
+    // ---------- 6. monitoreo ----------
+
+    @Test
+    void elMonitoreoIndicaSiElIngresoDeLaTerminalEstaPorAprobar() throws Exception {
+        String pendiente = token(login("apr.operador", Acceso.CREDENCIAL));
+        String terminal = "$.terminales[?(@.codigo == 'T-PRUEBA')]";
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + Acceso.E01).header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(terminal + ".ocupante").value("apr.operador"))
+                .andExpect(jsonPath(terminal + ".ocupantePendiente").value(true));
+
+        resolver(admin, sesionDe(pendiente), "aprobar", null).andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + Acceso.E01).header("Authorization", "Bearer " + dueno))
+                .andExpect(jsonPath(terminal + ".ocupantePendiente").value(false));
+    }
+
     // ---------- ayudas ----------
 
     private ResultActions login(String username, String credencial) throws Exception {

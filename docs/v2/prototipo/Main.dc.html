@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Terminal de playa — Nueva venta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button{font-family:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+h1,h2,h3{text-wrap:balance}
+p{text-wrap:pretty}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; flex-direction: column; background: #eef1f5; font-family: Inter, system-ui, sans-serif; color: #0f172a; font-variant-numeric: tabular-nums">
+
+  <header style="height: 64px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #0f172a; color: #ffffff">
+    <div style="display: flex; align-items: center; gap: 16px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"></path><path d="M3 21h13"></path><path d="M6 8h7"></path><path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"></path></svg>
+        <strong style="font-size: 18px; letter-spacing: 0.04em">GRIFO</strong>
+      </div>
+      <span style="width: 1px; height: 28px; background: #334155"></span>
+      <div style="display: flex; flex-direction: column">
+        <span style="font-size: 15px; font-weight: 600">Terminal T-01 · Isla 1</span>
+        <span style="font-size: 12px; color: #cbd5e1">Estación E01</span>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 20px">
+      <sc-if value="{{enVivo}}" hint-placeholder-val="{{ true }}">
+        <span style="display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #14532d; color: #dcfce7; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #4ade80"></span>En vivo</span>
+      </sc-if>
+      <sc-if value="{{porConfirmar}}" hint-placeholder-val="{{ false }}">
+        <span style="display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #78350f; color: #fef3c7; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #fbbf24"></span>Reconectando</span>
+      </sc-if>
+      <sc-if value="{{sinConexion}}" hint-placeholder-val="{{ false }}">
+        <span style="display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #7f1d1d; color: #fee2e2; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #f87171"></span>Sin conexión</span>
+      </sc-if>
+      <div style="display: flex; flex-direction: column; align-items: flex-end">
+        <span style="font-size: 12px; color: #cbd5e1">Jornada</span>
+        <span style="font-size: 15px; font-weight: 600">03:42:10</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span style="width: 36px; height: 36px; border-radius: 50%; background: #1e40af; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">CR</span>
+        <div style="display: flex; flex-direction: column">
+          <span style="font-size: 14px; font-weight: 600">Carlos Rojas</span>
+          <span style="font-size: 12px; color: #cbd5e1">Operador</span>
+        </div>
+      </div>
+      <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #64748b; background: transparent; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Entregar caja</button>
+    </div>
+  </header>
+
+  <div style="flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px">
+
+    <main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px 24px; overflow: auto">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h1 style="margin: 0; font-size: 22px; font-weight: 800">Nueva venta</h1>
+        <span style="font-size: 13px; color: #475569">Caja #128 · abierta a las 06:00</span>
+      </div>
+
+      <sc-if value="{{porConfirmar}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #fef3c7; color: #78350f; border: 1px solid #fcd34d">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path></svg>
+          <p style="margin: 0; font-size: 14px; line-height: 1.45"><strong>Venta por confirmar.</strong> Se cortó la red al registrar S/ 100.00 de Regular. Se reintenta con la misma clave (intento 2 de 5), así que no se cobra dos veces. No entregues el comprobante todavía.</p>
+        </div>
+      </sc-if>
+      <sc-if value="{{sinConexion}}" hint-placeholder-val="{{ false }}">
+        <div role="alert" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #fef2f2; color: #7f1d1d; border: 1px solid #fca5a5">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+          <p style="margin: 0; font-size: 14px; line-height: 1.45"><strong>Sin conexión con el servidor.</strong> No se pueden registrar ventas hasta que vuelva la conexión. Reintentando en 8 s.</p>
+        </div>
+      </sc-if>
+
+      <section aria-labelledby="paso-combustible">
+        <h2 id="paso-combustible" style="margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">01 · Combustible</h2>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+          <sc-for list="{{productos}}" as="p" hint-placeholder-count="4">
+            <button type="button" onClick="{{p.elegir}}" aria-pressed="{{p.elegido}}" style="{{p.estilo}}">
+              <span style="{{p.insignia}}">{{p.letra}}</span>
+              <span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px">
+                <span style="font-size: 16px; font-weight: 700">{{p.nombre}}</span>
+                <span style="font-size: 13px; color: #475569">S/ {{p.precio}} / {{p.unidad}}</span>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+        <sc-if value="{{hayProducto}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center">
+            <span style="font-size: 13px; color: #475569">Manguera</span>
+            <sc-for list="{{mangueras}}" as="m" hint-placeholder-count="2">
+              <button type="button" onClick="{{m.elegir}}" aria-pressed="{{m.elegido}}" style="{{m.estilo}}">{{m.nombre}}</button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </section>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px">
+        <section aria-labelledby="paso-monto" style="box-sizing: border-box; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center; justify-content: space-between">
+            <h2 id="paso-monto" style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">02 · Monto</h2>
+            <div role="group" aria-label="Vender por" style="display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #e2e8f0">
+              <button type="button" onClick="{{elegirSoles}}" aria-pressed="{{modoSoles}}" style="{{estiloSoles}}">S/</button>
+              <button type="button" onClick="{{elegirGalones}}" aria-pressed="{{modoGalones}}" style="{{estiloGalones}}">Volumen</button>
+            </div>
+          </div>
+          <output aria-live="polite" style="font-size: 44px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1">{{montoTexto}}</output>
+          <div style="display: flex; justify-content: space-between; font-size: 14px">
+            <span style="color: #475569">Equivale a</span>
+            <strong>{{equivalente}}</strong>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 4px">
+            <sc-for list="{{atajos}}" as="a" hint-placeholder-count="3">
+              <button type="button" onClick="{{a.accion}}" style="flex: 1; height: 44px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer">{{a.texto}}</button>
+            </sc-for>
+          </div>
+        </section>
+        <div role="group" aria-label="Teclado numérico" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{teclas}}" as="t" hint-placeholder-count="12">
+            <button type="button" onClick="{{t.pulsar}}" aria-label="{{t.etiqueta}}" style="height: 48px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 22px; font-weight: 600; color: #0f172a; cursor: pointer">{{t.texto}}</button>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <section aria-labelledby="paso-pago">
+          <h2 id="paso-pago" style="margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">03 · Medio de pago</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{pagos}}" as="m" hint-placeholder-count="4">
+              <button type="button" onClick="{{m.elegir}}" aria-pressed="{{m.elegido}}" disabled="{{m.deshabilitado}}" style="{{m.estilo}}">
+                <span>{{m.nombre}}</span>
+                <sc-if value="{{m.deshabilitado}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 500">Solo factura con línea</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+        <section aria-labelledby="paso-comprobante">
+          <h2 id="paso-comprobante" style="margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">04 · Comprobante</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+            <sc-for list="{{comprobantes}}" as="c" hint-placeholder-count="2">
+              <button type="button" onClick="{{c.elegir}}" aria-pressed="{{c.elegido}}" style="{{c.estilo}}">{{c.nombre}}</button>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 8px">
+            <label for="documento" style="font-size: 13px; color: #475569">{{docEtiqueta}}</label>
+            <input id="documento" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="{{docPista}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #94a3b8; font-size: 16px; font-family: inherit">
+          </div>
+        </section>
+      </div>
+
+      <button type="button" onClick="{{generar}}" disabled="{{noListo}}" style="{{estiloGenerar}}">
+        <span>Generar venta</span>
+        <span>{{totalTexto}}</span>
+      </button>
+    </main>
+
+    <aside aria-label="Actividad de la isla" style="width: 392px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px">
+      <section style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 700">Actividad de la isla</h2>
+          <sc-if value="{{enVivo}}" hint-placeholder-val="{{ true }}">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #166534"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16a34a"></span>En tiempo real</span>
+          </sc-if>
+          <sc-if value="{{respaldo}}" hint-placeholder-val="{{ false }}">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #92400e"><span style="width: 8px; height: 8px; border-radius: 50%; background: #d97706"></span>Respaldo: cada 30 s</span>
+          </sc-if>
+        </div>
+        <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{surtidores}}" as="s" hint-placeholder-count="4">
+            <li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #f8fafc">
+              <span style="display: flex; flex-direction: column">
+                <span style="font-size: 14px; font-weight: 600">{{s.manguera}}</span>
+                <span style="font-size: 12px; color: #475569">{{s.detalle}}</span>
+              </span>
+              <span style="{{s.estiloEstado}}">{{s.estado}}</span>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+
+      <section style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px">
+        <h2 style="margin: 0 0 8px; font-size: 16px; font-weight: 700">Últimas ventas del turno</h2>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+          <thead>
+            <tr style="color: #475569; text-align: left">
+              <th scope="col" style="padding: 4px 0; font-weight: 600">Hora</th>
+              <th scope="col" style="padding: 4px 0; font-weight: 600">Combustible</th>
+              <th scope="col" style="padding: 4px 0; font-weight: 600">Pago</th>
+              <th scope="col" style="padding: 4px 0; font-weight: 600; text-align: right">Monto</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ventas}}" as="v" hint-placeholder-count="6">
+              <tr style="border-top: 1px solid #e2e8f0">
+                <td style="padding: 6px 0">{{v.hora}}</td>
+                <td style="padding: 6px 0">{{v.combustible}}</td>
+                <td style="padding: 6px 0">
+                  <sc-if value="{{v.pendiente}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: #fef3c7; color: #78350f">Por confirmar</span></sc-if>
+                  <sc-if value="{{v.confirmada}}" hint-placeholder-val="{{ true }}"><span>{{v.medio}}</span></sc-if>
+                </td>
+                <td style="padding: 6px 0; text-align: right; font-weight: 600">{{v.monto}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </section>
+
+      <section style="box-sizing: border-box; background: #0f172a; color: #ffffff; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 700">Resumen de caja</h2>
+          <span style="font-size: 12px; color: #cbd5e1">37 ventas</span>
+        </div>
+        <strong style="font-size: 30px; font-weight: 800">S/ 2,845.60</strong>
+        <dl style="margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 12px">
+          <div><dt style="color: #cbd5e1">Efectivo</dt><dd style="margin: 2px 0 0; font-size: 14px; font-weight: 600">S/ 1,520.00</dd></div>
+          <div><dt style="color: #cbd5e1">Tarjeta</dt><dd style="margin: 2px 0 0; font-size: 14px; font-weight: 600">S/ 905.60</dd></div>
+          <div><dt style="color: #cbd5e1">Billetera</dt><dd style="margin: 2px 0 0; font-size: 14px; font-weight: 600">S/ 420.00</dd></div>
+        </dl>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"estado":{"editor":"enum","options":["normal","por confirmar","sin conexion"],"default":"normal","section":"Conexión"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { producto: 'R', manguera: 1, modo: 'S', entrada: '100', lleno: false, medio: 'EFECTIVO', comp: 'BOLETA' };
+  }
+
+  pulsar(k) {
+    const s = this.state;
+    let e = s.lleno ? '' : s.entrada;
+    if (k === 'borrar') {
+      e = e.slice(0, -1);
+    } else if (k === '.') {
+      if (e.indexOf('.') >= 0) return;
+      e = (e || '0') + '.';
+    } else {
+      const decimales = e.indexOf('.') >= 0 ? e.split('.')[1].length : -1;
+      const maximo = s.modo === 'S' ? 2 : 3;
+      if (decimales >= maximo) return;
+      if (e.replace('.', '').length >= 7) return;
+      e = (e === '0' ? '' : e) + k;
+    }
+    this.setState({ entrada: e, lleno: false });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const estado = this.props.estado ?? 'normal';
+    const fmt = (n, d) => n.toLocaleString('es-PE', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const catalogo = [
+      { id: 'G', nombre: 'GLP', precio: 7.0, unidad: 'gal', color: '#0f766e', mangueras: [{ n: 3, lado: 'S2-A' }] },
+      { id: 'R', nombre: 'Regular', precio: 20.9, unidad: 'gal', color: '#1d4ed8', mangueras: [{ n: 1, lado: 'S1-A' }, { n: 5, lado: 'S2-B' }] },
+      { id: 'P', nombre: 'Premium', precio: 24.0, unidad: 'gal', color: '#c2410c', mangueras: [{ n: 2, lado: 'S1-B' }, { n: 6, lado: 'S2-B' }] },
+      { id: 'N', nombre: 'GNV', precio: 2.0, unidad: 'm³', color: '#7e22ce', mangueras: [{ n: 4, lado: 'S2-A' }] }
+    ];
+    const prod = catalogo.find((p) => p.id === s.producto) || null;
+    const valor = parseFloat(s.entrada) || 0;
+    let soles = 0;
+    let volumen = 0;
+    if (prod) {
+      if (s.modo === 'S') { soles = valor; volumen = valor / prod.precio; } else { volumen = valor; soles = valor * prod.precio; }
+    }
+    const unidad = prod ? prod.unidad : 'gal';
+
+    const botonBase = 'display:flex;align-items:center;gap:12px;height:58px;padding:0 14px;border-radius:12px;cursor:pointer;text-align:left;color:#0f172a;box-sizing:border-box;';
+    const elegido = 'border:2px solid #1d4ed8;background:#eff6ff;';
+    const libre = 'border:2px solid #cbd5e1;background:#ffffff;';
+    const chipBase = 'height:44px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;color:#0f172a;box-sizing:border-box;';
+    const opcionBase = 'height:52px;padding:0 12px;border-radius:10px;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;';
+    const segBase = 'height:44px;padding:0 14px;border:0;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;';
+    const segSi = segBase + 'background:#0f172a;color:#ffffff;';
+    const segNo = segBase + 'background:transparent;color:#334155;';
+
+    const productos = catalogo.map((p) => ({
+      letra: p.id,
+      nombre: p.nombre,
+      precio: fmt(p.precio, 2),
+      unidad: p.unidad,
+      elegido: s.producto === p.id,
+      estilo: botonBase + (s.producto === p.id ? elegido : libre),
+      insignia: 'width:34px;height:34px;flex-shrink:0;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#ffffff;background:' + p.color + ';',
+      elegir: () => this.setState({ producto: p.id, manguera: p.mangueras[0].n })
+    }));
+
+    const mangueras = prod ? prod.mangueras.map((m) => ({
+      nombre: 'Manguera ' + m.n + ' · ' + m.lado,
+      elegido: s.manguera === m.n,
+      estilo: chipBase + (s.manguera === m.n ? elegido : libre),
+      elegir: () => this.setState({ manguera: m.n })
+    })) : [];
+
+    const teclas = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'borrar'].map((k) => ({
+      texto: k === 'borrar' ? '⌫' : k,
+      etiqueta: k === 'borrar' ? 'Borrar' : k === '.' ? 'Punto decimal' : k,
+      pulsar: () => this.pulsar(k)
+    }));
+
+    const atajos = [
+      { texto: 'S/ 50', accion: () => this.setState({ modo: 'S', entrada: '50', lleno: false }) },
+      { texto: 'S/ 100', accion: () => this.setState({ modo: 'S', entrada: '100', lleno: false }) },
+      { texto: 'Tanque lleno', accion: () => this.setState({ lleno: true, entrada: '' }) }
+    ];
+
+    const pagos = [
+      { id: 'EFECTIVO', nombre: 'Efectivo' },
+      { id: 'TARJETA', nombre: 'Tarjeta' },
+      { id: 'BILLETERA', nombre: 'Billetera digital' },
+      { id: 'CREDITO', nombre: 'Crédito', soloFactura: true }
+    ].map((m) => {
+      const deshabilitado = !!m.soloFactura && s.comp !== 'FACTURA';
+      const si = s.medio === m.id;
+      return {
+        nombre: m.nombre,
+        elegido: si,
+        deshabilitado: deshabilitado,
+        estilo: opcionBase + (deshabilitado ? 'border:2px dashed #cbd5e1;background:#f1f5f9;color:#475569;cursor:not-allowed;' : (si ? elegido + 'color:#0f172a;cursor:pointer;' : libre + 'color:#0f172a;cursor:pointer;')),
+        elegir: () => { if (!deshabilitado) this.setState({ medio: m.id }); }
+      };
+    });
+
+    const comprobantes = [{ id: 'BOLETA', nombre: 'Boleta' }, { id: 'FACTURA', nombre: 'Factura' }].map((c) => ({
+      nombre: c.nombre,
+      elegido: s.comp === c.id,
+      estilo: opcionBase + (s.comp === c.id ? elegido : libre) + 'color:#0f172a;cursor:pointer;',
+      elegir: () => this.setState({ comp: c.id, medio: c.id === 'BOLETA' && s.medio === 'CREDITO' ? 'EFECTIVO' : s.medio })
+    }));
+
+    const porConfirmar = estado === 'por confirmar';
+    const sinConexion = estado === 'sin conexion';
+    const noListo = !prod || !s.manguera || (!s.lleno && valor <= 0) || sinConexion || porConfirmar;
+    const generarBase = 'width:100%;height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border:0;border-radius:12px;font-size:18px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;';
+
+    const surtidores = [
+      { manguera: 'Manguera 1 · Regular', detalle: 'Surtidor S1, lado A', estado: 'Despachando', tono: 'azul' },
+      { manguera: 'Manguera 2 · Premium', detalle: 'Surtidor S1, lado B', estado: 'Libre', tono: 'gris' },
+      { manguera: 'Manguera 3 · GLP', detalle: 'Surtidor S2, lado A', estado: 'Libre', tono: 'gris' },
+      { manguera: 'Manguera 4 · GNV', detalle: 'Surtidor S2, lado A', estado: 'Mantenimiento', tono: 'ambar' }
+    ].map((x) => ({
+      manguera: x.manguera,
+      detalle: x.detalle,
+      estado: x.estado,
+      estiloEstado: 'font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;' + (x.tono === 'azul' ? 'background:#dbeafe;color:#1e3a8a;' : x.tono === 'ambar' ? 'background:#fef3c7;color:#78350f;' : 'background:#e2e8f0;color:#334155;')
+    }));
+
+    const base = [
+      { hora: '10:41', combustible: 'Premium', medio: 'Tarjeta', monto: 'S/ 120.00' },
+      { hora: '10:38', combustible: 'Regular', medio: 'Efectivo', monto: 'S/ 50.00' },
+      { hora: '10:35', combustible: 'GLP', medio: 'Billetera', monto: 'S/ 35.00' },
+      { hora: '10:31', combustible: 'Regular', medio: 'Efectivo', monto: 'S/ 80.00' },
+      { hora: '10:27', combustible: 'GNV', medio: 'Efectivo', monto: 'S/ 24.00' },
+      { hora: '10:22', combustible: 'Premium', medio: 'Tarjeta', monto: 'S/ 150.00' }
+    ];
+    const ventas = (porConfirmar ? [{ hora: '10:44', combustible: 'Regular', medio: 'Efectivo', monto: 'S/ 100.00', pendiente: true }].concat(base.slice(0, 5)) : base)
+      .map((v) => Object.assign({}, v, { pendiente: !!v.pendiente, confirmada: !v.pendiente }));
+
+    return {
+      enVivo: estado === 'normal',
+      respaldo: estado !== 'normal',
+      porConfirmar: porConfirmar,
+      sinConexion: sinConexion,
+      productos: productos,
+      hayProducto: !!prod,
+      mangueras: mangueras,
+      modoSoles: s.modo === 'S',
+      modoGalones: s.modo !== 'S',
+      estiloSoles: s.modo === 'S' ? segSi : segNo,
+      estiloGalones: s.modo !== 'S' ? segSi : segNo,
+      elegirSoles: () => this.setState({ modo: 'S', entrada: '', lleno: false }),
+      elegirGalones: () => this.setState({ modo: 'G', entrada: '', lleno: false }),
+      montoTexto: s.lleno ? 'Tanque lleno' : (s.modo === 'S' ? 'S/ ' + (s.entrada || '0') : (s.entrada || '0') + ' ' + unidad),
+      equivalente: !prod ? 'Elige un combustible' : (s.lleno ? 'Se cobra al cerrar el despacho' : (s.modo === 'S' ? fmt(volumen, 3) + ' ' + unidad : 'S/ ' + fmt(soles, 2))),
+      atajos: atajos,
+      teclas: teclas,
+      pagos: pagos,
+      comprobantes: comprobantes,
+      docEtiqueta: s.comp === 'FACTURA' ? 'RUC del cliente' : 'DNI del cliente (opcional)',
+      docPista: s.comp === 'FACTURA' ? '11 dígitos' : '8 dígitos',
+      noListo: noListo,
+      estiloGenerar: generarBase + (noListo ? 'background:#cbd5e1;color:#334155;cursor:not-allowed;' : 'background:#15803d;color:#ffffff;cursor:pointer;'),
+      totalTexto: s.lleno ? 'Al cerrar  →' : 'S/ ' + fmt(soles, 2) + '  →',
+      generar: () => this.setState({ entrada: '', lleno: false }),
+      surtidores: surtidores,
+      ventas: ventas
+    };
+  }
+}
+</script>
+</body>
+</html>

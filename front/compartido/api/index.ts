@@ -1,0 +1,7 @@
+// Tipos de la API generados desde openapi (ver `pnpm tipos`).
+export type { paths, components } from './esquema';
+export { crearClienteApi, leerSiguiente } from './cliente';
+export type { FuenteDeToken, OpcionesCliente } from './cliente';
+export { ErrorDeApi, exigir } from './errores';
+export { claves } from './claves';
+export type { FiltrosComprobantes } from './claves';
