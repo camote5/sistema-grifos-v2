@@ -95,7 +95,7 @@ function Resultados({ q, esAdmin, search }: { q: string; esAdmin: boolean; searc
       {consulta.isError && (
         <div role="alert" className="panel-error">
           <p>{mensajeDeError(consulta.error, 'No se pudieron cargar los clientes')}</p>
-          <Boton onClick={() => void (consulta.data ? consulta.fetchNextPage() : consulta.refetch())}>Reintentar</Boton>
+          <Boton onClick={() => void (consulta.isFetchNextPageError ? consulta.fetchNextPage() : consulta.refetch())}>Reintentar</Boton>
         </div>
       )}
       {consulta.data === undefined ? (
@@ -131,7 +131,7 @@ function Resultados({ q, esAdmin, search }: { q: string; esAdmin: boolean; searc
                   <span className="clientes-acciones">
                     <Link
                       className="g-boton g-boton--primario clientes-enlace"
-                      to={{ pathname: `/clientes/${c.id}/credito` }}
+                      to={{ pathname: `/clientes/${c.id}/credito`, search }}
                       aria-label={`Línea de ${c.razonSocial}`}
                     >
                       Línea

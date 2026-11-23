@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { JsonBodyType } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, montar } from '../../pruebas/arbol';
@@ -271,6 +271,20 @@ describe('Pagos del mes', () => {
       expect(cuerpoDe(vistas[0]!)).toEqual({ motivo: 'Depósito duplicado' });
       await waitFor(() => expect(api.pedidos.cuentas.length).toBeGreaterThan(cuentasAntes));
       await waitFor(() => expect(api.pedidos.lineas).toBeGreaterThan(lineasAntes));
+    });
+
+    it('mientras la anulacion esta en curso, los botones «Anular» de las filas quedan deshabilitados', async () => {
+      const { usuario, dialogo } = await abrirAnulacion();
+      servidor.use(
+        http.post(`${BASE}/api/v1/clientes/1/pagos/9/anular`, async () => {
+          await delay(200);
+          return HttpResponse.json({ ...PAGO, anulado: true });
+        }),
+      );
+      await usuario.type(within(dialogo).getByRole('textbox', { name: 'Motivo (obligatorio)' }), 'Duplicado');
+      await usuario.click(within(dialogo).getByRole('button', { name: 'Anular pago' }));
+      expect(await screen.findByRole('button', { name: /^Anular pago del 12\/11\/2026/ })).toBeDisabled();
+      expect(await screen.findByText('Pago anulado: la deuda volvió a subir.')).toBeInTheDocument();
     });
 
     it('un pago ya anulado o de un periodo cerrado: se muestra el mensaje de la API y la tabla se vuelve a pedir', async () => {

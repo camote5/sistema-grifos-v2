@@ -36,6 +36,8 @@ function escribir(ruta: string, respuesta: () => Response) {
   return vistas;
 }
 
+let restaurarEspia: (() => void) | undefined;
+
 /** `guardar` crea un enlace temporal: se intercepta el clic para ver el nombre con que se descarga. */
 function espiarDescargas() {
   const descargas: Array<{ href: string; nombre: string }> = [];
@@ -44,20 +46,22 @@ function espiarDescargas() {
   const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     descargas.push({ href: this.href, nombre: this.download });
   });
-  return {
-    descargas,
-    blobs,
-    restaurar: () => {
-      clic.mockRestore();
-      Reflect.deleteProperty(URL, 'createObjectURL');
-      Reflect.deleteProperty(URL, 'revokeObjectURL');
-    },
+  // Se restaura en `afterEach`: una aserción fallida no deja el espía puesto para las pruebas siguientes.
+  restaurarEspia = () => {
+    clic.mockRestore();
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
   };
+  return { descargas, blobs };
 }
 
 describe('Documentos, devoluciones y descargas', () => {
   beforeEach(() => fingirPantalla(true));
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    restaurarEspia?.();
+    restaurarEspia = undefined;
+  });
 
   it('un documento firmado se descarga con la sesion y el nombre que manda la API (también UTF-8)', async () => {
     preparar('DUENO', { cuenta: { pagos: [PAGO] } });
@@ -76,7 +80,6 @@ describe('Documentos, devoluciones y descargas', () => {
     await waitFor(() => expect(espia.descargas).toHaveLength(1));
     expect(auth).toBe('Bearer token-1');
     expect(espia.descargas[0]).toEqual({ href: 'blob:falso', nombre: 'Acta – firmada.pdf' });
-    espia.restaurar();
   });
 
   it('si la descarga de un documento falla, se muestra el mensaje de la API y no se baja nada', async () => {
@@ -89,7 +92,6 @@ describe('Documentos, devoluciones y descargas', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'acta firmada.pdf' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('El documento no existe');
     expect(espia.descargas).toEqual([]);
-    espia.restaurar();
   });
 
   describe('Devoluciones', () => {
@@ -203,7 +205,6 @@ describe('Documentos, devoluciones y descargas', () => {
       await usuario.click(screen.getByRole('button', { name: 'Descargar zip' }));
       await waitFor(() => expect(pedidos).toHaveLength(2));
       expect(pedidos[1]).toMatchObject({ desde: '2026-11-01', hasta: '2026-11-30' });
-      espia.restaurar();
     });
 
     it('si la API no tiene comprobantes en el rango, muestra su mensaje y no descarga', async () => {
@@ -218,7 +219,6 @@ describe('Documentos, devoluciones y descargas', () => {
       await userEvent.setup().click(await screen.findByRole('button', { name: 'Descargar zip' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('No hay comprobantes en ese rango');
       expect(espia.descargas).toEqual([]);
-      espia.restaurar();
     });
   });
 });

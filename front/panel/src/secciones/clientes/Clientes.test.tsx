@@ -240,4 +240,60 @@ describe('Clientes', () => {
     expect(await screen.findByText('Solo el administrador puede registrar o editar clientes.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Razón social' })).not.toBeInTheDocument();
   });
+
+  it('«Línea» y «Editar» conservan la busqueda ?q=', async () => {
+    preparar('ADMIN', [cliente(1)]);
+    montar('/clientes?q=Transportes');
+    expect(await screen.findByRole('link', { name: 'Línea de Transportes 1 SAC' })).toHaveAttribute('href', '/clientes/1/credito?q=Transportes');
+    expect(screen.getByRole('link', { name: 'Editar Transportes 1 SAC' })).toHaveAttribute('href', '/clientes/1?q=Transportes');
+  });
+
+  it('«Reintentar» tras un fallo de la siguiente parte pide esa parte; tras un fallo del refresco vuelve a pedir desde el principio', async () => {
+    const todos = Array.from({ length: 70 }, (_, i) => cliente(i + 1));
+    const api = preparar('ADMIN', todos);
+    montar('/clientes');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(50));
+    // La siguiente parte falla una vez.
+    let fallar = true;
+    servidor.use(
+      http.get(`${BASE}/api/v1/clientes`, ({ request }) => {
+        const parametros = new URL(request.url).searchParams;
+        api.listas.push(parametros);
+        const desde = Number(parametros.get('antesDe') ?? 0);
+        if (fallar && desde > 0) return HttpResponse.json({ title: 'Error', detail: 'Sin conexión con la base' }, { status: 500 });
+        const cabeceras: Record<string, string> = desde + 50 < 70 ? { 'X-Siguiente': String(desde + 50) } : {};
+        return HttpResponse.json(todos.slice(desde, desde + 50), { headers: cabeceras });
+      }),
+    );
+    const usuario = userEvent.setup();
+    await usuario.click(screen.getByRole('button', { name: 'Cargar 50 anteriores' }));
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('Sin conexión con la base');
+    fallar = false;
+    const antes = api.listas.length;
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(70));
+    expect(api.listas.slice(antes).every((p) => p.get('antesDe') === '50')).toBe(true);
+
+    // Ahora falla el refresco (otra pestana cambio algo): «Reintentar» repite el refresco, no pide mas filas.
+    fallar = false;
+    let fallaElRefresco = true;
+    servidor.use(
+      http.get(`${BASE}/api/v1/clientes`, ({ request }) => {
+        api.listas.push(new URL(request.url).searchParams);
+        if (fallaElRefresco) return HttpResponse.json({ title: 'Error', detail: 'Refresco caído' }, { status: 500 });
+        return HttpResponse.json(todos.slice(0, 50), { headers: { 'X-Siguiente': '50' } });
+      }),
+    );
+    await usuario.click(screen.getByRole('link', { name: 'Editar Transportes 1 SAC' }));
+    servidor.use(http.put(`${BASE}/api/v1/clientes/1`, () => HttpResponse.json(todos[0])));
+    await usuario.click(await screen.findByRole('button', { name: 'Guardar' }));
+    // La consulta reintenta una vez (con espera) antes de dar el error.
+    expect(await screen.findByText('Refresco caído', {}, { timeout: 4000 })).toBeInTheDocument();
+    fallaElRefresco = false;
+    const antesDelRefresco = api.listas.length;
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(api.listas.length).toBeGreaterThan(antesDelRefresco));
+    // El refresco parte de la primera parte (sin cursor).
+    expect(api.listas[antesDelRefresco]!.get('antesDe')).toBeNull();
+  });
 });

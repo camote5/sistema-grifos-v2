@@ -16,8 +16,9 @@ export function nombreDeDescarga(cabecera: string | null, respaldo: string): str
       // Codificación rota: se prueba con `filename`.
     }
   }
-  const simple = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(cabecera);
-  const nombre = (simple?.[1] ?? simple?.[2])?.trim();
+  // Entre comillas, Spring escapa `"` y `\`: se aceptan los pares `\x` y luego se desescapan.
+  const simple = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(cabecera);
+  const nombre = (simple?.[1]?.replace(/\\(.)/g, '$1') ?? simple?.[2])?.trim();
   return nombre === undefined || nombre === '' ? respaldo : nombre;
 }
 

@@ -1,6 +1,6 @@
 import { ErrorDeApi, claves, exigir } from '@grifo/compartido/api';
 import type { components } from '@grifo/compartido/api';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clienteApi } from './cliente';
 import { comoDecimalDeApi } from './envio';
 
@@ -42,6 +42,9 @@ export function useCuenta(id: number, mes: string | undefined) {
           params: { path: { clienteId: id }, query: mes === undefined ? {} : { mes } },
         }),
       ),
+    // Al cambiar de mes se sigue mostrando el anterior hasta que llegue el nuevo: el selector y el resto de la
+    // página no se desmontan (el foco del teclado se conserva), igual que `useHistorial`.
+    placeholderData: keepPreviousData,
     retry: sinReintentarLosCuatrocientos,
   });
 }

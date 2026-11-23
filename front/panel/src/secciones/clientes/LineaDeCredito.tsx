@@ -30,7 +30,7 @@ export function LineaDeCredito() {
   if (!Number.isInteger(numero) || numero <= 0) {
     return <PaginaConMensaje titulo="Línea de crédito" mensaje="No encontramos ese cliente" volver={VOLVER} />;
   }
-  return <Pagina id={numero} />;
+  return <Pagina key={numero} id={numero} />;
 }
 
 function ErrorDeCarga({ fallo, texto, reintentar }: { fallo: unknown; texto: string; reintentar: () => void }) {
@@ -51,6 +51,9 @@ function Pagina({ id }: { id: number }) {
   // Un mes mal escrito en la URL se ignora (con aviso): se pide el actual.
   const mesPedido = delUrl !== null && !mesInvalido ? delUrl : undefined;
   const [aviso, fijarAviso] = useState<Aviso | undefined>();
+  // La búsqueda de la lista se conserva para volver a ella.
+  const q = parametros.get('q');
+  const volverA = { pathname: VOLVER.a, search: q === null || q === '' ? '' : `?${new URLSearchParams({ q })}` };
 
   const cliente = useCliente(id);
   const linea = useLinea(id);
@@ -72,16 +75,13 @@ function Pagina({ id }: { id: number }) {
             : `RUC ${cliente.data.ruc} · Línea de crédito mensual: se paga hasta el día 1 del mes siguiente.`
         }
       >
-        <Link className="g-boton g-boton--secundario clientes-enlace" to={VOLVER.a}>
+        <Link className="g-boton g-boton--secundario clientes-enlace" to={volverA}>
           Volver a clientes
         </Link>
       </CabeceraDePagina>
-      <ZonaDeAviso aviso={aviso} />
-      {mesInvalido && (
-        <p role="status" className="panel-aviso">
-          El mes debe tener la forma AAAA-MM: se muestra el mes actual.
-        </p>
-      )}
+      <ZonaDeAviso
+        aviso={aviso ?? (mesInvalido ? { tipo: 'ok', texto: 'El mes debe tener la forma AAAA-MM: se muestra el mes actual.' } : undefined)}
+      />
       {cliente.isError && <ErrorDeCarga fallo={cliente.error} texto="No se pudo cargar el cliente" reintentar={() => void cliente.refetch()} />}
 
       <div className="clientes-cabecera-de-linea">
@@ -148,7 +148,13 @@ function Pagina({ id }: { id: number }) {
           cuenta={cuenta.data}
           periodos={periodos.data ?? []}
           mes={mes}
-          alElegirMes={(elegido) => fijarParametros({ mes: elegido })}
+          alElegirMes={(elegido) =>
+            fijarParametros((previos) => {
+              const siguientes = new URLSearchParams(previos);
+              siguientes.set('mes', elegido);
+              return siguientes;
+            })
+          }
         />
       )}
 

@@ -35,7 +35,7 @@ export function EstadoDeCuenta({ cuenta, periodos, mes, alElegirMes }: EstadoDeC
           </select>
         </Campo>
       </div>
-      <p role="status" aria-label="Resumen del mes" className="clientes-resumen">
+      <p role="group" aria-label="Resumen del mes" className="clientes-resumen">
         <span>Mes {mes}:</span>
         <span>
           cargado <Dinero valor={cuenta.cargado} />

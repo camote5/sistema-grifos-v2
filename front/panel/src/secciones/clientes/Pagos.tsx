@@ -69,7 +69,7 @@ export function Pagos({ clienteId, pagos, esAdmin, alAvisar }: PagosProps) {
                         <Boton aria-label={`Adjuntar documentos al pago del ${fechaOGuion(p.fecha)}`} onClick={() => setAdjuntando({ de: 'pagos', registroId: p.id ?? 0 })}>
                           Adjuntar
                         </Boton>
-                        <Boton variante="peligro" aria-label={`Anular pago del ${fechaOGuion(p.fecha)}`} onClick={() => setAnulando(p)}>
+                        <Boton variante="peligro" disabled={anular.isPending} aria-label={`Anular pago del ${fechaOGuion(p.fecha)}`} onClick={() => setAnulando(p)}>
                           Anular
                         </Boton>
                       </span>

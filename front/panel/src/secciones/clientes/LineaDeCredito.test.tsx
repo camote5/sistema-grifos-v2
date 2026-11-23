@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, montar } from '../../pruebas/arbol';
-import { linea, preparar } from '../../pruebas/credito';
+import { cuenta, linea, preparar } from '../../pruebas/credito';
 import type { Envio } from '../../pruebas/credito';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
@@ -52,7 +52,7 @@ describe('Línea de crédito', () => {
     const anulada = within(tabla).getByText('F001-124').closest('tr')!;
     expect(within(anulada).getByText('Anulada')).toBeInTheDocument();
     expect(within(anulada).getAllByText('—').length).toBeGreaterThanOrEqual(2);
-    const resumen = screen.getByRole('status', { name: 'Resumen del mes' });
+    const resumen = screen.getByLabelText('Resumen del mes');
     expect(within(resumen).getByText('S/ 2,000.00')).toBeInTheDocument();
     expect(within(resumen).getByText('S/ 749.50')).toBeInTheDocument();
     expect(within(resumen).getByText('Parcialmente pagado')).toBeInTheDocument();
@@ -170,4 +170,62 @@ describe('Línea de crédito', () => {
     montar('/clientes/1/credito');
     expect(await screen.findByText('No encontramos ese cliente')).toBeInTheDocument();
   });
+
+  it('el resumen del mes es contenido estatico: no es una region viva', async () => {
+    preparar();
+    montar('/clientes/1/credito');
+    await screen.findByLabelText('Resumen del mes');
+    expect(screen.queryByRole('status', { name: 'Resumen del mes' })).not.toBeInTheDocument();
+  });
+
+  it('cambiar de mes mantiene el selector (con su foco) y la parte baja de la pagina mientras llega el mes nuevo', async () => {
+    preparar('ADMIN', { cuenta: { pagos: [] } });
+    servidor.use(
+      http.get(`${BASE}/api/v1/clientes/1/cuenta`, async ({ request }) => {
+        const mes = new URL(request.url).searchParams.get('mes');
+        if (mes === '2026-10') await delay(150);
+        return HttpResponse.json(cuenta(mes ?? '2026-11'));
+      }),
+    );
+    montar('/clientes/1/credito');
+    const selector = await screen.findByRole('combobox', { name: 'Mes' });
+    await screen.findByRole('table', { name: 'Pagos del mes' });
+    selector.focus();
+    await userEvent.setup().selectOptions(selector, '2026-10');
+    // El mes nuevo aun no llego: el selector sigue siendo el mismo nodo, con el foco, y las tablas siguen ahi.
+    expect(screen.getByRole('combobox', { name: 'Mes' })).toBe(selector);
+    expect(selector).toHaveFocus();
+    expect(screen.getByRole('table', { name: 'Pagos del mes' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Cargos a crédito del mes' })).toBeInTheDocument();
+    await screen.findByText('Pagado');
+    expect(selector).toHaveFocus();
+  });
+
+  it('«Volver a clientes» y el cambio de mes conservan la busqueda ?q=', async () => {
+    preparar();
+    const enrutador = montar('/clientes/1/credito?q=Trans');
+    expect(await screen.findByRole('link', { name: 'Volver a clientes' })).toHaveAttribute('href', '/clientes?q=Trans');
+    await userEvent.setup().selectOptions(await screen.findByRole('combobox', { name: 'Mes' }), '2026-10');
+    await waitFor(() => expect(new URLSearchParams(enrutador.state.location.search).get('mes')).toBe('2026-10'));
+    expect(new URLSearchParams(enrutador.state.location.search).get('q')).toBe('Trans');
+  });
+
+  it('lo escrito en los formularios no pasa de un cliente a otro (el uuid del pago tampoco)', async () => {
+    preparar();
+    servidor.use(
+      http.get(`${BASE}/api/v1/clientes/2`, () => HttpResponse.json({ ...CLIENTE_2 })),
+      http.get(`${BASE}/api/v1/clientes/2/linea`, () => HttpResponse.json(linea())),
+      http.get(`${BASE}/api/v1/clientes/2/periodos`, () => HttpResponse.json([])),
+      http.get(`${BASE}/api/v1/clientes/2/cuenta`, () => HttpResponse.json(cuenta('2026-11'))),
+      http.get(`${BASE}/api/v1/clientes/2/unidades`, () => HttpResponse.json([])),
+    );
+    const enrutador = montar('/clientes/1/credito');
+    const usuario = userEvent.setup();
+    await usuario.type(await screen.findByRole('textbox', { name: 'Monto (S/)' }), '99');
+    await enrutador.navigate('/clientes/2/credito');
+    expect(await screen.findByRole('heading', { name: 'Otra SAC' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Monto (S/)' })).toHaveValue('');
+  });
 });
+
+const CLIENTE_2 = { id: 2, ruc: '20100000002', razonSocial: 'Otra SAC', limiteCredito: 1000, saldoPendiente: 0, disponible: 1000, activo: true, estadoLinea: 'ACTIVA' };

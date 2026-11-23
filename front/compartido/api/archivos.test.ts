@@ -24,6 +24,11 @@ describe('nombreDeDescarga', () => {
     expect(nombreDeDescarga('attachment; filename="a.pdf"; filename*=UTF-8\'\'b%C3%A9.pdf', 'x')).toBe('bé.pdf');
   });
 
+  it('desescapa las comillas y barras dentro de filename (Spring las escapa)', () => {
+    expect(nombreDeDescarga('attachment; filename="acta \\"final\\".pdf"', 'x')).toBe('acta "final".pdf');
+    expect(nombreDeDescarga('attachment; filename="a\\\\b.pdf"; size=3', 'x')).toBe('a\\b.pdf');
+  });
+
   it('sin cabecera o ilegible, el nombre de respaldo', () => {
     expect(nombreDeDescarga(null, 'respaldo.zip')).toBe('respaldo.zip');
     expect(nombreDeDescarga('inline', 'respaldo.zip')).toBe('respaldo.zip');
