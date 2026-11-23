@@ -1,0 +1,21 @@
+/* Anomalías: lista del período. Tarjetas y tablas son las compartidas; nada en estilos en línea (CSP). */
+.anomalias {
+  display: grid;
+  gap: 20px;
+}
+.anomalias h1,
+.anomalias p {
+  margin: 0;
+}
+.anomalias-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.anomalias-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.anomalias-lista > p {
+  padding: 16px 20px;
+}

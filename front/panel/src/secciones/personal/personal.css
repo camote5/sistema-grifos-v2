@@ -34,15 +34,11 @@
   font-size: 14px;
   color: var(--g-texto-suave);
 }
-.personal-vacio,
 .personal-formulario,
 .personal-tarjeta {
   display: grid;
   gap: 16px;
   align-content: start;
-}
-.personal-vacio {
-  justify-items: start;
 }
 .personal-formulario {
   max-inline-size: 720px;

@@ -463,6 +463,28 @@ body {
   font-weight: 700;
 }
 
+/* Página sin permiso o no encontrada (administrador): mensaje y enlace de vuelta. */
+.panel-vacio-pagina {
+  display: grid;
+  gap: 20px;
+}
+.panel-vacio-pagina h1 {
+  margin: 0;
+}
+.panel-vacio {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.panel-vacio p {
+  margin: 0;
+}
+.panel-vacio__enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 /* Avisos de las acciones de escritura (islas, tanques, combustibles) */
 .panel-aviso:empty {
   display: none;

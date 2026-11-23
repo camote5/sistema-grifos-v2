@@ -5,12 +5,13 @@ import type { SyntheticEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { mensajeDeError } from '../../componentes/Aviso';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
+import { PaginaConMensaje, SoloAdmin } from '../../componentes/SoloAdmin';
 import { hoyEnLima } from '../../componentes/texto';
 import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useAccionesDePersonal, useTrabajador } from '../../consultas/usePersonal';
 import type { Trabajador } from '../../consultas/usePersonal';
 import { erroresDeApi } from './errores';
-import { PaginaConMensaje, SoloAdmin, VolverAPersonal, idDeRuta } from './vistas';
+import { VolverAPersonal, idDeRuta } from './vistas';
 import './personal.css';
 
 type Campos = 'dni' | 'nombres' | 'apellidos' | 'telefono' | 'fechaIngreso';

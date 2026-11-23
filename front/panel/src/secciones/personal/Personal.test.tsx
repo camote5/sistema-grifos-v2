@@ -104,14 +104,19 @@ describe('Personal', () => {
     expect(within(cuenta).getByRole('link', { name: 'Editar la cuenta lperez' })).toHaveAttribute('href', '/personal/cuentas/20');
     expect(cuentas.getByText('Desactivada')).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: 'Programación' })).toHaveAttribute('href', '/programacion');
-    expect(screen.getByRole('link', { name: 'Anomalías' })).toHaveAttribute('href', '/anomalias?desde=2026-11-16&hasta=2026-11-30');
+    // Los botones de la página (el menú tiene sus propios enlaces con los mismos nombres).
+    const pagina = within(screen.getByRole('main'));
+    expect(pagina.getByRole('link', { name: 'Programación' })).toHaveAttribute('href', '/programacion');
+    expect(pagina.getByRole('link', { name: 'Anomalías' })).toHaveAttribute('href', '/anomalias?desde=2026-11-16&hasta=2026-11-30');
     expect(screen.getByRole('link', { name: 'Nueva cuenta' })).toHaveAttribute('href', '/personal/cuentas/nueva');
     expect(screen.getByRole('link', { name: 'Nuevo trabajador' })).toHaveAttribute('href', '/personal/trabajadores/nuevo');
     expect(screen.getByRole('button', { name: 'CSV de la quincena' })).toBeInTheDocument();
     // Sin fechas en la URL: la quincena actual y, aparte, hoy.
     expect(pedidos.resumen).toEqual(expect.arrayContaining([['2026-11-16', '2026-11-30'], ['2026-11-23', '2026-11-23']]));
-    expect(screen.getByRole('link', { name: 'Personal' })).toHaveAttribute('aria-current', 'page');
+    const menu = within(screen.getByRole('navigation', { name: 'Principal' }));
+    expect(menu.getByRole('link', { name: 'Personal' })).toHaveAttribute('aria-current', 'page');
+    expect(menu.getByRole('link', { name: 'Programación' })).toHaveAttribute('href', '/programacion');
+    expect(menu.getByRole('link', { name: 'Anomalías' })).toHaveAttribute('href', '/anomalias');
   });
 
   it('el DUENO ve la lista sin /usuarios ni horas, sin botones de escritura, sin «Editar» ni ficha', async () => {

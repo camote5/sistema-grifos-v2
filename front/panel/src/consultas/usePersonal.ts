@@ -42,6 +42,19 @@ export function useResumenDePersonal(desde: string, hasta: string, habilitada: b
   });
 }
 
+export type Anomalia = Esquemas['Anomalia'];
+
+/** Anomalías del período (ADMIN): jornadas sin cierre, largas, descansos cortos… */
+export function useAnomalias(desde: string, hasta: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: claves.personal.anomalias(desde, hasta),
+    queryFn: async () =>
+      exigir(await clienteApi().GET('/api/v1/personal/anomalias', { params: { query: { desde, hasta } } })),
+    enabled: habilitada,
+    retry: sinReintentar4xx,
+  });
+}
+
 export type Jornada = Esquemas['JornadaResponse'];
 
 /** Las jornadas de un trabajador en un período (ADMIN). */

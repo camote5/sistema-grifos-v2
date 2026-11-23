@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { ZonaDeAviso, mensajeDeError } from '../../componentes/Aviso';
 import type { Aviso } from '../../componentes/Aviso';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
+import { PaginaConMensaje, SoloAdmin } from '../../componentes/SoloAdmin';
 import { fechaCorta, periodoDeUrl, sumarDias, validarPeriodo } from '../../componentes/periodo';
 import type { Periodo } from '../../componentes/periodo';
 import { SelectorDePeriodo } from '../../componentes/SelectorDePeriodo';
@@ -14,7 +15,7 @@ import { useJornadas, useResumenDePersonal, useTrabajador } from '../../consulta
 import type { Jornada, ResumenDeTrabajador, Trabajador } from '../../consultas/usePersonal';
 import { CorregirJornada } from './CorregirJornada';
 import { calificacion, duracion } from './etiquetas';
-import { PaginaConMensaje, SoloAdmin, VolverAPersonal, idDeRuta } from './vistas';
+import { VolverAPersonal, idDeRuta } from './vistas';
 import './personal.css';
 
 const CIERRES: Readonly<Record<string, string>> = { TRABAJADOR: 'Cerrar turno', ADMINISTRADOR: 'Corregida', SIN_CIERRE: 'Cerrada sola' };

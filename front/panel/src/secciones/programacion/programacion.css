@@ -1,0 +1,40 @@
+/* Programación: cuadrícula semanal. Tarjetas, tablas y campos son los compartidos; nada en estilos en línea (CSP). */
+.programacion {
+  display: grid;
+  gap: 20px;
+}
+.programacion h1,
+.programacion p {
+  margin: 0;
+}
+.programacion-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.programacion-formulario {
+  display: grid;
+  gap: 16px;
+}
+.programacion-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.programacion-lista select {
+  inline-size: 100%;
+  min-inline-size: 9rem;
+}
+.programacion-trabajado {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.programacion-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+.programacion-pie .g-campo {
+  flex: 1 1 320px;
+}

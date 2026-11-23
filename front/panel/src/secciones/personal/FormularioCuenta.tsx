@@ -5,12 +5,13 @@ import type { SyntheticEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { mensajeDeError } from '../../componentes/Aviso';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
+import { PaginaConMensaje, SoloAdmin } from '../../componentes/SoloAdmin';
 import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useAccionesDePersonal, useCuenta, useTrabajadores } from '../../consultas/usePersonal';
 import type { Cuenta } from '../../consultas/usePersonal';
 import { erroresDeApi } from './errores';
 import { ROLES_DE_CUENTA } from './etiquetas';
-import { PaginaConMensaje, SoloAdmin, VolverAPersonal, idDeRuta } from './vistas';
+import { VolverAPersonal, idDeRuta } from './vistas';
 import './personal.css';
 
 type Campos = 'username' | 'email' | 'password' | 'rol' | 'trabajadorId';
