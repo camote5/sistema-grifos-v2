@@ -23,6 +23,14 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
     ],
   },
   {
+    titulo: 'Personas',
+    items: [
+      { a: '/personal', nombre: 'Personal', roles: ['ADMIN', 'DUENO'] },
+      { a: '/programacion', nombre: 'Programación', roles: ['ADMIN'] },
+      { a: '/anomalias', nombre: 'Anomalías', roles: ['ADMIN'] },
+    ],
+  },
+  {
     titulo: 'Análisis',
     items: [
       { a: '/reportes', nombre: 'Reportes' },

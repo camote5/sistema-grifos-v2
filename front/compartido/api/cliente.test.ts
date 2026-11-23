@@ -157,6 +157,22 @@ describe('exigir', () => {
     });
   });
 
+  it('un 400 de validación deja los mensajes por campo en `errores`; lo que no es texto se ignora', async () => {
+    servidor.use(
+      http.get(`${BASE}/api/v1/ventas`, () =>
+        HttpResponse.json(
+          { title: 'Datos inválidos', status: 400, detail: 'Revisa los campos marcados', errores: { dni: 'El DNI tiene 8 dígitos', raro: 5 } },
+          { status: 400 },
+        ),
+      ),
+    );
+    const resultado = await crearClienteApi(fuente(['abc']), { base: BASE }).GET('/api/v1/ventas');
+    const error = await Promise.resolve()
+      .then(() => exigir(resultado))
+      .catch((e: unknown) => e);
+    expect((error as ErrorDeApi).errores).toEqual({ dni: 'El DNI tiene 8 dígitos' });
+  });
+
   it('sin detalle usa un mensaje generico en espanol', () => {
     const error = (() => {
       try {

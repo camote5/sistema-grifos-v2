@@ -1,0 +1,106 @@
+/* Personal: lista, formularios y ficha. Tarjetas, tablas y campos son los compartidos; nada en estilos en línea (CSP). */
+.personal {
+  display: grid;
+  gap: 20px;
+}
+.personal h1,
+.personal h2,
+.personal p {
+  margin: 0;
+}
+.personal-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.personal-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.personal-lista > p {
+  padding: 16px 20px;
+}
+.personal-cuentas {
+  display: grid;
+  gap: 12px;
+}
+.personal-calificacion {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.personal-suave {
+  display: block;
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.personal-formulario,
+.personal-tarjeta {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.personal-formulario {
+  max-inline-size: 720px;
+}
+.personal-campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.personal-activo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo);
+  font-weight: 600;
+}
+.personal-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.personal-ayuda {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.personal-columnas {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.personal-lateral {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.personal-seccion {
+  display: grid;
+  gap: 12px;
+}
+.personal-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.personal-resumen {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.personal-dato {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  justify-items: start;
+}
+.personal-correccion {
+  display: grid;
+  gap: 16px;
+  min-inline-size: min(100%, 360px);
+}

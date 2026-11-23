@@ -73,6 +73,38 @@ export function crearRutas(): RouteObject[] {
           lazy: async () => ({ Component: (await import('./secciones/reportes/Reportes')).Reportes }),
         },
         {
+          path: '/personal',
+          lazy: async () => ({ Component: (await import('./secciones/personal/Personal')).Personal }),
+        },
+        {
+          path: '/personal/trabajadores/nuevo',
+          lazy: async () => ({ Component: (await import('./secciones/personal/FormularioTrabajador')).FormularioTrabajador }),
+        },
+        {
+          path: '/personal/trabajadores/:id',
+          lazy: async () => ({ Component: (await import('./secciones/personal/FormularioTrabajador')).FormularioTrabajador }),
+        },
+        {
+          path: '/personal/trabajadores/:id/ficha',
+          lazy: async () => ({ Component: (await import('./secciones/personal/Ficha')).Ficha }),
+        },
+        {
+          path: '/personal/cuentas/nueva',
+          lazy: async () => ({ Component: (await import('./secciones/personal/FormularioCuenta')).FormularioCuenta }),
+        },
+        {
+          path: '/personal/cuentas/:id',
+          lazy: async () => ({ Component: (await import('./secciones/personal/FormularioCuenta')).FormularioCuenta }),
+        },
+        {
+          path: '/programacion',
+          lazy: async () => ({ Component: (await import('./secciones/programacion/Programacion')).Programacion }),
+        },
+        {
+          path: '/anomalias',
+          lazy: async () => ({ Component: (await import('./secciones/anomalias/Anomalias')).Anomalias }),
+        },
+        {
           path: '/asistente',
           lazy: async () => ({ Component: (await import('./secciones/asistente/Asistente')).Asistente }),
         },
