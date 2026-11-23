@@ -129,6 +129,8 @@ escribir HTML, CSS o JavaScript de interfaz** se consulta la guía del patrón (
   en el panel; 24 × 24 como mínimo con ratón.
 - **Menú del panel** (`navbar`): un solo `<nav>`; en pantallas angostas se abre como `popover`; la
   sección actual con `aria-current="page"` y una marca que no sea solo de color.
+- **Aspecto:** el de cada pantalla sigue `docs/v2/prototipo/`; las secciones sin pantalla en el prototipo
+  usan sus mismas piezas (menú, tarjetas, pastillas, tablas).
 
 **Navegadores:**
 

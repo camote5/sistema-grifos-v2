@@ -24,6 +24,7 @@ describe('Marco', () => {
     const enrutador = montar('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument();
     expect(await screen.findByText('Respaldo: cada 30 s')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toHaveTextContent('Ana Quispe · Administrador');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }));
     expect(await screen.findByLabelText('Usuario')).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();

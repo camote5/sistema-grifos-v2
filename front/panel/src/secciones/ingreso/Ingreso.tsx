@@ -63,33 +63,62 @@ export function Ingreso() {
   }
 
   return (
-    <main className="panel-ingreso">
-      <h1>GRIFO</h1>
-      <form onSubmit={(e) => void alEnviar(e)} aria-labelledby="titulo-ingreso">
-        <h2 id="titulo-ingreso">Ingresar al panel</h2>
-        {/* Se deshabilita mientras se restaura la sesión o se envía: sin parpadeos ni envíos dobles. */}
-        <fieldset disabled={estado.tipo === 'cargando' || enviando} className="panel-ingreso__campos">
-          {error === null && aviso !== undefined && <p role="status">{aviso}</p>}
-          <Campo etiqueta="Usuario" {...(error !== null && { error: error.texto })}>
-            <input
-              ref={campoUsuario}
-              name="usuario"
-              type="text"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              required
-            />
-          </Campo>
-          <Campo etiqueta="Contraseña">
-            <input name="clave" type="password" autoComplete="current-password" required />
-          </Campo>
-          <Boton type="submit" variante="primario">
-            Ingresar
-          </Boton>
-        </fieldset>
-      </form>
-    </main>
+    <div className="panel-ingreso">
+      <aside className="panel-ingreso__marca">
+        <div className="panel-ingreso__logo">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16" />
+            <path d="M3 21h13" />
+            <path d="M6 8h7" />
+            <path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3" />
+          </svg>
+          <h1 className="panel-ingreso__nombre">GRIFO</h1>
+        </div>
+        <p className="panel-ingreso__rotulo">Panel del administrador</p>
+      </aside>
+      <main className="panel-ingreso__principal">
+        <form
+          className="g-tarjeta panel-ingreso__tarjeta"
+          onSubmit={(e) => void alEnviar(e)}
+          aria-labelledby="titulo-ingreso"
+        >
+          <h2 id="titulo-ingreso" className="panel-ingreso__titulo">
+            Ingresar al panel
+          </h2>
+          {/* Se deshabilita mientras se restaura la sesión o se envía: sin parpadeos ni envíos dobles. */}
+          <fieldset disabled={estado.tipo === 'cargando' || enviando} className="panel-ingreso__campos">
+            {error === null && aviso !== undefined && <p role="status">{aviso}</p>}
+            <Campo etiqueta="Usuario" {...(error !== null && { error: error.texto })}>
+              <input
+                ref={campoUsuario}
+                name="usuario"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </Campo>
+            <Campo etiqueta="Contraseña">
+              <input name="clave" type="password" autoComplete="current-password" required />
+            </Campo>
+            <Boton type="submit" variante="primario" className="panel-ingreso__enviar">
+              Ingresar
+            </Boton>
+          </fieldset>
+        </form>
+      </main>
+    </div>
   );
 }

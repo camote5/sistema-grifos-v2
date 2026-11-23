@@ -13,7 +13,7 @@ async function pedirTicket(): Promise<string> {
   return ticket;
 }
 
-/** Marco de las pantallas con sesión: encabezado con menú y, solo aquí, la conexión en vivo. */
+/** Marco de las pantallas con sesión: menú lateral y, solo aquí, la conexión en vivo. */
 export function Marco() {
   const { estado, salir } = useSesion();
   const navegar = useNavigate();
@@ -31,14 +31,17 @@ export function Marco() {
       <a className="panel-saltar" href="#contenido">
         Saltar al contenido
       </a>
-      <header className="panel-encabezado">
-        <strong className="panel-marca">GRIFO</strong>
+      <div className="panel-pagina">
         <MenuPrincipal usuario={usuario} alSalir={alSalir} />
-        <EstadoDeConexion />
-      </header>
-      <main id="contenido" className="panel-contenido">
-        <Outlet />
-      </main>
+        <div className="panel-columna">
+          <div className="panel-estado">
+            <EstadoDeConexion />
+          </div>
+          <main id="contenido" className="panel-contenido">
+            <Outlet />
+          </main>
+        </div>
+      </div>
     </EnVivoProvider>
   );
 }

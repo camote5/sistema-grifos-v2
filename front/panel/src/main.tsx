@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/inter';
 import '@grifo/compartido/ui/estilos.css';
 import './panel.css';
 import { App } from './App';

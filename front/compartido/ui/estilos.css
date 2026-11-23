@@ -1,26 +1,43 @@
 /* Estilos compartidos del panel y la terminal. Clases con prefijo g- para no chocar con otras. */
 
-/* ---- Colores: variables en :root, esquema claro y oscuro (guía dark-mode) ---- */
+/* ---- Colores: variables en :root, esquema claro y oscuro (guía dark-mode) ----
+   El claro sigue docs/v2/prototipo/; el oscuro lo deriva el equipo (el prototipo no lo define). */
 :root {
-  --g-fondo: #ffffff;
-  --g-superficie: #f3f5f8;
-  --g-texto: #1b1f24;
-  --g-texto-suave: #4a5260;
-  --g-borde: #6b7280; /* 3:1 contra el fondo para los límites de controles */
-  --g-primario: #0b5cad;
+  --g-fuente: 'Inter Variable', Inter, system-ui, sans-serif;
+
+  --g-fondo: #eef1f5; /* fondo de la página */
+  --g-tarjeta: #ffffff; /* tarjetas, controles, diálogos */
+  --g-superficie: #f1f5f9; /* encabezados de tabla */
+  --g-texto: #0f172a;
+  --g-texto-suave: #475569;
+  --g-borde-tarjeta: #e2e8f0;
+  --g-borde: #94a3b8; /* controles */
+  --g-primario: #1d4ed8;
+  --g-primario-hover: #1e3a8a;
   --g-primario-texto: #ffffff;
   --g-peligro: #b3261e;
   --g-peligro-texto: #ffffff;
-  --g-foco: #0b5cad;
+  --g-foco: #1d4ed8;
 
-  --g-gris-fondo: #e9ecf0;
-  --g-gris-texto: #2b3038;
-  --g-verde-fondo: #d7f0de;
-  --g-verde-texto: #0d4a1f;
-  --g-ambar-fondo: #fbe9b7;
-  --g-ambar-texto: #5c3d00;
-  --g-rojo-fondo: #f9d6d3;
-  --g-rojo-texto: #7a1410;
+  --g-menu: #0f172a;
+  --g-menu-texto: #ffffff;
+  --g-menu-suave: #cbd5e1;
+  --g-menu-titulo: #94a3b8;
+  --g-menu-actual: #1e3a8a;
+  --g-menu-marca: #93c5fd;
+  --g-menu-linea: #1e293b;
+
+  --g-gris-fondo: #e2e8f0;
+  --g-gris-texto: #334155;
+  --g-verde-fondo: #dcfce7;
+  --g-verde-texto: #14532d;
+  --g-ambar-fondo: #fef3c7;
+  --g-ambar-texto: #78350f;
+  --g-rojo-fondo: #fee2e2;
+  --g-rojo-texto: #7f1d1d;
+  --g-azul-fondo: #dbeafe;
+  --g-azul-texto: #1e3a8a;
+  --g-punto-vivo: #16a34a;
 
   --g-tamano-objetivo: 24px; /* mínimo con ratón (WCAG 2.5.8) */
 
@@ -30,25 +47,34 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --g-fondo: #14181d;
-    --g-superficie: #1d232b;
-    --g-texto: #e6e9ed;
-    --g-texto-suave: #aab2bd;
-    --g-borde: #8b95a3;
+    --g-fondo: #0b1220;
+    --g-tarjeta: #131c2e;
+    --g-superficie: #1a2438;
+    --g-texto: #e2e8f0;
+    --g-texto-suave: #a9b4c6;
+    --g-borde-tarjeta: #26334a;
+    --g-borde: #7b8aa3;
     --g-primario: #7ab4f5;
+    --g-primario-hover: #a5cdf9;
     --g-primario-texto: #0a1b2e;
     --g-peligro: #f2958f;
     --g-peligro-texto: #2d0a08;
     --g-foco: #7ab4f5;
 
-    --g-gris-fondo: #2b3038;
-    --g-gris-texto: #dfe3e8;
-    --g-verde-fondo: #17391f;
-    --g-verde-texto: #bfe8c9;
-    --g-ambar-fondo: #43330a;
-    --g-ambar-texto: #f5dc9a;
+    --g-menu: #060b16;
+    --g-menu-linea: #1e293b;
+
+    --g-gris-fondo: #283244;
+    --g-gris-texto: #e2e8f0;
+    --g-verde-fondo: #14351f;
+    --g-verde-texto: #bbf7d0;
+    --g-ambar-fondo: #3d2c08;
+    --g-ambar-texto: #fde68a;
     --g-rojo-fondo: #4a1714;
-    --g-rojo-texto: #f7c4c0;
+    --g-rojo-texto: #fecaca;
+    --g-azul-fondo: #172554;
+    --g-azul-texto: #bfdbfe;
+    --g-punto-vivo: #4ade80;
   }
 }
 
@@ -57,6 +83,21 @@
   :root {
     --g-tamano-objetivo: 44px;
   }
+}
+
+/* ---- Base: una sola fuente (Inter, empaquetada) y cifras alineadas ---- */
+body {
+  font-family: var(--g-fuente);
+  font-variant-numeric: tabular-nums;
+}
+:where(button, input, select, textarea) {
+  font-family: var(--g-fuente);
+}
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+:where(p) {
+  text-wrap: pretty;
 }
 
 /* ---- Foco siempre visible ---- */
@@ -75,22 +116,41 @@
   white-space: nowrap;
 }
 
+/* ---- Tarjeta ---- */
+.g-tarjeta {
+  box-sizing: border-box;
+  padding: 1.25rem;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.g-tarjeta__titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
 /* ---- Botón ---- */
 .g-boton {
   min-block-size: var(--g-tamano-objetivo);
   min-inline-size: var(--g-tamano-objetivo);
   padding-inline: 1rem;
   border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
-  background: var(--g-fondo);
+  border-radius: 10px;
+  background: var(--g-tarjeta);
   color: var(--g-texto);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 .g-boton--primario {
   background: var(--g-primario);
   border-color: var(--g-primario);
   color: var(--g-primario-texto);
+}
+.g-boton--primario:not(:disabled):hover {
+  background: var(--g-primario-hover);
+  border-color: var(--g-primario-hover);
 }
 .g-boton--peligro {
   background: var(--g-peligro);
@@ -116,8 +176,8 @@
   min-block-size: var(--g-tamano-objetivo);
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
-  background: var(--g-fondo);
+  border-radius: 10px;
+  background: var(--g-tarjeta);
   color: var(--g-texto);
   font: inherit;
   font-weight: 400;
@@ -143,14 +203,15 @@
   display: inline-block;
   padding: 0.125rem 0.625rem;
   border-radius: 999px;
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
 .g-pastilla--gris { background: var(--g-gris-fondo); color: var(--g-gris-texto); }
 .g-pastilla--verde { background: var(--g-verde-fondo); color: var(--g-verde-texto); }
 .g-pastilla--ambar { background: var(--g-ambar-fondo); color: var(--g-ambar-texto); }
 .g-pastilla--rojo { background: var(--g-rojo-fondo); color: var(--g-rojo-texto); }
+.g-pastilla--azul { background: var(--g-azul-fondo); color: var(--g-azul-texto); }
 
 /* ---- Tabla (guía responsive-table) ---- */
 .g-tabla {
@@ -158,8 +219,9 @@
   max-inline-size: 100%;
   max-block-size: min(32rem, 80vh);
   container: tabla / inline-size;
-  border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
 }
 .g-tabla table {
   inline-size: 100%;
@@ -175,12 +237,12 @@
 .g-tabla td {
   padding: 0.625rem 0.75rem;
   text-align: start;
-  border-block-end: 1px solid var(--g-gris-fondo);
+  border-block-end: 1px solid var(--g-borde-tarjeta);
 }
 .g-tabla th {
   background: var(--g-superficie);
   color: var(--g-texto);
-  border-block-end-color: var(--g-borde);
+  font-weight: 700;
 }
 .g-tabla__celda--fin {
   text-align: end;
@@ -200,8 +262,8 @@
   }
   .g-tabla tr {
     margin-block: 0.75rem;
-    border: 1px solid var(--g-borde);
-    border-radius: 0.5rem;
+    border: 1px solid var(--g-borde-tarjeta);
+    border-radius: 10px;
   }
   .g-tabla td {
     display: flex;
@@ -224,9 +286,9 @@
 .g-dialogo {
   max-inline-size: min(32rem, calc(100vw - 2rem));
   padding: 1rem 1.25rem;
-  border: 1px solid var(--g-borde);
-  border-radius: 0.75rem;
-  background: var(--g-fondo);
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
   color: var(--g-texto);
 }
 .g-dialogo:modal {

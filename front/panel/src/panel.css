@@ -1,105 +1,328 @@
-/* Marco, menú e ingreso del panel. Usa las variables --g-* de @grifo/compartido/ui/estilos.css. */
+/* Marco, menú lateral e ingreso del panel. Usa las variables --g-* de @grifo/compartido/ui/estilos.css;
+   el aspecto sigue docs/v2/prototipo/PanelResumen.dc.html y TerminalPin.dc.html. */
 body {
   margin: 0;
   background: var(--g-fondo);
   color: var(--g-texto);
-  font-family: system-ui, sans-serif;
 }
 
 .panel-saltar {
   position: absolute;
   inset-inline-start: 0.5rem;
   inset-block-start: -4rem;
+  z-index: 10;
   padding: 0.5rem 1rem;
-  background: var(--g-fondo);
+  background: var(--g-tarjeta);
 }
 .panel-saltar:focus {
   inset-block-start: 0.5rem;
 }
 
-.panel-encabezado {
+/* ---- Estructura: columna del menú (desde 64 rem) + columna de contenido ---- */
+.panel-pagina {
+  min-block-size: 100dvh;
+}
+.panel-columna {
+  min-inline-size: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 1rem;
-  background: var(--g-superficie);
-  border-block-end: 1px solid var(--g-borde);
+  flex-direction: column;
 }
-.panel-marca {
-  font-size: 1.25rem;
-}
-.panel-menu {
-  margin-inline-start: auto;
-}
-.panel-conexion {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--g-texto-suave);
+.panel-estado {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 16px 0;
 }
 .panel-contenido {
-  padding: 1rem;
+  box-sizing: border-box;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+@media (min-width: 64rem) {
+  .panel-pagina {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .panel-estado {
+    padding: 32px 32px 0;
+  }
+  .panel-contenido {
+    padding: 32px;
+  }
 }
 
-/* Lista del menú: desplegable (popover) por defecto; en línea desde 40rem, donde el botón no existe. */
+/* ---- Pastilla de conexión ---- */
+.panel-conexion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  block-size: 36px;
+  margin: 0;
+  padding-inline: 12px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--g-gris-fondo);
+  color: var(--g-gris-texto);
+}
+.panel-conexion--en-vivo {
+  background: var(--g-verde-fondo);
+  color: var(--g-verde-texto);
+}
+.panel-conexion--respaldo {
+  background: var(--g-ambar-fondo);
+  color: var(--g-ambar-texto);
+}
+.panel-conexion__punto {
+  display: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--g-punto-vivo);
+}
+.panel-conexion--en-vivo .panel-conexion__punto {
+  display: inline-block;
+}
+@media (forced-colors: active) {
+  .panel-conexion {
+    border: 1px solid CanvasText;
+  }
+  .panel-conexion__punto {
+    background: CanvasText;
+  }
+}
+
+/* ---- Menú: barra con botón «Menú» por defecto; columna fija desde 64 rem ---- */
+.panel-menu {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--g-menu);
+  color: var(--g-menu-texto);
+  border-block-end: 1px solid var(--g-menu-linea);
+}
+.panel-menu__marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 8px;
+}
+.panel-menu__nombre {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.panel-menu__subtitulo {
+  font-size: 12px;
+  color: var(--g-menu-suave);
+}
+.panel-menu__boton {
+  background: transparent;
+  color: var(--g-menu-texto);
+  border-color: var(--g-menu-titulo);
+  anchor-name: --boton-menu;
+}
+.panel-menu__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+  background: var(--g-menu);
+  color: var(--g-menu-texto);
+}
+/* Angosto: el cuerpo es un popover pegado bajo la barra (respaldo sin anchor(): 4rem desde arriba). */
+.panel-menu__cuerpo[popover] {
+  position: fixed;
+  inset: auto;
+  inset-block-start: 4rem;
+  inset-block-start: anchor(--boton-menu bottom);
+  inset-inline-end: 0.5rem;
+  margin-block-start: 0.5rem;
+  inline-size: min(90dvw, 20rem);
+  max-block-size: calc(100dvh - 6rem);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--g-menu-linea);
+  border-radius: 14px;
+}
+.panel-menu__cuerpo[popover]:not(:popover-open) {
+  display: none;
+}
+.panel-menu__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.panel-menu__titulo {
+  padding: 0 8px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--g-menu-titulo);
+}
 .panel-menu__lista {
   list-style: none;
   margin: 0;
-  padding: 0.5rem;
-  border: 1px solid var(--g-borde);
-  border-radius: 0.5rem;
-  background: var(--g-fondo);
-  color: var(--g-texto);
-  position: fixed;
-  inset: auto;
-  inset-block-start: 4.5rem;
-  inset-inline-end: 1rem;
-  inline-size: min(80dvw, 20rem);
-  max-block-size: calc(100dvh - 6rem);
-  overflow: auto;
-}
-.panel-menu__lista:not([popover]) {
-  position: static;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  inline-size: auto;
-  max-block-size: none;
   padding: 0;
-  border: 0;
-  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .panel-menu__lista a {
-  display: inline-block;
-  min-block-size: var(--g-tamano-objetivo);
-  padding: 0.5rem 0.75rem;
-  color: inherit;
+  display: flex;
+  align-items: center;
+  min-block-size: max(40px, var(--g-tamano-objetivo));
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--g-menu-suave);
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
-  border-block-end: 3px solid transparent;
+}
+.panel-menu__lista a:hover {
+  color: var(--g-menu-texto);
+  background: var(--g-menu-linea);
 }
 @media (pointer: coarse) {
   .panel-menu__lista a {
     min-block-size: 44px;
   }
 }
-/* Sección actual: raya inferior y negrita, no solo color (WCAG 1.4.1). */
+/* Sección actual: fondo, peso 800 y raya lateral, no solo color (WCAG 1.4.1). */
 .panel-menu__lista a[aria-current='page'] {
-  font-weight: 700;
-  border-block-end-color: var(--g-primario);
+  color: var(--g-menu-texto);
+  background: var(--g-menu-actual);
+  font-weight: 800;
+  box-shadow: inset 4px 0 0 #93c5fd;
 }
 @media (forced-colors: active) {
   .panel-menu__lista a[aria-current='page'] {
-    border-block-end-color: Highlight;
+    box-shadow: inset 4px 0 0 Highlight;
+    border: 1px solid Highlight;
   }
 }
-.panel-menu__usuario small {
-  color: var(--g-texto-suave);
+.panel-menu__pie {
+  margin-block-start: auto;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px 0;
+  border-block-start: 1px solid var(--g-menu-linea);
+}
+.panel-menu__avatar {
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 50%;
+  background: #1e40af;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.panel-menu__usuario {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.panel-menu__persona {
+  font-size: 14px;
+  font-weight: 600;
+}
+.panel-menu__rol {
+  font-size: 12px;
+  color: var(--g-menu-suave);
+}
+.panel-menu__salir {
+  grid-column: 1 / -1;
+  background: transparent;
+  color: var(--g-menu-texto);
+  border-color: var(--g-menu-titulo);
+}
+@media (min-width: 64rem) {
+  .panel-menu {
+    position: sticky;
+    inset-block-start: 0;
+    block-size: 100dvh;
+    box-sizing: border-box;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 20px;
+    padding: 24px 16px;
+    border-block-end: 0;
+    overflow: auto;
+  }
+  .panel-menu__cuerpo {
+    flex: 1;
+  }
 }
 
+/* ---- Ingreso: franja oscura con la marca + formulario en tarjeta (TerminalPin.dc.html) ---- */
 .panel-ingreso {
-  max-inline-size: 24rem;
-  margin: 4rem auto;
-  padding-inline: 1rem;
+  min-block-size: 100dvh;
+  display: flex;
+  flex-wrap: wrap;
+}
+.panel-ingreso__marca {
+  flex: 1 1 22rem;
+  box-sizing: border-box;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  background: var(--g-menu);
+  color: var(--g-menu-texto);
+}
+.panel-ingreso__logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-ingreso__nombre {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.panel-ingreso__rotulo {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--g-menu-marca);
+}
+.panel-ingreso__principal {
+  flex: 999 1 24rem;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  padding: 32px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.panel-ingreso__tarjeta {
+  inline-size: min(100%, 26rem);
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.panel-ingreso__titulo {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
 }
 .panel-ingreso__campos {
   display: grid;
@@ -107,6 +330,21 @@ body {
   margin: 0;
   padding: 0;
   border: 0;
+  min-inline-size: 0;
+}
+.panel-ingreso__enviar {
+  min-block-size: 56px;
+  font-size: 17px;
+  font-weight: 700;
+}
+@media (min-width: 64rem) {
+  .panel-ingreso__marca {
+    flex: 0 0 440px;
+    padding: 48px 40px;
+  }
+  .panel-ingreso__nombre {
+    font-size: 20px;
+  }
 }
 .panel-cargando {
   padding: 1rem;
