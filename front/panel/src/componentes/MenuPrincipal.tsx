@@ -19,6 +19,7 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
       { a: '/cajas', nombre: 'Turnos y cajas' },
       { a: '/islas', nombre: 'Islas' },
       { a: '/tanques', nombre: 'Tanques' },
+      { a: '/combustibles', nombre: 'Combustibles' },
     ],
   },
   {

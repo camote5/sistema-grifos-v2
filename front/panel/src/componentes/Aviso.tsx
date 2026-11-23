@@ -24,6 +24,12 @@ export async function operar<T>(
   }
 }
 
+/** El aviso con el que se llegó a una página (por ejemplo tras guardar en el formulario anterior); solo se acepta texto. */
+export function avisoDeNavegacion(estado: unknown): Aviso | undefined {
+  const texto = typeof estado === 'object' && estado !== null ? (estado as { aviso?: unknown }).aviso : undefined;
+  return typeof texto === 'string' ? { tipo: 'ok', texto } : undefined;
+}
+
 /** Zona de avisos de la página: el éxito se anuncia con `status` (siempre presente) y el error con `alert`. */
 export function ZonaDeAviso({ aviso }: { aviso: Aviso | undefined }) {
   return (

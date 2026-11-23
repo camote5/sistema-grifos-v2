@@ -3,19 +3,13 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Pastilla, Tabla, formatoVolumen } from '@grifo/compartido/ui';
 import { Link, useLocation } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { ZonaDeAviso } from '../../componentes/Aviso';
+import { ZonaDeAviso, avisoDeNavegacion } from '../../componentes/Aviso';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
 import { SIN_DATO, decimal } from '../../componentes/texto';
 import { useEstacionElegida } from '../../consultas/useEstacionElegida';
 import { useTanques } from '../../consultas/useTanques';
 import type { Tanque } from '../../consultas/useTanques';
 import './tanques.css';
-
-/** El aviso con el que se llegó (tras guardar o eliminar en el formulario); solo se acepta texto. */
-function avisoDeNavegacion(estado: unknown): string | undefined {
-  const aviso = typeof estado === 'object' && estado !== null ? (estado as { aviso?: unknown }).aviso : undefined;
-  return typeof aviso === 'string' ? aviso : undefined;
-}
 
 function Volumen({ valor, tanque }: { valor: number | undefined; tanque: Tanque }) {
   const texto = decimal(valor);
@@ -28,7 +22,6 @@ export function Tanques() {
   const { estacionId, listo } = useEstacionElegida();
   const consulta = useTanques(estacionId, listo);
   const { search, state } = useLocation();
-  const aviso = avisoDeNavegacion(state);
 
   return (
     <div className="tanques">
@@ -43,7 +36,7 @@ export function Tanques() {
           </Link>
         )}
       </CabeceraDePagina>
-      <ZonaDeAviso aviso={aviso === undefined ? undefined : { tipo: 'ok', texto: aviso }} />
+      <ZonaDeAviso aviso={avisoDeNavegacion(state)} />
       {consulta.isError && (
         <div role="alert" className="panel-error">
           <p>{consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudieron cargar los tanques'}</p>

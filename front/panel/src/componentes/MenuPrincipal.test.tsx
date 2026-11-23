@@ -32,7 +32,7 @@ describe('MenuPrincipal', () => {
     montar('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     const grupo = within(nav).getByRole('list', { name: 'Operación' });
-    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Resumen', 'Comprobantes', 'Turnos y cajas', 'Islas', 'Tanques']);
+    expect(within(grupo).getAllByRole('link').map((a) => a.textContent)).toEqual(['Resumen', 'Comprobantes', 'Turnos y cajas', 'Islas', 'Tanques', 'Combustibles']);
     expect(within(grupo).getByRole('link', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page');
   });
 

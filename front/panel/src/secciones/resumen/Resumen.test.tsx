@@ -217,6 +217,13 @@ describe('Resumen', () => {
     expect(screen.getByRole('link', { name: 'Ver tanques' })).toHaveAttribute('href', '/tanques?estacion=2');
   });
 
+  it('el Resumen ofrece «Cambiar precio», que lleva a los combustibles', async () => {
+    sesionActiva(() => HttpResponse.json([estacion()]));
+    montar('/');
+    await screen.findByRole('heading', { level: 2, name: 'Grifo Central' });
+    expect(screen.getByRole('link', { name: 'Cambiar precio' })).toHaveAttribute('href', '/combustibles?tipo=COMBUSTIBLE');
+  });
+
   it('un evento venta vuelve a pedir el monitoreo, pero no antes de que cierre la ventana de 5 s', async () => {
     relojFalso();
     vi.stubGlobal('EventSource', FuenteFalsa);
