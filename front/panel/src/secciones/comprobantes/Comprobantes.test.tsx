@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, montar, respuestaDeToken } from '../../pruebas/arbol';
@@ -243,6 +244,49 @@ describe('Comprobantes', () => {
     expect(screen.queryByRole('button', { name: /^Anular/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'XML B001-00000002' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'CDR B001-00000002' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'CDR B001-00000001' })).not.toBeInTheDocument();
+  });
+
+  it('CDR solo donde SUNAT ya respondio (aceptado, observado, rechazado) o hay enlace; XML siempre', async () => {
+    preparar([
+      comprobante(1, { estado: 'PENDIENTE' }),
+      comprobante(2, { estado: 'ENVIADO' }),
+      comprobante(3, { estado: 'ACEPTADO' }),
+      comprobante(4, { estado: 'OBSERVADO' }),
+      comprobante(5, { estado: 'RECHAZADO' }),
+      comprobante(6, { estado: 'ANULADO' }),
+      comprobante(7, { estado: 'PENDIENTE', enlaceCdr: 'https://pse.example/cdr/7' }),
+    ]);
+    montar('/comprobantes');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(7));
+    const botones = (n: number) =>
+      within(screen.getByRole('row', { name: new RegExp(`B001-${relleno(n)}`) }))
+        .queryAllByRole('button')
+        .map((b) => b.getAttribute('aria-label'))
+        .filter((e) => /^(XML|CDR)/.test(e ?? ''));
+    expect(botones(1)).toEqual(['XML B001-00000001']);
+    expect(botones(2)).toEqual(['XML B001-00000002']);
+    expect(botones(3)).toEqual(['XML B001-00000003', 'CDR B001-00000003']);
+    expect(botones(4)).toEqual(['XML B001-00000004', 'CDR B001-00000004']);
+    expect(botones(5)).toEqual(['XML B001-00000005', 'CDR B001-00000005']);
+    expect(botones(7)).toEqual(['XML B001-00000007', 'CDR B001-00000007']);
+  });
+
+  it('al volver la conexion no se vuelve a pedir la lista', async () => {
+    const api = preparar(lote(3));
+    montar('/comprobantes');
+    await waitFor(() => expect(filasDeDatos()).toHaveLength(3));
+    const antes = api.listas.length;
+    // La consulta ya está vencida (staleTime 10 s): sin la opción, reconectar la volvería a pedir.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+    try {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(api.listas.length).toBe(antes);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ADMIN: Reintentar solo en cola; Anular solo en aceptados u observados y no en notas de credito', async () => {

@@ -44,6 +44,7 @@ export function useComprobantes(filtros: FiltrosComprobantes) {
     },
     getNextPageParam: (ultima) => ultima.siguiente ?? undefined,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

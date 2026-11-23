@@ -27,6 +27,10 @@ function tono(estado: string | undefined) {
 const enCola = (c: Comprobante) => c.estado === 'PENDIENTE' || c.estado === 'ENVIADO';
 const validoAnteSunat = (c: Comprobante) => c.estado === 'ACEPTADO' || c.estado === 'OBSERVADO';
 
+// El CDR existe cuando SUNAT ya respondió (la API da 404 «todavía no tiene CDR» antes) o si hay enlace.
+const conCdr = (c: Comprobante) =>
+  c.estado === 'ACEPTADO' || c.estado === 'OBSERVADO' || c.estado === 'RECHAZADO' || Boolean(c.enlaceCdr);
+
 function mensajeDe(error: unknown, porDefecto: string) {
   return error instanceof ErrorDeApi ? error.detalle : porDefecto;
 }
@@ -78,13 +82,15 @@ export function TablaDeComprobantes({ filas }: TablaDeComprobantesProps) {
                   >
                     XML
                   </Boton>
-                  <Boton
-                    aria-label={`CDR ${numero}`}
-                    disabled={descargar.isPending}
-                    onClick={() => descargar.mutate({ id: c.id, numeroCompleto: numero, formato: 'cdr' })}
-                  >
-                    CDR
-                  </Boton>
+                  {conCdr(c) && (
+                    <Boton
+                      aria-label={`CDR ${numero}`}
+                      disabled={descargar.isPending}
+                      onClick={() => descargar.mutate({ id: c.id, numeroCompleto: numero, formato: 'cdr' })}
+                    >
+                      CDR
+                    </Boton>
+                  )}
                   {esAdmin && enCola(c) && (
                     <Boton
                       aria-label={`Reintentar ${numero}`}

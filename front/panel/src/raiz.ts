@@ -22,6 +22,15 @@ export function crearRaiz({ base = '', enrutador }: OpcionesDeRaiz = {}) {
   const consultas = new QueryClient({
     defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } },
   });
+  // La caché es de la sesión que la llenó: al terminar o cambiar de usuario se vacía (un DUENO que entra
+  // tras un ADMIN en la misma pestaña no debe ver sus datos).
+  let usuarioActivo: number | undefined;
+  gestor.suscribir(() => {
+    const estado = gestor.estado();
+    const nuevo = estado.tipo === 'activa' ? estado.usuario.id : undefined;
+    if (nuevo !== usuarioActivo) consultas.clear();
+    usuarioActivo = nuevo;
+  });
   return { gestor, consultas, rutas: enrutador ?? createBrowserRouter(crearRutas()) };
 }
 
