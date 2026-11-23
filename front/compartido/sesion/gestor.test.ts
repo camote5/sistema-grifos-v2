@@ -248,6 +248,17 @@ describe('gestor de sesion', () => {
     expect(gestor.estado()).toEqual({ tipo: 'anonima' });
   });
 
+  it('salir con un aviso queda anonima y deja ese aviso', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await gestor.salir('Tu contraseña cambió. Ingresa con la nueva.');
+    expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu contraseña cambió. Ingresa con la nueva.' });
+  });
+
   it('salir termina anonima aunque la red falle', async () => {
     servidor.use(
       http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),

@@ -6,7 +6,7 @@ import type { EstadoDeSesion } from './gestor';
 export function useSesion(): {
   estado: EstadoDeSesion;
   iniciar: (usuario: string, clave: string) => Promise<void>;
-  salir: () => Promise<void>;
+  salir: (aviso?: string) => Promise<void>;
 } {
   const gestor = use(ContextoDeSesion);
   if (!gestor) throw new Error('useSesion debe usarse dentro de <SesionProvider>');

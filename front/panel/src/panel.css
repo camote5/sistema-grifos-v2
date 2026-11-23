@@ -276,6 +276,15 @@ body {
   font-size: 12px;
   color: var(--g-menu-suave);
 }
+.panel-menu__clave {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  min-block-size: max(36px, var(--g-tamano-objetivo));
+  color: var(--g-menu-texto);
+  font-size: 14px;
+  text-decoration: underline;
+}
 .panel-menu__salir {
   grid-column: 1 / -1;
   background: transparent;

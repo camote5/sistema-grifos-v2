@@ -1,0 +1,20 @@
+/* Cambiar contraseña: formulario en tarjeta. Nada en estilos en línea (CSP). */
+.cuenta {
+  display: grid;
+  gap: 20px;
+}
+.cuenta h1,
+.cuenta p {
+  margin: 0;
+}
+.cuenta-clave {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 420px;
+}
+.cuenta-clave > .g-boton {
+  justify-self: start;
+  block-size: 44px;
+  padding-inline: 20px;
+  font-weight: 700;
+}

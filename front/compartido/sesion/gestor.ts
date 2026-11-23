@@ -26,7 +26,8 @@ export type GestorDeSesion = FuenteDeToken & {
   suscribir(fn: () => void): () => void;
   iniciar(usuario: string, clave: string): Promise<void>;
   restaurar(): Promise<void>;
-  salir(): Promise<void>;
+  /** Cierra la sesión; con `aviso`, el ingreso lo muestra (por ejemplo «Tu contraseña cambió…»). */
+  salir(aviso?: string): Promise<void>;
 };
 
 const MARGEN_MS = 60_000;
@@ -214,6 +215,6 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       await entrar();
     },
 
-    salir: () => cerrar(),
+    salir: (aviso) => cerrar(aviso),
   };
 }
