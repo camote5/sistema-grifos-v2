@@ -29,6 +29,11 @@ un `Ruling` en el ledger).
 - **Dinero:** la API manda números JSON (se muestran con `componentes/texto.ts` y `Dinero.tsx`, sin
   aritmética); lo que el usuario escribe se valida y se **envía como texto** (`"125.50"`), nunca con
   `parseFloat`.
+- **Aspecto del prototipo** (`docs/v2/prototipo/`): cada sección usa las piezas ya alineadas —
+  `CabeceraDePagina` (título, subtítulo, pastilla de conexión), tarjetas `g-tarjeta`, `Pastilla`, `Tabla`,
+  formulario en tarjeta con botón «Filtrar», controles con borde de contraste ≥ 3:1— y se agrega al grupo
+  del menú que le toca en `GRUPOS_DEL_MENU` («Turnos y cajas» en Operación; «Reportes» y «Asistente» en
+  Análisis). Nada de estilos en línea.
 - **Modern Web Guidance antes de escribir interfaz** (ids y citas en cada informe).
 - **IA solo con simulación en local** (decisión del usuario): las pruebas del asistente usan MSW; la
   prueba con el modelo real se hace en la VM después de fusionar.
