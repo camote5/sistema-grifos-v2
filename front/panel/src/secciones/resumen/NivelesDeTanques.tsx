@@ -48,7 +48,7 @@ export function NivelesDeTanques({ tanques }: { tanques: NonNullable<EstacionEnV
                   preserveAspectRatio="none"
                 >
                   <rect className="resumen-barra__pista" width="100%" height="100%" rx="6" />
-                  <rect className={`resumen-barra__relleno resumen-barra__relleno--${t.nivel === 'CRITICO' ? 'critico' : t.nivel === 'BAJO' ? 'bajo' : 'normal'}`} width={`${ancho}%`} height="100%" rx="6" />
+                  <rect className={`resumen-barra__relleno resumen-barra__relleno--${t.nivel === 'CRITICO' ? 'critico' : t.nivel === 'BAJO' ? 'bajo' : t.nivel === 'NORMAL' ? 'normal' : 'neutro'}`} width={`${ancho}%`} height="100%" rx="6" />
                 </svg>
                 <span className="resumen-tanque__volumen">{detalle}</span>
               </li>,

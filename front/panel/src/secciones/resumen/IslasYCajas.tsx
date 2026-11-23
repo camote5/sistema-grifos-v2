@@ -10,11 +10,14 @@ type Terminal = NonNullable<EstacionEnVivo['terminales']>[number];
 const SIN_OPERADOR = 'Sin operador';
 
 function DetalleDeCaja({ caja }: { caja: Caja }) {
-  const desde = caja.desde ? ` desde las ${horaDeLima(caja.desde)}` : '';
+  const hora = caja.desde ? horaDeLima(caja.desde) : '';
+  const desde = hora === '' ? '' : ` desde las ${hora}`;
+  // Sin cantidad de ventas no se inventa un 0: se omite esa parte.
+  const ventas = caja.ventas === undefined ? '' : ` · ${caja.ventas} ventas`;
   return (
     <>
       <span className="resumen-isla__operador">{`${caja.operadorNombre ?? caja.operador ?? SIN_OPERADOR} · Terminal ${caja.terminalActual ?? ''}`.trimEnd()}</span>
-      <span className="resumen-isla__detalle">{`Caja #${caja.cajaId}${caja.cajaId === undefined ? '' : ' abierta'}${desde} · ${caja.ventas ?? 0} ventas`}</span>
+      <span className="resumen-isla__detalle">{`Caja #${caja.cajaId}${caja.cajaId === undefined ? '' : ' abierta'}${desde}${ventas}`}</span>
       {caja.turno && <span className="resumen-isla__detalle">{`Turno ${caja.turno}`}</span>}
     </>
   );

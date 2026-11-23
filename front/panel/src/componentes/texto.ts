@@ -51,13 +51,16 @@ const horaMinuto = new Intl.DateTimeFormat('es-PE', { timeZone: ZONA, hour: '2-d
 
 /** `Jueves 20 de noviembre`: el día de hoy en Lima, con la primera letra en mayúscula. */
 export function fechaDeHoy(ahora: Date = new Date()): string {
+  if (Number.isNaN(ahora.getTime())) return '';
   const partes = Object.fromEntries(diaDeLaSemana.formatToParts(ahora).map((p) => [p.type, p.value]));
   const texto = `${partes['weekday']} ${partes['day']} de ${partes['month']}`;
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-/** Instante ISO 8601 -> `"06:00"` en hora de Lima. */
+/** Instante ISO 8601 -> `"06:00"` en hora de Lima; una fecha inválida da `""`, nunca lanza. */
 export function horaDeLima(iso: string): string {
-  const partes = Object.fromEntries(horaMinuto.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return '';
+  const partes = Object.fromEntries(horaMinuto.formatToParts(fecha).map((p) => [p.type, p.value]));
   return `${partes['hour']}:${partes['minute']}`;
 }

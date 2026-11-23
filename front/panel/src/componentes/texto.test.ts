@@ -62,4 +62,10 @@ describe('fechaDeHoy y horaDeLima', () => {
     expect(horaDeLima('2026-11-22T11:00:00Z')).toBe('06:00');
     expect(horaDeLima('2026-11-22T19:05:00Z')).toBe('14:05');
   });
+
+  it('una fecha inválida no lanza: queda vacía', () => {
+    expect(horaDeLima('no-es-fecha')).toBe('');
+    expect(horaDeLima('')).toBe('');
+    expect(fechaDeHoy(new Date('x'))).toBe('');
+  });
 });

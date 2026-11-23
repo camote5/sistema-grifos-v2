@@ -30,7 +30,7 @@ export function Comprobantes() {
 
   return (
     <div className="comprobantes">
-      <CabeceraDePagina titulo="Comprobantes" subtitulo="Facturas y boletas de las ventas" />
+      <CabeceraDePagina titulo="Comprobantes" subtitulo="Boletas, facturas y notas de crédito, con su estado en SUNAT" />
       <Conteos />
       <Filtros filtros={filtros} onCambiar={cambiar} />
       {/* Con otros filtros cambia la clave: el contador de nuevos y la lista parten de cero. */}

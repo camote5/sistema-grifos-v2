@@ -151,7 +151,7 @@ describe('Resumen', () => {
     expect(within(tabla).getByText('B001-123')).toBeInTheDocument();
     expect(within(tabla).getByText('Aceptado')).toBeInTheDocument();
 
-        expect(screen.queryByText('Estación bloqueada')).not.toBeInTheDocument();
+    expect(screen.queryByText('Estación bloqueada')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Estación')).not.toBeInTheDocument();
   });
 
@@ -325,6 +325,33 @@ describe('Resumen', () => {
     const indicadores = await screen.findByRole('region', { name: 'Indicadores de hoy' });
     expect(within(indicadores).getByText('Sin dato')).toBeInTheDocument();
     expect(within(indicadores).queryByText('S/ 0.00')).not.toBeInTheDocument();
+  });
+
+  it('una fecha inválida de la API no rompe el Resumen: la hora queda vacía', async () => {
+    const venta = { ...estacion().ultimasVentas[0]!, fechaHora: 'no-es-fecha' };
+    const caja = { ...estacion().cajasAbiertas[0]!, desde: 'tampoco' };
+    sesionActiva(() => HttpResponse.json([estacion({ ultimasVentas: [venta], cajasAbiertas: [caja] })]));
+    montar('/');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Grifo Central' })).toBeInTheDocument();
+    expect(screen.getByText('Caja #128 abierta · 20 ventas')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Últimas transacciones' })).toBeInTheDocument();
+  });
+
+  it('una caja sin cantidad de ventas no inventa un 0', async () => {
+    const { ventas: _v, ...caja } = estacion().cajasAbiertas[0]!;
+    sesionActiva(() => HttpResponse.json([estacion({ cajasAbiertas: [caja] })]));
+    montar('/');
+    expect(await screen.findByText('Caja #128 abierta desde las 06:00')).toBeInTheDocument();
+    expect(screen.queryByText(/0 ventas/)).not.toBeInTheDocument();
+  });
+
+  it('un nivel desconocido o ausente pinta la barra en gris neutro, no en verde', async () => {
+    const { nivel: _n, ...sinNivel } = estacion().tanques[0]!;
+    sesionActiva(() => HttpResponse.json([estacion({ tanques: [sinNivel] })]));
+    montar('/');
+    const tanque = within(await screen.findByRole('region', { name: 'Niveles de combustible' })).getByRole('listitem', { name: /T-01/ });
+    expect(tanque.querySelector('.resumen-barra__relleno--neutro')).toHaveAttribute('width', '59.8%');
+    expect(tanque.querySelector('.resumen-barra__relleno--normal')).toBeNull();
   });
 
   it('sin estaciones lo dice', async () => {
