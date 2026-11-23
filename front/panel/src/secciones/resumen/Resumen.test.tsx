@@ -27,7 +27,7 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
         { unidad: 'M3', cantidad: 35.2 },
       ],
     },
-    islas: [{ islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2 }],
+    islas: [{ islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2, total: 500 }],
     cajasAbiertas: [
       {
         cajaId: 128,
@@ -55,6 +55,7 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
         operador: 'Luis Pérez',
         productos: 'Diésel B5',
         galones: 5,
+        unidad: 'GAL',
         total: 82.5,
         medioPago: 'EFECTIVO',
         comprobante: 'B001-123',
@@ -344,8 +345,59 @@ describe('Resumen', () => {
     const isla = within(cajas).getByRole('heading', { name: 'Isla 1' }).closest('article')!;
     expect(within(isla).getByText('Por aprobar')).toHaveClass('g-pastilla--ambar');
     expect(within(isla).getByText('Ingreso de Marta Ríos por aprobar')).toBeInTheDocument();
+    expect(within(isla).getByText('Sin operador · Terminal T1')).toBeInTheDocument();
     expect(within(isla).queryByText('Sin operador')).not.toBeInTheDocument();
     expect(within(isla).queryByText('Atendiendo')).not.toBeInTheDocument();
+  });
+
+  it('una venta de GNV se rotula en m³ y una que mezcla unidades dice Sin dato', async () => {
+    const base = estacion().ultimasVentas[0]!;
+    sesionActiva(() =>
+      HttpResponse.json([
+        estacion({
+          ultimasVentas: [
+            { ...base, ventaId: 101, productos: 'GNV', galones: 12, unidad: 'M3', comprobante: 'B001-124' },
+            { ...base, ventaId: 102, productos: 'GNV, Agua', galones: 13, unidad: null, comprobante: 'B001-125' },
+          ],
+        }),
+      ]),
+    );
+    montar('/');
+    const tabla = await screen.findByRole('table', { name: 'Últimas transacciones' });
+    expect(within(tabla).getByText('12.00 m³')).toBeInTheDocument();
+    expect(within(tabla).queryByText(/gal$/)).not.toBeInTheDocument();
+    const mixta = within(tabla).getByText('B001-125').closest('tr')!;
+    expect(within(mixta).getByText('Sin dato')).toBeInTheDocument();
+    expect(within(mixta).queryByText('13.000 gal')).not.toBeInTheDocument();
+  });
+
+  it('un día solo de GNV muestra 0 gal y el GNV aparte, sin caer a hoy.galones', async () => {
+    const hoy = { ...estacion().hoy, galones: 35.2, volumenes: [{ unidad: 'M3', cantidad: 35.2 }] };
+    sesionActiva(() => HttpResponse.json([estacion({ hoy })]));
+    montar('/');
+    const indicadores = await screen.findByRole('region', { name: 'Indicadores de hoy' });
+    expect(within(indicadores).getByText('0.000 gal')).toBeInTheDocument();
+    expect(within(indicadores).getByText('y 35.20 m³ de GNV')).toBeInTheDocument();
+  });
+
+  it('el total de una isla es el de la API, no la suma de sus cajas', async () => {
+    const caja = estacion().cajasAbiertas[0]!;
+    sesionActiva(() =>
+      HttpResponse.json([
+        estacion({
+          cajasAbiertas: [caja, { ...caja, cajaId: 129, operador: 'mrios', operadorNombre: 'Marta Ríos', total: 300 }],
+          islas: [{ islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2, total: 812.4 }],
+          terminales: [
+            { terminalId: 1, codigo: 'T1', nombre: 'Terminal 1', isla: 'Isla 1', ocupante: 'lperez', ocupanteNombre: 'Luis Pérez' },
+            { terminalId: 2, codigo: 'T2', nombre: 'Terminal 2', isla: 'Isla 1', ocupante: 'mrios', ocupanteNombre: 'Marta Ríos' },
+          ],
+        }),
+      ]),
+    );
+    montar('/');
+    const cajas = await screen.findByRole('region', { name: 'Islas y cajas' });
+    expect(within(cajas).getByText('S/ 812.40')).toBeInTheDocument();
+    expect(within(cajas).queryByText('S/ 800.00')).not.toBeInTheDocument();
   });
 
   it('con una caja abierta la isla sigue en Atendiendo aunque otro ingreso espere aprobar', async () => {

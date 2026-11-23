@@ -15,16 +15,16 @@ const base = {
 describe('comprobantesACsv', () => {
   it('empieza con BOM, lleva la cabecera y una linea por comprobante con fecha de Lima', () => {
     const csv = comprobantesACsv([base]);
-    expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv.split('\r\n')).toEqual([
-      '﻿Número,Fecha,Tipo,Cliente,Documento,Total,Estado',
+      '\uFEFFNúmero,Fecha,Tipo,Cliente,Documento,Total,Estado',
       'F001-00000088,2026-11-20 10:43,Factura,Transportes Andinos SAC,20123456789,120,Aceptado',
       '',
     ]);
   });
 
   it('sin comprobantes solo trae la cabecera', () => {
-    expect(comprobantesACsv([]).split('\r\n')).toEqual(['﻿Número,Fecha,Tipo,Cliente,Documento,Total,Estado', '']);
+    expect(comprobantesACsv([]).split('\r\n')).toEqual(['\uFEFFNúmero,Fecha,Tipo,Cliente,Documento,Total,Estado', '']);
   });
 
   it('escribe el monto como decimal plano, sin notacion cientifica ni redondeos', () => {

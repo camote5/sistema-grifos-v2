@@ -59,7 +59,6 @@ export function Resumen() {
           <div className="resumen-columnas">
             <NivelesDeTanques tanques={elegida.tanques ?? []} />
             <VentasPorMedio porMedio={elegida.hoy?.porMedioDePago ?? {}} />
-            
           </div>
           <IslasYCajas islas={elegida.islas ?? []} cajas={elegida.cajasAbiertas ?? []} terminales={elegida.terminales ?? []} />
           <UltimasVentas ventas={elegida.ultimasVentas ?? []} />

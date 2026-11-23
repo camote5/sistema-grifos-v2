@@ -2,7 +2,7 @@ import { Pastilla, Tabla, formatoVolumen } from '@grifo/compartido/ui';
 import { Link } from 'react-router';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Dinero } from '../../componentes/Dinero';
-import { decimal, etiqueta, horaDeLima } from '../../componentes/texto';
+import { SIN_DATO, decimal, etiqueta, horaDeLima } from '../../componentes/texto';
 
 type Venta = NonNullable<EstacionEnVivo['ultimasVentas']>[number];
 type VentaConId = Venta & { ventaId: number };
@@ -40,8 +40,10 @@ export function UltimasVentas({ ventas }: { ventas: Venta[] }) {
             titulo: 'Volumen',
             alinear: 'fin',
             celda: (v) => {
-              const galones = decimal(v.galones);
-              return galones === null ? '' : formatoVolumen(galones, 'GAL');
+              // La unidad la da la API; si la venta mezcla unidades no hay una sola cifra que mostrar.
+              const cantidad = decimal(v.galones);
+              if (cantidad === null) return '';
+              return v.unidad ? formatoVolumen(cantidad, v.unidad) : SIN_DATO;
             },
           },
           { clave: 'monto', titulo: 'Monto', alinear: 'fin', celda: (v) => <Dinero valor={v.total} /> },

@@ -53,4 +53,33 @@ describe('base visual', () => {
       expect(contraste(rojo, '#ffffff')).toBeGreaterThanOrEqual(3);
     });
   });
+
+  describe('menú lateral oscuro', () => {
+    const luz = (hex: string) => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contraste = (a: string, b: string) => {
+      const [claro = 0, oscuro = 0] = [luz(a), luz(b)].sort((x, y) => y - x);
+      return (claro + 0.05) / (oscuro + 0.05);
+    };
+    const estilos = readFileSync('ui/estilos.css', 'utf8');
+    const panel = readFileSync('../panel/src/panel.css', 'utf8');
+    const token = (nombre: string) => new RegExp(`--g-${nombre}\\s*:\\s*(#[0-9a-fA-F]{6})`).exec(estilos)?.[1] ?? '';
+
+    it('el anillo de foco del menú usa --g-menu-marca y llega a 3:1 sobre el fondo y sobre el ítem actual', () => {
+      expect(panel).toMatch(/\.panel-menu :focus-visible \{[^}]*outline-color:\s*var\(--g-menu-marca\)/);
+      expect(contraste(token('menu-marca'), token('menu'))).toBeGreaterThanOrEqual(3);
+      expect(contraste(token('menu-marca'), token('menu-actual'))).toBeGreaterThanOrEqual(3);
+    });
+
+    it('la raya del ítem actual y el avatar usan tokens, no colores fijos', () => {
+      expect(panel).not.toMatch(/#93c5fd|#1e40af/i);
+      expect(panel).toMatch(/inset 4px 0 0 var\(--g-menu-marca\)/);
+      expect(panel).toMatch(/background:\s*var\(--g-menu-avatar\)/);
+    });
+  });
 });

@@ -225,12 +225,16 @@ body {
     min-block-size: 44px;
   }
 }
+/* El anillo de foco azul del resto de la app no se ve sobre el menú oscuro (1.4.11): usa el tono claro. */
+.panel-menu :focus-visible {
+  outline-color: var(--g-menu-marca);
+}
 /* Sección actual: fondo, peso 800 y raya lateral, no solo color (WCAG 1.4.1). */
 .panel-menu__lista a[aria-current='page'] {
   color: var(--g-menu-texto);
   background: var(--g-menu-actual);
   font-weight: 800;
-  box-shadow: inset 4px 0 0 #93c5fd;
+  box-shadow: inset 4px 0 0 var(--g-menu-marca);
 }
 @media (forced-colors: active) {
   .panel-menu__lista a[aria-current='page'] {
@@ -251,7 +255,7 @@ body {
   inline-size: 34px;
   block-size: 34px;
   border-radius: 50%;
-  background: #1e40af;
+  background: var(--g-menu-avatar);
   color: #ffffff;
   display: flex;
   align-items: center;

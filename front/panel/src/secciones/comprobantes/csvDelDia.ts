@@ -1,7 +1,7 @@
 import { decimal, etiqueta, horaDeLima } from '../../componentes/texto';
 import type { Comprobante } from '../../consultas/useComprobantes';
 
-const BOM = '﻿';
+const BOM = '\uFEFF';
 const SALTO = '\r\n';
 const COLUMNAS = ['Número', 'Fecha', 'Tipo', 'Cliente', 'Documento', 'Total', 'Estado'];
 

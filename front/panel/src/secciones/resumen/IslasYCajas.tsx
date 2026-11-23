@@ -23,12 +23,6 @@ function DetalleDeCaja({ caja }: { caja: Caja }) {
   );
 }
 
-/** Suma de las cajas abiertas, solo para mostrar; si ninguna trae total, no hay dato. */
-function totalDeCajas(cajas: Caja[]): number | undefined {
-  const totales = cajas.flatMap((c) => (c.total === undefined ? [] : [Math.round(c.total * 100)]));
-  return totales.length === 0 ? undefined : totales.reduce((a, b) => a + b, 0) / 100;
-}
-
 type TarjetaProps = { titulo: string; cajas: Caja[]; terminales: Terminal[]; total: number | undefined };
 
 function TarjetaDeIsla({ titulo, cajas, terminales, total }: TarjetaProps) {
@@ -48,14 +42,17 @@ function TarjetaDeIsla({ titulo, cajas, terminales, total }: TarjetaProps) {
       {atendiendo ? (
         cajas.map((caja) => <DetalleDeCaja key={caja.cajaId} caja={caja} />)
       ) : pendiente ? (
-        <span className="resumen-isla__operador">{`Ingreso de ${pendiente.ocupanteNombre ?? pendiente.ocupante ?? 'un operador'} por aprobar`}</span>
+        <>
+          <span className="resumen-isla__operador">{`${SIN_OPERADOR} · Terminal ${pendiente.codigo ?? ''}`.trimEnd()}</span>
+          <span className="resumen-isla__detalle">{`Ingreso de ${pendiente.ocupanteNombre ?? pendiente.ocupante ?? 'un operador'} por aprobar`}</span>
+        </>
       ) : (
         terminales.length > 0 && (
           <span className="resumen-isla__operador">{`${SIN_OPERADOR} · Terminal ${terminales.map((t) => t.codigo).join(', ')}`}</span>
         )
       )}
       <strong className="resumen-isla__total">
-        <Dinero valor={cajas.length > 0 ? totalDeCajas(cajas) : total} />
+        <Dinero valor={total} />
       </strong>
     </article>
   );

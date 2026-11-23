@@ -36,9 +36,10 @@ function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: ReactNode;
 }
 
 export function Indicadores({ hoy, alertas }: { hoy: NonNullable<EstacionEnVivo['hoy']>; alertas: string[] }) {
-  const volumenes = (hoy.volumenes ?? []).filter((v) => v.unidad !== undefined);
-  const galones = volumenes.find((v) => v.unidad === 'GAL')?.cantidad ?? hoy.galones;
-  const gnv = decimal(volumenes.find((v) => v.unidad === 'M3')?.cantidad);
+  // Con `volumenes` (por unidad) no se cae a `hoy.galones`, que suma unidades distintas.
+  const volumenes = hoy.volumenes?.filter((v) => v.unidad !== undefined);
+  const galones = volumenes ? (volumenes.find((v) => v.unidad === 'GAL')?.cantidad ?? 0) : hoy.galones;
+  const gnv = decimal(volumenes?.find((v) => v.unidad === 'M3')?.cantidad);
   const galonesTexto = decimal(galones);
   return (
     <section aria-labelledby="resumen-indicadores" className="resumen-indicadores">
