@@ -29,6 +29,10 @@ describe('formatoVolumen', () => {
     expect(formatoVolumen('35.2', 'M3')).toBe('35.20 m³');
   });
 
+  it('litros con tres decimales y su sufijo, como los galones', () => {
+    expect(formatoVolumen('4.7', 'L')).toBe('4.700 L');
+  });
+
   it('unidades sin decimales', () => {
     expect(formatoVolumen('12', 'UND')).toBe('12 und');
   });
@@ -45,5 +49,16 @@ describe('formatoFechaHora', () => {
 
   it('Lima va un día atrás pasada la medianoche UTC', () => {
     expect(formatoFechaHora('2026-11-23T03:30:00Z')).toBe('22/11/2026 22:30');
+  });
+});
+
+describe('formatoFechaHora', () => {
+  it('hora de Lima', () => {
+    expect(formatoFechaHora('2026-11-22T19:05:00Z')).toBe('22/11/2026 14:05');
+  });
+
+  it('sin instante (null o ausente, como lo manda la API) dice «Sin dato», no 1969', () => {
+    expect(formatoFechaHora(null)).toBe('Sin dato');
+    expect(formatoFechaHora(undefined)).toBe('Sin dato');
   });
 });

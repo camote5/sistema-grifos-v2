@@ -28,6 +28,7 @@ function numero(decimales: number): Intl.NumberFormat {
 // Unidades que manda la API (CHECK de la migración V9): decimales y sufijo de cada una.
 const UNIDADES: Readonly<Record<string, { formato: Intl.NumberFormat; sufijo: string }>> = {
   GAL: { formato: numero(3), sufijo: 'gal' },
+  L: { formato: numero(3), sufijo: 'L' },
   M3: { formato: numero(2), sufijo: 'm³' },
   UND: { formato: numero(0), sufijo: 'und' },
 };
@@ -51,8 +52,9 @@ const fechaHora = new Intl.DateTimeFormat(LOCALE, {
   hourCycle: 'h23',
 });
 
-/** Instante ISO 8601 -> `"22/11/2026 14:05"` en hora de Lima. */
-export function formatoFechaHora(iso: string): string {
+/** Instante ISO 8601 -> `"22/11/2026 14:05"` en hora de Lima. Sin instante (la API manda `null`) -> «Sin dato». */
+export function formatoFechaHora(iso: string | null | undefined): string {
+  if (iso == null) return 'Sin dato';
   const partes = Object.fromEntries(fechaHora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
   return `${partes['day']}/${partes['month']}/${partes['year']} ${partes['hour']}:${partes['minute']}`;
 }

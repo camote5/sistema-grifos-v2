@@ -33,7 +33,7 @@ function FormularioDeAnulacion({ comprobante, onCerrar }: { comprobante: Comprob
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (comprobante.id === undefined) return;
+    if (comprobante.id == null) return;
     if (descripcion.trim() === '') {
       setFaltaDescripcion(true);
       return;

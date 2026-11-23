@@ -14,8 +14,8 @@ function Diferencia({ valor }: { valor: number | undefined }) {
   return <Pastilla tono={tono}>{texto}</Pastilla>;
 }
 
-function Opcional({ valor }: { valor: number | undefined }) {
-  return valor === undefined ? <span>—</span> : <Dinero valor={valor} />;
+function Opcional({ valor }: { valor: number | null | undefined }) {
+  return valor == null ? <span>—</span> : <Dinero valor={valor} />;
 }
 
 /** Tabla de cajas; la columna Estación solo aparece si la lista trae más de una. «Ver» lleva la búsqueda actual al detalle. */

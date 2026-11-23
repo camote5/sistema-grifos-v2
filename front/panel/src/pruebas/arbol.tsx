@@ -41,8 +41,10 @@ export function sinSesion() {
 }
 
 /** Monta el panel completo (App) en una ruta inicial, con enrutador de memoria. */
-export function montar(ruta: string, envoltura: (hijo: ReactElement) => ReactElement = (hijo) => hijo) {
-  const enrutador = createMemoryRouter(crearRutas(), { initialEntries: [ruta] });
+export function montar(ruta: string, envoltura: (hijo: ReactElement) => ReactElement = (hijo) => hijo, estado?: unknown) {
+  const { pathname, search } = new URL(ruta, 'http://panel.prueba');
+  const entrada = estado === undefined ? ruta : { pathname, search, state: estado };
+  const enrutador = createMemoryRouter(crearRutas(), { initialEntries: [entrada] });
   render(envoltura(<App raiz={crearRaiz({ base: BASE, enrutador })} />));
   return enrutador;
 }

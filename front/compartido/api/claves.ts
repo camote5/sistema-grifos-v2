@@ -12,6 +12,11 @@ export type FiltrosCajas = {
   estacionId?: number;
 };
 
+export type FiltrosProductos = {
+  tipo?: 'COMBUSTIBLE' | 'TIENDA';
+  soloActivos?: boolean;
+};
+
 /** Fábricas de claves de TanStack Query; `todo()` es el prefijo para invalidar un grupo. */
 export const claves = {
   estaciones: {
@@ -21,6 +26,26 @@ export const claves = {
     todo: () => ['cajas'] as const,
     lista: (filtros: FiltrosCajas) => ['cajas', 'lista', filtros] as const,
     una: (id: number) => ['cajas', 'una', id] as const,
+  },
+  islas: {
+    todo: () => ['islas'] as const,
+    lista: (estacionId?: number) => ['islas', 'lista', estacionId] as const,
+  },
+  ramales: {
+    todo: () => ['ramales'] as const,
+    /** Ramales sin manguera: los que se pueden asignar o reasignar. */
+    libres: (estacionId?: number) => ['ramales', 'libres', estacionId] as const,
+  },
+  tanques: {
+    todo: () => ['tanques'] as const,
+    lista: (estacionId?: number) => ['tanques', 'lista', estacionId] as const,
+    uno: (id: number) => ['tanques', 'uno', id] as const,
+  },
+  productos: {
+    todo: () => ['productos'] as const,
+    lista: (filtros: FiltrosProductos) => ['productos', 'lista', filtros] as const,
+    uno: (id: number) => ['productos', 'uno', id] as const,
+    precios: (id: number) => ['productos', 'precios', id] as const,
   },
   reportes: {
     uno: (tipo: 'diario' | 'semanal' | 'mensual', clave?: string, estacionId?: number) =>

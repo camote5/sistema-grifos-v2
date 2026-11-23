@@ -28,12 +28,12 @@ function PastillaDeEstado({ estado }: { estado: string | undefined }) {
   return <Pastilla tono="verde">{estado === 'ABIERTO' ? 'Abierta' : etiqueta(estado)}</Pastilla>;
 }
 
-function fecha(iso: string | undefined) {
-  return iso === undefined ? '—' : formatoFechaHora(iso);
+function fecha(iso: string | null | undefined) {
+  return iso == null ? '—' : formatoFechaHora(iso);
 }
 
-function Importe({ valor }: { valor: number | undefined }) {
-  return valor === undefined ? <span>—</span> : <Dinero valor={valor} />;
+function Importe({ valor }: { valor: number | null | undefined }) {
+  return valor == null ? <span>—</span> : <Dinero valor={valor} />;
 }
 
 export function Caja() {
@@ -174,7 +174,7 @@ function DetalleDeCaja({ id }: { id: number }) {
             columnas={[
               { clave: 'terminal', titulo: 'Terminal', encabezadoDeFila: true, celda: (t) => `${t.codigo} · ${t.nombre}` },
               { clave: 'desde', titulo: 'Desde', celda: (t) => fecha(t.desde) },
-              { clave: 'hasta', titulo: 'Hasta', celda: (t) => (t.hasta === undefined ? 'en curso' : fecha(t.hasta)) },
+              { clave: 'hasta', titulo: 'Hasta', celda: (t) => (t.hasta == null ? 'en curso' : fecha(t.hasta)) },
             ]}
           />
         </section>

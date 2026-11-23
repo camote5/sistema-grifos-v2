@@ -1,0 +1,61 @@
+/* Tanques: lista y formulario. Tarjetas, tablas y campos son los compartidos; nada en estilos en línea (CSP). */
+.tanques {
+  display: grid;
+  gap: 20px;
+}
+.tanques h1,
+.tanques h2,
+.tanques p {
+  margin: 0;
+}
+.tanques-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.tanques-lista > p {
+  padding: 16px 20px;
+}
+.tanques-nuevo,
+.tanques-editar,
+.tanques-volver {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.tanques-formulario,
+.tanques-ramales,
+.tanques-eliminar,
+.tanques-vacio {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.tanques-formulario,
+.tanques-eliminar {
+  max-inline-size: 720px;
+}
+.tanques-vacio {
+  justify-items: start;
+}
+.tanques-campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.tanques-activo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo);
+  font-weight: 600;
+}
+.tanques-ayuda {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.tanques-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

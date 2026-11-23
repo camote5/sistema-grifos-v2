@@ -17,8 +17,8 @@ function detalleDeVariacion(variacion: number | string | null | undefined): Deta
   };
 }
 
-function detalleDeTicket(total: number | undefined, ventas: number | undefined): Detalle {
-  const medio = total === undefined || ventas === undefined ? null : promedio(total, ventas);
+function detalleDeTicket(total: number | null | undefined, ventas: number | null | undefined): Detalle {
+  const medio = total == null || ventas == null ? null : promedio(total, ventas);
   if (medio === null) return { texto: ventas === 0 ? 'Sin ventas todavía' : `Ticket promedio ${SIN_DATO}` };
   return { texto: `Ticket promedio ${formatoSoles(String(medio))}` };
 }
@@ -37,7 +37,7 @@ function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: ReactNode;
 
 export function Indicadores({ hoy, alertas }: { hoy: NonNullable<EstacionEnVivo['hoy']>; alertas: string[] }) {
   // Con `volumenes` (por unidad) no se cae a `hoy.galones`, que suma unidades distintas.
-  const volumenes = hoy.volumenes?.filter((v) => v.unidad !== undefined);
+  const volumenes = hoy.volumenes?.filter((v) => v.unidad != null);
   const galones = volumenes ? (volumenes.find((v) => v.unidad === 'GAL')?.cantidad ?? 0) : hoy.galones;
   const gnv = decimal(volumenes?.find((v) => v.unidad === 'M3')?.cantidad);
   const galonesTexto = decimal(galones);

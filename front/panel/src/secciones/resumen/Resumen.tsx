@@ -1,5 +1,6 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
 import { Boton, Pastilla } from '@grifo/compartido/ui';
+import { Link } from 'react-router';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
 import { fechaDeHoy } from '../../componentes/texto';
@@ -23,6 +24,10 @@ export function Resumen() {
     <div className="resumen">
       <CabeceraDePagina titulo="Resumen" subtitulo={`${fechaDeHoy()} · se actualiza con cada venta`}>
         <SelectorDeEstacion />
+        {/* Django tenía «Cambiar precio» en el Resumen: aquí lleva a los combustibles, donde se cambia (ADMIN y DUEÑO). */}
+        <Link className="g-boton g-boton--secundario resumen-precio" to={{ pathname: '/combustibles', search: '?tipo=COMBUSTIBLE' }}>
+          Cambiar precio
+        </Link>
       </CabeceraDePagina>
       {consulta.isError && (
         // Con datos previos el error se suma encima: no se esconde lo último que se supo.
