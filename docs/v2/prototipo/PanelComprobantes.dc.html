@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel — Comprobantes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button,select,input{font-family:inherit}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,.tabla:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+h1,h2,h3{text-wrap:balance}
+p{text-wrap:pretty}
+@media (pointer: coarse){nav a,button,select,input{min-block-size:44px}}
+.tabla{overflow:auto;max-inline-size:100%;max-block-size:min(560px,75vh);container-type:inline-size}
+.tabla table{border-collapse:separate;border-spacing:0;min-inline-size:60rem}
+.tabla thead{position:sticky;inset-block-start:0;z-index:1;background:#ffffff}
+.tabla tbody th{position:sticky;inset-inline-start:0;background:#ffffff;text-align:left}
+.tabla tbody :is(th,td){border-top:1px solid #e2e8f0}
+@container (width < 600px){
+.tabla table,.tabla tbody,.tabla tr,.tabla th,.tabla td{display:block}
+.tabla table{min-inline-size:0}
+.tabla thead{display:none}
+.tabla tr{margin-block-end:12px;border:1px solid #e2e8f0;border-radius:10px}
+.tabla tbody th{inset-block-start:0;z-index:2;background:#f1f5f9;border-top:0;border-radius:10px 10px 0 0}
+.tabla tbody td{border-top:0;text-align:left !important}
+.tabla td[data-label]::before{content:attr(data-label) ": ";font-weight:600;color:#475569}
+}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; display: flex; flex-wrap: wrap; background: #eef1f5; font-family: Inter, system-ui, sans-serif; color: #0f172a; font-variant-numeric: tabular-nums">
+
+  <nav aria-label="Secciones del panel" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; background: #0f172a; color: #ffffff; padding: 24px 16px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"></path><path d="M3 21h13"></path><path d="M6 8h7"></path><path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"></path></svg>
+      <strong style="font-size: 18px; letter-spacing: 0.04em">GRIFO</strong>
+      <span style="font-size: 12px; color: #cbd5e1">Panel</span>
+    </div>
+    <sc-for list="{{grupos}}" as="g" hint-placeholder-count="4">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="padding: 0 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8">{{g.titulo}}</span>
+        <sc-for list="{{g.items}}" as="i" hint-placeholder-count="4">
+          <a href="#" aria-current="{{i.actual}}" style="{{i.estilo}}">
+            <span>{{i.nombre}}</span>
+            <sc-if value="{{i.conAviso}}" hint-placeholder-val="{{ false }}"><span style="min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #f59e0b; color: #0f172a; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center">{{i.aviso}}</span></sc-if>
+          </a>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #1e293b">
+      <span style="width: 34px; height: 34px; border-radius: 50%; background: #1e40af; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">RD</span>
+      <span style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">Rosa Díaz</span><span style="font-size: 12px; color: #cbd5e1">Administradora</span></span>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div>
+        <h1 style="margin: 0; font-size: 28px; font-weight: 800">Comprobantes</h1>
+        <p style="margin: 4px 0 0; font-size: 15px; color: #475569">Boletas, facturas y notas de crédito, con su estado en SUNAT</p>
+      </div>
+      <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #94a3b8; background: #ffffff; font-size: 15px; font-weight: 600; color: #0f172a; cursor: pointer">Descargar CSV del día</button>
+    </header>
+
+    <form aria-label="Filtros" style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="f-fecha" style="font-size: 13px; color: #475569">Fecha</label>
+        <input id="f-fecha" type="date" value="2026-11-20" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #94a3b8; font-size: 15px">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="f-estado" style="font-size: 13px; color: #475569">Estado en SUNAT</label>
+        <select id="f-estado" style="height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid #94a3b8; background: #ffffff; font-size: 15px">
+          <option>Todos</option><option>Aceptado</option><option>Pendiente</option><option>Rechazado</option><option>Anulado</option>
+        </select>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="f-tipo" style="font-size: 13px; color: #475569">Tipo</label>
+        <select id="f-tipo" style="height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid #94a3b8; background: #ffffff; font-size: 15px">
+          <option>Todos</option><option>Boleta</option><option>Factura</option><option>Nota de crédito</option>
+        </select>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px">
+        <label for="f-numero" style="font-size: 13px; color: #475569">Buscar por número</label>
+        <input id="f-numero" type="search" placeholder="B001-412" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #94a3b8; font-size: 15px">
+      </div>
+      <button type="submit" style="height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: #1d4ed8; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Filtrar</button>
+    </form>
+
+    <section aria-label="Estado del día" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+      <sc-for list="{{resumen}}" as="r" hint-placeholder-count="4">
+        <div style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <span style="{{r.estiloEtiqueta}}">{{r.nombre}}</span>
+          <strong style="font-size: 22px; font-weight: 800">{{r.total}}</strong>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-labelledby="t-lista" style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
+        <h2 id="t-lista" style="margin: 0; font-size: 17px; font-weight: 700">412 comprobantes del 20/11</h2>
+        <button type="button" style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #dbeafe; color: #1e3a8a; font-size: 14px; font-weight: 700; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg>
+          3 nuevos · mostrar
+        </button>
+      </div>
+      <div class="tabla" tabindex="0" role="region" aria-labelledby="t-lista">
+        <table style="width: 100%; font-size: 14px">
+          <thead>
+            <tr style="text-align: left; color: #475569">
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Número</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Hora</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Cliente</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Pago</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600; text-align: right">Total</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">SUNAT</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{filas}}" as="f" hint-placeholder-count="10">
+              <tr>
+                <th scope="row" style="padding: 10px; font-weight: 600">{{f.numero}}</th>
+                <td data-label="Hora" style="padding: 10px">{{f.hora}}</td>
+                <td data-label="Cliente" style="padding: 10px">{{f.cliente}}</td>
+                <td data-label="Pago" style="padding: 10px">{{f.pago}}</td>
+                <td data-label="Total" style="padding: 10px; text-align: right; font-weight: 600">{{f.total}}</td>
+                <td data-label="SUNAT" style="padding: 10px">
+                  <span style="{{f.estiloEstado}}">{{f.estado}}</span>
+                  <sc-if value="{{f.conNota}}" hint-placeholder-val="{{ false }}"><span style="display: block; margin-top: 4px; font-size: 12px; color: #475569">{{f.nota}}</span></sc-if>
+                </td>
+                <td style="padding: 10px">
+                  <div style="display: flex; gap: 6px; justify-content: flex-end">
+                    <sc-if value="{{f.reintentable}}" hint-placeholder-val="{{ false }}"><button type="button" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 0; background: #1d4ed8; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer">Reintentar</button></sc-if>
+                    <button type="button" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 13px; font-weight: 600; color: #0f172a; cursor: pointer">XML</button>
+                    <sc-if value="{{f.conCdr}}" hint-placeholder-val="{{ true }}"><button type="button" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 13px; font-weight: 600; color: #0f172a; cursor: pointer">CDR</button></sc-if>
+                    <sc-if value="{{f.anulable}}" hint-placeholder-val="{{ true }}"><button type="button" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #fca5a5; background: #ffffff; font-size: 13px; font-weight: 600; color: #991b1b; cursor: pointer">Anular</button></sc-if>
+                  </div>
+                </td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid #e2e8f0">
+        <span style="font-size: 14px; color: #475569">Mostrando los 50 más recientes de 412</span>
+        <button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #94a3b8; background: #ffffff; font-size: 15px; font-weight: 600; color: #0f172a; cursor: pointer">Cargar 50 anteriores</button>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const enlace = (nombre, actual, aviso) => ({
+      nombre: nombre,
+      actual: actual ? 'page' : 'false',
+      conAviso: !!aviso,
+      aviso: aviso || '',
+      estilo: 'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;' + (actual ? 'background:#1e3a8a;color:#ffffff;box-shadow:inset 4px 0 0 #93c5fd;font-weight:800;' : 'color:#e2e8f0;')
+    });
+    const pastilla = 'font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;display:inline-block;';
+    const tonos = {
+      Aceptado: 'background:#dcfce7;color:#14532d;',
+      Pendiente: 'background:#fef3c7;color:#78350f;',
+      Rechazado: 'background:#fee2e2;color:#7f1d1d;',
+      Anulado: 'background:#e2e8f0;color:#334155;'
+    };
+    const fila = (numero, hora, cliente, pago, total, estado, nota) => ({
+      numero, hora, cliente, pago, total, estado,
+      nota: nota || '',
+      conNota: !!nota,
+      estiloEstado: pastilla + tonos[estado],
+      reintentable: estado === 'Pendiente' || estado === 'Rechazado',
+      conCdr: estado === 'Aceptado' || estado === 'Anulado',
+      anulable: estado === 'Aceptado'
+    });
+    return {
+      grupos: [
+        { titulo: 'Operación', items: [enlace('Resumen'), enlace('Islas'), enlace('Tanques'), enlace('Combustibles'), enlace('Turnos y cajas'), enlace('Comprobantes', true)] },
+        { titulo: 'Análisis', items: [enlace('Reportes'), enlace('Asistente')] },
+        { titulo: 'Personas', items: [enlace('Personal'), enlace('Programación'), enlace('Clientes')] },
+        { titulo: 'Equipos', items: [enlace('Terminales'), enlace('Solicitudes de ingreso', false, '2'), enlace('Estaciones'), enlace('Historial de cambios')] }
+      ],
+      resumen: [
+        { nombre: 'Aceptados', total: '405', estiloEtiqueta: pastilla + tonos.Aceptado },
+        { nombre: 'Pendientes', total: '3', estiloEtiqueta: pastilla + tonos.Pendiente },
+        { nombre: 'Rechazados', total: '1', estiloEtiqueta: pastilla + tonos.Rechazado },
+        { nombre: 'Anulados', total: '3', estiloEtiqueta: pastilla + tonos.Anulado }
+      ],
+      filas: [
+        fila('B001-00000412', '10:44', 'Cliente varios', 'Efectivo', 'S/ 100.00', 'Aceptado'),
+        fila('F001-00000088', '10:43', 'Transportes Andinos SAC', 'Tarjeta', 'S/ 120.00', 'Aceptado'),
+        fila('B001-00000411', '10:41', 'Cliente varios', 'Tarjeta', 'S/ 120.00', 'Aceptado'),
+        fila('B001-00000410', '10:40', 'Cliente varios', 'Efectivo', 'S/ 24.00', 'Pendiente', 'En cola · próximo intento 10:46'),
+        fila('B001-00000409', '10:38', 'Cliente varios', 'Efectivo', 'S/ 50.00', 'Aceptado'),
+        fila('F001-00000087', '10:36', 'Logística del Sur EIRL', 'Crédito', 'S/ 200.00', 'Aceptado'),
+        fila('B001-00000408', '10:35', 'Cliente varios', 'Billetera', 'S/ 35.00', 'Aceptado'),
+        fila('B001-00000407', '10:31', 'Cliente varios', 'Efectivo', 'S/ 80.00', 'Rechazado', 'Código 2800: revisar el DNI'),
+        fila('B001-00000406', '10:27', 'Cliente varios', 'Efectivo', 'S/ 24.00', 'Aceptado'),
+        fila('B001-00000405', '10:22', 'Cliente varios', 'Tarjeta', 'S/ 150.00', 'Anulado', 'Nota de crédito BC01-00000012')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

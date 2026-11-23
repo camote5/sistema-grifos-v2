@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Terminal de playa — Ingreso con PIN</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+h1,h2,h3{text-wrap:balance}
+p{text-wrap:pretty}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; background: #eef1f5; font-family: Inter, system-ui, sans-serif; color: #0f172a; font-variant-numeric: tabular-nums">
+
+  <aside style="width: 440px; flex-shrink: 0; box-sizing: border-box; background: #0f172a; color: #ffffff; padding: 48px 40px; display: flex; flex-direction: column; justify-content: space-between">
+    <div style="display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"></path><path d="M3 21h13"></path><path d="M6 8h7"></path><path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"></path></svg>
+        <strong style="font-size: 20px; letter-spacing: 0.04em">GRIFO</strong>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #93c5fd">Equipo activado</span>
+        <h1 style="margin: 0; font-size: 40px; font-weight: 800; line-height: 1.1">Terminal T-01</h1>
+        <p style="margin: 0; font-size: 17px; color: #cbd5e1">Isla 1 · Estación E01</p>
+      </div>
+      <dl style="margin: 0; display: flex; flex-direction: column; gap: 14px; font-size: 14px">
+        <div style="display: flex; justify-content: space-between; border-top: 1px solid #1e293b; padding-top: 14px"><dt style="color: #cbd5e1">Turno</dt><dd style="margin: 0; font-weight: 600">Mañana · 06:00–14:00</dd></div>
+        <div style="display: flex; justify-content: space-between; border-top: 1px solid #1e293b; padding-top: 14px"><dt style="color: #cbd5e1">Mangueras</dt><dd style="margin: 0; font-weight: 600">1, 2, 3 y 4</dd></div>
+        <div style="display: flex; justify-content: space-between; border-top: 1px solid #1e293b; padding-top: 14px"><dt style="color: #cbd5e1">Conexión</dt><dd style="margin: 0; font-weight: 600; color: #86efac">En vivo</dd></div>
+      </dl>
+    </div>
+    <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #cbd5e1">Tu ingreso lo aprueba el administrador desde el panel. La credencial del equipo vive en una cookie protegida: si el equipo se desvincula, esta pantalla deja de funcionar al instante.</p>
+  </aside>
+
+  <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 40px 56px; display: flex; flex-direction: column; gap: 24px">
+    <sc-if value="{{pasoPin}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 24px">
+        <section aria-labelledby="quien" style="display: flex; flex-direction: column; gap: 12px">
+          <h2 id="quien" style="margin: 0; font-size: 24px; font-weight: 800">¿Quién atiende?</h2>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{operadores}}" as="o" hint-placeholder-count="6">
+              <button type="button" onClick="{{o.elegir}}" aria-pressed="{{o.elegido}}" style="{{o.estilo}}">
+                <span style="{{o.avatar}}">{{o.iniciales}}</span>
+                <span style="font-size: 15px; font-weight: 600">{{o.nombre}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+
+        <section aria-labelledby="pin" style="display: flex; gap: 40px; align-items: flex-start">
+          <div style="display: flex; flex-direction: column; gap: 14px; flex: 1">
+            <h2 id="pin" style="margin: 0; font-size: 20px; font-weight: 700">PIN de {{elegidoNombre}}</h2>
+            <div aria-live="polite" aria-label="{{pinEtiqueta}}" style="display: flex; gap: 12px">
+              <sc-for list="{{puntos}}" as="d" hint-placeholder-count="6">
+                <span style="{{d.estilo}}"></span>
+              </sc-for>
+            </div>
+            <p style="margin: 0; font-size: 14px; color: #475569">De 4 a 6 dígitos.</p>
+            <button type="button" onClick="{{ingresar}}" disabled="{{noListo}}" style="{{estiloIngresar}}">Ingresar</button>
+            <a href="#" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600">Entrar con usuario y contraseña</a>
+          </div>
+          <div role="group" aria-label="Teclado del PIN" style="width: 312px; flex-shrink: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{teclas}}" as="t" hint-placeholder-count="12">
+              <button type="button" onClick="{{t.pulsar}}" aria-label="{{t.etiqueta}}" style="height: 64px; border-radius: 12px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 24px; font-weight: 600; color: #0f172a; cursor: pointer">{{t.texto}}</button>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{pasoEspera}}" hint-placeholder-val="{{ false }}">
+      <section role="status" aria-labelledby="espera" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center">
+        <span style="width: 96px; height: 96px; border-radius: 50%; background: #dbeafe; display: flex; align-items: center; justify-content: center">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        </span>
+        <h2 id="espera" style="margin: 0; font-size: 30px; font-weight: 800">Tu ingreso está en proceso de aprobación</h2>
+        <p style="margin: 0; max-width: 520px; font-size: 17px; line-height: 1.5; color: #334155">Avisamos al administrador. Apenas apruebe, esta pantalla se abre sola en la venta; no tienes que volver a escribir tu PIN.</p>
+        <span style="display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; background: #ffffff; border: 1px solid #e2e8f0; font-size: 14px; font-weight: 600; color: #334155"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16a34a"></span>Esperando aviso en vivo · 00:42</span>
+        <button type="button" style="height: 48px; padding: 0 20px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 15px; font-weight: 600; color: #0f172a; cursor: pointer">Cancelar e ingresar con otra cuenta</button>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paso":{"editor":"enum","options":["PIN","esperando aprobación"],"default":"PIN","section":"Pantalla"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { operador: 2, pin: '12' };
+  }
+
+  pulsar(k) {
+    const pin = this.state.pin;
+    if (k === 'borrar') { this.setState({ pin: pin.slice(0, -1) }); return; }
+    if (k === 'limpiar') { this.setState({ pin: '' }); return; }
+    if (pin.length >= 6) return;
+    this.setState({ pin: pin + k });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const paso = this.props.paso ?? 'PIN';
+    const lista = [
+      { id: 1, nombre: 'Ana Torres' },
+      { id: 2, nombre: 'Carlos Rojas' },
+      { id: 3, nombre: 'Lucía Paredes' },
+      { id: 4, nombre: 'Jorge Huamán' },
+      { id: 5, nombre: 'María Salas' },
+      { id: 6, nombre: 'Pedro Quispe' }
+    ];
+    const operadores = lista.map((o) => {
+      const si = s.operador === o.id;
+      return {
+        nombre: o.nombre,
+        iniciales: o.nombre.split(' ').map((p) => p[0]).join(''),
+        elegido: si,
+        estilo: 'display:flex;align-items:center;gap:12px;height:64px;padding:0 14px;border-radius:12px;cursor:pointer;text-align:left;color:#0f172a;box-sizing:border-box;' + (si ? 'border:2px solid #1d4ed8;background:#eff6ff;' : 'border:2px solid #cbd5e1;background:#ffffff;'),
+        avatar: 'width:40px;height:40px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;' + (si ? 'background:#1d4ed8;color:#ffffff;' : 'background:#e2e8f0;color:#334155;'),
+        elegir: () => this.setState({ operador: o.id, pin: '' })
+      };
+    });
+    const elegido = lista.find((o) => o.id === s.operador);
+    const puntos = [0, 1, 2, 3, 4, 5].map((i) => ({
+      estilo: 'width:22px;height:22px;border-radius:50%;box-sizing:border-box;' + (i < s.pin.length ? 'background:#0f172a;border:2px solid #0f172a;' : (i < 4 ? 'background:#ffffff;border:2px solid #64748b;' : 'background:transparent;border:2px dashed #94a3b8;'))
+    }));
+    const teclas = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'limpiar', '0', 'borrar'].map((k) => ({
+      texto: k === 'borrar' ? '⌫' : k === 'limpiar' ? 'C' : k,
+      etiqueta: k === 'borrar' ? 'Borrar un dígito' : k === 'limpiar' ? 'Borrar todo' : k,
+      pulsar: () => this.pulsar(k)
+    }));
+    const noListo = s.pin.length < 4;
+    return {
+      pasoPin: paso === 'PIN',
+      pasoEspera: paso !== 'PIN',
+      operadores: operadores,
+      elegidoNombre: elegido ? elegido.nombre : '',
+      puntos: puntos,
+      pinEtiqueta: s.pin.length + ' de 6 dígitos escritos',
+      teclas: teclas,
+      noListo: noListo,
+      estiloIngresar: 'height:56px;width:280px;border:0;border-radius:12px;font-size:17px;font-weight:700;' + (noListo ? 'background:#cbd5e1;color:#334155;cursor:not-allowed;' : 'background:#1d4ed8;color:#ffffff;cursor:pointer;'),
+      ingresar: () => this.setState({ pin: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel — Resumen en vivo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+button,select{font-family:inherit}
+a:focus-visible,button:focus-visible,select:focus-visible,.tabla:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+h1,h2,h3{text-wrap:balance}
+p{text-wrap:pretty}
+@media (pointer: coarse){nav a,button,select,input{min-block-size:44px}}
+.tabla{overflow:auto;max-inline-size:100%;max-block-size:min(560px,75vh);container-type:inline-size}
+.tabla table{border-collapse:separate;border-spacing:0;min-inline-size:54rem}
+.tabla thead{position:sticky;inset-block-start:0;z-index:1;background:#ffffff}
+.tabla tbody th{position:sticky;inset-inline-start:0;background:#ffffff;text-align:left}
+.tabla tbody :is(th,td){border-top:1px solid #e2e8f0}
+@container (width < 600px){
+.tabla table,.tabla tbody,.tabla tr,.tabla th,.tabla td{display:block}
+.tabla table{min-inline-size:0}
+.tabla thead{display:none}
+.tabla tr{margin-block-end:12px;border:1px solid #e2e8f0;border-radius:10px}
+.tabla tbody th{inset-block-start:0;z-index:2;background:#f1f5f9;border-top:0;border-radius:10px 10px 0 0}
+.tabla tbody td{border-top:0;text-align:left !important}
+.tabla td[data-label]::before{content:attr(data-label) ": ";font-weight:600;color:#475569}
+}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; display: flex; flex-wrap: wrap; background: #eef1f5; font-family: Inter, system-ui, sans-serif; color: #0f172a; font-variant-numeric: tabular-nums">
+
+  <nav aria-label="Secciones del panel" style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; background: #0f172a; color: #ffffff; padding: 24px 16px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"></path><path d="M3 21h13"></path><path d="M6 8h7"></path><path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"></path></svg>
+      <strong style="font-size: 18px; letter-spacing: 0.04em">GRIFO</strong>
+      <span style="font-size: 12px; color: #cbd5e1">Panel</span>
+    </div>
+    <sc-for list="{{grupos}}" as="g" hint-placeholder-count="4">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="padding: 0 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8">{{g.titulo}}</span>
+        <sc-for list="{{g.items}}" as="i" hint-placeholder-count="4">
+          <a href="#" aria-current="{{i.actual}}" style="{{i.estilo}}">
+            <span>{{i.nombre}}</span>
+            <sc-if value="{{i.conAviso}}" hint-placeholder-val="{{ false }}"><span style="min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #f59e0b; color: #0f172a; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center">{{i.aviso}}</span></sc-if>
+          </a>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #1e293b">
+      <span style="width: 34px; height: 34px; border-radius: 50%; background: #1e40af; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">RD</span>
+      <span style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">Rosa Díaz</span><span style="font-size: 12px; color: #cbd5e1">Administradora</span></span>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div>
+        <h1 style="margin: 0; font-size: 28px; font-weight: 800">Resumen</h1>
+        <p style="margin: 4px 0 0; font-size: 15px; color: #475569">Jueves 20 de noviembre · se actualiza con cada venta</p>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <span style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; background: #dcfce7; color: #14532d; font-size: 13px; font-weight: 700"><span style="width: 8px; height: 8px; border-radius: 50%; background: #16a34a"></span>En vivo</span>
+        <label for="estacion" style="font-size: 14px; color: #475569">Estación</label>
+        <select id="estacion" style="height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #94a3b8; background: #ffffff; font-size: 15px">
+          <option>E01 · Principal</option>
+          <option>Todas las estaciones</option>
+        </select>
+      </div>
+    </header>
+
+    <section aria-label="Indicadores de hoy" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+      <sc-for list="{{indicadores}}" as="k" hint-placeholder-count="4">
+        <article style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px">
+          <h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #475569">{{k.titulo}}</h2>
+          <strong style="font-size: 28px; font-weight: 800; letter-spacing: -0.01em">{{k.valor}}</strong>
+          <span style="{{k.estiloDetalle}}">{{k.detalle}}</span>
+        </article>
+      </sc-for>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px">
+      <section aria-labelledby="t-tanques" style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px">
+          <h2 id="t-tanques" style="margin: 0; font-size: 17px; font-weight: 700">Niveles de combustible</h2>
+          <a href="#" style="font-size: 14px; font-weight: 600">Ver tanques</a>
+        </div>
+        <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px">
+          <sc-for list="{{tanques}}" as="t" hint-placeholder-count="4">
+            <li style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+                <span style="font-size: 15px; font-weight: 600">{{t.codigo}} · {{t.producto}}</span>
+                <span style="{{t.estiloNivel}}">{{t.nivel}}</span>
+              </div>
+              <div role="img" aria-label="{{t.etiqueta}}" style="height: 12px; border-radius: 999px; background: #e2e8f0; overflow: hidden">
+                <div style="{{t.estiloBarra}}"></div>
+              </div>
+              <span style="font-size: 13px; color: #475569">{{t.stock}} de {{t.capacidad}} · {{t.porcentaje}}</span>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+
+      <section aria-labelledby="t-medios" style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+        <h2 id="t-medios" style="margin: 0; font-size: 17px; font-weight: 700">Ventas por medio de pago</h2>
+        <div role="img" aria-label="Efectivo 47 %, tarjeta 31 %, billetera digital 16 %, crédito 6 %" style="display: flex; height: 20px; border-radius: 6px; overflow: hidden; gap: 2px">
+          <sc-for list="{{medios}}" as="m" hint-placeholder-count="4">
+            <span style="{{m.estiloSegmento}}"></span>
+          </sc-for>
+        </div>
+        <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+          <sc-for list="{{medios}}" as="m" hint-placeholder-count="4">
+            <li style="display: flex; align-items: center; gap: 10px; font-size: 15px">
+              <span style="{{m.estiloMuestra}}"></span>
+              <span style="flex: 1">{{m.nombre}}</span>
+              <span style="color: #475569; width: 48px; text-align: right">{{m.porcentaje}}</span>
+              <strong style="width: 120px; text-align: right">{{m.monto}}</strong>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+    </div>
+
+    <section aria-labelledby="t-islas" style="display: flex; flex-direction: column; gap: 12px">
+      <h2 id="t-islas" style="margin: 0; font-size: 17px; font-weight: 700">Islas y cajas</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+        <sc-for list="{{islas}}" as="i" hint-placeholder-count="3">
+          <article style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: center">
+              <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{i.nombre}}</h3>
+              <span style="{{i.estiloEstado}}">{{i.estado}}</span>
+            </div>
+            <span style="font-size: 14px; color: #334155">{{i.operador}}</span>
+            <span style="font-size: 13px; color: #475569">{{i.detalle}}</span>
+            <strong style="font-size: 20px; font-weight: 800">{{i.total}}</strong>
+          </article>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-auditoria" style="box-sizing: border-box; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline">
+        <h2 id="t-auditoria" style="margin: 0; font-size: 17px; font-weight: 700">Últimas transacciones</h2>
+        <a href="#" style="font-size: 14px; font-weight: 600">Ver todas en Comprobantes</a>
+      </div>
+      <div class="tabla" tabindex="0" role="region" aria-labelledby="t-auditoria">
+        <table style="width: 100%; font-size: 14px">
+          <thead>
+            <tr style="text-align: left; color: #475569">
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Hora</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Isla</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Operador</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Combustible</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600; text-align: right">Volumen</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600; text-align: right">Monto</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Pago</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">Comprobante</th>
+              <th scope="col" style="padding: 8px 10px; font-weight: 600">SUNAT</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{transacciones}}" as="v" hint-placeholder-count="8">
+              <tr>
+                <th scope="row" style="padding: 10px; font-weight: 600">{{v.hora}}</th>
+                <td data-label="Isla" style="padding: 10px">{{v.isla}}</td>
+                <td data-label="Operador" style="padding: 10px">{{v.operador}}</td>
+                <td data-label="Combustible" style="padding: 10px">{{v.combustible}}</td>
+                <td data-label="Volumen" style="padding: 10px; text-align: right">{{v.volumen}}</td>
+                <td data-label="Monto" style="padding: 10px; text-align: right; font-weight: 600">{{v.monto}}</td>
+                <td data-label="Pago" style="padding: 10px">{{v.pago}}</td>
+                <td data-label="Comprobante" style="padding: 10px">{{v.comprobante}}</td>
+                <td data-label="SUNAT" style="padding: 10px"><span style="{{v.estiloEstado}}">{{v.estado}}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const enlace = (nombre, actual, aviso) => ({
+      nombre: nombre,
+      actual: actual ? 'page' : 'false',
+      conAviso: !!aviso,
+      aviso: aviso || '',
+      estilo: 'display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 10px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;' + (actual ? 'background:#1e3a8a;color:#ffffff;box-shadow:inset 4px 0 0 #93c5fd;font-weight:800;' : 'color:#e2e8f0;')
+    });
+    const pastilla = 'font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;';
+    const tonos = {
+      verde: 'background:#dcfce7;color:#14532d;',
+      ambar: 'background:#fef3c7;color:#78350f;',
+      rojo: 'background:#fee2e2;color:#7f1d1d;',
+      azul: 'background:#dbeafe;color:#1e3a8a;',
+      gris: 'background:#e2e8f0;color:#334155;'
+    };
+    const tanque = (codigo, producto, stock, capacidad, unidad, nivel) => {
+      const pct = Math.round(stock * 100 / capacidad);
+      const tono = nivel === 'CRÍTICO' ? 'rojo' : nivel === 'BAJO' ? 'ambar' : 'verde';
+      const relleno = nivel === 'CRÍTICO' ? '#b91c1c' : nivel === 'BAJO' ? '#d97706' : '#15803d';
+      const n = (x) => x.toLocaleString('es-PE');
+      return {
+        codigo: codigo,
+        producto: producto,
+        nivel: nivel,
+        stock: n(stock) + ' ' + unidad,
+        capacidad: n(capacidad) + ' ' + unidad,
+        porcentaje: pct + ' %',
+        etiqueta: producto + ': ' + pct + ' %, nivel ' + nivel.toLowerCase(),
+        estiloNivel: pastilla + tonos[tono],
+        estiloBarra: 'height:100%;border-radius:999px;width:' + pct + '%;background:' + relleno + ';'
+      };
+    };
+    const medio = (nombre, monto, pct, color) => ({
+      nombre: nombre,
+      monto: 'S/ ' + monto,
+      porcentaje: pct + ' %',
+      estiloSegmento: 'height:100%;width:' + pct + '%;background:' + color + ';',
+      estiloMuestra: 'width:12px;height:12px;border-radius:3px;flex-shrink:0;background:' + color + ';'
+    });
+    const isla = (nombre, operador, detalle, total, estado, tono) => ({ nombre, operador, detalle, total, estado, estiloEstado: pastilla + tonos[tono] });
+    const fila = (hora, isla, operador, combustible, volumen, monto, pago, comprobante, estado) => ({
+      hora, isla, operador, combustible, volumen, monto, pago, comprobante, estado,
+      estiloEstado: pastilla + (estado === 'Aceptado' ? tonos.verde : estado === 'Pendiente' ? tonos.ambar : tonos.rojo)
+    });
+    return {
+      grupos: [
+        { titulo: 'Operación', items: [enlace('Resumen', true), enlace('Islas'), enlace('Tanques'), enlace('Combustibles'), enlace('Turnos y cajas'), enlace('Comprobantes')] },
+        { titulo: 'Análisis', items: [enlace('Reportes'), enlace('Asistente')] },
+        { titulo: 'Personas', items: [enlace('Personal'), enlace('Programación'), enlace('Clientes')] },
+        { titulo: 'Equipos', items: [enlace('Terminales'), enlace('Solicitudes de ingreso', false, '2'), enlace('Estaciones'), enlace('Historial de cambios')] }
+      ],
+      indicadores: [
+        { titulo: 'Ventas de hoy', valor: 'S/ 18,420.50', detalle: '+6.2 % frente a ayer a esta hora', estiloDetalle: 'font-size:13px;font-weight:600;color:#166534;' },
+        { titulo: 'Transacciones', valor: '412', detalle: 'Ticket promedio S/ 44.71', estiloDetalle: 'font-size:13px;color:#475569;' },
+        { titulo: 'Volumen despachado', valor: '1,024.80 gal', detalle: 'y 35.20 m³ de GNV', estiloDetalle: 'font-size:13px;color:#475569;' },
+        { titulo: 'Alertas', valor: '2', detalle: 'GNV en nivel crítico · 1 línea suspendida', estiloDetalle: 'font-size:13px;font-weight:600;color:#92400e;' }
+      ],
+      tanques: [
+        tanque('T001', 'GLP', 3100, 5000, 'gal', 'NORMAL'),
+        tanque('T002', 'Regular', 1800, 10000, 'gal', 'BAJO'),
+        tanque('T003', 'Premium', 4100, 10000, 'gal', 'NORMAL'),
+        tanque('T004', 'GNV', 640, 8000, 'm³', 'CRÍTICO')
+      ],
+      medios: [
+        medio('Efectivo', '8,620.00', 47, '#1d4ed8'),
+        medio('Tarjeta', '5,710.30', 31, '#0f766e'),
+        medio('Billetera digital', '2,940.20', 16, '#c2410c'),
+        medio('Crédito', '1,150.00', 6, '#7e22ce')
+      ],
+      islas: [
+        isla('Isla 1', 'Carlos Rojas · Terminal T-01', 'Caja #128 abierta desde las 06:00 · 37 ventas', 'S/ 2,845.60', 'Atendiendo', 'verde'),
+        isla('Isla 2', 'Lucía Paredes · Terminal T-02', 'Caja #129 abierta desde las 06:05 · 44 ventas', 'S/ 3,120.40', 'Atendiendo', 'verde'),
+        isla('Isla 3', 'Sin operador · Terminal T-03', 'Ingreso de Jorge Huamán por aprobar', 'S/ 0.00', 'Por aprobar', 'ambar')
+      ],
+      transacciones: [
+        fila('10:44', 'Isla 1', 'Carlos Rojas', 'Regular', '4.785 gal', 'S/ 100.00', 'Efectivo', 'B001-00000412', 'Aceptado'),
+        fila('10:43', 'Isla 2', 'Lucía Paredes', 'Premium', '5.000 gal', 'S/ 120.00', 'Tarjeta', 'F001-00000088', 'Aceptado'),
+        fila('10:41', 'Isla 1', 'Carlos Rojas', 'Premium', '5.000 gal', 'S/ 120.00', 'Tarjeta', 'B001-00000411', 'Aceptado'),
+        fila('10:40', 'Isla 2', 'Lucía Paredes', 'GNV', '12.000 m³', 'S/ 24.00', 'Efectivo', 'B001-00000410', 'Pendiente'),
+        fila('10:38', 'Isla 1', 'Carlos Rojas', 'Regular', '2.392 gal', 'S/ 50.00', 'Efectivo', 'B001-00000409', 'Aceptado'),
+        fila('10:36', 'Isla 2', 'Lucía Paredes', 'Regular', '9.569 gal', 'S/ 200.00', 'Crédito', 'F001-00000087', 'Aceptado'),
+        fila('10:35', 'Isla 1', 'Carlos Rojas', 'GLP', '5.000 gal', 'S/ 35.00', 'Billetera', 'B001-00000408', 'Aceptado'),
+        fila('10:31', 'Isla 2', 'Lucía Paredes', 'Premium', '3.333 gal', 'S/ 80.00', 'Efectivo', 'B001-00000407', 'Rechazado')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
