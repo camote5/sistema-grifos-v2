@@ -1,4 +1,5 @@
 import { Pastilla, formatoVolumen } from '@grifo/compartido/ui';
+import { Link, useLocation } from 'react-router';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { SIN_DATO, decimal } from '../../componentes/texto';
 
@@ -9,11 +10,18 @@ const NIVELES = {
 } as const;
 
 export function NivelesDeTanques({ tanques }: { tanques: NonNullable<EstacionEnVivo['tanques']> }) {
+  // «Ver tanques» conserva la estación elegida (?estacion=).
+  const { search } = useLocation();
   return (
     <section aria-labelledby="resumen-tanques" className="g-tarjeta resumen-seccion">
-      <h3 id="resumen-tanques" className="g-tarjeta__titulo">
-        Niveles de combustible
-      </h3>
+      <div className="resumen-seccion__cabecera">
+        <h3 id="resumen-tanques" className="g-tarjeta__titulo">
+          Niveles de combustible
+        </h3>
+        <Link to={{ pathname: '/tanques', search }} className="resumen-enlace">
+          Ver tanques
+        </Link>
+      </div>
       {tanques.length === 0 ? (
         <p>Sin tanques registrados</p>
       ) : (

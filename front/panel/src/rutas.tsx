@@ -45,6 +45,18 @@ export function crearRutas(): RouteObject[] {
           lazy: async () => ({ Component: (await import('./secciones/islas/Islas')).Islas }),
         },
         {
+          path: '/tanques',
+          lazy: async () => ({ Component: (await import('./secciones/tanques/Tanques')).Tanques }),
+        },
+        {
+          path: '/tanques/nuevo',
+          lazy: async () => ({ Component: (await import('./secciones/tanques/FormularioTanque')).FormularioTanque }),
+        },
+        {
+          path: '/tanques/:id',
+          lazy: async () => ({ Component: (await import('./secciones/tanques/FormularioTanque')).FormularioTanque }),
+        },
+        {
           path: '/reportes',
           lazy: async () => ({ Component: (await import('./secciones/reportes/Reportes')).Reportes }),
         },

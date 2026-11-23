@@ -210,6 +210,13 @@ describe('Resumen', () => {
     expect(screen.getByLabelText('Estación')).toHaveValue('2');
   });
 
+  it('«Ver tanques» lleva a la lista de tanques y conserva la estacion elegida', async () => {
+    sesionActiva(() => HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte' })]), true, DOS_ESTACIONES);
+    montar('/?estacion=2');
+    await screen.findByRole('heading', { level: 2, name: 'Grifo Norte' });
+    expect(screen.getByRole('link', { name: 'Ver tanques' })).toHaveAttribute('href', '/tanques?estacion=2');
+  });
+
   it('un evento venta vuelve a pedir el monitoreo, pero no antes de que cierre la ventana de 5 s', async () => {
     relojFalso();
     vi.stubGlobal('EventSource', FuenteFalsa);
