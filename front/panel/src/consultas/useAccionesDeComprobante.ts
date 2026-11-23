@@ -24,7 +24,7 @@ function reemplazarFila(cliente: QueryClient, nueva: Comprobante) {
 
 /** Tras una acción cambian los conteos de la cola y los del día: se vuelven a pedir (la lista no se toca). */
 function actualizarEnvios(cliente: QueryClient) {
-  void cliente.invalidateQueries({ queryKey: claves.comprobantes.envios() });
+  void cliente.invalidateQueries({ queryKey: [...claves.comprobantes.todo(), 'envios'] });
   void cliente.invalidateQueries({ queryKey: [...claves.comprobantes.todo(), 'delDia'] });
 }
 

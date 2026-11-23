@@ -1,8 +1,9 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
-import { Boton, Campo, Pastilla } from '@grifo/compartido/ui';
-import { useSearchParams } from 'react-router';
+import { Boton, Pastilla } from '@grifo/compartido/ui';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
+import { SelectorDeEstacion } from '../../componentes/SelectorDeEstacion';
 import { fechaDeHoy } from '../../componentes/texto';
+import { useEstacionElegida } from '../../consultas/useEstacionElegida';
 import { useEstacionesEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Indicadores } from './Indicadores';
 import { IslasYCajas } from './IslasYCajas';
@@ -13,25 +14,15 @@ import './resumen.css';
 
 export function Resumen() {
   const consulta = useEstacionesEnVivo();
-  const [parametros, fijarParametros] = useSearchParams();
+  const { estacionId } = useEstacionElegida();
   const estaciones = consulta.data ?? [];
-  // La estación elegida vive en la URL; sin ella, o con un id desconocido, la primera.
-  const elegida = estaciones.find((e) => String(e.estacionId) === parametros.get('estacion')) ?? estaciones[0];
+  // El monitoreo trae todas las estaciones; se muestra la elegida (o la primera mientras llega la lista).
+  const elegida = estaciones.find((e) => e.estacionId === estacionId) ?? estaciones[0];
 
   return (
     <div className="resumen">
       <CabeceraDePagina titulo="Resumen" subtitulo={`${fechaDeHoy()} · se actualiza con cada venta`}>
-        {elegida !== undefined && estaciones.length > 1 && (
-          <Campo etiqueta="Estación">
-            <select value={String(elegida.estacionId)} onChange={(e) => fijarParametros({ estacion: e.target.value })}>
-              {estaciones.map((e) => (
-                <option key={e.estacionId} value={String(e.estacionId)}>
-                  {e.nombre}
-                </option>
-              ))}
-            </select>
-          </Campo>
-        )}
+        <SelectorDeEstacion />
       </CabeceraDePagina>
       {consulta.isError && (
         // Con datos previos el error se suma encima: no se esconde lo último que se supo.

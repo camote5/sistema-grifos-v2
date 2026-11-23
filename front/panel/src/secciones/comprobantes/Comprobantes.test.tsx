@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { onlineManager } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BASE, montar, respuestaDeToken } from '../../pruebas/arbol';
+import { BASE, catalogoDeEstaciones, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
 
@@ -72,6 +72,7 @@ type Servidor = {
 /** Sesión del rol dado, lista paginada con cursor (el desplazamiento) y envíos. */
 function preparar(comprobantes: Comprobante[], rol = 'ADMIN', enVivo = false): Servidor {
   const estado: Servidor = { listas: [], dia: [], envios: { cuenta: 0 }, comprobantes };
+  catalogoDeEstaciones();
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken(rol)),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () =>
@@ -197,9 +198,9 @@ describe('Comprobantes', () => {
     expect(screen.getByLabelText('Tipo')).toHaveValue('01');
     const pedido = api.listas[0]!;
     expect([pedido.get('fecha'), pedido.get('estado'), pedido.get('tipo')]).toEqual(['2026-11-20', 'ACEPTADO', '01']);
-    // La consulta del día lleva solo la fecha: ni estado, ni tipo, ni límite.
+    // La consulta del día lleva solo la fecha y la estación: ni estado, ni tipo, ni límite.
     await waitFor(() => expect(api.dia.length).toBeGreaterThan(0));
-    expect([...api.dia[0]!.keys()]).toEqual(['fecha']);
+    expect([...api.dia[0]!.keys()]).toEqual(['fecha', 'estacionId']);
 
     const pedidos = api.listas.length;
     const usuario = userEvent.setup();

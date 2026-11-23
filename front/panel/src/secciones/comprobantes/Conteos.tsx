@@ -2,8 +2,8 @@ import { formatoFechaHora } from '@grifo/compartido/ui';
 import { useEnviosSunat } from '../../consultas/useComprobantes';
 
 /** Conteos de la cola de envíos a SUNAT (`/envios`); se mantienen al día con los eventos en vivo. */
-export function Conteos() {
-  const consulta = useEnviosSunat();
+export function Conteos({ estacionId, listo }: { estacionId: number | undefined; listo: boolean }) {
+  const consulta = useEnviosSunat(estacionId, listo);
   const envios = consulta.data;
 
   return (
