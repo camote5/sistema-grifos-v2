@@ -42,6 +42,23 @@ export function useResumenDePersonal(desde: string, hasta: string, habilitada: b
   });
 }
 
+export type Jornada = Esquemas['JornadaResponse'];
+
+/** Las jornadas de un trabajador en un período (ADMIN). */
+export function useJornadas(trabajadorId: number, desde: string, hasta: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: claves.personal.jornadas(trabajadorId, desde, hasta),
+    queryFn: async () =>
+      exigir(
+        await clienteApi().GET('/api/v1/personal/{trabajadorId}/jornadas', {
+          params: { path: { trabajadorId }, query: { desde, hasta } },
+        }),
+      ),
+    enabled: habilitada,
+    retry: sinReintentar4xx,
+  });
+}
+
 /** Un trabajador. Un 4xx (por ejemplo un 404) no se reintenta. */
 export function useTrabajador(id: number) {
   return useQuery({
@@ -87,6 +104,9 @@ export function useAccionesDePersonal() {
       conRefresco(async () => exigir(await clienteApi().POST('/api/v1/usuarios', { body: datos }))),
     actualizarCuenta: (id: number, datos: DatosDeCuenta & { activo: boolean }) =>
       conRefresco(async () => exigir(await clienteApi().PUT('/api/v1/usuarios/{id}', { params: { path: { id } }, body: datos }))),
+    /** Corrige entrada y salida de una jornada con motivo; la API recalcula los minutos. */
+    corregirJornada: (id: number, datos: { entrada: string; salida: string; motivo: string }) =>
+      conRefresco(async () => exigir(await clienteApi().PUT('/api/v1/jornadas/{id}', { params: { path: { id } }, body: datos }))),
     restablecerClave: (id: number, password: string) =>
       conRefresco(async () => exigir(await clienteApi().POST('/api/v1/usuarios/{id}/clave', { params: { path: { id } }, body: { password } }))),
     asignarPin: (id: number, pin: string) =>

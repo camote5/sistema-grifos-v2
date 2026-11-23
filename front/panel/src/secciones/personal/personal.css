@@ -80,3 +80,31 @@
   gap: 20px;
   align-content: start;
 }
+.personal-seccion {
+  display: grid;
+  gap: 12px;
+}
+.personal-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.personal-resumen {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.personal-dato {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  justify-items: start;
+}
+.personal-correccion {
+  display: grid;
+  gap: 16px;
+  min-inline-size: min(100%, 360px);
+}
