@@ -46,3 +46,19 @@ export function montar(ruta: string, envoltura: (hijo: ReactElement) => ReactEle
   render(envoltura(<App raiz={crearRaiz({ base: BASE, enrutador })} />));
   return enrutador;
 }
+
+/** EventSource falso: las pruebas lo instalan con `vi.stubGlobal('EventSource', FuenteFalsa)` y emiten eventos a mano. */
+export class FuenteFalsa {
+  static todas: FuenteFalsa[] = [];
+  oyentes = new Map<string, Array<() => void>>();
+  constructor(public url: string) {
+    FuenteFalsa.todas.push(this);
+  }
+  addEventListener(nombre: string, fn: () => void) {
+    this.oyentes.set(nombre, [...(this.oyentes.get(nombre) ?? []), fn]);
+  }
+  close() {}
+  emitir(nombre: string) {
+    this.oyentes.get(nombre)?.forEach((fn) => fn());
+  }
+}

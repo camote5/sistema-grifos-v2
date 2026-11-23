@@ -1,3 +1,5 @@
+import { formatoSoles } from '@grifo/compartido/ui';
+
 // Decimales en texto plano, con 20 dígitos de fracción como máximo y sin separador de miles.
 const PLANO = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
 
@@ -63,4 +65,15 @@ export function horaDeLima(iso: string): string {
   if (Number.isNaN(fecha.getTime())) return '';
   const partes = Object.fromEntries(horaMinuto.formatToParts(fecha).map((p) => [p.type, p.value]));
   return `${partes['hour']}:${partes['minute']}`;
+}
+
+/**
+ * La diferencia de una caja con el signo que manda la API: `Cuadra`, `Sobran S/ x` o `Faltan S/ x`.
+ * Sin aritmética: el signo se lee del texto decimal y el monto es el mismo texto sin el signo.
+ */
+export function textoDeDiferencia(diferencia: number | string | null | undefined): string | null {
+  const texto = decimal(diferencia);
+  if (texto === null) return null;
+  if (Number(texto) === 0) return 'Cuadra';
+  return texto.startsWith('-') ? `Faltan ${formatoSoles(texto.slice(1))}` : `Sobran ${formatoSoles(texto)}`;
 }

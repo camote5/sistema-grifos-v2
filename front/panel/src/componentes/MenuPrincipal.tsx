@@ -16,6 +16,7 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
     items: [
       { a: '/', nombre: 'Resumen' },
       { a: '/comprobantes', nombre: 'Comprobantes' },
+      { a: '/cajas', nombre: 'Turnos y cajas' },
     ],
   },
 ];

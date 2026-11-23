@@ -6,10 +6,21 @@ export type FiltrosComprobantes = {
   estacionId?: number;
 };
 
+export type FiltrosCajas = {
+  estado: 'ENTREGADO' | 'ABIERTO' | 'CERRADO';
+  fecha?: string;
+  estacionId?: number;
+};
+
 /** Fábricas de claves de TanStack Query; `todo()` es el prefijo para invalidar un grupo. */
 export const claves = {
   estaciones: {
     lista: () => ['estaciones', 'lista'] as const,
+  },
+  cajas: {
+    todo: () => ['cajas'] as const,
+    lista: (filtros: FiltrosCajas) => ['cajas', 'lista', filtros] as const,
+    una: (id: number) => ['cajas', 'una', id] as const,
   },
   monitoreo: {
     estaciones: () => ['monitoreo', 'estaciones'] as const,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio } from './texto';
+import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia } from './texto';
 
 describe('decimal', () => {
   it.each([
@@ -67,5 +67,21 @@ describe('fechaDeHoy y horaDeLima', () => {
     expect(horaDeLima('no-es-fecha')).toBe('');
     expect(horaDeLima('')).toBe('');
     expect(fechaDeHoy(new Date('x'))).toBe('');
+  });
+});
+
+describe('textoDeDiferencia', () => {
+  it.each([
+    [0, 'Cuadra'],
+    [-2, 'Faltan S/ 2.00'],
+    [3.5, 'Sobran S/ 3.50'],
+    [-1024.8, 'Faltan S/ 1,024.80'],
+    ['-0.5', 'Faltan S/ 0.50'],
+  ])('%j -> %j', (entrada, esperado) => {
+    expect(textoDeDiferencia(entrada)).toBe(esperado);
+  });
+
+  it.each([null, undefined, '', NaN])('%j -> sin dato', (entrada) => {
+    expect(textoDeDiferencia(entrada)).toBeNull();
   });
 });
