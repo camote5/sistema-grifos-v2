@@ -1,0 +1,72 @@
+/* Clientes con crédito: lista, formulario y (en las tareas siguientes) la línea de crédito. Tarjetas, tablas y
+   campos son los compartidos; nada va en estilos en línea (CSP). */
+.clientes {
+  display: grid;
+  gap: 20px;
+}
+.clientes h1,
+.clientes h2,
+.clientes h3,
+.clientes p {
+  margin: 0;
+}
+.clientes-lista {
+  padding: 0;
+  overflow: hidden;
+}
+.clientes-lista > p {
+  padding: 16px 20px;
+}
+.clientes-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.clientes-direccion {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.clientes-estado,
+.clientes-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.clientes-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+}
+.clientes-nota {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.clientes-formulario {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  max-inline-size: 720px;
+}
+.clientes-campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.clientes-activo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo);
+  font-weight: 600;
+}
+.clientes-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

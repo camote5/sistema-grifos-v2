@@ -2,6 +2,7 @@
 export type { paths, components } from './esquema';
 export { crearClienteApi, crearFetchConSesion, leerSiguiente } from './cliente';
 export { crearAsistente } from './asistente';
+export { crearArchivos, nombreDeDescarga } from './archivos';
 export type { RespuestaAsistente } from './asistente';
 export type { FuenteDeToken, OpcionesCliente } from './cliente';
 export { ErrorDeApi, exigir } from './errores';
