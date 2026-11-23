@@ -14,12 +14,12 @@ function fecha(iso: string | undefined): string {
 }
 
 /** Texto libre: una celda que empieza con `= + - @` la tomaría una hoja de cálculo por fórmula. */
-function texto(valor: string | undefined): string {
+export function texto(valor: string | undefined): string {
   const limpio = valor ?? '';
   return /^[=+\-@\t\r]/.test(limpio) ? `'${limpio}` : limpio;
 }
 
-function celda(valor: string): string {
+export function celda(valor: string): string {
   return /[",\r\n]/.test(valor) ? `"${valor.replaceAll('"', '""')}"` : valor;
 }
 

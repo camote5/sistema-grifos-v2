@@ -1,0 +1,105 @@
+/* Reportes: reutiliza pestañas y alertas de cajas.css; aquí, filtros, indicadores y secciones. Nada en estilos en línea (CSP). */
+.reportes {
+  gap: 20px;
+}
+.reportes-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.reportes-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.reportes-filtros .g-campo__etiqueta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.reportes-filtros .g-campo__etiqueta :where(input, select) {
+  block-size: 40px;
+  box-sizing: border-box;
+  font-size: 15px;
+  color: var(--g-texto);
+}
+.reportes-filtros > .g-boton {
+  block-size: 40px;
+  padding-inline: 18px;
+  font-weight: 700;
+}
+.reportes-csv {
+  block-size: 44px;
+  font-size: 15px;
+}
+.reportes-indicadores {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.reportes-indicador {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.reportes-indicador__titulo {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.reportes-indicador__valor {
+  font-size: 24px;
+  font-weight: 800;
+}
+.reportes-indicador__detalle {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.reportes-seccion {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.reportes-columnas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.reportes-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.reportes-datos > div {
+  display: grid;
+  gap: 2px;
+}
+.reportes-datos dt {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.reportes-datos dd {
+  margin: 0;
+  font-weight: 700;
+}
+.reportes-nota {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.reportes-pastillas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reportes-rechazados {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 20px;
+}

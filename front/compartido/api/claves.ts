@@ -22,6 +22,10 @@ export const claves = {
     lista: (filtros: FiltrosCajas) => ['cajas', 'lista', filtros] as const,
     una: (id: number) => ['cajas', 'una', id] as const,
   },
+  reportes: {
+    uno: (tipo: 'diario' | 'semanal' | 'mensual', clave?: string, estacionId?: number) =>
+      ['reportes', tipo, clave, estacionId] as const,
+  },
   monitoreo: {
     estaciones: () => ['monitoreo', 'estaciones'] as const,
   },

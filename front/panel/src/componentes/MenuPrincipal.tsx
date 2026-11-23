@@ -19,6 +19,10 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
       { a: '/cajas', nombre: 'Turnos y cajas' },
     ],
   },
+  {
+    titulo: 'Análisis',
+    items: [{ a: '/reportes', nombre: 'Reportes' }],
+  },
 ];
 
 type MenuPrincipalProps = {

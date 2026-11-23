@@ -1,4 +1,4 @@
-import { formatoSoles } from '@grifo/compartido/ui';
+import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 
 // Decimales en texto plano, con 20 dígitos de fracción como máximo y sin separador de miles.
 const PLANO = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
@@ -94,4 +94,15 @@ export function validarEfectivo(texto: string): string | null {
   const limpio = efectivoComoTexto(texto);
   if (/^\d{1,10}(\.\d{1,2})?$/.test(limpio)) return null;
   return /^\d+(\.\d+)?$/.test(limpio) ? MENSAJE_LIMITE : MENSAJE_EFECTIVO;
+}
+
+/** Totales por unidad de la API -> `1,024.80 gal · 35.20 m³` (galones y m³ no se suman). Sin desglose, los galones. */
+export function textoDeVolumenes(
+  volumenes: ReadonlyArray<{ unidad?: string | null | undefined; cantidad?: number | null | undefined }> | null | undefined,
+  galones: number | null | undefined,
+): string {
+  if (volumenes === null || volumenes === undefined || volumenes.length === 0) {
+    return formatoVolumen(decimal(galones) ?? '0', 'GAL');
+  }
+  return volumenes.map((v) => formatoVolumen(decimal(v.cantidad) ?? '0', v.unidad ?? 'GAL')).join(' · ');
 }
