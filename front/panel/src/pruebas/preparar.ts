@@ -1,10 +1,16 @@
 import '@testing-library/jest-dom/vitest';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 // Servidor MSW compartido: cada prueba agrega sus manejadores con `servidor.use(...)`.
 // En MSW 3 la opción se llama onUnhandledFrame (antes onUnhandledRequest): toda petición sin manejador falla.
-export const servidor = setupServer();
+// Por defecto no hay solicitudes pendientes: el menú del administrador consulta su contador en cada pantalla.
+// Una prueba que las necesita las reemplaza con `servidor.use(...)`.
+export const servidor = setupServer(
+  http.get('http://api.prueba/api/v1/terminales/solicitudes', () => HttpResponse.json([])),
+  http.get('http://api.prueba/api/v1/terminales/activaciones', () => HttpResponse.json([])),
+);
 
 beforeAll(() => servidor.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {

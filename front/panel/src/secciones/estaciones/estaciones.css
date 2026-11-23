@@ -1,0 +1,77 @@
+/* Estaciones: tarjetas con su estado y bloqueo, y el formulario. Nada en estilos en línea (CSP). */
+.estaciones {
+  display: grid;
+  gap: 20px;
+}
+.estaciones h1,
+.estaciones h2,
+.estaciones p {
+  margin: 0;
+}
+.estaciones-tarjetas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.estaciones-tarjeta {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.estaciones-tarjeta--bloqueada {
+  border-color: var(--g-peligro);
+}
+.estaciones-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.estaciones-suave {
+  font-size: 14px;
+  color: var(--g-texto-suave);
+}
+.estaciones-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.estaciones-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.estaciones-formulario,
+.estaciones-vacio {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  justify-items: start;
+  max-inline-size: 720px;
+}
+.estaciones-formulario {
+  justify-items: stretch;
+}
+.estaciones-campos {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.estaciones-activo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo);
+  font-weight: 600;
+}
+.estaciones-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

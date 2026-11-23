@@ -1,0 +1,56 @@
+/* Historial de cambios: filtro, tabla y «Datos» desplegable. Nada en estilos en línea (CSP). */
+.historial {
+  display: grid;
+  gap: 20px;
+}
+.historial h1,
+.historial p {
+  margin: 0;
+}
+.historial-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px 20px;
+}
+.historial-filtros .g-campo__etiqueta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.historial-filtros .g-campo__etiqueta select {
+  block-size: 40px;
+  box-sizing: border-box;
+  font-size: 15px;
+  color: var(--g-texto);
+}
+.historial-filtros > .g-boton {
+  block-size: 40px;
+  padding-inline: 18px;
+  font-weight: 700;
+}
+.historial-datos > summary {
+  cursor: pointer;
+  min-block-size: var(--g-tamano-objetivo);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.historial-datos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.historial-campo {
+  color: var(--g-texto-suave);
+}
+.historial-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

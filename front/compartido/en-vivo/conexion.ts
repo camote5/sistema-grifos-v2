@@ -1,9 +1,34 @@
 // Conexión de avisos en vivo (SSE) con reconexión y ticket nuevo en cada intento (docs/v2/frontend.md §6).
 
-export type EventoEnVivo = 'venta' | 'comprobante' | 'caja' | 'precio' | 'bloqueo';
+/**
+ * Los avisos del administrador sobre terminales: `pendientes` (al conectarse, con los totales), `solicitud` y
+ * `resuelta` (ingreso de un operador), `activacion` y `activacion-resuelta` (equipo que pide activarse).
+ */
+export type EventoEnVivo =
+  | 'venta'
+  | 'comprobante'
+  | 'caja'
+  | 'precio'
+  | 'bloqueo'
+  | 'pendientes'
+  | 'solicitud'
+  | 'resuelta'
+  | 'activacion'
+  | 'activacion-resuelta';
 export type EstadoDeConexion = 'conectando' | 'en-vivo' | 'respaldo';
 
-export const EVENTOS: readonly EventoEnVivo[] = ['venta', 'comprobante', 'caja', 'precio', 'bloqueo'];
+export const EVENTOS: readonly EventoEnVivo[] = [
+  'venta',
+  'comprobante',
+  'caja',
+  'precio',
+  'bloqueo',
+  'pendientes',
+  'solicitud',
+  'resuelta',
+  'activacion',
+  'activacion-resuelta',
+];
 
 export interface OpcionesDeConexion {
   /** Pide un ticket de un solo uso; si falla cuenta como un intento fallido. */

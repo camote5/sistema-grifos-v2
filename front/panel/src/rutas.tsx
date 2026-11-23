@@ -113,6 +113,38 @@ export function crearRutas(): RouteObject[] {
           lazy: async () => ({ Component: (await import('./secciones/cuenta/CambiarClave')).CambiarClave }),
         },
         {
+          path: '/terminales',
+          lazy: async () => ({ Component: (await import('./secciones/terminales/Terminales')).Terminales }),
+        },
+        {
+          path: '/terminales/:id',
+          lazy: async () => ({ Component: (await import('./secciones/terminales/Terminal')).Terminal }),
+        },
+        {
+          path: '/solicitudes',
+          lazy: async () => ({ Component: (await import('./secciones/solicitudes/Solicitudes')).Solicitudes }),
+        },
+        {
+          path: '/estaciones',
+          lazy: async () => ({ Component: (await import('./secciones/estaciones/Estaciones')).Estaciones }),
+        },
+        {
+          path: '/estaciones/nueva',
+          lazy: async () => ({ Component: (await import('./secciones/estaciones/FormularioEstacion')).FormularioEstacion }),
+        },
+        {
+          path: '/estaciones/:id',
+          lazy: async () => ({ Component: (await import('./secciones/estaciones/FormularioEstacion')).FormularioEstacion }),
+        },
+        {
+          path: '/empresa',
+          lazy: async () => ({ Component: (await import('./secciones/empresa/Empresa')).Empresa }),
+        },
+        {
+          path: '/historial',
+          lazy: async () => ({ Component: (await import('./secciones/historial/Historial')).Historial }),
+        },
+        {
           path: '/comprobantes',
           lazy: async () => ({
             Component: (await import('./secciones/comprobantes/Comprobantes')).Comprobantes,
