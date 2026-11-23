@@ -146,6 +146,33 @@ avisos como `/envios` (no toca la lista paginada). Produces `comprobantesACsv(li
   las filas del día; 3 eventos `venta` no recargan la tabla pero sí los conteos (con el límite de 5 s).
 - [ ] Commit `V2: comprobantes con el aspecto del prototipo`.
 
+### Task 4 (Tarea 4): «Por aprobar» en las islas y contraste mínimo de los controles
+
+Pedido del usuario (23/11/26): «agrégalo y cumple con el contraste mínimo».
+
+**Files:** Modify `api/.../terminal/dto/TerminalDtos.java` (`OcupanteResponse` suma `boolean pendiente`, de
+`SesionTerminal.estaPendiente()`), `api/.../monitoreo/dto/EstacionEnVivo.java` (`TerminalActiva` suma
+`boolean ocupantePendiente`), `api/.../monitoreo/MonitoreoService.java`, `docs/v2/backend.md` (monitoreo);
+`front/compartido/api/esquema.d.ts` (regenerado con `pnpm tipos`), `front/panel/src/secciones/resumen/IslasYCajas.tsx`,
+`front/compartido/ui/estilos.css` (borde de controles), `front/panel/src/secciones/resumen/Resumen.test.tsx`
+(prueba de la ventana determinista); Test `api/src/test/java/.../monitoreo/` (la prueba existente del
+monitoreo en vivo u otra nueva).
+
+- [ ] API (aditivo, la app móvil y la IA no cambian): un operador cuyo ingreso espera aprobación aparece
+  en `terminales[]` del monitoreo con `ocupantePendiente: true`; uno aprobado con `false`. Prueba: con
+  `grifo.terminales.aprobar-ingresos=true`, un ingreso con PIN sin aprobar → `ocupantePendiente` true;
+  tras aprobar → false. `./mvnw verify` en verde.
+- [ ] Front: la tarjeta de isla muestra «Por aprobar» (ámbar) con «Ingreso de <nombre> por aprobar»
+  cuando la terminal de la isla tiene `ocupantePendiente` y no hay caja abierta; «Atendiendo» y «Sin
+  operador» siguen igual. Prueba en `Resumen.test.tsx`.
+- [ ] Contraste: el borde de los controles (campos, selects, botones secundarios) pasa de `#94a3b8` a
+  `#64748b` (≥ 3:1 sobre blanco, WCAG 1.4.11); revisar el resto de bordes de controles y el modo oscuro
+  con el mismo mínimo. Prueba: el valor del token en `estilos.css`.
+- [ ] La prueba «ventana de 5 s» del Resumen deja de depender del reloj real (temporizadores falsos de
+  Vitest sobre `setTimeout`/`Date`, o la ventana inyectable con un valor corto en la prueba); también
+  las esperas de 5000 ms de `findByRole('alert')`.
+- [ ] Commit `V2: islas por aprobar y contraste minimo de los controles`.
+
 ## Cobertura
 
 | Prototipo | Tarea |
@@ -153,4 +180,5 @@ avisos como `/envios` (no toca la lista paginada). Produces `comprobantesACsv(li
 | Menú lateral agrupado, usuario al pie, paleta, Inter, pastillas, tarjetas, foco | 1 |
 | Resumen: indicadores, niveles, medios, islas, últimas transacciones | 2 |
 | Comprobantes: filtros con «Filtrar», conteos, CSV del día, notas de estado, acciones | 3 |
+| «Por aprobar» de las islas; contraste mínimo de controles | 4 |
 | TerminalPin / Main (terminal de playa) | Trabajo 3 |
