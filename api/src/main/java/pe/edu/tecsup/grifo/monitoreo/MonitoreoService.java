@@ -211,7 +211,8 @@ public class MonitoreoService {
                 estacion.bloqueoMotivo(), hoy, islas(id, inicioDelDia, operadoresPorIsla), abiertas, porCerrar,
                 equipos.stream().map(t -> new TerminalActiva(t.id(), t.codigo(), t.nombre(), t.islaCodigo(),
                         t.ocupante() == null ? null : t.ocupante().username(),
-                        t.ocupante() == null ? null : t.ocupante().nombre())).toList(),
+                        t.ocupante() == null ? null : t.ocupante().nombre(),
+                        t.ocupante() != null && t.ocupante().pendiente())).toList(),
                 tanques, ultimasVentas(id), comprobantes, alertas, ahora);
     }
 

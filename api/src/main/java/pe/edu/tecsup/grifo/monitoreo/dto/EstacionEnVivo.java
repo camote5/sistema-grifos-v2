@@ -34,7 +34,7 @@ public record EstacionEnVivo(Short estacionId, String codigo, String nombre, boo
     }
 
     public record TerminalActiva(Integer terminalId, String codigo, String nombre, String isla, String ocupante,
-            String ocupanteNombre) {
+            String ocupanteNombre, boolean ocupantePendiente) {
     }
 
     public record TanqueEnVivo(Integer tanqueId, String tanque, String producto, BigDecimal stockGal,

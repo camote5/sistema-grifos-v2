@@ -26,13 +26,13 @@ public final class TerminalDtos {
             Boolean activo) {
     }
 
-    /** Quién está trabajando ahora en la terminal, si alguien. */
+    /** Quién está trabajando ahora en la terminal, si alguien; pendiente: su ingreso espera aprobación. */
     public record OcupanteResponse(Long sesionId, Integer usuarioId, String username, String nombre,
-            OffsetDateTime desde) {
+            OffsetDateTime desde, boolean pendiente) {
 
         public static OcupanteResponse de(SesionTerminal s) {
             return new OcupanteResponse(s.getId(), s.getUsuario().getId(), s.getUsuario().getUsername(),
-                    s.getUsuario().nombreVisible(), Fechas.enPeru(s.getInicio()));
+                    s.getUsuario().nombreVisible(), Fechas.enPeru(s.getInicio()), s.estaPendiente());
         }
     }
 

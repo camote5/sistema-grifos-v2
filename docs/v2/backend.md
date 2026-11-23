@@ -346,7 +346,8 @@ tanque, comprobantes pendientes, rechazados y anulados.
 contra ayer a la misma hora, islas con quién trabaja en cada una y su total, cajas abiertas con la
 terminal donde está el operador, cajas por cerrar, tanques, últimas 10 ventas, cola de SUNAT y
 alertas. `GET /api/v1/monitoreo/resumen` da el consolidado de todas las estaciones con su detalle.
-Se consulta cada 10–15 s.
+Se consulta cada 10–15 s. Cada terminal de `terminales[]` trae `ocupantePendiente`: `true` si el ingreso
+de su ocupante aún espera la aprobación del administrador (4.2).
 La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LATERAL` sobre
 `ix_venta_detalle_venta`), sin recorrer la historia. Ese índice (V25) es un `CREATE INDEX` simple, que bloquea
 las escrituras en `venta_detalle` mientras se construye: en una base con historia, la migración se aplica fuera
