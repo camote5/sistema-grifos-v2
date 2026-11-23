@@ -20,8 +20,14 @@ export function respuestaDeToken(rol = 'ADMIN') {
   });
 }
 
+/** Monitoreo vacío: las pruebas que llegan al Resumen sin interesarse en él no dejan una petición sin manejador. */
+export function estacionesVacias() {
+  servidor.use(http.get(`${BASE}/api/v1/monitoreo/estaciones`, () => HttpResponse.json([])));
+}
+
 /** Manejadores comunes: sin cookie de sesión y canal en vivo caído (en jsdom no hay EventSource). */
 export function sinSesion() {
+  estacionesVacias();
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => new HttpResponse(null, { status: 401 })),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),

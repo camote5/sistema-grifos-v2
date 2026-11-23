@@ -1,6 +1,6 @@
-import { Monto } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { decimal, etiqueta } from './texto';
+import { Dinero } from './Dinero';
+import { etiqueta } from './texto';
 
 export function VentasPorMedio({ porMedio }: { porMedio: NonNullable<NonNullable<EstacionEnVivo['hoy']>['porMedioDePago']> }) {
   const medios = Object.entries(porMedio);
@@ -14,7 +14,7 @@ export function VentasPorMedio({ porMedio }: { porMedio: NonNullable<NonNullable
           {medios.map(([medio, monto]) => (
             <li key={medio} className="resumen-fila">
               <span>{etiqueta(medio)}</span>
-              <Monto valor={decimal(monto)} />
+              <Dinero valor={monto} />
             </li>
           ))}
         </ul>

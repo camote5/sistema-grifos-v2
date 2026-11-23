@@ -1,6 +1,6 @@
 import { Pastilla, formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { decimal } from './texto';
+import { SIN_DATO, decimal } from './texto';
 
 const NIVELES = {
   NORMAL: { texto: 'Normal', tono: 'verde' },
@@ -16,25 +16,37 @@ export function NivelesDeTanques({ tanques }: { tanques: NonNullable<EstacionEnV
         <p>Sin tanques registrados</p>
       ) : (
         <ul className="resumen-lista">
-          {tanques.map((t) => {
-            const nivel = NIVELES[t.nivel as keyof typeof NIVELES] ?? { texto: t.nivel ?? 'Sin dato', tono: 'gris' as const };
+          {/* Un tanque sin id no se puede identificar de forma estable: se omite. */}
+          {tanques.flatMap((t) => {
+            if (t.tanqueId === undefined) return [];
+            const nivel = NIVELES[t.nivel as keyof typeof NIVELES] ?? { texto: t.nivel ?? SIN_DATO, tono: 'gris' as const };
             const unidad = t.unidad ?? 'GAL';
+            const stock = decimal(t.stockGal);
+            const capacidad = decimal(t.capacidadGal);
             const porcentaje = decimal(t.porcentaje);
-            return (
+            return [
               <li key={t.tanqueId} aria-label={`${t.tanque} ${t.producto}`} className="resumen-tanque">
                 <div className="resumen-tanque__cabecera">
                   <strong>{t.tanque}</strong> <span>{t.producto}</span>
                   <Pastilla tono={nivel.tono}>{nivel.texto}</Pastilla>
                 </div>
                 <p className="resumen-tanque__volumen">
-                  {`${formatoVolumen(decimal(t.stockGal), unidad)} de ${formatoVolumen(decimal(t.capacidadGal), unidad)}`}
+                  {stock === null || capacidad === null
+                    ? `Volumen: ${SIN_DATO}`
+                    : `${formatoVolumen(stock, unidad)} de ${formatoVolumen(capacidad, unidad)}`}
                 </p>
-                <meter min={0} max={100} value={Number(porcentaje)} aria-label={`Nivel de ${t.tanque}`}>
-                  {porcentaje} %
-                </meter>
-                <span className="resumen-tanque__porcentaje">{porcentaje} %</span>
-              </li>
-            );
+                {porcentaje === null ? (
+                  <span className="resumen-tanque__porcentaje">{`Nivel: ${SIN_DATO}`}</span>
+                ) : (
+                  <>
+                    <meter min={0} max={100} value={Number(porcentaje)} aria-label={`Nivel de ${t.tanque}`}>
+                      {porcentaje} %
+                    </meter>
+                    <span className="resumen-tanque__porcentaje">{porcentaje} %</span>
+                  </>
+                )}
+              </li>,
+            ];
           })}
         </ul>
       )}

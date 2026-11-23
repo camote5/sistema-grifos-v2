@@ -6,7 +6,7 @@ import { BASE, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
 
-// Dinero y volúmenes llegan como texto decimal, igual que en la API real.
+// Dinero y volúmenes llegan como números JSON, igual que en la API real (el esquema los tipa `number`).
 function estacion(sobrescribir: Record<string, unknown> = {}) {
   return {
     estacionId: 1,
@@ -16,15 +16,15 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
     bloqueoMotivo: null,
     hoy: {
       ventas: 42,
-      total: '1024.80',
-      galones: '210.500',
-      porMedioDePago: { EFECTIVO: '800.30', TARJETA: '224.50' },
-      ayerMismaHora: '900.00',
-      variacion: '12.5',
+      total: 1024.8,
+      galones: 210.5,
+      porMedioDePago: { EFECTIVO: 800.3, TARJETA: 224.5 },
+      ayerMismaHora: 900,
+      variacion: 12.5,
       ultimaVenta: '2026-11-22T19:05:00Z',
       volumenes: [
-        { unidad: 'GAL', cantidad: '210.500' },
-        { unidad: 'M3', cantidad: '35.2' },
+        { unidad: 'GAL', cantidad: 210.5 },
+        { unidad: 'M3', cantidad: 35.2 },
       ],
     },
     islas: [{ islaId: 1, codigo: 'I1', nombre: 'Isla 1', activa: true, surtidores: 2 }],
@@ -37,15 +37,15 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
         turno: 'Mañana',
         terminalActual: 'T1',
         ventas: 20,
-        total: '500.00',
-        efectivoEsperado: '400.00',
+        total: 500,
+        efectivoEsperado: 400,
       },
     ],
     cajasPorCerrar: 0,
     terminales: [],
     tanques: [
-      { tanqueId: 1, tanque: 'T-01', producto: 'Diésel B5', stockGal: '4785.000', capacidadGal: '8000.000', porcentaje: '59.8', nivel: 'NORMAL', unidad: 'GAL' },
-      { tanqueId: 2, tanque: 'T-02', producto: 'Gasohol 90', stockGal: '900.000', capacidadGal: '8000.000', porcentaje: '11.3', nivel: 'BAJO', unidad: 'GAL' },
+      { tanqueId: 1, tanque: 'T-01', producto: 'Diésel B5', stockGal: 4785, capacidadGal: 8000, porcentaje: 59.8, nivel: 'NORMAL', unidad: 'GAL' },
+      { tanqueId: 2, tanque: 'T-02', producto: 'Gasohol 90', stockGal: 900, capacidadGal: 8000, porcentaje: 11.3, nivel: 'BAJO', unidad: 'GAL' },
     ],
     ultimasVentas: [
       {
@@ -54,8 +54,8 @@ function estacion(sobrescribir: Record<string, unknown> = {}) {
         isla: 'Isla 1',
         operador: 'Luis Pérez',
         productos: 'Diésel B5',
-        galones: '5.000',
-        total: '82.50',
+        galones: 5,
+        total: 82.5,
         medioPago: 'EFECTIVO',
         comprobante: 'B001-123',
         estadoComprobante: 'ACEPTADO',
@@ -128,6 +128,7 @@ describe('Resumen', () => {
     const medios = screen.getByRole('region', { name: 'Ventas por medio de pago' });
     expect(within(medios).getByText('S/ 800.30')).toBeInTheDocument();
     expect(within(medios).getByText('Tarjeta')).toBeInTheDocument();
+    expect(within(medios).getByText('S/ 224.50')).toBeInTheDocument();
 
     const cajas = screen.getByRole('region', { name: 'Islas y cajas abiertas' });
     expect(within(cajas).getByText('Luis Pérez')).toBeInTheDocument();
@@ -151,7 +152,7 @@ describe('Resumen', () => {
   });
 
   it('variacion negativa se muestra con texto y flecha', async () => {
-    sesionActiva(() => HttpResponse.json([estacion({ hoy: { ...estacion().hoy, variacion: '-3.4' } })]));
+    sesionActiva(() => HttpResponse.json([estacion({ hoy: { ...estacion().hoy, variacion: -3.4 } })]));
     montar('/');
     expect(await screen.findByText(/-3\.4 % vs ayer/)).toBeInTheDocument();
   });
@@ -165,7 +166,7 @@ describe('Resumen', () => {
 
   it('con dos estaciones hay selector, por defecto la primera, y al elegir otra la URL lleva ?estacion=', async () => {
     sesionActiva(() =>
-      HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte', hoy: { ...estacion().hoy, total: '99.00' } })]),
+      HttpResponse.json([estacion(), estacion({ estacionId: 2, nombre: 'Grifo Norte', hoy: { ...estacion().hoy, total: 99 } })]),
     );
     const enrutador = montar('/');
     const selector = await screen.findByLabelText('Estación');
@@ -184,7 +185,7 @@ describe('Resumen', () => {
     expect(screen.getByLabelText('Estación')).toHaveValue('2');
   });
 
-  it('un evento venta vuelve a pedir el monitoreo', async () => {
+  it('un evento venta vuelve a pedir el monitoreo, pero no antes de que cierre la ventana de 5 s', async () => {
     vi.stubGlobal('EventSource', FuenteFalsa);
     let pedidos = 0;
     sesionActiva(() => {
@@ -196,13 +197,14 @@ describe('Resumen', () => {
     await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
     FuenteFalsa.todas[0]!.emitir('open');
     expect(await screen.findByText('En vivo')).toBeInTheDocument();
-    // Al conectar se pone al día una vez; se espera a que eso termine antes de medir el evento.
-    await waitFor(() => expect(pedidos).toBeGreaterThanOrEqual(2));
-    await new Promise((r) => setTimeout(r, 100));
-    const antes = pedidos;
+    // Al conectar se pone al día una vez y eso abre la ventana de 5 s.
+    await waitFor(() => expect(pedidos).toBe(2));
+
     FuenteFalsa.todas[0]!.emitir('venta');
-    await waitFor(() => expect(pedidos).toBeGreaterThan(antes));
-  });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(pedidos).toBe(2); // sin consulta inmediata extra
+    await waitFor(() => expect(pedidos).toBe(3), { timeout: 6000 }); // una al cerrar la ventana
+  }, 15_000);
 
   it('con la API caida muestra el error en un alert y Reintentar vuelve a pedir', async () => {
     let caida = true;
@@ -218,6 +220,54 @@ describe('Resumen', () => {
     await userEvent.setup().click(within(alerta).getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Grifo Central' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('un refetch fallido deja los datos a la vista y pone el error con Reintentar encima', async () => {
+    vi.stubGlobal('EventSource', FuenteFalsa);
+    let pedidos = 0;
+    sesionActiva(() => {
+      pedidos += 1;
+      return pedidos === 1
+        ? HttpResponse.json([estacion()])
+        : pedidos === 2 || pedidos === 3
+          ? HttpResponse.json({ title: 'Error', detail: 'Servicio no disponible', status: 503 }, { status: 503 })
+          : HttpResponse.json([estacion()]);
+    }, false);
+    montar('/');
+    await screen.findByRole('heading', { level: 2, name: 'Grifo Central' });
+    await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+    FuenteFalsa.todas[0]!.emitir('open'); // la puesta al día vuelve a pedir y falla (con un reintento)
+
+    const alerta = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(alerta).toHaveTextContent('Servicio no disponible');
+    expect(screen.getByRole('heading', { level: 2, name: 'Grifo Central' })).toBeInTheDocument();
+    expect(screen.getByText('S/ 1,024.80')).toBeInTheDocument();
+    await userEvent.setup().click(within(alerta).getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText('S/ 1,024.80')).toBeInTheDocument();
+  }, 15_000);
+
+  it('montos en cero o diminutos se muestran como soles; los ausentes dicen Sin dato y no inventan 0', async () => {
+    const hoy = { ...estacion().hoy, total: 0, porMedioDePago: { EFECTIVO: 1e-7 } };
+    const { porcentaje: _omitido, ...sinPorcentaje } = estacion().tanques[0]!;
+    sesionActiva(() => HttpResponse.json([estacion({ hoy, tanques: [sinPorcentaje] })]));
+    montar('/');
+    const indicadores = await screen.findByRole('region', { name: 'Indicadores de hoy' });
+    expect(within(indicadores).getByText('S/ 0.00')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Ventas por medio de pago' })).getByText('S/ 0.00')).toBeInTheDocument();
+    // Tanque sin porcentaje: texto y sin barra.
+    const tanque = within(screen.getByRole('region', { name: 'Niveles de tanques' })).getByRole('listitem', { name: /T-01/ });
+    expect(within(tanque).getByText('Nivel: Sin dato')).toBeInTheDocument();
+    expect(within(tanque).queryByRole('meter')).not.toBeInTheDocument();
+  });
+
+  it('un total ausente dice Sin dato, no S/ 0.00', async () => {
+    const { total: _total, ...hoy } = estacion().hoy;
+    sesionActiva(() => HttpResponse.json([estacion({ hoy })]));
+    montar('/');
+    const indicadores = await screen.findByRole('region', { name: 'Indicadores de hoy' });
+    expect(within(indicadores).getByText('Sin dato')).toBeInTheDocument();
+    expect(within(indicadores).queryByText('S/ 0.00')).not.toBeInTheDocument();
   });
 
   it('sin estaciones lo dice', async () => {

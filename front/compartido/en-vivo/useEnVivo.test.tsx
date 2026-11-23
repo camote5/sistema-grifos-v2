@@ -53,7 +53,8 @@ describe('useEnVivo', () => {
     });
     await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => ultima().emitir('open'));
-    // El 'open' inicial pone al día las claves una vez; aquí se mide solo lo que sigue.
+    // El 'open' inicial pone al día las claves y abre su ventana: se deja pasar antes de medir lo que sigue.
+    await act(() => vi.advanceTimersByTimeAsync(5000));
     invalidar.mockClear();
 
     act(() => {
@@ -83,6 +84,7 @@ describe('useEnVivo', () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => ultima().emitir('open'));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
     invalidar.mockClear();
 
     act(() => {
@@ -111,6 +113,29 @@ describe('useEnVivo', () => {
     await act(() => vi.advanceTimersByTimeAsync(1000));
     act(() => ultima().emitir('open'));
     expect(invalidar.mock.calls.map((c) => c[0]?.queryKey)).toEqual([['ventas'], ['caja']]);
+  });
+
+  it('un evento poco despues de abrir la conexion cae en la ventana de la puesta al dia: una sola invalidacion al cierre', async () => {
+    const cliente = new QueryClient();
+    const invalidar = vi.spyOn(cliente, 'invalidateQueries');
+    renderHook(() => useEnVivo({ venta: [['ventas']] }, { cadaMs: 5000 }), { wrapper: envoltura(cliente) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => ultima().emitir('open'));
+    expect(invalidar).toHaveBeenCalledTimes(1); // puesta al día
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    act(() => {
+      ultima().emitir('venta');
+      ultima().emitir('venta');
+    });
+    expect(invalidar).toHaveBeenCalledTimes(1); // sin consulta inmediata extra
+
+    await act(() => vi.advanceTimersByTimeAsync(3999));
+    expect(invalidar).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(invalidar).toHaveBeenCalledTimes(2); // una al cerrar la ventana
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(invalidar).toHaveBeenCalledTimes(2);
   });
 
   it('eventos no mapeados no invalidan', async () => {

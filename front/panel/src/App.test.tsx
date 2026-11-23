@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { BASE, montar, respuestaDeToken, sinSesion } from './pruebas/arbol';
+import { BASE, estacionesVacias, montar, respuestaDeToken, sinSesion } from './pruebas/arbol';
 import { servidor } from './pruebas/preparar';
 
 describe('App', () => {
@@ -14,6 +14,7 @@ describe('App', () => {
   });
 
   it('bajo StrictMode el cliente usa el gestor de la sesión: el ticket lleva el token', async () => {
+    estacionesVacias();
     let autorizacion: string | null = null;
     let renovaciones = 0;
     servidor.use(

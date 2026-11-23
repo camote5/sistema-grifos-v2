@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fingirPantalla } from '../pruebas/pantalla';
-import { BASE, montar, respuestaDeToken } from '../pruebas/arbol';
+import { BASE, estacionesVacias, montar, respuestaDeToken } from '../pruebas/arbol';
 import { servidor } from '../pruebas/preparar';
 
 describe('Marco', () => {
@@ -11,6 +11,7 @@ describe('Marco', () => {
 
   it('con sesión restaurada muestra el menú y el estado de conexión; Salir vuelve al ingreso', async () => {
     fingirPantalla(true);
+    estacionesVacias();
     let salidas = 0;
     servidor.use(
       http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken()),

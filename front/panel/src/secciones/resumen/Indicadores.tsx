@@ -1,11 +1,12 @@
-import { Monto, formatoVolumen } from '@grifo/compartido/ui';
+import { formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
-import { decimal } from './texto';
+import { Dinero } from './Dinero';
+import { SIN_DATO, decimal } from './texto';
 
 /** Variación contra ayer a la misma hora: flecha y texto, nunca solo color. */
 function Variacion({ variacion }: { variacion: number | string | null | undefined }) {
-  if (variacion === null || variacion === undefined) return <span>Sin datos de ayer</span>;
   const texto = decimal(variacion);
+  if (texto === null) return <span>Sin datos de ayer</span>;
   const baja = texto.startsWith('-');
   const signo = baja ? texto : `+${texto}`;
   return (
@@ -24,20 +25,23 @@ export function Indicadores({ hoy }: { hoy: NonNullable<EstacionEnVivo['hoy']> }
       <div className="resumen-tarjetas">
         <div className="resumen-tarjeta">
           <p className="resumen-tarjeta__titulo">Ventas de hoy</p>
-          <p className="resumen-tarjeta__valor">{hoy.ventas ?? 0}</p>
+          <p className="resumen-tarjeta__valor">{hoy.ventas ?? SIN_DATO}</p>
         </div>
         <div className="resumen-tarjeta">
           <p className="resumen-tarjeta__titulo">Total</p>
           <p className="resumen-tarjeta__valor">
-            <Monto valor={decimal(hoy.total)} />
+            <Dinero valor={hoy.total} />
           </p>
         </div>
         <div className="resumen-tarjeta">
           <p className="resumen-tarjeta__titulo">Volumen</p>
           <ul className="resumen-tarjeta__lista">
-            {(hoy.volumenes ?? []).map((v) => (
-              <li key={v.unidad}>{formatoVolumen(decimal(v.cantidad), v.unidad ?? '')}</li>
-            ))}
+            {/* Sin unidad no hay forma estable de identificar la fila: se omite. */}
+            {(hoy.volumenes ?? []).flatMap((v) => {
+              if (v.unidad === undefined) return [];
+              const cantidad = decimal(v.cantidad);
+              return [<li key={v.unidad}>{cantidad === null ? `${SIN_DATO} (${v.unidad})` : formatoVolumen(cantidad, v.unidad)}</li>];
+            })}
           </ul>
         </div>
         <div className="resumen-tarjeta">
