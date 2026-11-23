@@ -11,6 +11,10 @@ import { PaginaConMensaje } from '../../componentes/SoloAdmin';
 import { useCliente } from '../../consultas/useClientes';
 import { useCuenta, useLinea, usePeriodos } from '../../consultas/useLinea';
 import { CambioDeLinea } from './CambioDeLinea';
+import { DescargaZip } from './DescargaZip';
+import { Devoluciones } from './Devoluciones';
+import { Pagos } from './Pagos';
+import { RegistrarPago } from './RegistrarPago';
 import { EstadoDeCuenta } from './EstadoDeCuenta';
 import { HistorialDeLinea } from './HistorialDeLinea';
 import { MES, mesDe, nombreDeEstado, tonoDeLinea } from './etiquetas';
@@ -146,6 +150,18 @@ function Pagina({ id }: { id: number }) {
           alElegirMes={(elegido) => fijarParametros({ mes: elegido })}
         />
       )}
+
+      {cuenta.data !== undefined && (
+        <>
+          <Pagos clienteId={id} pagos={cuenta.data.pagos ?? []} esAdmin={esAdmin} alAvisar={fijarAviso} />
+          <Devoluciones clienteId={id} devoluciones={cuenta.data.devoluciones ?? []} esAdmin={esAdmin} alAvisar={fijarAviso} />
+        </>
+      )}
+
+      <div className="clientes-cabecera-de-linea">
+        {esAdmin && <RegistrarPago clienteId={id} deuda={linea.data?.deuda} alAvisar={fijarAviso} />}
+        <DescargaZip clienteId={id} />
+      </div>
 
       {linea.data !== undefined && <HistorialDeLinea historial={linea.data.historial ?? []} />}
     </div>

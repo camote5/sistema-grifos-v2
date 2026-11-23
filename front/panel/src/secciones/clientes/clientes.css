@@ -122,3 +122,28 @@
   align-items: center;
   gap: 4px 16px;
 }
+
+/* Pagos, documentos y devoluciones */
+.clientes-documentos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.clientes-documento {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--g-enlace, inherit);
+  text-decoration: underline;
+  cursor: pointer;
+  min-block-size: var(--g-tamano-objetivo);
+  text-align: start;
+}
+.clientes-dialogo {
+  display: grid;
+  gap: 16px;
+}
+.clientes-dialogo p {
+  margin: 0;
+}
