@@ -55,10 +55,11 @@ export function useTotalDeSolicitudes(): number | undefined {
  * atender la misma: el 409 se muestra y no queda fila fantasma), las terminales (el ocupante o el equipo
  * cambian) y el monitoreo (el Resumen muestra los ingresos por aprobar).
  */
-function useAccion<V, R>(accion: (valor: V) => Promise<R>) {
+function useAccion<V, R>(accion: (valor: V) => Promise<R>, opciones: { gcTime?: number } = {}) {
   const cliente = useQueryClient();
   return useMutation({
     mutationFn: accion,
+    ...opciones,
     onSettled: () => {
       void cliente.invalidateQueries({ queryKey: claves.solicitudes.todo() });
       void cliente.invalidateQueries({ queryKey: claves.terminales.todo() });
@@ -80,13 +81,16 @@ export function useAccionesDeSolicitudes() {
         }),
       ),
     ),
-    aprobarEquipo: useAccion(async (v: { id: number; terminalId: number }) =>
-      exigir(
-        await clienteApi().POST('/api/v1/terminales/activaciones/{id}/aprobar', {
-          params: { path: { id: v.id } },
-          body: { terminalId: v.terminalId },
-        }),
-      ),
+    // La respuesta trae el código de activación, que se muestra una sola vez: no se guarda en la caché de mutaciones.
+    aprobarEquipo: useAccion(
+      async (v: { id: number; terminalId: number }) =>
+        exigir(
+          await clienteApi().POST('/api/v1/terminales/activaciones/{id}/aprobar', {
+            params: { path: { id: v.id } },
+            body: { terminalId: v.terminalId },
+          }),
+        ),
+      { gcTime: 0 },
     ),
     rechazarEquipo: useAccion(async (v: { id: number; motivo: string }) =>
       exigir(

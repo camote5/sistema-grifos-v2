@@ -187,12 +187,13 @@ describe('Estaciones', () => {
     expect(await screen.findByText('Grifo Norte: desbloqueada, ya se puede vender.')).toBeInTheDocument();
   });
 
-  it('un rechazo de la API al bloquear se muestra tal cual', async () => {
-    preparar();
+  it('un rechazo de la API al bloquear deja abierto el diálogo con el motivo escrito y muestra el mensaje ahí', async () => {
+    const api = preparar();
     servidor.use(
-      http.post(`${BASE}/api/v1/estaciones/1/bloqueo`, () =>
-        HttpResponse.json({ title: 'Conflicto', detail: 'La estación ya está bloqueada' }, { status: 409 }),
-      ),
+      http.post(`${BASE}/api/v1/estaciones/1/bloqueo`, () => {
+        api.envios.push({ ruta: '/estaciones/1/bloqueo', cuerpo: null });
+        return HttpResponse.json({ title: 'Regla de negocio', detail: 'No se puede bloquear: hay una venta en curso' }, { status: 422 });
+      }),
     );
     montar('/estaciones');
     const usuario = userEvent.setup();
@@ -200,7 +201,57 @@ describe('Estaciones', () => {
     const dialogo = await screen.findByRole('dialog', { name: 'Bloqueo de emergencia' });
     await usuario.type(within(dialogo).getByLabelText('Motivo'), 'Prueba');
     await usuario.click(within(dialogo).getByRole('button', { name: 'Bloquear estación' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('La estación ya está bloqueada');
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('No se puede bloquear: hay una venta en curso');
+    expect(dialogo).toHaveAttribute('open');
+    expect(within(dialogo).getByLabelText('Motivo')).toHaveValue('Prueba');
+    // Corregir y reintentar no obliga a escribir el motivo otra vez.
+    expect(api.envios).toHaveLength(1);
+  });
+
+  it('si otra persona bloquea la estación con el diálogo de bloqueo abierto, no se vuelve «Sí, desbloquear»', async () => {
+    vi.stubGlobal('EventSource', FuenteFalsa);
+    const api = preparar('ADMIN', EMPRESA, true);
+    aceptarBloqueo(api, 1);
+    montar('/estaciones');
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: 'Bloqueo de emergencia de Grifo Central' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Bloqueo de emergencia' });
+    await usuario.type(within(dialogo).getByLabelText('Motivo'), 'Fuga');
+    await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+    FuenteFalsa.todas[0]!.emitir('open');
+    await screen.findByText('En vivo');
+
+    // El dueño bloquea desde su app: llega el aviso y la lista ya la trae bloqueada.
+    api.estaciones[0]!.bloqueada = true;
+    api.estaciones[0]!.bloqueoMotivo = 'Corte de luz';
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6000 });
+    FuenteFalsa.todas[0]!.emitir('bloqueo');
+    expect(await screen.findByText('Otra persona ya bloqueó Grifo Central; no se hizo nada.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sí, desbloquear' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Desbloquear estación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Bloqueo de emergencia' })).not.toBeInTheDocument();
+    expect(api.envios).toHaveLength(0);
+  });
+
+  it('si otra persona desbloquea con la confirmación de desbloqueo abierta, no se vuelve el formulario de bloqueo', async () => {
+    vi.stubGlobal('EventSource', FuenteFalsa);
+    const api = preparar('ADMIN', EMPRESA, true);
+    aceptarBloqueo(api, 2);
+    montar('/estaciones');
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: 'Desbloquear Grifo Norte' }));
+    await screen.findByRole('dialog', { name: 'Desbloquear estación' });
+    await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+    FuenteFalsa.todas[0]!.emitir('open');
+    await screen.findByText('En vivo');
+
+    api.estaciones[1]!.bloqueada = false;
+    api.estaciones[1]!.bloqueoMotivo = null;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6000 });
+    FuenteFalsa.todas[0]!.emitir('bloqueo');
+    expect(await screen.findByText('Otra persona ya desbloqueó Grifo Norte; no se hizo nada.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Bloqueo de emergencia' })).not.toBeInTheDocument();
+    expect(api.envios).toHaveLength(0);
   });
 
   it('el aviso «bloqueo» actualiza la lista y, tras bloquear aquí, el Resumen muestra la pastilla «Estación bloqueada»', async () => {

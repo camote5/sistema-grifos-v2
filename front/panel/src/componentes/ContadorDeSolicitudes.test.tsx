@@ -45,7 +45,7 @@ describe('Contador del menú «Solicitudes de ingreso»', () => {
     await waitFor(() => expect(enlace()).toHaveTextContent('3 pendientes'));
   });
 
-  it('con 0 pendientes no hay contador y el dueño ni lo consulta', async () => {
+  it('con 0 pendientes no hay contador', async () => {
     const api = preparar();
     api.ingresos = [];
     api.equipos = [];
@@ -53,9 +53,26 @@ describe('Contador del menú «Solicitudes de ingreso»', () => {
     await screen.findByRole('heading', { level: 1, name: 'Resumen' });
     await waitFor(() => expect(api.pedidos).toBeGreaterThan(0));
     expect(enlace()).not.toHaveTextContent('pendientes');
+  });
 
-    const dueno = preparar('DUENO');
-    expect(dueno.pedidos).toBe(0);
+  it('el dueño no ve el enlace ni el contador y ni siquiera se piden las dos listas', async () => {
+    const api = preparar('DUENO');
+    let activaciones = 0;
+    servidor.use(
+      http.get(`${BASE}/api/v1/terminales/activaciones`, () => {
+        activaciones += 1;
+        return HttpResponse.json(api.equipos);
+      }),
+    );
+    montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    // Con el menú ya dibujado se deja pasar el tiempo en el que una consulta indebida habría salido.
+    await screen.findByText('Respaldo: cada 30 s');
+    await new Promise((resolver) => setTimeout(resolver, 300));
+    expect(screen.queryByRole('link', { name: /Solicitudes de ingreso/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/pendientes/)).not.toBeInTheDocument();
+    expect(api.pedidos).toBe(0);
+    expect(activaciones).toBe(0);
   });
 
   it('los avisos «solicitud» y «resuelta» lo ponen al día con el número del servidor, no con +1/−1', async () => {

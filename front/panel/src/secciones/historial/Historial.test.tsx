@@ -149,11 +149,35 @@ describe('Historial', () => {
     expect(screen.getByText('Se muestran los últimos 500 cambios.')).toBeInTheDocument();
   });
 
-  it('un límite inválido en la URL muestra el mensaje de la API, no un error genérico', async () => {
-    preparar('ADMIN', lote(5));
-    montar('/historial?limite=900');
-    expect(await screen.findByRole('alert')).toHaveTextContent('limite: debe ser entre 1 y 500');
+  it.each([
+    ['99999', '500'],
+    ['99999999999999999999', '500'],
+    ['0', '1'],
+    ['-5', '1'],
+    ['abc', '100'],
+    ['12.5', '100'],
+  ])('un límite «%s» en la URL se acota a 1..500 antes de pedirlo (pide %s) y no da error', async (escrito, pedido) => {
+    const pedidos = preparar('ADMIN', lote(600));
+    montar(`/historial?limite=${escrito}`);
+    await waitFor(() => expect(filas().length).toBeGreaterThan(0));
+    expect(pedidos[0]!.get('limite')).toBe(pedido);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(filas()).toHaveLength(Number(pedido));
+  });
+
+  it('un error de la API se muestra con su mensaje y «Reintentar»', async () => {
+    estacionesVacias();
+    catalogoDeEstaciones();
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken()),
+      http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+      http.get(`${BASE}/api/v1/historial-configuracion`, () =>
+        HttpResponse.json({ title: 'Prohibido', detail: 'La programación del personal es solo del administrador' }, { status: 403 }),
+      ),
+    );
+    montar('/historial');
+    expect(await screen.findByRole('alert')).toHaveTextContent('La programación del personal es solo del administrador');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cargar anteriores' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });

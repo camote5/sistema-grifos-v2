@@ -1,3 +1,4 @@
+import { MutationObserver } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -67,7 +68,10 @@ const enlaceDelMenu = () => screen.getByRole('link', { name: /^Solicitudes de in
 
 describe('Solicitudes', () => {
   beforeEach(() => fingirPantalla(true));
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('lista los ingresos por aprobar y los equipos que piden activarse, y el menú cuenta los dos', async () => {
     preparar();
@@ -75,7 +79,7 @@ describe('Solicitudes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Solicitudes de ingreso' })).toBeInTheDocument();
     const ingresos = await screen.findByRole('region', { name: 'Ingresos por aprobar' });
     const jorge = within(ingresos).getByRole('rowheader', { name: 'Jorge Huamán' }).closest('tr')!;
-    expect(jorge).toHaveTextContent('T-02 · Terminal 2');
+    expect(jorge).toHaveTextContent('T-02 · Terminal 2 · E1');
     expect(jorge).toHaveTextContent('I-01');
     expect(within(jorge).getByRole('button', { name: 'Aprobar el ingreso de Jorge Huamán' })).toBeInTheDocument();
     expect(within(jorge).getByRole('button', { name: 'Rechazar el ingreso de Jorge Huamán' })).toBeInTheDocument();
@@ -179,6 +183,8 @@ describe('Solicitudes', () => {
         reemplaza: true,
       });
     });
+    // El observador enlaza `reset` al crearse: el espía va antes de montar la página.
+    const reiniciar = vi.spyOn(MutationObserver.prototype, 'reset');
     montar('/solicitudes');
     const usuario = userEvent.setup();
     const equipos = await screen.findByRole('region', { name: 'Equipos que piden activarse' });
@@ -208,6 +214,10 @@ describe('Solicitudes', () => {
     expect(codigo).toHaveTextContent('K7M4Q2');
     expect(codigo).toHaveTextContent('terminal T-02');
     expect(codigo).toHaveTextContent('no se vuelve a mostrar');
+    // Al ocultarlo, el código también sale de la memoria de la mutación (no solo de la pantalla).
+    await usuario.click(screen.getByRole('button', { name: 'Ocultar el código' }));
+    expect(screen.queryByText('K7M4Q2')).not.toBeInTheDocument();
+    expect(reiniciar).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('rowheader', { name: 'N.º 7' })).not.toBeInTheDocument());
     await waitFor(() => expect(enlaceDelMenu()).toHaveTextContent('2 pendientes'));
   });

@@ -67,8 +67,11 @@ export function Historial() {
   const pedida = parametros.get('entidad');
   const entidad = ENTIDADES.some((e) => e.codigo === pedida) ? (pedida ?? undefined) : undefined;
   const textoLimite = parametros.get('limite');
-  // Un número va tal cual a la API (si no le sirve, su mensaje se muestra); lo que no es número se ignora.
-  const limite = textoLimite !== null && /^\d+$/.test(textoLimite) ? Number(textoLimite) : LIMITE_POR_DEFECTO;
+  // Un entero de la URL se acota a 1..500 antes de pedirlo (la API no responde bien a otro valor); lo que no es entero se ignora.
+  const limite =
+    textoLimite !== null && /^-?\d+$/.test(textoLimite)
+      ? Math.min(Math.max(Number(textoLimite), 1), LIMITE_MAXIMO)
+      : LIMITE_POR_DEFECTO;
   const consulta = useHistorial({ ...(entidad !== undefined && { entidad }), limite });
   const cambios = consulta.data;
 

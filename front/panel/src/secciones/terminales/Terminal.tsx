@@ -82,12 +82,13 @@ function DetalleDeTerminal({ id }: { id: number }) {
       </div>
     );
   }
-  return <Contenido terminal={consulta.data} id={id} />;
+  return <Contenido terminal={consulta.data} id={id} refrescar={async () => (await consulta.refetch()).data} />;
 }
 
-type Pregunta = 'sacar' | 'desvincular';
+/** Lo que se preguntó: «sacar» guarda al operador que se vio al abrir, para no cerrar la sesión de otro. */
+type Pregunta = { tipo: 'sacar'; sesionId: number; nombre: string } | { tipo: 'desvincular' } | { tipo: 'desactivar' };
 
-function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) {
+function Contenido({ terminal, id, refrescar }: { terminal: DatosDeTerminal; id: number; refrescar: () => Promise<DatosDeTerminal | undefined> }) {
   const { estado } = useSesion();
   const esAdmin = estado.tipo === 'activa' && estado.usuario.rol === 'ADMIN';
   const [aviso, setAviso] = useState<Aviso | undefined>();
@@ -115,11 +116,13 @@ function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) 
             variante={activa ? 'peligro' : 'secundario'}
             disabled={acciones.cambiarEstado.isPending}
             onClick={() =>
-              void operar(
-                () => acciones.cambiarEstado.mutateAsync({ terminal, activo: !activa }),
-                activa ? `La terminal ${codigo} quedó inactiva.` : `La terminal ${codigo} quedó activa.`,
-                setAviso,
-              )
+              activa
+                ? setPregunta({ tipo: 'desactivar' })
+                : void operar(
+                    () => acciones.cambiarEstado.mutateAsync({ terminal, activo: true }),
+                    `La terminal ${codigo} quedó activa.`,
+                    setAviso,
+                  )
             }
           >
             {activa ? 'Desactivar' : 'Activar'}
@@ -144,7 +147,7 @@ function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) 
                   </>
                 )}
               </p>
-              {esAdmin && <Boton onClick={() => setPregunta('sacar')}>Sacar al operador</Boton>}
+              {esAdmin && <Boton onClick={() => setPregunta({ tipo: 'sacar', sesionId: ocupante.sesionId ?? 0, nombre: ocupante.nombre ?? '' })}>Sacar al operador</Boton>}
             </>
           )}
         </section>
@@ -157,7 +160,7 @@ function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) 
                 <span className="terminales-suave">desde {fechaOGuion(terminal.activadaEn)}</span>
               </p>
               {esAdmin && (
-                <Boton variante="peligro" onClick={() => setPregunta('desvincular')}>
+                <Boton variante="peligro" onClick={() => setPregunta({ tipo: 'desvincular' })}>
                   Desvincular equipo
                 </Boton>
               )}
@@ -178,25 +181,46 @@ function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) 
       <Sesiones id={id} />
 
       <DialogoDeConfirmacion
-        abierto={pregunta === 'sacar'}
+        abierto={pregunta?.tipo === 'sacar'}
         titulo="Sacar al operador"
         confirmar="Sí, sacar al operador"
         variante="peligro"
         onCerrar={() => setPregunta(undefined)}
-        onConfirmar={() =>
-          operar(
-            () => acciones.cerrarSesion.mutateAsync(ocupante?.sesionId ?? 0),
-            'Se cerró la sesión del operador en esta terminal.',
-            setAviso,
-          )
-        }
+        onConfirmar={async () => {
+          if (pregunta?.tipo !== 'sacar') return;
+          // Se vuelve a pedir la terminal: si ya no es el operador que se vio al abrir, no se cierra la sesión de otro.
+          const actual = (await refrescar())?.ocupante;
+          if (actual?.sesionId !== pregunta.sesionId) {
+            setAviso({
+              tipo: 'error',
+              texto: actual == null ? 'Ya no hay nadie en esta terminal; no se cerró ninguna sesión.' : `Ahora trabaja ${actual.nombre} en esta terminal; no se cerró ninguna sesión.`,
+            });
+            return;
+          }
+          await operar(() => acciones.cerrarSesion.mutateAsync(pregunta.sesionId), 'Se cerró la sesión del operador en esta terminal.', setAviso);
+        }}
       >
         <p>
-          ¿Sacar a {ocupante?.nombre} de la terminal {codigo}? Su sesión se cierra ahora mismo y tendrá que volver a ingresar.
+          ¿Sacar a {pregunta?.tipo === 'sacar' ? pregunta.nombre : ''} de la terminal {codigo}? Su sesión se cierra ahora mismo y tendrá que volver a ingresar.
         </p>
       </DialogoDeConfirmacion>
       <DialogoDeConfirmacion
-        abierto={pregunta === 'desvincular'}
+        abierto={pregunta?.tipo === 'desactivar'}
+        titulo="Desactivar terminal"
+        confirmar="Sí, desactivar"
+        variante="peligro"
+        onCerrar={() => setPregunta(undefined)}
+        onConfirmar={() =>
+          operar(() => acciones.cambiarEstado.mutateAsync({ terminal, activo: false }), `La terminal ${codigo} quedó inactiva.`, setAviso)
+        }
+      >
+        <p>
+          ¿Desactivar la terminal {codigo}? Se cierran las sesiones abiertas en ella y no se podrá usar hasta activarla de nuevo.
+          {ocupante != null && ` ${consecuenciaParaElOcupante(ocupante)}`}
+        </p>
+      </DialogoDeConfirmacion>
+      <DialogoDeConfirmacion
+        abierto={pregunta?.tipo === 'desvincular'}
         titulo="Desvincular equipo"
         confirmar="Sí, desvincular"
         variante="peligro"
@@ -211,11 +235,18 @@ function Contenido({ terminal, id }: { terminal: DatosDeTerminal; id: number }) 
       >
         <p>
           ¿Desvincular el equipo de la terminal {codigo}? Su navegador ya no podrá entrar y se cerrará la sesión abierta.
-          {ocupante != null && ` ${ocupante.nombre} está trabajando ahora y saldrá de la terminal.`}
+          {ocupante != null && ` ${consecuenciaParaElOcupante(ocupante)}`}
         </p>
       </DialogoDeConfirmacion>
     </div>
   );
+}
+
+/** Qué le pasa a quien está en la terminal: si ya trabaja, sale; si solo espera aprobación, su ingreso se cancela. */
+function consecuenciaParaElOcupante(ocupante: NonNullable<DatosDeTerminal['ocupante']>): string {
+  return ocupante.pendiente
+    ? `${ocupante.nombre} espera la aprobación de su ingreso: se cancela.`
+    : `${ocupante.nombre} está trabajando ahora y saldrá de la terminal.`;
 }
 
 function TablaDeEquipos({ consulta }: { consulta: ReturnType<typeof useEquiposDeTerminal> }) {

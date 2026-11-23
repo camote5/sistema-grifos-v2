@@ -73,8 +73,8 @@ export function useSesionesDeTerminal(id: number, desde?: string, hasta?: string
 
 /**
  * Una acción de escritura sobre una terminal. Con éxito o con error se vuelve a pedir todo lo de terminales
- * (otro administrador pudo hacer lo mismo y un 409 se muestra tal cual) y las solicitudes (sacar a un operador
- * cuyo ingreso espera aprobación cambia el contador del menú).
+ * (otro administrador pudo hacer lo mismo y un 409 se muestra tal cual) las solicitudes (sacar a un operador
+ * cuyo ingreso espera aprobación cambia el contador del menú) y el monitoreo del Resumen.
  */
 function useAccion<V, R>(accion: (valor: V) => Promise<R>) {
   const cliente = useQueryClient();
@@ -83,6 +83,8 @@ function useAccion<V, R>(accion: (valor: V) => Promise<R>) {
     onSettled: () => {
       void cliente.invalidateQueries({ queryKey: claves.terminales.todo() });
       void cliente.invalidateQueries({ queryKey: claves.solicitudes.todo() });
+      // El Resumen muestra el ocupante de cada terminal, los operadores de cada isla y la terminal de cada caja.
+      void cliente.invalidateQueries({ queryKey: claves.monitoreo.estaciones() });
     },
   });
 }

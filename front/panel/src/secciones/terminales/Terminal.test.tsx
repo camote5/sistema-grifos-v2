@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -95,9 +96,17 @@ function aceptar(estado: ReturnType<typeof preparar>, metodo: 'put' | 'post', ru
   );
 }
 
+/** Las claves que se mandaron invalidar, para comprobar que el Resumen (monitoreo) se entera. */
+const clavesInvalidadas = (espia: { mock: { calls: Array<Array<unknown>> } }) =>
+  espia.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey?: unknown } | undefined)?.queryKey));
+const MONITOREO = JSON.stringify(['monitoreo', 'estaciones']);
+
 describe('Terminal', () => {
   beforeEach(() => fingirPantalla(true));
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('muestra el ocupante, el equipo, los equipos que tuvo y los inicios de sesión con su estado', async () => {
     const api = preparar();
@@ -169,6 +178,7 @@ describe('Terminal', () => {
       api.terminal = { ...TERMINAL, activada: false, activadaEn: null, ocupante: null };
       return HttpResponse.json(api.terminal);
     });
+    const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     montar('/terminales/11');
     const usuario = userEvent.setup();
     await usuario.click(await screen.findByRole('button', { name: 'Desvincular equipo' }));
@@ -187,6 +197,8 @@ describe('Terminal', () => {
     expect(await screen.findByText(/Se desvinculó el equipo\. La terminal queda sin activar/)).toBeInTheDocument();
     expect(screen.getByText(/Se desvinculó el equipo/).closest('[role="status"]')).not.toBeNull();
     await waitFor(() => expect(api.detalles).toBeGreaterThan(detallesAntes));
+    // El Resumen muestra el ocupante de cada terminal: también se vuelve a pedir.
+    expect(clavesInvalidadas(invalidar)).toContain(MONITOREO);
     expect(await screen.findByText('Ninguno')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Ahora trabajando' })).toHaveTextContent('Nadie');
     expect(screen.queryByRole('button', { name: 'Desvincular equipo' })).not.toBeInTheDocument();
@@ -212,6 +224,7 @@ describe('Terminal', () => {
       api.terminal = { ...TERMINAL, ocupante: null };
       return HttpResponse.json({ id: 90, estado: 'APROBADA' });
     });
+    const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     montar('/terminales/11');
     const usuario = userEvent.setup();
     await usuario.click(await screen.findByRole('button', { name: 'Sacar al operador' }));
@@ -219,21 +232,68 @@ describe('Terminal', () => {
     expect(dialogo).toHaveTextContent('¿Sacar a Rosa Díaz de la terminal T-01?');
     await usuario.click(within(dialogo).getByRole('button', { name: 'Sí, sacar al operador' }));
     await waitFor(() => expect(api.envios).toHaveLength(1));
+    expect(clavesInvalidadas(invalidar)).toContain(MONITOREO);
     expect(await screen.findByText('Se cerró la sesión del operador en esta terminal.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('region', { name: 'Ahora trabajando' })).toHaveTextContent('Nadie'));
   });
 
-  it('«Desactivar» envía el nombre y la isla que ya tiene y deja «Activar»', async () => {
+  it('«Desactivar» pide confirmación con la consecuencia, no hace nada al cancelar y al confirmar envía el nombre y la isla que ya tiene', async () => {
     const api = preparar();
     aceptar(api, 'put', '/terminales/11', () => {
-      api.terminal = { ...TERMINAL, activo: false };
+      api.terminal = { ...TERMINAL, activo: false, ocupante: null };
       return HttpResponse.json(api.terminal);
     });
+    const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     montar('/terminales/11');
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Desactivar' }));
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: 'Desactivar' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Desactivar terminal' });
+    expect(dialogo).toHaveTextContent('¿Desactivar la terminal T-01? Se cierran las sesiones abiertas en ella y no se podrá usar hasta activarla de nuevo.');
+    expect(dialogo).toHaveTextContent('Rosa Díaz está trabajando ahora y saldrá de la terminal.');
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(api.envios).toHaveLength(0);
+
+    await usuario.click(screen.getByRole('button', { name: 'Desactivar' }));
+    await usuario.click(within(await screen.findByRole('dialog', { name: 'Desactivar terminal' })).getByRole('button', { name: 'Sí, desactivar' }));
     await waitFor(() => expect(api.envios).toEqual([{ metodo: 'PUT', ruta: '/terminales/11', cuerpo: { nombre: 'Terminal 1', islaId: 1, activo: false } }]));
     expect(await screen.findByText('La terminal T-01 quedó inactiva.')).toBeInTheDocument();
+    expect(clavesInvalidadas(invalidar)).toContain(MONITOREO);
     expect(await screen.findByRole('button', { name: 'Activar' })).toBeInTheDocument();
+  });
+
+  it('«Activar» no pide confirmación', async () => {
+    const api = preparar();
+    api.terminal = { ...TERMINAL, activo: false, ocupante: null };
+    aceptar(api, 'put', '/terminales/11', () => HttpResponse.json({ ...TERMINAL, ocupante: null }));
+    montar('/terminales/11');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Activar' }));
+    await waitFor(() => expect(api.envios).toHaveLength(1));
+    expect(api.envios[0]!.cuerpo).toEqual({ nombre: 'Terminal 1', islaId: 1, activo: true });
+  });
+
+  it('«Sacar al operador» actúa sobre el operador que se vio al abrir; si cambió, lo dice y no cierra otra sesión', async () => {
+    const api = preparar();
+    aceptar(api, 'post', '/terminales/sesiones/90/cerrar', () => HttpResponse.json({ id: 90 }));
+    aceptar(api, 'post', '/terminales/sesiones/0/cerrar', () => HttpResponse.json({ id: 0 }));
+    montar('/terminales/11');
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: 'Sacar al operador' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Sacar al operador' });
+    // Mientras el diálogo está abierto, Rosa se va y entra Jorge: la terminal se vuelve a pedir.
+    api.terminal = { ...TERMINAL, ocupante: { ...OCUPANTE, sesionId: 95, nombre: 'Jorge Huamán', username: 'jorge' } };
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Sí, sacar al operador' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ahora trabaja Jorge Huamán en esta terminal');
+    expect(api.envios).toHaveLength(0);
+  });
+
+  it('desvincular distingue al operador que trabaja del que espera aprobación', async () => {
+    const api = preparar();
+    api.terminal = { ...TERMINAL, ocupante: { ...OCUPANTE, pendiente: true } };
+    montar('/terminales/11');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Desvincular equipo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Desvincular equipo' });
+    expect(dialogo).toHaveTextContent('Rosa Díaz espera la aprobación de su ingreso: se cancela.');
+    expect(dialogo).not.toHaveTextContent('está trabajando ahora');
   });
 
   it('una terminal que no existe muestra «No encontramos esa terminal»', async () => {

@@ -1,6 +1,6 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
 import { Boton, Campo, Tabla, formatoFechaHora } from '@grifo/compartido/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ZonaDeAviso, operar } from '../../componentes/Aviso';
 import type { Aviso } from '../../componentes/Aviso';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
@@ -52,6 +52,10 @@ function Pagina() {
   const [sinTerminal, setSinTerminal] = useState<number | undefined>();
 
   // Las terminales que pueden recibir un equipo: activas y con número, por número.
+  // El código de activación no se vuelve a mostrar: al desmontar también sale de la memoria de la mutación.
+  const reiniciarCodigo = acciones.aprobarEquipo.reset;
+  useEffect(() => () => reiniciarCodigo(), [reiniciarCodigo]);
+
   const opciones = (terminales.data ?? [])
     .filter((t) => t.numero != null && t.activo !== false)
     .sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0));
@@ -134,7 +138,7 @@ function Pagina() {
               vacio="No hay ingresos por aprobar."
               columnas={[
                 { clave: 'operador', titulo: 'Operador', encabezadoDeFila: true, celda: (s) => s.nombre },
-                { clave: 'terminal', titulo: 'Terminal', celda: (s) => `${s.terminalCodigo} · ${s.terminalNombre}` },
+                { clave: 'terminal', titulo: 'Terminal', celda: (s) => `${s.terminalCodigo} · ${s.terminalNombre} · ${s.estacionCodigo}` },
                 { clave: 'isla', titulo: 'Isla', celda: (s) => s.islaCodigo ?? 'Oficina' },
                 { clave: 'desde', titulo: 'Espera desde', celda: (s) => formatoFechaHora(s.desde) },
                 {
@@ -166,7 +170,14 @@ function Pagina() {
             el {fechaOGuion(codigo.venceEn)}, sirve una sola vez y solo en ese equipo; no se vuelve a mostrar.
             {codigo.reemplaza && ' El equipo que estaba en esa terminal dejará de servir cuando se use el código.'}
           </p>
-          <Boton onClick={() => setCodigo(undefined)}>Ocultar el código</Boton>
+          <Boton
+            onClick={() => {
+              setCodigo(undefined);
+              acciones.aprobarEquipo.reset();
+            }}
+          >
+            Ocultar el código
+          </Boton>
         </section>
       )}
 
