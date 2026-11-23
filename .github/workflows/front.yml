@@ -2,9 +2,9 @@ name: Front (React)
 on:
   push:
     branches: [main, develop]
-    paths: ['front/**', '.github/workflows/front.yml']
+    paths: ['front/**', 'front/despliegue/**', '.github/workflows/front.yml']
   pull_request:
-    paths: ['front/**', '.github/workflows/front.yml']
+    paths: ['front/**', 'front/despliegue/**', '.github/workflows/front.yml']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,3 +34,21 @@ jobs:
       - name: Presupuesto de tamaño
         working-directory: front
         run: pnpm tamano
+  # Gateway nginx: levanta nginx en Docker y comprueba canal, cabeceras y límite (probar.sh).
+  nginx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+          cache-dependency-path: front/pnpm-lock.yaml
+      - name: Instalar dependencias
+        working-directory: front
+        run: pnpm install --frozen-lockfile
+      - name: Probar el gateway
+        run: bash front/despliegue/nginx/probar.sh

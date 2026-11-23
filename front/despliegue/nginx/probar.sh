@@ -5,7 +5,7 @@ set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
 IMAGEN_NGINX="nginx:1.31.9-alpine"
-IMAGEN_CURL="curlimages/curl:8.11.1"
+IMAGEN_CURL="curlimages/curl:8.23.0"
 NOMBRE="grifo-nginx-prueba-$$"
 CURL_NOMBRE="grifo-curl-prueba-$$"
 
@@ -26,6 +26,8 @@ docker run -d --name "$NOMBRE" \
   -v "$DIST:/srv/grifo/front/panel/dist:ro" \
   -v "$AQUI/grifo.conf:/etc/nginx/conf.d/grifo.conf:ro" \
   -v "$AQUI/prueba-upstream.conf:/etc/nginx/conf.d/prueba-upstream.conf:ro" \
+  -v "$AQUI/seguridad.conf:/etc/nginx/grifo/seguridad.conf:ro" \
+  -v "$AQUI/proxy-grifo.conf:/etc/nginx/grifo/proxy-grifo.conf:ro" \
   -v /dev/null:/etc/nginx/conf.d/default.conf:ro \
   "$IMAGEN_NGINX" >/dev/null || exit 1
 # Archivo que en el servidor genera el servicio de publicación.
@@ -77,6 +79,8 @@ contiene "/ no se guarda en caché" "$(h $A/)" "Cache-Control: no-cache"
 contiene "/comprobantes devuelve index.html" "$(c $A/comprobantes)" '<div id="raiz">'
 contiene "/comprobantes sin caché" "$(h $A/comprobantes)" "Cache-Control: no-cache"
 igual "/assets/ inexistente es 404 (no cae en index.html)" "$(codigo $A/assets/no-existe.js)" "404"
+if h "$A/assets/no-existe.js" | grep -qi immutable; then mal "el 404 de /assets/ no debe ser immutable" "$(h $A/assets/no-existe.js)"; else ok "el 404 de /assets/ no es immutable"; fi
+contiene "el 404 de /assets/ conserva la CSP" "$(h $A/assets/no-existe.js)" "Content-Security-Policy"
 contiene "/version.json sirve el archivo" "$(c $A/version.json)" "prueba"
 contiene "/version.json no-store" "$(h $A/version.json)" "Cache-Control: no-store"
 
@@ -87,10 +91,13 @@ for bloque in "$(docker exec "$NOMBRE" nginx -T 2>/dev/null | awk '/location \/a
 done
 
 echo "== límite de peticiones"
-# Una IP propia en X-Forwarded-For para no gastar el cupo de las demás pruebas.
+# realip toma la IP del cliente de X-Forwarded-For (la conexión viene de 127.0.0.1, de confianza);
+# una IP propia evita gastar el cupo de las demás pruebas.
 LOTE="$(docker exec "$CURL_NOMBRE" curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 203.0.113.9' "$A/api/v1/x?[1-300]")"
 contiene "ráfaga de 300 peticiones recibe 429" "$(printf '%s\n' "$LOTE" | sort -u | tr '\n' ' ')" "429"
 contiene "las primeras peticiones sí pasan" "$(printf '%s\n' "$LOTE" | sort -u | tr '\n' ' ')" "200"
+
+contiene "otro cliente (sin X-Forwarded-For) no se ve afectado por la ráfaga" "$(codigo $A/api/v1/x)" "200"
 
 echo
 if [ "$FALLAS" -eq 0 ]; then echo "TODO EN VERDE"; else echo "$FALLAS comprobaciones fallaron"; exit 1; fi
