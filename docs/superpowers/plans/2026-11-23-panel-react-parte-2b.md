@@ -34,6 +34,8 @@ un `Ruling` en el ledger).
   formulario en tarjeta con botón «Filtrar», controles con borde de contraste ≥ 3:1— y se agrega al grupo
   del menú que le toca en `GRUPOS_DEL_MENU` («Turnos y cajas» en Operación; «Reportes» y «Asistente» en
   Análisis). Nada de estilos en línea.
+- **Estación:** las secciones que filtran por estación (Cajas, Reportes, Comprobantes) usan
+  `useEstacionElegida` de la Tarea 0; ninguna arma su propio selector.
 - **Modern Web Guidance antes de escribir interfaz** (ids y citas en cada informe).
 - **IA solo con simulación en local** (decisión del usuario): las pruebas del asistente usan MSW; la
   prueba con el modelo real se hace en la VM después de fusionar.
@@ -55,6 +57,24 @@ un `Ruling` en el ledger).
    Tareas 2 y 4.
 
 ---
+
+### Task 0 (Tarea 0): estación elegida, compartida por las secciones
+
+**Files:** Create `front/panel/src/consultas/useEstacionElegida.ts`, `front/panel/src/componentes/SelectorDeEstacion.tsx`;
+Modify `front/panel/src/componentes/CabeceraDePagina.tsx` (hueco para el selector), `secciones/resumen/Resumen.tsx`
+(usa el hook en vez de su lógica propia), `secciones/comprobantes/*` (envía `estacionId`); Test
+`consultas/useEstacionElegida.test.tsx`, ajustes en `Resumen.test.tsx` y `Comprobantes.test.tsx`.
+
+**Interfaces:** Produces `useEstacionElegida(): { estaciones: Estacion[]; elegida: Estacion | undefined;
+estacionId: number | undefined; elegir(id: number): void }` (lista de `GET /api/v1/estaciones`, elegida en
+`?estacion=` de la URL; con una sola estación no hay selector y `estacionId` es esa) y `<SelectorDeEstacion />`
+(«Estación», solo si hay más de una). Reemplaza al `elegir_estacion` de Django, que la guardaba en la sesión.
+
+- [ ] Prueba que falla: con dos estaciones el selector aparece, cambiarlo pone `?estacion=2` y Comprobantes
+  pide `estacionId=2`; al navegar de Resumen a Comprobantes se conserva `?estacion=`; con una sola estación
+  no hay selector; un id que no existe cae a la primera.
+- [ ] Los enlaces del menú conservan `?estacion=` (las demás búsquedas no).
+- [ ] Commit `V2: estacion elegida compartida por el panel`.
 
 ### Task 1 (Tarea 1): Turnos y cajas — lista
 
@@ -120,7 +140,7 @@ decimales; observación hasta 200 caracteres). Produces `validarEfectivo(texto: 
 
 - [ ] Pestañas Diario / Semanal / Mensual; clave según el tipo (fecha, semana, mes) — consultar MWG para
   `input type="week"/"month"` y su respaldo en el panel (Baseline ampliamente disponible); alcance «Esta
-  estación» (selector si hay más de una, de `GET /api/v1/estaciones`) o «Todas las estaciones». Todo en la URL.
+  estación» (la de `useEstacionElegida`, Tarea 0) o «Todas las estaciones». Todo en la URL.
 - [ ] Secciones como en Django: Ventas (cantidad, anuladas, total, gravada, IGV, por medio de pago),
   Comparación con el período anterior, Combustible (por producto y volúmenes por unidad), Inventario
   (tanque, stock, medido, merma y %), Operadores (ventas, total, volúmenes, terminales), Cajas (abiertas,
@@ -167,6 +187,25 @@ su comportamiento (sus pruebas siguen verdes). `POST /api/v1/asistente/preguntar
   sugerencia la envía.
 - [ ] `docs/v2/frontend.md` «Estado»: parte 2b hecha. Commit `V2: asistente del panel`.
 
+### Task 5 (Tarea 5): Cambiar contraseña
+
+**Files:** Create `front/panel/src/secciones/cuenta/CambiarClave.tsx`; Modify `rutas.tsx` (`/cuenta/clave`),
+`componentes/MenuPrincipal.tsx` (enlace «Cambiar contraseña» al pie, junto a «Salir»); Test
+`secciones/cuenta/CambiarClave.test.tsx`.
+
+**Interfaces:** Consumes `POST /api/v1/auth/clave` `{ actual, nueva }` (la API: ambas obligatorias, la
+nueva de 8 a 72 caracteres; 204). Contrato del cliente (frontend.md §6): cambiar la contraseña termina la
+sesión de este navegador en la siguiente renovación → tras el éxito, `salir()` y al ingreso con el aviso
+«Tu contraseña cambió. Ingresa con la nueva.».
+
+- [ ] Formulario en tarjeta: «Contraseña actual» (`autocomplete="current-password"`), «Contraseña nueva» y
+  «Repite la contraseña nueva» (`autocomplete="new-password"`, `minlength=8`, `maxlength=72`); las nuevas
+  deben coincidir (se valida antes de enviar).
+- [ ] Prueba que falla: no coinciden → mensaje sin enviar; 7 caracteres → mensaje; un 401/422 de la API
+  muestra su `detalle` con foco en «Contraseña actual»; éxito → `POST /auth/salir`, ruta `/ingreso` y el
+  aviso.
+- [ ] Commit `V2: cambiar contrasena desde el panel`.
+
 ## Cobertura de la spec
 
 | Spec / Django | Tarea |
@@ -174,4 +213,6 @@ su comportamiento (sus pruebas siguen verdes). `POST /api/v1/asistente/preguntar
 | Turnos y cajas (lista por estado, detalle, cierre del ADMIN) | 1, 2 |
 | Reportes diario/semanal/mensual, alcance y CSV | 3 |
 | Asistente (chat, sugerencias, errores) | 4 |
+| Estación elegida (Django `elegir_estacion`) | 0 |
+| Cambiar contraseña (Django `acceso/clave`) | 5 |
 | Precio de combustible desde el Resumen (Django `cambiar_precio`) | Parte 2c (Combustibles) |
