@@ -22,7 +22,7 @@ flowchart TB
 
     web["web/ — Panel administrativo<br/>Django · Fabian"]
     movil["movil/ — App de playeros<br/>Kotlin + Compose · Mia"]
-    api["api/ — API REST<br/>Spring Boot 4 + Java 21 · Manuel<br/>toda la lógica del negocio"]
+    api["api/ — API REST<br/>Spring Boot 4 + Java 25 · Manuel<br/>toda la lógica del negocio"]
     db[("datos/ — PostgreSQL 17<br/>28 tablas · Anders<br/>fuente única del modelo")]
 
     admin --> web

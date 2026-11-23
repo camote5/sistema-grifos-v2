@@ -44,7 +44,7 @@ Puntos que importan:
   **Los valores son conservadores y se pusieron sin ver los del servidor: compararlos con los que corren hoy.**
 - Rutas que debe poner el servidor: panel compilado en `/srv/grifo/front/panel/dist` y el archivo de versión
   en `/srv/grifo/version.json` (ambas están al principio de `grifo.conf`; ajustarlas si el servidor usa otras).
-- Los nombres `$clave_limite`, `$proto_cliente` y la zona `grifo` no deben chocar con los de la configuración actual.
+- Los nombres `$canal_grifo`, `$proto_cliente` y la zona `grifo` no deben chocar con los de la configuración actual.
 
 ## Probar
 

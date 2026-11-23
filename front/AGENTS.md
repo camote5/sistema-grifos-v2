@@ -6,7 +6,7 @@ Resumen de [`docs/v2/frontend.md`](../docs/v2/frontend.md), que manda ante cualq
 
 Monorepo pnpm (`pnpm-workspace.yaml`): `panel/` (`@grifo/panel`, Vite + React) y `compartido/`
 (`@grifo/compartido`, TypeScript sin compilar, se importa por ruta: `@grifo/compartido/api`).
-Más adelante: `terminal/`, y en `compartido/` las carpetas `sesion/`, `en-vivo/` y `ui/`.
+Más adelante: `terminal/`. En `compartido/` ya existen `api/`, `sesion/`, `en-vivo/` y `ui/`.
 Una pantalla o sección no importa nada de otra; lo que dos usan va a `compartido/`.
 `compartido/api/esquema.d.ts` es generado: no se edita a mano, se regenera con `pnpm tipos`.
 
@@ -19,8 +19,11 @@ Una pantalla o sección no importa nada de otra; lo que dos usan va a `compartid
   `key` estable con el id del dominio; `memo`/`useMemo`/`useCallback` solo con medición.
 - Estado: datos de la API con TanStack Query; filtros del panel en la URL; interfaz local con
   `useState`; sesión solo en memoria (nunca `localStorage`/`sessionStorage`).
-- Dinero y cantidades: texto decimal tal como lo manda la API, formateado con
-  `Intl.NumberFormat('es-PE')`; el front no calcula montos que se guardan.
+- Dinero y cantidades: llegan como número JSON (BigDecimal de Jackson); el front solo los convierte a texto
+  para mostrarlos con `Intl.NumberFormat('es-PE')` (sin aritmética, exacto hasta 15 cifras); si algún día
+  calcula montos, se pide texto a la API.
+- El panel solo se sirve por HTTPS o localhost (contexto seguro): la renovación entre pestañas usa Web
+  Locks; el gateway lo garantiza escuchando solo en 127.0.0.1 detrás de Funnel.
 - Toda petición lleva `X-Grifo-Cliente: navegador`. Sin `dangerouslySetInnerHTML`.
 - Accesibilidad: elementos nativos, contraste 4.5:1, `aria-live` y `role="alert"`, foco visible.
 - Pruebas: Vitest + Testing Library (por rol y etiqueta) + MSW con `onUnhandledFrame: 'error'`.

@@ -1,6 +1,6 @@
 // Formato de montos, volúmenes y fechas para mostrar en pantalla.
-// La API manda los decimales como TEXTO; aquí nunca se convierten con parseFloat ni se suman como
-// `number`: `Intl.NumberFormat.format` acepta la cadena decimal y conserva todos sus dígitos.
+// La API manda los decimales como número JSON (BigDecimal de Jackson); aquí solo se convierten a texto
+// para mostrarlos, sin aritmética (exacto hasta 15 cifras). Si algún día se calculan montos, se pide texto a la API.
 
 const LOCALE = 'es-PE';
 const ZONA = 'America/Lima';
