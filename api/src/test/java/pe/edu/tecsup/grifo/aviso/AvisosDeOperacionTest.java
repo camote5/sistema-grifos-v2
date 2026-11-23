@@ -128,6 +128,18 @@ class AvisosDeOperacionTest {
     }
 
     @Test
+    void elDuenoTambienRecibeLosAvisosComoAdministrador() throws Exception {
+        abrirCaja(operador);
+        String dueno = Escenario.entrar(mvc, "e.dueno");
+        MockHttpServletResponse panel = suscribir(dueno);
+        esperar(panel, "pendientes");
+
+        vender(VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "165.00")).andExpect(status().isCreated());
+
+        assertThat(JsonPath.<String>read(esperar(panel, "venta"), "$.medio")).isEqualTo("EFECTIVO");
+    }
+
+    @Test
     void conVariosMediosElMedioEsMixto() throws Exception {
         abrirCaja(operador);
         MockHttpServletResponse panel = suscribir(admin);

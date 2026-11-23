@@ -62,7 +62,7 @@ public class AvisoController {
         if (origen != null && origenes.contains(origen)) {
             respuesta.setHeader("Access-Control-Allow-Origin", origen);  // desarrollo: panel y API en puertos distintos
         }
-        if ("ADMIN".equals(suscriptor.rol())) {
+        if ("ADMIN".equals(suscriptor.rol()) || "DUENO".equals(suscriptor.rol())) {
             SseEmitter conexion = avisos.suscribirAdministrador();
             avisos.enviar(conexion, "pendientes", Map.of("total", terminales.pendientes(null).size(),
                     "equipos", activaciones.pendientes().size()));

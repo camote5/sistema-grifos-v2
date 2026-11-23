@@ -187,7 +187,7 @@ la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La 
      conexiones viven en la memoria de la API: con varias instancias haría falta un intermediario.
      Si la terminal se conecta después de la respuesta, la recibe al conectarse.
      Eventos de la operación (se envían después del commit: si la transacción se deshace, no llega
-     nada). El administrador recibe todos; la terminal del operador, solo `precio`, `bloqueo` de su
+     nada). Reciben todos los administradores y los dueños (misma suscripción); la terminal del operador, solo `precio`, `bloqueo` de su
      estación y `caja` de su propia caja:
      `venta` `{ventaId, estacionId, islaId, cajaId, total, medio}` (solo venta nueva; `medio` es el
      pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
