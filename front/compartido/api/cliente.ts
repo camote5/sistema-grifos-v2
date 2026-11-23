@@ -21,13 +21,14 @@ function conCabeceras(peticion: Request, token: string | null): Request {
 }
 
 /**
- * Cliente tipado de la API. Marca cada petición como del navegador, agrega el token y, ante un 401
- * fuera de `/api/v1/auth/`, renueva la sesión una sola vez y repite la petición con el token nuevo.
+ * El `fetch` con sesión: marca cada petición como del navegador, agrega el token y, ante un 401 fuera de
+ * `/api/v1/auth/`, renueva la sesión una sola vez y repite la petición con el token nuevo. Lo usan el
+ * cliente tipado y las llamadas a servicios que no están en el OpenAPI de Spring (el asistente de IA).
  */
-export function crearClienteApi(sesion: FuenteDeToken, opciones: OpcionesCliente = {}) {
+export function crearFetchConSesion(sesion: FuenteDeToken, opciones: Pick<OpcionesCliente, 'fetch'> = {}) {
   const enviar = (peticion: Request) => (opciones.fetch ?? globalThis.fetch)(peticion);
 
-  const fetchConSesion = async (entrada: Request): Promise<Response> => {
+  return async (entrada: Request): Promise<Response> => {
     // La copia se hace antes de enviar: el cuerpo de una Request solo se puede leer una vez.
     const copia = entrada.clone();
     const enviado = await sesion.token();
@@ -39,8 +40,11 @@ export function crearClienteApi(sesion: FuenteDeToken, opciones: OpcionesCliente
     if (!nuevo) return respuesta;
     return enviar(conCabeceras(copia, nuevo));
   };
+}
 
-  return createClient<paths>({ baseUrl: opciones.base ?? '', fetch: fetchConSesion });
+/** Cliente tipado de la API, con el `fetch` con sesión. */
+export function crearClienteApi(sesion: FuenteDeToken, opciones: OpcionesCliente = {}) {
+  return createClient<paths>({ baseUrl: opciones.base ?? '', fetch: crearFetchConSesion(sesion, opciones) });
 }
 
 /** Cursor de la siguiente página de una lista (cabecera `X-Siguiente`), o null si no hay más. */

@@ -21,7 +21,10 @@ export const GRUPOS_DEL_MENU: GrupoDelMenu[] = [
   },
   {
     titulo: 'Análisis',
-    items: [{ a: '/reportes', nombre: 'Reportes' }],
+    items: [
+      { a: '/reportes', nombre: 'Reportes' },
+      { a: '/asistente', nombre: 'Asistente' },
+    ],
   },
 ];
 
