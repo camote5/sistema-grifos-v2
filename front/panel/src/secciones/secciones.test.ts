@@ -33,4 +33,21 @@ describe('las secciones del panel', () => {
     }
     expect(infracciones).toEqual([]);
   });
+
+  it('ninguna usa como clase la raíz de otra sección (los estilos de una no se cargan en la otra)', () => {
+    const secciones = readdirSync(RAIZ).filter((n) => statSync(join(RAIZ, n)).isDirectory());
+    const infracciones: string[] = [];
+    for (const seccion of secciones) {
+      for (const archivo of archivos(join(RAIZ, seccion)).filter((a) => a.endsWith('.tsx') && !a.endsWith('.test.tsx'))) {
+        const texto = readFileSync(archivo, 'utf8');
+        for (const [, clases] of texto.matchAll(/className=["']([^"']*)["']/g)) {
+          for (const clase of clases!.split(/\s+/)) {
+            const otra = secciones.find((o) => o !== seccion && clase === o);
+            if (otra) infracciones.push(`${relative(RAIZ, archivo)} usa la clase «${clase}»`);
+          }
+        }
+      }
+    }
+    expect(infracciones).toEqual([]);
+  });
 });

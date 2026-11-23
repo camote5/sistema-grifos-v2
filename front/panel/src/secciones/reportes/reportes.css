@@ -1,6 +1,12 @@
 /* Reportes: usa las pestañas y la alerta de panel.css; aquí, filtros, indicadores y secciones. Nada en estilos en línea (CSP). */
 .reportes {
+  display: grid;
   gap: 20px;
+}
+.reportes h1,
+.reportes h2,
+.reportes p {
+  margin: 0;
 }
 .reportes-periodo {
   display: flex;

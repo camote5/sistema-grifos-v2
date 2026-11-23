@@ -57,7 +57,7 @@ export function Reportes() {
       : `${fechaCorta(periodo.desde)}${periodo.desde !== periodo.hasta ? ` al ${fechaCorta(periodo.hasta)}` : ''} · ${periodo.estacionCodigo ?? 'todas las estaciones'}`;
 
   return (
-    <div className="reportes cajas">
+    <div className="reportes">
       <CabeceraDePagina titulo="Reportes" subtitulo={subtitulo}>
         <SelectorDeEstacion />
         <Boton

@@ -145,6 +145,15 @@ describe('Reportes', () => {
     expect(await screen.findByLabelText('Mes')).toHaveAccessibleDescription('Formato AAAA-MM, por ejemplo 2026-11');
   });
 
+  it('la raiz de Reportes tiene su propio estilo, sin la clase «cajas» de otra seccion', async () => {
+    preparar();
+    montar('/reportes');
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'Reportes' });
+    const raiz = titulo.closest('.reportes');
+    expect(raiz).not.toBeNull();
+    expect(raiz).not.toHaveClass('cajas');
+  });
+
   it('cambiar a «Mensual» pide /mensual y pone ?tipo=mensual', async () => {
     const pedidos = preparar();
     const enrutador = montar('/reportes');

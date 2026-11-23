@@ -51,6 +51,7 @@ const enviar = () => screen.getByRole('button', { name: 'Enviar' });
 describe('Asistente', () => {
   beforeEach(() => fingirPantalla(true));
   afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     vi.unstubAllGlobals();
     localStorage.clear();
     sessionStorage.clear();
@@ -171,7 +172,7 @@ describe('Asistente', () => {
 
   it('cada mensaje nuevo se desplaza dentro del registro con scroll (el centinela vive dentro del role="log")', async () => {
     const llamadas: Element[] = [];
-    // jsdom no trae scrollIntoView: se simula y `afterEach` lo retira.
+    // jsdom no trae scrollIntoView: se simula y el `afterEach` lo retira.
     Element.prototype.scrollIntoView = function (this: Element) {
       llamadas.push(this);
     };
@@ -185,7 +186,6 @@ describe('Asistente', () => {
     const registro = screen.getByRole('log', { name: 'Conversación con el asistente' });
     expect(llamadas.length).toBeGreaterThan(0);
     expect(llamadas.at(-1)!.closest('[role="log"]')).toBe(registro);
-    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it('el registro con scroll se alcanza con el teclado y el error no lleva role="alert" dentro', async () => {
