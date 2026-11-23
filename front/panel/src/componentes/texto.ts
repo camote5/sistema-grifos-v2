@@ -114,3 +114,11 @@ export function textoDeVolumenes(
 export function hoyEnLima(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 }
+
+const SIMBOLOS_DE_UNIDAD: Readonly<Record<string, string>> = { GAL: 'gal', L: 'L', M3: 'm³', UND: 'und' };
+
+/** `GAL` -> `gal`, `M3` -> `m³`; una unidad que no se conoce se muestra tal cual. */
+export function simboloDeUnidad(unidad: string | null | undefined): string {
+  const codigo = unidad ?? 'GAL';
+  return SIMBOLOS_DE_UNIDAD[codigo] ?? codigo;
+}

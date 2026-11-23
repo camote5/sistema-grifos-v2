@@ -1,0 +1,64 @@
+/* Islas, surtidores y mangueras. Tarjetas y tablas son las compartidas; nada en estilos en línea (CSP). */
+.islas {
+  display: grid;
+  gap: 20px;
+}
+.islas h1,
+.islas h2,
+.islas p {
+  margin: 0;
+}
+.islas-isla {
+  display: grid;
+  gap: 16px;
+}
+.islas-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.islas-fila--pie {
+  justify-content: space-between;
+}
+.islas-fila > .islas-ayuda {
+  flex: 1 1 280px;
+}
+.islas-ayuda {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--g-texto-suave);
+}
+.islas-surtidor {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+}
+.islas-correccion {
+  display: grid;
+  gap: 12px;
+}
+.islas-correccion > summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-block-size: var(--g-tamano-objetivo);
+}
+.islas-correccion[open] {
+  padding: 12px 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+}
+.islas-correccion__form,
+.islas-ramal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+.islas-acciones {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}

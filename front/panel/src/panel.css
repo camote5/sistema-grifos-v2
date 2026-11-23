@@ -429,3 +429,31 @@ body {
   align-items: center;
   gap: 12px;
 }
+
+/* Avisos de las acciones de escritura (islas, tanques, combustibles) */
+.panel-aviso:empty {
+  display: none;
+}
+.panel-aviso {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--g-borde);
+  border-radius: 12px;
+  background: var(--g-tarjeta);
+  font-weight: 600;
+}
+.panel-aviso--error {
+  border-color: var(--g-peligro);
+}
+.panel-eliminar {
+  display: grid;
+  gap: 16px;
+}
+.panel-eliminar p {
+  margin: 0;
+}
+.panel-eliminar__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
