@@ -77,3 +77,21 @@ export function textoDeDiferencia(diferencia: number | string | null | undefined
   if (Number(texto) === 0) return 'Cuadra';
   return texto.startsWith('-') ? `Faltan ${formatoSoles(texto.slice(1))}` : `Sobran ${formatoSoles(texto)}`;
 }
+
+const MENSAJE_EFECTIVO = 'Escribe el efectivo contado con números, por ejemplo 125.50';
+const MENSAJE_LIMITE = 'Hasta 10 enteros y 2 decimales';
+
+/** Lo que escribió la persona, listo para enviar: sin espacios y con punto decimal (acepta la coma). Sigue siendo texto. */
+export function efectivoComoTexto(texto: string): string {
+  return texto.trim().replace(',', '.');
+}
+
+/**
+ * Valida el efectivo contado que se escribe (misma regla que la API: de 0, hasta 10 enteros y 2
+ * decimales). Devuelve el mensaje de error o `null` si es válido. El valor nunca pasa por `number`.
+ */
+export function validarEfectivo(texto: string): string | null {
+  const limpio = efectivoComoTexto(texto);
+  if (/^\d{1,10}(\.\d{1,2})?$/.test(limpio)) return null;
+  return /^\d+(\.\d+)?$/.test(limpio) ? MENSAJE_LIMITE : MENSAJE_EFECTIVO;
+}

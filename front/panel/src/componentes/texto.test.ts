@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia } from './texto';
+import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia, validarEfectivo, efectivoComoTexto } from './texto';
 
 describe('decimal', () => {
   it.each([
@@ -83,5 +83,33 @@ describe('textoDeDiferencia', () => {
 
   it.each([null, undefined, '', NaN])('%j -> sin dato', (entrada) => {
     expect(textoDeDiferencia(entrada)).toBeNull();
+  });
+});
+
+describe('validarEfectivo', () => {
+  const NUMEROS = 'Escribe el efectivo contado con números, por ejemplo 125.50';
+  const LIMITE = 'Hasta 10 enteros y 2 decimales';
+
+  it.each([
+    ['', NUMEROS],
+    ['   ', NUMEROS],
+    ['abc', NUMEROS],
+    ['-3', NUMEROS],
+    ['1e3', NUMEROS],
+    ['1,000.50', NUMEROS],
+    ['12.505', LIMITE],
+    ['12345678901', LIMITE],
+    ['12345678901.5', LIMITE],
+  ])('%j -> mensaje', (texto, mensaje) => {
+    expect(validarEfectivo(texto)).toBe(mensaje);
+  });
+
+  it.each(['0', '125', '125.5', '125.50', '12,50', ' 12,5 ', '1234567890.99'])('%j es valido', (texto) => {
+    expect(validarEfectivo(texto)).toBeNull();
+  });
+
+  it('la coma decimal se envia como punto y el texto no pasa por number', () => {
+    expect(efectivoComoTexto(' 12,50 ')).toBe('12.50');
+    expect(efectivoComoTexto('125.50')).toBe('125.50');
   });
 });
