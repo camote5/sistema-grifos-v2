@@ -88,7 +88,7 @@ dentro de la misma transacción.
 |---|---|---|
 | Local | PostgreSQL 17 en Docker | `cd datos && docker compose up -d` |
 | CI | PostgreSQL 17 como servicio del workflow | Automático en cada push y pull request |
-| Despliegue final | Por definir | GRIFO-72 |
+| Despliegue final | Gateway nginx ([`front/despliegue/nginx/`](../front/despliegue/nginx/)); resto por definir | GRIFO-72 |
 
 La API no lleva credenciales en el código: se configuran con `GRIFO_DB_URL`, `GRIFO_DB_USER` y
 `GRIFO_DB_PASSWORD`, y por defecto apuntan al contenedor local.

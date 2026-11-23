@@ -1,0 +1,8 @@
+[
+  {
+    "name": "JS inicial del panel (gzip)",
+    "path": ["dist/assets/index-*.js", "dist/assets/ui-*.js"],
+    "gzip": true,
+    "limit": "250 KB"
+  }
+]

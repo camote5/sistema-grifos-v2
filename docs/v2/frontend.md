@@ -1,6 +1,6 @@
 # Frontend v2 — React
 
-**Estado:** diseñado el 20/11/26; `front/` se crea en el trabajo 2. Decisiones y su porqué:
+**Estado:** diseñado el 20/11/26; `front/` existe, el panel (parte 2a) está hecho y la terminal va en el trabajo 3. Decisiones y su porqué:
 [`docs/superpowers/specs/2026-11-20-frontend-react-design.md`](../superpowers/specs/2026-11-20-frontend-react-design.md).
 Este documento son las **convenciones** que sigue todo el código de `front/`, escrito por personas o
 por agentes.
