@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { destinoSeguro } from './Ingreso';
+import { destinoSeguro } from '../../componentes/destinoSeguro';
 import { BASE, montar, respuestaDeToken, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 

@@ -68,6 +68,8 @@ export function useAnular() {
     onSuccess: (original) => {
       if (original) reemplazarFila(cliente, original);
       actualizarEnvios(cliente);
+      // Si era una venta a crédito cambian la deuda y las devoluciones de la línea del cliente.
+      void cliente.invalidateQueries({ queryKey: claves.clientes.todo() });
     },
   });
 }

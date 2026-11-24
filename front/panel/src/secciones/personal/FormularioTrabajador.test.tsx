@@ -138,4 +138,37 @@ describe('Formulario de trabajador', () => {
     expect(await screen.findByText('Solo el administrador puede registrar o editar trabajadores.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
   });
+
+  it('al registrar con volver interno lleva a crear la cuenta del trabajador nuevo, con el mismo volver', async () => {
+    const envios = preparar();
+    aceptar(envios, 'post', '/trabajadores', () => HttpResponse.json({ ...LUIS, id: 12, nombreCompleto: 'Marta Ríos' }, { status: 201 }));
+    const enrutador = montar('/personal/trabajadores/nuevo?volver=/programacion?semana=2026-11-23');
+    const usuario = userEvent.setup();
+    await usuario.type(await screen.findByLabelText('DNI'), '45678901');
+    await usuario.type(screen.getByLabelText('Nombres'), 'Marta');
+    await usuario.type(screen.getByLabelText('Apellidos'), 'Ríos');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/personal/cuentas/nueva'));
+    const parametros = new URLSearchParams(enrutador.state.location.search);
+    expect(parametros.get('trabajador')).toBe('12');
+    expect(parametros.get('volver')).toBe('/programacion?semana=2026-11-23');
+  });
+
+  it('con volver externo guarda y vuelve a Personal', async () => {
+    const envios = preparar();
+    aceptar(envios, 'post', '/trabajadores', () => HttpResponse.json({ ...LUIS, id: 12, nombreCompleto: 'Marta Ríos' }, { status: 201 }));
+    const enrutador = montar(`/personal/trabajadores/nuevo?volver=${encodeURIComponent('//otro')}`);
+    const usuario = userEvent.setup();
+    await usuario.type(await screen.findByLabelText('DNI'), '45678901');
+    await usuario.type(screen.getByLabelText('Nombres'), 'Marta');
+    await usuario.type(screen.getByLabelText('Apellidos'), 'Ríos');
+    await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/personal'));
+  });
+
+  it('«Cancelar» con volver interno lleva ahí', async () => {
+    preparar();
+    montar('/personal/trabajadores/nuevo?volver=/programacion');
+    expect(await screen.findByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/programacion');
+  });
 });

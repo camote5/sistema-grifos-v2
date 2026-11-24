@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia, validarEfectivo, efectivoComoTexto } from './texto';
+import { decimal, fechaDeHoy, horaDeLima, porcentajes, promedio, textoDeDiferencia, validarEfectivo, efectivoComoTexto, validarMonto } from './texto';
 
 describe('decimal', () => {
   it.each([
@@ -114,5 +114,29 @@ describe('validarEfectivo', () => {
   it('la coma decimal se envia como punto y el texto no pasa por number', () => {
     expect(efectivoComoTexto(' 12,50 ')).toBe('12.50');
     expect(efectivoComoTexto('125.50')).toBe('125.50');
+  });
+});
+
+describe('validarMonto', () => {
+  it.each([
+    ['', 'Escribe el monto con números, por ejemplo 125.50'],
+    ['abc', 'Escribe el monto con números, por ejemplo 125.50'],
+    ['-3', 'Escribe el monto con números, por ejemplo 125.50'],
+    ['1,500', 'Escribe el monto sin separador de miles, por ejemplo 1500.50'],
+    ['12.505', 'El monto admite hasta 10 enteros y 2 decimales'],
+    ['12345678901', 'El monto admite hasta 10 enteros y 2 decimales'],
+  ])('%j -> mensaje', (texto, mensaje) => {
+    expect(validarMonto(texto, 'el monto')).toBe(mensaje);
+  });
+
+  it('con «positivo» el cero no vale; sin él, sí', () => {
+    expect(validarMonto('0', 'el monto')).toBeNull();
+    expect(validarMonto('0.00', 'el monto', { positivo: true })).toBe('El monto debe ser mayor que cero');
+    expect(validarMonto('0,01', 'el monto', { positivo: true })).toBeNull();
+  });
+
+  it('nombra lo que se escribe', () => {
+    expect(validarMonto('x', 'el límite')).toBe('Escribe el límite con números, por ejemplo 125.50');
+    expect(validarMonto('0', 'el tope por carga', { positivo: true })).toBe('El tope por carga debe ser mayor que cero');
   });
 });

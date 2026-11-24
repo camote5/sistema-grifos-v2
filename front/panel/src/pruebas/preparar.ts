@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { File as NodeFile } from 'node:buffer';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll } from 'vitest';
@@ -17,6 +18,22 @@ afterEach(() => {
   servidor.resetHandlers();
 });
 afterAll(() => servidor.close());
+
+// jsdom reemplaza `FormData` por una clase que el `fetch` de Node no reconoce (una subida falla con «body
+// length does not match content-length»): para probar subidas, `new FormData()` sin argumentos da la de Node,
+// que solo acepta `File` de Node (`archivoDePrueba`); `new FormData(formulario)` (lo usa React al enviar un
+// formulario) sigue siendo la de jsdom. El servidor de MSW no puede leer el multipart con `formData()` bajo
+// jsdom: las pruebas leen el cuerpo como texto. En un navegador real nada de esto hace falta.
+const formDataDeNode = (await new Response('a=1', { headers: { 'content-type': 'application/x-www-form-urlencoded' } }).formData()).constructor;
+globalThis.FormData = new Proxy(globalThis.FormData, {
+  construct: (jsdom, argumentos) => (argumentos.length === 0 ? new (formDataDeNode as typeof FormData)() : Reflect.construct(jsdom, argumentos)),
+});
+
+/** Un archivo para subir en las pruebas: `File` de Node con `tamano` bytes (por defecto, los del texto). */
+export function archivoDePrueba(nombre: string, contenido = 'contenido', tipo = 'application/pdf', tamano?: number): File {
+  const datos = tamano === undefined ? contenido : contenido.padEnd(tamano, ' ');
+  return new NodeFile([datos], nombre, { type: tipo }) as unknown as File;
+}
 
 // jsdom no implementa showModal()/close() de <dialog> ni el cierre con Escape: mismo polyfill mínimo
 // que `compartido/pruebas/preparar.ts`, solo para las pruebas del panel que abren un diálogo.

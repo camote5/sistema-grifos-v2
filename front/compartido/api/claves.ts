@@ -101,6 +101,17 @@ export const claves = {
   monitoreo: {
     estaciones: () => ['monitoreo', 'estaciones'] as const,
   },
+  clientes: {
+    /** Todo lo de los clientes y sus líneas de crédito: lo que invalida cualquier pago, cambio de línea o edición. */
+    todo: () => ['clientes'] as const,
+    lista: (q: string) => ['clientes', 'lista', q] as const,
+    uno: (id: number) => ['clientes', 'uno', id] as const,
+    linea: (id: number) => ['clientes', 'linea', id] as const,
+    periodos: (id: number) => ['clientes', 'periodos', id] as const,
+    /** El estado de cuenta de un mes (`AAAA-MM`); sin mes, el actual. */
+    cuenta: (id: number, mes: string | undefined) => ['clientes', 'cuenta', id, mes] as const,
+    unidades: (id: number) => ['clientes', 'unidades', id] as const,
+  },
   comprobantes: {
     todo: () => ['comprobantes'] as const,
     lista: (filtros: FiltrosComprobantes) => ['comprobantes', 'lista', filtros] as const,

@@ -7,6 +7,8 @@ import { esFechaValida, fechaCorta, lunesDe, sumarDias } from '../../componentes
 import { SoloAdmin } from '../../componentes/SoloAdmin';
 import { hoyEnLima } from '../../componentes/texto';
 import { useAccionesDeProgramacion, useProgramacion, useTurnos } from '../../consultas/useProgramacion';
+import { useCuentas, useTrabajadores } from '../../consultas/usePersonal';
+import type { Cuenta, Trabajador } from '../../consultas/usePersonal';
 import type { ProgramacionDeTrabajador, Turno } from '../../consultas/useProgramacion';
 import './programacion.css';
 
@@ -20,6 +22,33 @@ function encabezadoDeDia(fecha: string): string {
 /** `{06:00:00, 14:00:00}` -> `Mañana 06:00–14:00`; las horas son las que manda la API, recortadas. */
 const nombreDeTurno = (t: Turno): string =>
   t.horaInicio == null || t.horaFin == null ? (t.nombre ?? '') : `${t.nombre} ${t.horaInicio.slice(0, 5)}–${t.horaFin.slice(0, 5)}`;
+
+const NOMBRE_DE_ROL: Readonly<Record<string, string>> = { ADMIN: 'Administrador', DUENO: 'Dueño', REPORTES: 'Servicio IA' };
+
+type SinHorario = { trabajador: Trabajador; motivo: string; accion?: { texto: string; ruta: string } };
+
+/**
+ * Los trabajadores activos que la cuadrícula no trae, con el motivo (y la acción que lo arregla) según sus
+ * cuentas. Quien tiene una cuenta de operador activa y aun así falta no se explica por la cuenta: no se lista.
+ */
+function sinHorario(trabajadores: Trabajador[], cuentas: Cuenta[], enCuadricula: Set<number>, volver: string): SinHorario[] {
+  const destino = encodeURIComponent(volver);
+  return trabajadores.flatMap((trabajador): SinHorario[] => {
+    if (!trabajador.activo || trabajador.id == null || enCuadricula.has(trabajador.id)) return [];
+    const propias = cuentas.filter((c) => c.trabajadorId === trabajador.id);
+    if (propias.length === 0) {
+      return [{ trabajador, motivo: 'Sin cuenta de operador', accion: { texto: 'Crear cuenta de operador', ruta: `/personal/cuentas/nueva?trabajador=${trabajador.id}&volver=${destino}` } }];
+    }
+    const operadores = propias.filter((c) => c.rol === 'OPERADOR');
+    if (operadores.some((c) => c.activo)) return [];
+    const desactivada = operadores[0];
+    if (desactivada !== undefined) {
+      return [{ trabajador, motivo: 'Su cuenta de operador está desactivada', accion: { texto: 'Activar cuenta', ruta: `/personal/cuentas/${desactivada.id}?volver=${destino}` } }];
+    }
+    const rol = propias[0]?.rol ?? '';
+    return [{ trabajador, motivo: `Su cuenta es de ${NOMBRE_DE_ROL[rol] ?? rol}: no marca horas en la terminal` }];
+  });
+}
 
 const claveDeCelda = (trabajadorId: number | undefined, fecha: string | undefined) => `${trabajadorId}|${fecha}`;
 
@@ -53,6 +82,18 @@ function Semana({ lunes }: { lunes: string }) {
   const [copiando, setCopiando] = useState<{ error?: string; pendiente: boolean } | undefined>();
 
   const filas = programacion.data;
+  const trabajadores = useTrabajadores('');
+  const cuentas = useCuentas(true);
+  const volver = `/programacion?semana=${lunes}`;
+  const enCuadricula = new Set((filas ?? []).flatMap((f) => (f.trabajadorId == null ? [] : [f.trabajadorId])));
+  const faltantes =
+    filas === undefined || trabajadores.data === undefined || cuentas.data === undefined
+      ? []
+      : sinHorario(trabajadores.data, cuentas.data, enCuadricula, volver);
+  const sinTrabajador =
+    filas === undefined || cuentas.data === undefined
+      ? []
+      : cuentas.data.filter((c) => c.rol === 'OPERADOR' && c.activo && c.trabajadorId == null);
   const original = (turnoId: number | undefined) => (turnoId == null ? '' : String(turnoId));
 
   const cambios = (filas ?? []).flatMap((fila) =>
@@ -121,10 +162,17 @@ function Semana({ lunes }: { lunes: string }) {
         <Link className="g-boton g-boton--secundario programacion-enlace" to={{ search: `?semana=${sumarDias(lunes, 7)}` }}>
           Semana siguiente ›
         </Link>
+        <Link className="g-boton g-boton--secundario programacion-enlace" to={`/personal/trabajadores/nuevo?volver=${encodeURIComponent(volver)}`}>
+          Agregar trabajador
+        </Link>
         <Boton disabled={filas === undefined} onClick={() => setCopiando({ pendiente: false })}>
           Copiar semana anterior
         </Boton>
       </CabeceraDePagina>
+
+      <p className="programacion-nota">
+        Se programa a quien tiene una cuenta de operador activa: sus horas se marcan al ingresar con su PIN en la terminal.
+      </p>
 
       <div role="status" className="panel-aviso">
         {resultado?.texto}
@@ -165,7 +213,7 @@ function Semana({ lunes }: { lunes: string }) {
               nombre="Programación semanal"
               filas={filas}
               clave={(f) => f.trabajadorId ?? 0}
-              vacio="No hay operadores activos con trabajador."
+              vacio="Ninguna persona tiene horario esta semana: se programa a quien tiene una cuenta de operador activa. Revisa «Personal sin horario» para ver a quién le falta."
               columnas={[
                 {
                   clave: 'trabajador',
@@ -220,6 +268,54 @@ function Semana({ lunes }: { lunes: string }) {
             </Boton>
           </div>
         </form>
+      )}
+
+      {(trabajadores.isError || cuentas.isError) && (
+        <p role="alert" className="panel-aviso panel-aviso--error">
+          {mensajeDeError(trabajadores.error ?? cuentas.error, 'No se pudo cargar al personal sin horario')}
+        </p>
+      )}
+      {faltantes.length > 0 && (
+        <section aria-labelledby="programacion-sin-horario" className="g-tarjeta programacion-pendientes">
+          <h2 id="programacion-sin-horario" className="g-tarjeta__titulo">
+            Personal sin horario
+          </h2>
+          <ul className="programacion-lista-pendientes">
+            {faltantes.map(({ trabajador, motivo, accion }) => (
+              <li key={trabajador.id}>
+                <div>
+                  <strong>{trabajador.nombreCompleto}</strong>
+                  <span className="programacion-motivo">{motivo}</span>
+                </div>
+                {accion !== undefined && (
+                  <Link className="g-boton g-boton--secundario programacion-enlace" to={accion.ruta}>
+                    {accion.texto}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {sinTrabajador.length > 0 && (
+        <section aria-labelledby="programacion-sin-trabajador" className="g-tarjeta programacion-pendientes">
+          <h2 id="programacion-sin-trabajador" className="g-tarjeta__titulo">
+            Cuentas de operador sin trabajador
+          </h2>
+          <ul className="programacion-lista-pendientes">
+            {sinTrabajador.map((cuenta) => (
+              <li key={cuenta.id}>
+                <div>
+                  <strong>{cuenta.username}</strong>
+                  <span className="programacion-motivo">Sin trabajador vinculado</span>
+                </div>
+                <Link className="g-boton g-boton--secundario programacion-enlace" to={`/personal/cuentas/${cuenta.id}?volver=${encodeURIComponent(volver)}`}>
+                  Vincular trabajador
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <Dialogo abierto={copiando !== undefined} titulo="Copiar la semana anterior" onCerrar={() => setCopiando(undefined)}>

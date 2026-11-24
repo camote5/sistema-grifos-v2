@@ -32,7 +32,21 @@ function semana(lunes: string, turnos: Mapa, trabajados: string[] = []) {
 
 type Envio = { metodo: string; ruta: string; cuerpo: unknown };
 
-function preparar(rol = 'ADMIN') {
+type Personal = { trabajadores: Array<Record<string, unknown>>; usuarios: Array<Record<string, unknown>> };
+
+// Luis (7) y Rosa (10) ya están en la cuadrícula, con su cuenta de operador activa.
+const PERSONAL_BASE: Personal = {
+  trabajadores: [
+    { id: 7, dni: '40111222', nombreCompleto: 'Luis Pérez', activo: true, username: 'lperez' },
+    { id: 10, dni: '40777888', nombreCompleto: 'Rosa Díaz', activo: true, username: 'rdiaz' },
+  ],
+  usuarios: [
+    { id: 20, username: 'lperez', rol: 'OPERADOR', activo: true, trabajadorId: 7 },
+    { id: 21, username: 'rdiaz', rol: 'OPERADOR', activo: true, trabajadorId: 10 },
+  ],
+};
+
+function preparar(rol = 'ADMIN', personal: Personal = PERSONAL_BASE) {
   const pedidos = { semanas: [] as URLSearchParams[], envios: [] as Envio[] };
   const datos = {
     luis: { '2026-11-23': 1, '2026-11-24': 1, '2026-11-25': 2 } as Mapa,
@@ -43,6 +57,8 @@ function preparar(rol = 'ADMIN') {
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken(rol)),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+    http.get(`${BASE}/api/v1/trabajadores`, () => HttpResponse.json(personal.trabajadores)),
+    http.get(`${BASE}/api/v1/usuarios`, () => HttpResponse.json(personal.usuarios)),
     http.get(`${BASE}/api/v1/programacion/turnos`, () => HttpResponse.json(TURNOS)),
     http.get(`${BASE}/api/v1/programacion`, ({ request }) => {
       const p = new URL(request.url).searchParams;
@@ -296,5 +312,78 @@ describe('Programación', () => {
     expect(await screen.findByText('Solo el administrador puede programar los turnos.')).toBeInTheDocument();
     expect(pedidos.semanas).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Guardar programación' })).not.toBeInTheDocument();
+  });
+  describe('personal sin horario', () => {
+    const VOLVER = encodeURIComponent('/programacion?semana=2026-11-23');
+    const personal = (extra: Personal): Personal => ({
+      trabajadores: [...PERSONAL_BASE.trabajadores, ...extra.trabajadores],
+      usuarios: [...PERSONAL_BASE.usuarios, ...extra.usuarios],
+    });
+
+    it('un trabajador sin cuenta aparece con «Crear cuenta de operador» hacia el formulario con trabajador y volver', async () => {
+      preparar('ADMIN', personal({ trabajadores: [{ id: 30, dni: '40999000', nombreCompleto: 'Ana Soto', activo: true }], usuarios: [] }));
+      montar('/programacion');
+      const tarjeta = within(await screen.findByRole('region', { name: 'Personal sin horario' }));
+      expect(tarjeta.getByText('Ana Soto')).toBeInTheDocument();
+      expect(tarjeta.getByText('Sin cuenta de operador')).toBeInTheDocument();
+      expect(tarjeta.getByRole('link', { name: 'Crear cuenta de operador' })).toHaveAttribute(
+        'href',
+        `/personal/cuentas/nueva?trabajador=30&volver=${VOLVER}`,
+      );
+      expect(tarjeta.queryByText('Luis Pérez')).not.toBeInTheDocument();
+      expect(tarjeta.queryByText('Rosa Díaz')).not.toBeInTheDocument();
+    });
+
+    it('cuenta de operador desactivada: «Activar cuenta»; cuenta de otro rol: motivo sin acción', async () => {
+      preparar(
+        'ADMIN',
+        personal({
+          trabajadores: [
+            { id: 31, dni: '40000031', nombreCompleto: 'Beto Vega', activo: true },
+            { id: 32, dni: '40000032', nombreCompleto: 'Carla Ruiz', activo: true },
+            { id: 33, dni: '40000033', nombreCompleto: 'Dino Baja', activo: false },
+          ],
+          usuarios: [
+            { id: 41, username: 'bvega', rol: 'OPERADOR', activo: false, trabajadorId: 31 },
+            { id: 42, username: 'cruiz', rol: 'DUENO', activo: true, trabajadorId: 32 },
+          ],
+        }),
+      );
+      montar('/programacion');
+      const tarjeta = within(await screen.findByRole('region', { name: 'Personal sin horario' }));
+      expect(await tarjeta.findByText('Su cuenta de operador está desactivada')).toBeInTheDocument();
+      expect(tarjeta.getByRole('link', { name: 'Activar cuenta' })).toHaveAttribute('href', `/personal/cuentas/41?volver=${VOLVER}`);
+      expect(tarjeta.getByText('Su cuenta es de Dueño: no marca horas en la terminal')).toBeInTheDocument();
+      expect(tarjeta.getAllByRole('link')).toHaveLength(1);
+      // Un trabajador de baja no se programa: no aparece.
+      expect(tarjeta.queryByText('Dino Baja')).not.toBeInTheDocument();
+    });
+
+    it('una cuenta de operador activa sin trabajador pide «Vincular trabajador»', async () => {
+      preparar('ADMIN', personal({ trabajadores: [], usuarios: [{ id: 50, username: 'demo.cajero', rol: 'OPERADOR', activo: true }] }));
+      montar('/programacion');
+      const tarjeta = within(await screen.findByRole('region', { name: 'Cuentas de operador sin trabajador' }));
+      expect(tarjeta.getByText('demo.cajero')).toBeInTheDocument();
+      expect(tarjeta.getByText('Sin trabajador vinculado')).toBeInTheDocument();
+      expect(tarjeta.getByRole('link', { name: 'Vincular trabajador' })).toHaveAttribute('href', `/personal/cuentas/50?volver=${VOLVER}`);
+    });
+
+    it('sin nadie que falte no hay tarjetas y la cabecera trae «Agregar trabajador» con volver', async () => {
+      preparar();
+      montar('/programacion');
+      await celda('Luis Pérez', '24/11/2026');
+      expect(screen.queryByRole('region', { name: 'Personal sin horario' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Cuentas de operador sin trabajador' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Agregar trabajador' })).toHaveAttribute('href', `/personal/trabajadores/nuevo?volver=${VOLVER}`);
+      expect(screen.getByText(/Se programa a quien tiene una cuenta de operador activa/)).toBeInTheDocument();
+    });
+
+    it('con la cuadrícula vacía explica por qué y remite a «Personal sin horario»', async () => {
+      preparar('ADMIN', { trabajadores: [{ id: 30, dni: '40999000', nombreCompleto: 'Ana Soto', activo: true }], usuarios: [] });
+      servidor.use(http.get(`${BASE}/api/v1/programacion`, () => HttpResponse.json([])));
+      montar('/programacion');
+      expect(await screen.findByText(/Ninguna persona tiene horario esta semana/)).toHaveTextContent('Personal sin horario');
+      expect(await screen.findByRole('link', { name: 'Crear cuenta de operador' })).toBeInTheDocument();
+    });
   });
 });

@@ -99,6 +99,22 @@ export function validarEfectivo(texto: string): string | null {
   return /^\d+(\.\d+)?$/.test(limpio) ? MENSAJE_LIMITE : MENSAJE_EFECTIVO;
 }
 
+const mayuscula = (texto: string): string => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+/**
+ * Valida un monto escrito en soles (límite, pago, tope): hasta 10 enteros y 2 decimales, con punto o coma
+ * decimal, sin separador de miles. `nombre` es lo que se nombra en el mensaje («el monto», «el límite»);
+ * con `positivo` el cero no vale. Devuelve el mensaje o `null`; el valor nunca pasa por `number`.
+ */
+export function validarMonto(texto: string, nombre: string, { positivo = false }: { positivo?: boolean } = {}): string | null {
+  const limpio = efectivoComoTexto(texto);
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(texto.trim())) return `Escribe ${nombre} sin separador de miles, por ejemplo 1500.50`;
+  if (!/^\d+(\.\d+)?$/.test(limpio)) return `Escribe ${nombre} con números, por ejemplo 125.50`;
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(limpio)) return `${mayuscula(nombre)} admite hasta 10 enteros y 2 decimales`;
+  if (positivo && /^0+(\.0+)?$/.test(limpio)) return `${mayuscula(nombre)} debe ser mayor que cero`;
+  return null;
+}
+
 /** Totales por unidad de la API -> `1,024.80 gal · 35.20 m³` (galones y m³ no se suman). Sin desglose, los galones. */
 export function textoDeVolumenes(
   volumenes: ReadonlyArray<{ unidad?: string | null | undefined; cantidad?: number | null | undefined }> | null | undefined,
