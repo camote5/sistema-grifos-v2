@@ -108,6 +108,13 @@ credencial de `grifo_terminal` si el cuerpo no trae `terminal`, y `/auth/login` 
 su plazo completo. Sin cuerpo ni cookie, 400 con el mensaje de siempre. Al desvincular el equipo la
 cookie queda en el navegador y falla como cualquier credencial inválida. Sin la cabecera nada cambia.
 
+`POST /auth/terminal/equipo` (público, misma credencial y mismos errores que `/auth/terminal/operadores`:
+400 sin credencial, 403 si el equipo no es una terminal activa) describe el equipo para la pantalla de
+ingreso y sirve a la terminal para saber si ya está activada: `{terminalId, codigo, nombre, islaCodigo,
+estacionCodigo, estacionNombre, mangueras, turno}`. `mangueras` son los números de las mangueras activas de su
+isla, ordenados; `turno` es `{nombre, horaInicio, horaFin}` del turno que contiene la hora actual de Lima (el
+de noche cruza la medianoche) o `null`.
+
 **Control de terminales (V22).** En el panel, «Terminales» muestra un cuadro por terminal (código,
 estado, quién trabaja y desde cuándo) y cada cuadro abre su detalle:
 - **Equipo vinculado y equipos que tuvo** (`GET /terminales/{id}/equipos`, ADMIN y DUEÑO): cada
@@ -204,6 +211,13 @@ la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La 
    - *La cookie*: 32 bytes aleatorios; en `sesion_renovacion` se guarda solo su SHA-256. Vence a las
      12 horas del ingreso (`GRIFO_RENOVACION_DURACION`), en una terminal nunca después que su sesión
      (`sesion_terminal.vence_en`), y renovar no la alarga: su `Max-Age` es lo que le queda.
+   - *Una cookie por canal*: panel y terminal viven en el mismo dominio (dos puertos) y el navegador no
+     separa las cookies por puerto, así que cada enlace tiene la suya. Con `X-Grifo-Canal: terminal` la
+     cookie es `grifo_renovacion_terminal`; con `admin` o sin canal, `grifo_renovacion` (como hasta
+     ahora). Mismo `Path` y mismos atributos. La emiten `/auth/login`, `/auth/login-pin` (no la de un
+     pendiente), `/auth/renovar` y `/auth/renovar-sesion`; la leen `/auth/renovar-sesion` y `/auth/salir`,
+     cada uno solo la de su canal, y `/auth/salir` borra únicamente esa. Salir o renovar en un enlace no
+     revoca ni toca la sesión del otro.
    - *Tokens del navegador*: llevan `nav: true` y solo se renuevan con la cookie. `POST /auth/renovar`
      con un token `nav` de trabajo, o con la cabecera y un token que no es pendiente, responde 403.
    - *`POST /auth/renovar-sesion`* (sin token): exige la cabecera (403 sin ella: otro sitio no puede
@@ -670,7 +684,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 
 | Área | Endpoints |
 |---|---|
-| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/renovar-sesion` (cookie del navegador, 4.2), `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
+| Sesión | `POST /auth/login` (con `terminal` opcional), `POST /auth/terminal/operadores`, `POST /auth/terminal/equipo`, `POST /auth/login-pin`, `POST /auth/renovar`, `POST /auth/renovar-sesion` (cookie del navegador, 4.2), `POST /auth/eventos/ticket`, `GET /eventos` (SSE), `POST /auth/salir`, `GET /auth/yo`, `POST /auth/clave`, `POST /auth/registro` |
 | Usuarios y trabajadores | `GET/POST /usuarios`, `GET/PUT /usuarios/{id}`, `POST /usuarios/{id}/clave`, `POST /usuarios/{id}/pin`, `GET/POST /trabajadores`, `GET/PUT /trabajadores/{id}` |
 | Empresa y estaciones | `GET/PUT /empresa`, `GET/POST /estaciones`, `GET/PUT /estaciones/{id}`, `POST /estaciones/{id}/bloqueo` |
 | Terminales | `GET /terminales/actual` (panel de la terminal donde se trabaja), `GET/POST /terminales`, `GET/PUT /terminales/{id}`, `GET /terminales/activaciones`, `POST /terminales/activaciones/{id}/aprobar`, `POST /terminales/activaciones/{id}/rechazar`, `POST /activacion/solicitudes` y `POST /activacion/canje` (públicos, 4.1), `GET /terminales/sesiones`, `GET /terminales/{id}/sesiones`, `GET /terminales/{id}/equipos`, `POST /terminales/{id}/desvincular` (V22), `POST /terminales/sesiones/{id}/cerrar`, `GET /terminales/solicitudes`, `POST /terminales/sesiones/{id}/aprobar`, `POST /terminales/sesiones/{id}/rechazar` |

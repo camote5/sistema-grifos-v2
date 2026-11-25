@@ -70,7 +70,8 @@ public class SeguridadConfig {
                         // La llave pública de firma: verifica tokens, no los crea (4.16).
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/jwks").permitAll()
                         // Ingreso con PIN (v2, 4.2): exigen la credencial de una terminal activa.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login-pin", "/api/v1/auth/terminal/operadores",
+                                "/api/v1/auth/terminal/equipo")
                         .permitAll()
                         // Renovación del navegador (V26): la cookie y la cabecera X-Grifo-Cliente reemplazan
                         // al token; las exige el propio endpoint.
