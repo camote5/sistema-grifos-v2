@@ -116,6 +116,24 @@ describe('Activacion', () => {
     ]);
   });
 
+  it('M1: «Pedir otra activación» no arrastra el error del código anterior', async () => {
+    equipoSinActivar();
+    sinSesion();
+    servidor.use(
+      http.post(`${BASE}/api/v1/activacion/canje`, () =>
+        HttpResponse.json({ title: 'Acceso denegado', status: 403, detail: 'El código no es correcto o ya venció' }, { status: 403 }),
+      ),
+    );
+    montar('/activar?solicitud=12');
+    const usuaria = userEvent.setup();
+    await usuaria.type(await screen.findByLabelText('Código de activación'), 'MALO');
+    await usuaria.click(screen.getByRole('button', { name: 'Activar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('El código no es correcto');
+    await usuaria.click(screen.getByRole('button', { name: 'Pedir otra activación' }));
+    expect(await screen.findByLabelText('Referencia del equipo')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('un código vacío no se envía', async () => {
     equipoSinActivar();
     sinSesion();

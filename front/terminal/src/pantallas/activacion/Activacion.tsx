@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { clienteApi } from '../../consultas/cliente';
+import { useAvisoDeNavegacion } from '../../componentes/useAvisoDeNavegacion';
 import { CLAVE_EQUIPO, useEquipo } from '../../consultas/useEquipo';
 
 const HORA = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
@@ -28,6 +29,7 @@ function mensajeDe(causa: unknown): string {
  */
 export function Activacion() {
   const equipo = useEquipo();
+  const [avisoDeNavegacion] = useAvisoDeNavegacion();
   const [parametros] = useSearchParams();
   const navegar = useNavigate();
   const consultas = useQueryClient();
@@ -39,6 +41,10 @@ export function Activacion() {
   // Equipo ya activado (200): no hay nada que activar.
   if (equipo.isSuccess) return <Navigate to="/" replace />;
 
+  // Equipo desvinculado o desactivado: el mensaje de la API llega por la navegación (desde el ingreso) o de la
+  // propia consulta (si se abrió esta pantalla directamente).
+  const desvinculado =
+    avisoDeNavegacion ?? (equipo.error instanceof ErrorDeApi && equipo.error.estado === 403 ? equipo.error.detalle : undefined);
   const solicitud = parametros.get('solicitud');
   const solicitudId = solicitud !== null && /^\d+$/.test(solicitud) ? Number(solicitud) : null;
   const vence = horaDe(parametros.get('vence'));
@@ -102,11 +108,18 @@ export function Activacion() {
         <strong>GRIFO</strong>
       </div>
       <h1 className="t-activacion__titulo">Activar este equipo</h1>
+      {desvinculado !== undefined && (
+        <p role="alert" className="t-error t-activacion__aviso">
+          {desvinculado}
+        </p>
+      )}
 
       {solicitudId === null ? (
         <form className="g-tarjeta t-activacion__tarjeta" onSubmit={(e) => void pedir(e)} noValidate>
           <p className="t-activacion__texto">
-            Este equipo todavía no está activado. Escribe cómo reconocerlo y el administrador recibirá el pedido.
+            {desvinculado === undefined
+              ? 'Este equipo todavía no está activado. Escribe cómo reconocerlo y el administrador recibirá el pedido.'
+              : 'Este equipo dejó de estar activado. Escribe cómo reconocerlo para pedir una activación nueva.'}
           </p>
           <fieldset disabled={enviando} className="t-activacion__campos">
             <Campo etiqueta="Referencia del equipo" ayuda="Por ejemplo, «Tablet isla 3»." {...(error !== null && { error: error.texto })}>
@@ -129,7 +142,14 @@ export function Activacion() {
             <Boton type="submit" variante="primario" className="t-activacion__enviar">
               Activar
             </Boton>
-            <Boton onClick={() => void navegar('/activar')}>Pedir otra activación</Boton>
+            <Boton
+              onClick={() => {
+                setError(null);
+                void navegar('/activar');
+              }}
+            >
+              Pedir otra activación
+            </Boton>
           </fieldset>
         </form>
       )}

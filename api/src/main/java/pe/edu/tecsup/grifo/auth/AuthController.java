@@ -1,5 +1,8 @@
 package pe.edu.tecsup.grifo.auth;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
@@ -140,6 +143,11 @@ public class AuthController {
      * sin ella: otro sitio no puede ponerla) y una cookie vigente (401). Responde un acceso nuevo y la
      * cookie siguiente; una cookie ya usada revoca toda su familia.
      */
+    @Operation(parameters = {
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION, required = false,
+                    description = "Cookie de renovación del panel (canal admin o sin canal)"),
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION_TERMINAL, required = false,
+                    description = "Cookie de renovación de la terminal (canal terminal)")})
     @PostMapping("/renovar-sesion")
     public ResponseEntity<TokenResponse> renovarSesion(
             @RequestHeader(name = CLIENTE, required = false) String cliente, HttpServletRequest peticion) {
@@ -171,6 +179,11 @@ public class AuthController {
      * revoca su familia; responde siempre con esa cookie borrada (Max-Age=0), llegue o no. La del otro canal
      * no se toca.
      */
+    @Operation(parameters = {
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION, required = false,
+                    description = "Cookie de renovación del panel (canal admin o sin canal)"),
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION_TERMINAL, required = false,
+                    description = "Cookie de renovación de la terminal (canal terminal)")})
     @PostMapping("/salir")
     public ResponseEntity<Void> salir(@AuthenticationPrincipal Jwt token, HttpServletRequest peticion) {
         String canal = CanalDeAcceso.de(peticion);

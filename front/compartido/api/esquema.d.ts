@@ -5466,7 +5466,12 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description Cookie de renovación del panel (canal admin o sin canal) */
+                grifo_renovacion?: string;
+                /** @description Cookie de renovación de la terminal (canal terminal) */
+                grifo_renovacion_terminal?: string;
+            };
         };
         requestBody?: never;
         responses: {
@@ -5508,7 +5513,12 @@ export interface operations {
                 "X-Grifo-Cliente"?: string;
             };
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description Cookie de renovación del panel (canal admin o sin canal) */
+                grifo_renovacion?: string;
+                /** @description Cookie de renovación de la terminal (canal terminal) */
+                grifo_renovacion_terminal?: string;
+            };
         };
         requestBody?: never;
         responses: {

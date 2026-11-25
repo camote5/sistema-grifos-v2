@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { crearClienteApi } from '../api/cliente';
 import { ErrorDeApi } from '../api/errores';
 import { servidor } from '../pruebas/preparar';
@@ -586,6 +586,64 @@ describe('gestor de sesion en la terminal (PIN y espera de aprobacion)', () => {
         tipo: 'anonima',
         aviso: 'Tu ingreso ya se confirmó en otra pantalla; vuelve a ingresar con tu PIN',
       });
+    });
+
+    it('M4: un aviso que llega con una consulta en vuelo provoca una consulta más y no hereda la respuesta vieja', async () => {
+      const { gestor } = await pendiente();
+      let consultas = 0;
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((listo) => {
+        soltar = listo;
+      });
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, async () => {
+          consultas += 1;
+          if (consultas === 1) {
+            // La consulta del respaldo salió antes de la aprobación: responde «esperando» tarde.
+            await puerta;
+            return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Aún espera' }, { status: 422 });
+          }
+          return respuestaDeOperador('trabajo', 'ACTIVA');
+        }),
+      );
+      const primera = gestor.confirmarAprobacion();
+      await vi.waitFor(() => expect(consultas).toBe(1));
+      const delAviso = gestor.confirmarAprobacion(); // llega «aprobada» mientras la primera vuela
+      soltar();
+      expect(await primera).toBe('aprobada');
+      expect(await delAviso).toBe('aprobada');
+      expect(consultas).toBe(2);
+      expect(gestor.estado().tipo).toBe('activa');
+    });
+
+    it('dos avisos juntos con una aprobación de entrada hacen una sola consulta (la segunda daría 409)', async () => {
+      const { gestor } = await pendiente();
+      let consultas = 0;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () => {
+          consultas += 1;
+          return respuestaDeOperador('trabajo', 'ACTIVA');
+        }),
+      );
+      const resultados = await Promise.all([gestor.confirmarAprobacion(), gestor.confirmarAprobacion()]);
+      expect(resultados).toEqual(['aprobada', 'aprobada']);
+      expect(consultas).toBe(1);
+    });
+
+    it('M5: un 401 usa el motivo de la API; sin motivo, «Tu sesión venció»', async () => {
+      const { gestor } = await pendiente();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () =>
+          HttpResponse.json({ title: 'No autenticado', status: 401, detail: 'Tu cuenta está desactivada; pide ayuda al administrador' }, { status: 401 }),
+        ),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu cuenta está desactivada; pide ayuda al administrador' });
+
+      const otra = await pendiente();
+      servidor.use(http.post(`${BASE}/api/v1/auth/renovar`, () => new HttpResponse(null, { status: 401 })));
+      expect(await otra.gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(otra.gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu sesión venció; vuelve a iniciar sesión' });
     });
 
     it('un fallo de red sigue esperando', async () => {

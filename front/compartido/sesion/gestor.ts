@@ -86,6 +86,7 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   let usuarioDelToken: Usuario = {};
   let terminalDelToken: TerminalDeSesion | null = null;
   let confirmacion: Promise<ResultadoDeAprobacion> | null = null;
+  let otraVez = false;
   // Época de la sesión: sube al cerrarla o iniciarla; una renovación que termina en otra época se descarta.
   let epoca = 0;
   let renovacion: Promise<string | null> | null = null;
@@ -214,7 +215,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       return 'rechazada';
     }
     if (respuesta.status === 401) {
-      olvidar(AVISO_VENCIDA);
+      // El motivo de la API («Tu cuenta está desactivada…») si lo trae; si no, el aviso de siempre.
+      const problema = (await respuesta.json().catch(() => ({}))) as { detail?: unknown };
+      olvidar(typeof problema.detail === 'string' && problema.detail.trim() !== '' ? problema.detail : AVISO_VENCIDA);
       return 'rechazada';
     }
     return 'esperando'; // 5xx u otro fallo pasajero
@@ -285,8 +288,21 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     confirmarAprobacion() {
       if (estado.tipo === 'activa') return Promise.resolve('aprobada');
       if (estado.tipo !== 'pendiente') return Promise.resolve('rechazada');
-      // El aviso en vivo y el respaldo de 30 s pueden coincidir: una sola consulta (la segunda daría 409).
-      confirmacion ??= consultarAprobacion().finally(() => {
+      // El aviso en vivo y el respaldo de 30 s pueden coincidir: una sola consulta a la vez (dos seguidas con
+      // el ingreso ya cambiado darían 409). Si otra petición llega con una en vuelo, esa pudo salir antes de
+      // la aprobación: si termina en `esperando`, se pregunta una vez más.
+      if (confirmacion) {
+        otraVez = true;
+        return confirmacion;
+      }
+      confirmacion = (async () => {
+        let resultado: ResultadoDeAprobacion;
+        do {
+          otraVez = false;
+          resultado = await consultarAprobacion();
+        } while (resultado === 'esperando' && otraVez && estado.tipo === 'pendiente');
+        return resultado;
+      })().finally(() => {
         confirmacion = null;
       });
       return confirmacion;

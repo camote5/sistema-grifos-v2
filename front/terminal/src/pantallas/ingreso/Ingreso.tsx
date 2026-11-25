@@ -2,11 +2,13 @@ import { ErrorDeApi } from '@grifo/compartido/api';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Campo } from '@grifo/compartido/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { Navigate } from 'react-router';
 import { DatosDelEquipo } from '../../componentes/DatosDelEquipo';
 import { TecladoNumerico } from '../../componentes/TecladoNumerico';
+import { useAvisoDeNavegacion } from '../../componentes/useAvisoDeNavegacion';
+import { useEnLinea } from '../../componentes/useEnLinea';
 import { CLAVE_EQUIPO, useEquipo } from '../../consultas/useEquipo';
 import { useOperadores } from '../../consultas/useOperadores';
 import type { Operador } from '../../consultas/useOperadores';
@@ -22,12 +24,6 @@ const iniciales = (nombre: string) =>
     .map((parte) => parte[0]!.toUpperCase())
     .join('');
 
-/** El aviso que dejó la pantalla anterior en el estado de la navegación (por ejemplo, el ingreso pendiente perdido). */
-function avisoDeNavegacion(estado: unknown): string | undefined {
-  const aviso = typeof estado === 'object' && estado !== null ? (estado as { aviso?: unknown }).aviso : undefined;
-  return typeof aviso === 'string' ? aviso : undefined;
-}
-
 /**
  * Ingreso del operador (prototipo TerminalPin): a la izquierda los datos del equipo; a la derecha «¿Quién
  * atiende?», su PIN y el teclado. Una cuenta con usuario y contraseña también puede entrar. Un ingreso que
@@ -36,7 +32,9 @@ function avisoDeNavegacion(estado: unknown): string | undefined {
  */
 export function Ingreso() {
   const { estado, iniciarConPin, iniciar } = useSesion();
-  const ubicacion = useLocation();
+  const [avisoDeNavegacion, ocultarAviso] = useAvisoDeNavegacion();
+  const enLinea = useEnLinea();
+  const [avisoOculto, setAvisoOculto] = useState(false);
   const consultas = useQueryClient();
   const equipo = useEquipo();
   const operadores = useOperadores(equipo.isSuccess);
@@ -51,17 +49,23 @@ export function Ingreso() {
   const borrarUno = useCallback(() => setPin((actual) => actual.slice(0, -1)), []);
   const borrarTodo = useCallback(() => setPin(''), []);
 
+  // Una consulta de operadores rechazada con 403 puede ser un equipo desvinculado: se vuelve a preguntar por él
+  // (una vez por error, no en cada render).
+  const errorDeOperadores = operadores.error;
+  useEffect(() => {
+    if (errorDeOperadores instanceof ErrorDeApi && errorDeOperadores.estado === 403) {
+      void consultas.invalidateQueries({ queryKey: CLAVE_EQUIPO });
+    }
+  }, [errorDeOperadores, consultas]);
+
   if (estado.tipo === 'activa') return <Navigate to="/venta" replace />;
   if (estado.tipo === 'pendiente') return <Navigate to="/espera" replace />;
-  // Sin credencial de equipo (400) o desvinculado/desactivado (403): hay que activarlo.
+  // Sin credencial de equipo (400) hay que activarlo; desvinculado o desactivado (403), también, y se explica por qué.
   if (equipo.error instanceof ErrorDeApi && (equipo.error.estado === 400 || equipo.error.estado === 403)) {
-    return <Navigate to="/activar" replace />;
-  }
-  if (operadores.error instanceof ErrorDeApi && operadores.error.estado === 403) {
-    void consultas.invalidateQueries({ queryKey: CLAVE_EQUIPO });
+    return <Navigate to="/activar" replace state={equipo.error.estado === 403 ? { aviso: equipo.error.detalle } : undefined} />;
   }
 
-  const aviso = estado.tipo === 'anonima' ? (estado.aviso ?? avisoDeNavegacion(ubicacion.state)) : avisoDeNavegacion(ubicacion.state);
+  const aviso = avisoOculto ? undefined : ((estado.tipo === 'anonima' ? estado.aviso : undefined) ?? avisoDeNavegacion);
 
   /** Un fallo muestra el mensaje de la API; un 403 puede ser que el equipo ya no sea una terminal activa: se vuelve a preguntar. */
   function alFallar(causa: unknown) {
@@ -104,9 +108,13 @@ export function Ingreso() {
     setElegido(operador);
     setPin('');
     setError(null);
+    // El aviso de un ingreso anterior ya cumplió: se oculta al empezar con otro operador.
+    setAvisoOculto(true);
+    ocultarAviso();
   }
 
-  const conexion = 'Se conecta al ingresar';
+  // Antes de ingresar no hay aviso en vivo (sin token no hay ticket): se informa si hay red y si el equipo respondió.
+  const conexion = !enLinea || equipo.isRefetchError ? 'Sin conexión' : 'En línea';
 
   return (
     <div className="t-ingreso">
@@ -169,7 +177,7 @@ export function Ingreso() {
               ) : operadores.data.length === 0 ? (
                 <p>Ningún operador tiene PIN todavía; pide al administrador que lo asigne.</p>
               ) : (
-                <div className="t-operadores">
+                <div className="t-operadores" role="group" aria-labelledby="quien" tabIndex={0}>
                   {operadores.data.map((operador) => {
                     const esElegido = operador.usuarioId === elegido?.usuarioId;
                     return (
@@ -178,7 +186,11 @@ export function Ingreso() {
                         type="button"
                         className="t-operador"
                         aria-pressed={esElegido}
-                        onClick={() => elegir(operador)}
+                        onClick={(evento) => {
+                          elegir(operador);
+                          // La lista se desplaza por dentro: el operador elegido no se pierde de vista.
+                          evento.currentTarget.scrollIntoView?.({ block: 'nearest' });
+                        }}
                       >
                         <span className="t-operador__avatar" aria-hidden="true">{iniciales(operador.nombre ?? '')}</span>
                         <span className="t-operador__nombre">{operador.nombre}</span>

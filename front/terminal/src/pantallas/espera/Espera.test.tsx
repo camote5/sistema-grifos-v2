@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE, FuenteFalsa, equipoActivado, escribirPin, montar, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
+const SESION_ABIERTA = 'Tu cuenta ya tiene una sesión abierta en la terminal 02. Ciérrala o pide al administrador que la libere.';
 const PERDIDO = 'Tu ingreso pendiente se perdió al recargar; vuelve a ingresar con tu PIN';
 
 /** Ingresa con el PIN y deja la terminal en la espera. `sse`: hay aviso en vivo; si no, el ticket falla (respaldo). */
@@ -127,13 +128,15 @@ describe('Espera', () => {
     sinSesion();
     servidor.use(
       http.post(`${BASE}/api/v1/auth/login-pin`, () =>
-        HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Tu cuenta ya tiene un ingreso en otra terminal; ciérralo o espera su aprobación' }, { status: 422 }),
+        HttpResponse.json({ title: 'Acceso denegado', status: 403, detail: SESION_ABIERTA }, { status: 403 }),
       ),
     );
-    montar('/espera');
+    const { enrutador } = montar('/espera');
     await screen.findByRole('heading', { level: 2, name: '¿Quién atiende?' });
     const usuaria = await escribirPin('2580');
     await usuaria.click(screen.getByRole('button', { name: 'Ingresar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tu cuenta ya tiene un ingreso en otra terminal; ciérralo o espera su aprobación');
+    expect(await screen.findByRole('alert')).toHaveTextContent(SESION_ABIERTA);
+    // Un 403 vuelve a preguntar por el equipo; sigue activo, así que no se va a /activar.
+    expect(enrutador.state.location.pathname).toBe('/');
   });
 });

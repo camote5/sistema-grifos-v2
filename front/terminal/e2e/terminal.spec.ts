@@ -198,3 +198,56 @@ test('5. capturas (1280×800 y 800×1280) y áreas táctiles de al menos 44 × 4
     await contexto.close();
   }
 });
+
+test('6. con 30 operadores la lista se desplaza por dentro y el título, el PIN, «Ingresar» y el teclado siempre se ven', async ({ browser }) => {
+  test.setTimeout(180_000);
+  mkdirSync(CAPTURAS, { recursive: true });
+  const operadores: Operador[] = [];
+  for (let i = 0; i < 30; i++) operadores.push(await nuevoOperador());
+  const ultimo = operadores[operadores.length - 1]!;
+
+  for (const { ancho, alto } of TAMANOS) {
+    const tamano = `${ancho}x${alto}`;
+    const contexto = await browser.newContext({ viewport: { width: ancho, height: alto }, baseURL: 'http://localhost:5175', hasTouch: true });
+    const pagina = await contexto.newPage();
+    await activarEquipo(contexto);
+    await pagina.goto('/');
+    await expect(pagina.getByRole('heading', { level: 2, name: '¿Quién atiende?' })).toBeVisible();
+    await expect(pagina.getByRole('button', { name: ultimo.nombre })).toBeAttached();
+    expect(await pagina.locator('.t-operador').count(), 'hay al menos 30 operadores').toBeGreaterThanOrEqual(30);
+
+    // La página no se desplaza: lo que sobra se desplaza dentro de la lista.
+    const medidas = await pagina.evaluate(() => ({
+      alto: document.documentElement.scrollHeight,
+      ventana: window.innerHeight,
+      lista: (() => {
+        const lista = document.querySelector('.t-operadores')!;
+        return { total: lista.scrollHeight, visible: lista.clientHeight };
+      })(),
+    }));
+    expect(medidas.alto, `${tamano}: la página no se desplaza`).toBeLessThanOrEqual(medidas.ventana);
+    expect(medidas.lista.total, `${tamano}: la lista sí se desplaza por dentro`).toBeGreaterThan(medidas.lista.visible);
+
+    // Elegir al último (hay que bajarlo dentro de la lista): sigue a la vista y el PIN no se movió.
+    await pagina.getByRole('button', { name: ultimo.nombre }).click();
+    const tarjeta = await pagina.getByRole('button', { name: ultimo.nombre }).boundingBox();
+    const lista = await pagina.locator('.t-operadores').boundingBox();
+    expect(tarjeta && lista && tarjeta.y >= lista.y - 1 && tarjeta.y + tarjeta.height <= lista.y + lista.height + 1, 'la tarjeta elegida se ve').toBe(true);
+
+    const dentro = async (nombre: string, objetivo: ReturnType<Page['locator']>) => {
+      const caja = await objetivo.boundingBox();
+      expect(caja, `«${nombre}» tiene caja`).not.toBeNull();
+      expect(caja!.y, `«${nombre}» empieza dentro (${tamano})`).toBeGreaterThanOrEqual(0);
+      expect(caja!.y + caja!.height, `«${nombre}» termina dentro (${tamano})`).toBeLessThanOrEqual(alto);
+      expect(caja!.x + caja!.width, `«${nombre}» cabe a lo ancho (${tamano})`).toBeLessThanOrEqual(ancho);
+    };
+    await dentro('título', pagina.getByRole('heading', { level: 2, name: '¿Quién atiende?' }));
+    await dentro('puntos del PIN', pagina.locator('.t-pin__puntos'));
+    await dentro('Ingresar', pagina.getByRole('button', { name: 'Ingresar', exact: true }));
+    for (const tecla of await pagina.getByRole('group', { name: 'Teclado del PIN' }).getByRole('button').all()) {
+      await dentro(`tecla ${(await tecla.textContent())?.trim()}`, tecla);
+    }
+    await pagina.screenshot({ path: resolve(CAPTURAS, `3-ingreso-pin-30-operadores-${tamano}.png`) });
+    await contexto.close();
+  }
+});

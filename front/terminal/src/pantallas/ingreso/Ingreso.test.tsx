@@ -1,11 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE, EQUIPO, equipoActivado, escribirPin, montar, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
+const NO_ACTIVA = 'Este equipo no es una terminal activa; pide al administrador que lo active';
+const respuestaNoActiva = () => HttpResponse.json({ title: 'Acceso denegado', status: 403, detail: NO_ACTIVA }, { status: 403 });
+
 describe('Ingreso', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('muestra los datos del equipo y quién atiende', async () => {
     equipoActivado();
     sinSesion();
@@ -167,6 +172,76 @@ describe('Ingreso', () => {
     const usuaria = await escribirPin('2580');
     await usuaria.click(screen.getByRole('button', { name: 'Ingresar' }));
     await waitFor(() => expect(enrutador.state.location.pathname).toBe('/activar'));
+    // I1: el mensaje de la API llega a la activación y se ve ahí (role=alert), sin quedarse en el historial (M3).
+    expect(await screen.findByRole('alert')).toHaveTextContent(NO_ACTIVA);
+    expect(enrutador.state.location.state).toBeNull();
+  });
+
+  it('abrir la app con el equipo ya desvinculado (403) explica en /activar por qué', async () => {
+    servidor.use(http.post(`${BASE}/api/v1/auth/terminal/equipo`, respuestaNoActiva));
+    sinSesion();
+    const { enrutador } = montar('/');
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/activar'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(NO_ACTIVA);
+    expect(screen.getByText(/dejó de estar activado/)).toBeInTheDocument();
+  });
+
+  it('un equipo nuevo (400) llega a /activar sin aviso de equipo desvinculado', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => HttpResponse.json({ title: 'Datos inválidos', status: 400 }, { status: 400 })),
+    );
+    sinSesion();
+    montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Activar este equipo' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/dejó de estar activado/)).not.toBeInTheDocument();
+  });
+
+  it('M2: un 403 de la lista de operadores no repite la consulta del equipo en bucle', async () => {
+    let consultasDelEquipo = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => {
+        consultasDelEquipo += 1;
+        return HttpResponse.json(EQUIPO);
+      }),
+      http.post(`${BASE}/api/v1/auth/terminal/operadores`, respuestaNoActiva),
+    );
+    sinSesion();
+    montar('/');
+    await screen.findByRole('alert');
+    await new Promise((listo) => setTimeout(listo, 400));
+    // Una al abrir y una al invalidar tras el 403: no una por cada render.
+    expect(consultasDelEquipo).toBeLessThanOrEqual(3);
+  });
+
+  it('M3: el aviso de la navegación se ve, no queda en el historial y se oculta al elegir otro operador', async () => {
+    equipoActivado();
+    sinSesion();
+    const { enrutador } = montar('/');
+    await screen.findByRole('heading', { level: 2, name: '¿Quién atiende?' });
+    await enrutador.navigate('/', { state: { aviso: 'El administrador rechazó tu ingreso: no estás programado' } });
+    expect(await screen.findByText('El administrador rechazó tu ingreso: no estás programado')).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(enrutador.state.location.state).toBeNull());
+    await userEvent.setup().click(screen.getByRole('button', { name: /Luis Vega/ }));
+    expect(screen.queryByText('El administrador rechazó tu ingreso: no estás programado')).not.toBeInTheDocument();
+  });
+
+  it('M6: «Conexión» dice «En línea» con el equipo consultado y «Sin conexión» si el navegador está sin red', async () => {
+    equipoActivado();
+    sinSesion();
+    montar('/');
+    expect(await screen.findByText('En línea')).toBeInTheDocument();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(await screen.findByText('Sin conexión')).toBeInTheDocument();
+    // TanStack Query también escucha online/offline: se vuelve a poner en línea para no contagiar a otras pruebas.
+    vi.restoreAllMocks();
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText('En línea')).toBeInTheDocument();
   });
 
   it('un equipo sin activar lleva a /activar', async () => {
