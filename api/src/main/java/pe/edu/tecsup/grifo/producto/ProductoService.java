@@ -49,7 +49,7 @@ public class ProductoService {
                 .sorted(Comparator.comparing(Producto::getNombre))
                 .toList();
         Map<Integer, PrecioProducto> vigentes = precios
-                .findByProductoIdInAndVigenteHastaIsNull(lista.stream().map(Producto::getId).toList())
+                .findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(lista.stream().map(Producto::getId).toList())
                 .stream()
                 .collect(Collectors.toMap(p -> p.getProducto().getId(), Function.identity()));
         return lista.stream().map(p -> ProductoResponse.de(p, vigentes.get(p.getId()))).toList();
@@ -164,6 +164,6 @@ public class ProductoService {
     }
 
     private PrecioProducto precioVigente(Integer productoId) {
-        return precios.findByProductoIdAndVigenteHastaIsNull(productoId).orElse(null);
+        return precios.findByProductoIdAndEstacionIdIsNullAndVigenteHastaIsNull(productoId).orElse(null);
     }
 }

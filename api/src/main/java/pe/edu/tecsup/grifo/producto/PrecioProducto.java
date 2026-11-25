@@ -37,6 +37,14 @@ public class PrecioProducto {
     @Column(name = "vigente_hasta")
     private OffsetDateTime vigenteHasta;
 
+    /** La estación a la que rige; null = toda la empresa. */
+    @Column(name = "estacion_id")
+    private Short estacionId;
+
+    /** La versión de ms-precios que trajo este precio; null si se registró a mano. */
+    @Column(name = "version_precios")
+    private Long versionPrecios;
+
     /** Id del usuario que registró el precio. */
     @Column(name = "registrado_por", nullable = false)
     private Integer registradoPor;
@@ -49,6 +57,14 @@ public class PrecioProducto {
         this.precio = precio;
         this.vigenteDesde = desde;
         this.registradoPor = registradoPor;
+    }
+
+    /** Un precio de una estación (estacionId null = toda la empresa), con la versión de ms-precios que lo trajo. */
+    public PrecioProducto(Producto producto, BigDecimal precio, OffsetDateTime desde, Integer registradoPor,
+            Short estacionId, Long versionPrecios) {
+        this(producto, precio, desde, registradoPor);
+        this.estacionId = estacionId;
+        this.versionPrecios = versionPrecios;
     }
 
     /** Deja de regir desde el momento indicado. */
@@ -74,6 +90,14 @@ public class PrecioProducto {
 
     public OffsetDateTime getVigenteHasta() {
         return vigenteHasta;
+    }
+
+    public Short getEstacionId() {
+        return estacionId;
+    }
+
+    public Long getVersionPrecios() {
+        return versionPrecios;
     }
 
     public Integer getRegistradoPor() {

@@ -338,7 +338,7 @@ public class VentaService {
         }
         Manguera manguera = mangueraDe(item.mangueraId(), terminal);
         Producto producto = manguera.getTanque().getProducto();
-        BigDecimal precio = precios.buscarVigenteEn(producto.getId(), ahora)
+        BigDecimal precio = precios.buscarVigenteEn(producto.getId(), terminal.getEstacion().getId(), ahora)
                 .orElseThrow(() -> new ReglaDeNegocioException(
                         "El producto " + producto.getNombre() + " no tiene precio vigente"))
                 .getPrecio();
