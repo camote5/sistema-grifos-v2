@@ -67,7 +67,7 @@ CREATE INDEX valor_lista_por_lista ON valor_lista (lista_id, tabla, planta);
 CREATE TABLE senal (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tipo        varchar(10)   NOT NULL CHECK (tipo IN ('TC_COMPRA', 'TC_VENTA', 'BRENT', 'WTI')),
-    valor       numeric(14,6) NOT NULL,
+    valor       numeric(20,14) NOT NULL,
     fuente      varchar(20)   NOT NULL,
     fecha_dato  timestamptz,
     leida_en    timestamptz   NOT NULL DEFAULT now()
