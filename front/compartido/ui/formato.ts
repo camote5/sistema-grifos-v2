@@ -58,3 +58,12 @@ export function formatoFechaHora(iso: string | null | undefined): string {
   const partes = Object.fromEntries(fechaHora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
   return `${partes['day']}/${partes['month']}/${partes['year']} ${partes['hour']}:${partes['minute']}`;
 }
+
+const hora = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Instante ISO 8601 -> `"06:00"` en hora de Lima. Sin instante (la API manda `null`) -> «Sin dato». */
+export function formatoHora(iso: string | null | undefined): string {
+  if (iso == null) return 'Sin dato';
+  const partes = Object.fromEntries(hora.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${partes['hour']}:${partes['minute']}`;
+}

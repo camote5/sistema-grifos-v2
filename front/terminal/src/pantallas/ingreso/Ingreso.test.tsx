@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BASE, EQUIPO, equipoActivado, escribirPin, montar, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
+import { BASE, EQUIPO, equipoActivado, escribirPin, montar, panelDeTerminal, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
 const NO_ACTIVA = 'Este equipo no es una terminal activa; pide al administrador que lo active';
@@ -103,12 +103,14 @@ describe('Ingreso', () => {
         return respuestaDeOperador('ACTIVA');
       }),
     );
+    panelDeTerminal();
+    servidor.use(http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })));
     const { enrutador } = montar('/');
     const usuaria = await escribirPin('2580');
     await usuaria.click(screen.getByRole('button', { name: 'Ingresar' }));
     await waitFor(() => expect(enrutador.state.location.pathname).toBe('/venta'));
     expect(cuerpos).toEqual([{ usuarioId: 7, pin: '2580' }]);
-    expect(await screen.findByText('Hola, Rosa Paz')).toBeInTheDocument();
+    expect(await screen.findByText('Terminal T-03 · Isla 3')).toBeInTheDocument();
   });
 
   it('un ingreso pendiente lleva a la espera', async () => {
@@ -276,9 +278,77 @@ describe('Ingreso', () => {
 
   it('con una sesión que se restaura abre la venta', async () => {
     equipoActivado();
-    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeOperador('ACTIVA')));
+    panelDeTerminal();
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeOperador('ACTIVA')),
+      http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+    );
     const { enrutador } = montar('/');
     await waitFor(() => expect(enrutador.state.location.pathname).toBe('/venta'));
-    expect(await screen.findByText('Hola, Rosa Paz')).toBeInTheDocument();
+    expect(await screen.findByText('Terminal T-03 · Isla 3')).toBeInTheDocument();
+  });
+
+  describe('al abrir la terminal sin red', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('un error de red reintenta solo 3 veces con espera creciente y luego ofrece «Reintentar»', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let pedidos = 0;
+      sinSesion();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => {
+          pedidos += 1;
+          return HttpResponse.error();
+        }),
+      );
+      montar('/');
+      await waitFor(() => expect(pedidos).toBe(1));
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await waitFor(() => expect(pedidos).toBe(2));
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(() => expect(pedidos).toBe(3));
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+      await waitFor(() => expect(pedidos).toBe(4));
+      expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(pedidos).toBe(4);
+    });
+
+    it('un 503 también se reintenta y, si la red vuelve, abre el ingreso sin tocar nada', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let pedidos = 0;
+      sinSesion();
+      equipoActivado();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => {
+          pedidos += 1;
+          return pedidos === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(EQUIPO);
+        }),
+      );
+      montar('/');
+      await waitFor(() => expect(pedidos).toBe(1));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Terminal T-03' })).toBeInTheDocument();
+      expect(pedidos).toBe(2);
+    });
+
+    it('un 403 no se reintenta: lleva a /activar', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let pedidos = 0;
+      sinSesion();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => {
+          pedidos += 1;
+          return respuestaNoActiva();
+        }),
+      );
+      const { enrutador } = montar('/');
+      await waitFor(() => expect(enrutador.state.location.pathname).toBe('/activar'));
+      const alLlegar = pedidos;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(pedidos).toBe(alLlegar);
+      expect(pedidos).toBeLessThanOrEqual(2);
+    });
   });
 });

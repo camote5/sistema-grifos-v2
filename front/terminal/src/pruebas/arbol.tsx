@@ -92,3 +92,49 @@ export class FuenteFalsa {
     this.oyentes.get(nombre)?.forEach((fn) => fn());
   }
 }
+
+/** Un combustible del panel con sus mangueras (precio como número JSON, como lo manda la API). */
+function combustible(productoId: number, codigo: string, nombre: string, unidad: string, precio: number, mangueras: Array<[number, number, string]>) {
+  return {
+    productoId,
+    codigo,
+    nombre,
+    unidad,
+    precio,
+    mangueras: mangueras.map(([mangueraId, numero, surtidor]) => ({ mangueraId, numero, surtidor, codigo: `M-${numero}-3` })),
+  };
+}
+
+export const CAJA = { id: 128, estado: 'ABIERTA', abiertoEn: '2026-11-24T06:00:00-05:00', montoInicial: 100 };
+
+/** El panel de la terminal T-03 con la caja abierta y cuatro combustibles. */
+export const PANEL = {
+  terminal: { ...TERMINAL, estacionId: 1, islaId: 3, estado: 'ACTIVA' },
+  operador: { usuarioId: 7, username: 'rosa', nombre: 'Rosa Paz', rol: 'OPERADOR' },
+  turno: EQUIPO.turno,
+  estacionBloqueada: false,
+  caja: CAJA,
+  combustibles: [
+    combustible(1, 'GLP', 'GLP', 'GAL', 7, [[31, 3, 'S2']]),
+    combustible(2, 'REG', 'Regular', 'GAL', 20.9, [[11, 1, 'S1'], [15, 5, 'S2']]),
+    combustible(3, 'PRE', 'Premium', 'GAL', 24, [[12, 2, 'S1'], [16, 6, 'S2']]),
+    combustible(4, 'GNV', 'GNV', 'M3', 2, [[41, 4, 'S2']]),
+  ],
+  surtidores: [],
+  actualizadoEn: '2026-11-24T10:44:00-05:00',
+};
+
+/** El panel de la terminal que pide la venta. */
+export function panelDeTerminal(panel: object = PANEL) {
+  servidor.use(http.get(`${BASE}/api/v1/terminales/actual`, () => HttpResponse.json(panel)));
+}
+
+/** Una sesión aprobada que se restaura sola, el aviso en vivo caído (respaldo) y el panel dado. */
+export function ventaLista(panel: object = PANEL) {
+  equipoActivado();
+  servidor.use(
+    http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeOperador('ACTIVA')),
+    http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+  );
+  panelDeTerminal(panel);
+}

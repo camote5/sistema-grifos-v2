@@ -1,4 +1,5 @@
 import type { Equipo } from '../consultas/useEquipo';
+import { islaCorta } from './nombres';
 
 type DatosDelEquipoProps = {
   equipo: Equipo;
@@ -10,9 +11,6 @@ const LISTA = new Intl.ListFormat('es', { style: 'long', type: 'conjunction' });
 
 /** «22:00:00» → «22:00». */
 const hhmm = (hora: string | undefined) => (hora ?? '').slice(0, 5);
-
-/** La isla como la dice el piso: «I-03» → «3». */
-const islaCorta = (codigo: string) => codigo.replace(/^I-0*/, '') || codigo;
 
 /** Columna oscura del ingreso: de qué equipo se trata, dónde está y qué turno corre. */
 export function DatosDelEquipo({ equipo, conexion }: DatosDelEquipoProps) {

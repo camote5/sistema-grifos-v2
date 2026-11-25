@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BASE, FuenteFalsa, equipoActivado, escribirPin, montar, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
+import { BASE, FuenteFalsa, equipoActivado, escribirPin, montar, panelDeTerminal, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
 const SESION_ABIERTA = 'Tu cuenta ya tiene una sesión abierta en la terminal 02. Ciérrala o pide al administrador que la libere.';
@@ -55,11 +55,12 @@ describe('Espera', () => {
     vi.stubGlobal('EventSource', FuenteFalsa);
     const { enrutador } = await esperar(true);
     servidor.use(http.post(`${BASE}/api/v1/auth/renovar`, () => respuestaDeOperador('ACTIVA', 'trabajo-1')));
+    panelDeTerminal();
     await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
     act(() => FuenteFalsa.todas[0]!.emitir('open'));
     act(() => FuenteFalsa.todas[0]!.emitir('aprobada'));
     await waitFor(() => expect(enrutador.state.location.pathname).toBe('/venta'));
-    expect(await screen.findByText('Hola, Rosa Paz')).toBeInTheDocument();
+    expect(await screen.findByText('Terminal T-03 · Isla 3')).toBeInTheDocument();
   });
 
   it('sin aviso en vivo, el respaldo de 30 s confirma y pasa a la venta', async () => {

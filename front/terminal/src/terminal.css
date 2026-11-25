@@ -443,18 +443,178 @@ body {
   background: var(--g-ambar-texto);
 }
 
-/* ---- Venta (marcador de la parte 3b) ---- */
+/* ---- Venta (prototipo Main): cabecera, columna de venta y columna lateral ---- */
 .t-venta {
-  padding: 24px;
+  --t-cabecera: #0f172a;
+  box-sizing: border-box;
+  block-size: 100dvh;
+  min-block-size: 560px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
+  background: var(--g-fondo);
+  color: var(--t-texto);
+  font-variant-numeric: tabular-nums;
+}
+.t-cabecera {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-block-size: 64px;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--t-cabecera);
+  color: #ffffff;
+}
+.t-cabecera__identidad,
+.t-cabecera__acciones,
+.t-cabecera__marca,
+.t-cabecera__operador {
+  display: flex;
+  align-items: center;
+}
+.t-cabecera__identidad {
+  gap: 16px;
+}
+.t-cabecera__acciones {
+  gap: 20px;
+}
+.t-cabecera__marca {
+  gap: 10px;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.t-cabecera__separador {
+  inline-size: 1px;
+  block-size: 28px;
+  background: #334155;
+}
+.t-cabecera__dato {
+  display: flex;
+  flex-direction: column;
+}
+.t-cabecera__terminal {
+  font-size: 15px;
+  font-weight: 600;
+}
+.t-cabecera__suave {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.t-cabecera__operador {
+  gap: 10px;
+}
+.t-cabecera__avatar {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+  background: #1e40af;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.t-cabecera__nombre {
+  font-size: 14px;
+  font-weight: 600;
+}
+.t-cabecera .t-cabecera__salir {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  border: 1px solid #94a3b8;
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.t-conexion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 30px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.t-conexion__punto {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+}
+.t-conexion--vivo {
+  background: #14532d;
+  color: #dcfce7;
+}
+.t-conexion--vivo .t-conexion__punto {
+  background: #4ade80;
+}
+.t-conexion--reconectando {
+  background: #78350f;
+  color: #fef3c7;
+}
+.t-conexion--reconectando .t-conexion__punto {
+  background: #fbbf24;
+}
+.t-conexion--sin {
+  background: #7f1d1d;
+  color: #fee2e2;
+}
+.t-conexion--sin .t-conexion__punto {
+  background: #f87171;
+}
+
+.t-venta__cuerpo {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+}
+.t-venta__principal {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  background: var(--g-tarjeta);
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  padding: 20px 24px;
 }
 .t-venta__titulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.t-venta__titulo h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 800;
+}
+.t-venta__caja {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-caja {
+  inline-size: min(100%, 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+.t-caja__texto {
+  margin: 0;
+  color: var(--g-texto-suave);
+}
+.t-caja input {
+  min-block-size: var(--t-objetivo);
 }
 
 .t-activacion__aviso {

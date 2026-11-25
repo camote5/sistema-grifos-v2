@@ -7,6 +7,7 @@ import type { FormEvent } from 'react';
 import { Navigate } from 'react-router';
 import { DatosDelEquipo } from '../../componentes/DatosDelEquipo';
 import { TecladoNumerico } from '../../componentes/TecladoNumerico';
+import { iniciales } from '../../componentes/nombres';
 import { useAvisoDeNavegacion } from '../../componentes/useAvisoDeNavegacion';
 import { useEnLinea } from '../../componentes/useEnLinea';
 import { CLAVE_EQUIPO, useEquipo } from '../../consultas/useEquipo';
@@ -15,14 +16,6 @@ import type { Operador } from '../../consultas/useOperadores';
 
 const MAXIMO = 6;
 const MINIMO = 4;
-
-const iniciales = (nombre: string) =>
-  nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((parte) => parte[0]!.toUpperCase())
-    .join('');
 
 /**
  * Ingreso del operador (prototipo TerminalPin): a la izquierda los datos del equipo; a la derecha «¿Quién
