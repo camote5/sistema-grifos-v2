@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,10 +12,12 @@ import {
   aprobarIngreso,
   crearOperador,
   liberarTerminal,
+  prepararVenta,
   rechazarIngreso,
   sufijo,
+  ventasDeCaja,
 } from './apoyo';
-import type { Operador } from './apoyo';
+import type { DatosDeVenta, Operador } from './apoyo';
 
 const CAPTURAS = resolve(dirname(fileURLToPath(import.meta.url)), 'capturas');
 
@@ -74,11 +76,11 @@ test('2. PIN y aprobación en vivo: del PIN a la espera y, sin recargar, a la ve
 
   await aprobarIngreso(operador.usuarioId);
   await expect(page).toHaveURL(/\/venta$/);
-  await expect(page.getByText(`Hola, ${operador.nombre}`)).toBeVisible();
+  await expect(page.getByText(operador.nombre, { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL(/\/venta$/);
-  await expect(page.getByText(`Hola, ${operador.nombre}`)).toBeVisible();
+  await expect(page.getByText(operador.nombre, { exact: true })).toBeVisible();
 });
 
 test('3. rechazo: el administrador rechaza con motivo y la terminal vuelve al PIN mostrándolo', async ({ page, context }) => {
@@ -121,7 +123,7 @@ test('4. cookies por canal: panel y terminal en el mismo navegador no se cierran
 
   // Renovar en la terminal (recarga) no saca al panel: recargarlo sigue adentro.
   await page.reload();
-  await expect(page.getByText(`Hola, ${operador.nombre}`)).toBeVisible();
+  await expect(page.getByText(operador.nombre, { exact: true })).toBeVisible();
   await panel.reload();
   await expect(panel.getByRole('button', { name: 'Salir' })).toBeVisible();
 
@@ -130,7 +132,7 @@ test('4. cookies por canal: panel y terminal en el mismo navegador no se cierran
   await expect(panel.getByRole('button', { name: 'Ingresar' })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\/venta$/);
-  await expect(page.getByText(`Hola, ${operador.nombre}`)).toBeVisible();
+  await expect(page.getByText(operador.nombre, { exact: true })).toBeVisible();
   const despues = (await context.cookies()).map((c) => c.name);
   expect(despues).toContain('grifo_renovacion_terminal');
 });
@@ -191,7 +193,7 @@ test('5. capturas (1280×800 y 800×1280) y áreas táctiles de al menos 44 × 4
 
     await aprobarIngreso(operador.usuarioId);
     await expect(pagina).toHaveURL(/\/venta$/);
-    await expect(pagina.getByText(`Hola, ${operador.nombre}`)).toBeVisible();
+    await expect(pagina.getByText(operador.nombre, { exact: true })).toBeVisible();
     await captura('5-venta');
 
     await liberarTerminal(operador.usuarioId);
@@ -248,6 +250,206 @@ test('6. con 30 operadores la lista se desplaza por dentro y el título, el PIN,
       await dentro(`tecla ${(await tecla.textContent())?.trim()}`, tecla);
     }
     await pagina.screenshot({ path: resolve(CAPTURAS, `3-ingreso-pin-30-operadores-${tamano}.png`) });
+    await contexto.close();
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Parte 3b: la venta
+
+/** Activa el equipo, ingresa con PIN, el administrador aprueba y deja la terminal en la venta. */
+async function entrarAVenta(pagina: Page, contexto: BrowserContext): Promise<Operador> {
+  await activarEquipo(contexto);
+  const operador = await nuevoOperador();
+  await pagina.goto('/');
+  await escribirPin(pagina, operador);
+  await pagina.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(pagina).toHaveURL(/\/espera$/);
+  await aprobarIngreso(operador.usuarioId);
+  await expect(pagina).toHaveURL(/\/venta$/);
+  return operador;
+}
+
+/** Abre la caja del operador desde la pantalla y devuelve su número. */
+async function abrirCaja(pagina: Page, monto = '100,5'): Promise<number> {
+  await expect(pagina.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+  await pagina.getByLabel('Monto inicial (S/)').fill(monto);
+  await pagina.getByRole('button', { name: 'Abrir caja' }).click();
+  const rotulo = pagina.getByText(/^Caja #\d+ · abierta a las \d\d:\d\d$/);
+  await expect(rotulo).toBeVisible();
+  return Number(/#(\d+)/.exec((await rotulo.textContent()) ?? '')![1]);
+}
+
+const teclaDeMonto = (pagina: Page, nombre: string) => pagina.getByRole('group', { name: 'Teclado numérico' }).getByRole('button', { name: nombre, exact: true });
+
+let datosDeVenta: DatosDeVenta;
+test.beforeAll(async () => {
+  datosDeVenta = await prepararVenta();
+});
+
+test('7. abre caja y vende S/ 50 en efectivo con boleta: aparece en «Últimas ventas del turno»', async ({ page, context }) => {
+  await entrarAVenta(page, context);
+  const cajaId = await abrirCaja(page);
+  await expect(page.getByText('Aún no hay ventas en este turno')).toBeVisible();
+
+  await page.getByRole('button', { name: /Regular/ }).click();
+  await expect(page.getByRole('button', { name: /^Manguera \d+ · / }).first()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'S/ 50', exact: true }).click();
+  const generar = page.getByRole('button', { name: 'Generar venta · S/ 50.00' });
+  await expect(generar).toBeEnabled();
+  await generar.click();
+
+  await expect(page.getByText(/^Venta registrada · \S+ · S\/ 50\.00$/)).toBeVisible();
+  const tabla = page.getByRole('table', { name: 'Últimas ventas del turno' });
+  await expect(tabla.getByRole('row')).toHaveCount(2);
+  await expect(tabla).toContainText('Regular');
+  await expect(tabla).toContainText('Efectivo');
+  await expect(tabla).toContainText('S/ 50.00');
+  const ventas = await ventasDeCaja(cajaId);
+  expect(ventas).toHaveLength(1);
+  expect(ventas[0]!.total).toBe(50);
+  expect(ventas[0]!.pagos[0]!.medio).toBe('EFECTIVO');
+});
+
+test('8. vende 5.000 galones con tarjeta: el botón mostró el total de la cotización y la venta lo cobra', async ({ page, context }) => {
+  await entrarAVenta(page, context);
+  const cajaId = await abrirCaja(page, '0');
+  await page.getByRole('button', { name: /Regular/ }).click();
+  await page.getByRole('button', { name: 'Volumen', exact: true }).click();
+  await teclaDeMonto(page, '5').click();
+  // 5 gal a S/ 20.90 = S/ 104.50: lo dijo la API (cotización), no el navegador.
+  const generar = page.getByRole('button', { name: 'Generar venta · S/ 104.50' });
+  await expect(generar).toBeEnabled();
+  await page.getByRole('button', { name: 'Tarjeta', exact: true }).click();
+  await generar.click();
+
+  await expect(page.getByText(/^Venta registrada · \S+ · S\/ 104\.50$/)).toBeVisible();
+  const ventas = await ventasDeCaja(cajaId);
+  expect(ventas).toHaveLength(1);
+  expect(ventas[0]!.items[0]!.galones).toBe(5);
+  expect(ventas[0]!.total).toBe(104.5);
+  expect(ventas[0]!.pagos).toEqual([expect.objectContaining({ medio: 'TARJETA', monto: 104.5 })]);
+});
+
+test('9. factura a crédito con placa y kilometraje', async ({ page, context }) => {
+  await entrarAVenta(page, context);
+  const cajaId = await abrirCaja(page);
+  await page.getByRole('button', { name: /Regular/ }).click();
+  await page.getByRole('button', { name: 'S/ 100', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Crédito/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Factura', exact: true }).click();
+  await page.getByLabel('RUC del cliente').fill(datosDeVenta.ruc);
+  await expect(page.getByText(/EMPRESA DE PRUEBA/)).toBeVisible();
+  await page.getByRole('button', { name: /Crédito/ }).click();
+  await expect(page.getByText(/^Disponible S\/ /)).toBeVisible();
+  const generar = page.getByRole('button', { name: 'Generar venta · S/ 100.00' });
+  await expect(generar).toBeDisabled();
+  await page.getByLabel('Placa').selectOption({ label: datosDeVenta.placa });
+  await page.getByLabel('Kilometraje').fill('45210');
+  await expect(generar).toBeEnabled();
+  await generar.click();
+
+  await expect(page.getByText(/^Venta registrada · \S+ · S\/ 100\.00$/)).toBeVisible();
+  const ventas = await ventasDeCaja(cajaId);
+  expect(ventas).toHaveLength(1);
+  expect(ventas[0]!.pagos[0]!.medio).toBe('CREDITO');
+  expect(ventas[0]!.placa).toBe(datosDeVenta.placa);
+  expect(ventas[0]!.kilometraje).toBe(45210);
+});
+
+test('10. red cortada: la API registra la venta pero la respuesta se pierde; el reintento con el mismo uuid deja una sola venta', async ({ page, context }) => {
+  await entrarAVenta(page, context);
+  const cajaId = await abrirCaja(page);
+  const uuids: string[] = [];
+  await page.route('**/api/v1/ventas', async (ruta) => {
+    const peticion = ruta.request();
+    if (peticion.method() !== 'POST') return ruta.continue();
+    uuids.push((JSON.parse(peticion.postData() ?? '{}') as { uuid: string }).uuid);
+    if (uuids.length === 1) {
+      // La petición llega al servidor y la venta se registra; la respuesta nunca vuelve al navegador.
+      await ruta.fetch();
+      return ruta.abort('failed');
+    }
+    return ruta.continue();
+  });
+
+  await page.getByRole('button', { name: /Regular/ }).click();
+  await page.getByRole('button', { name: 'S/ 100', exact: true }).click();
+  await page.getByRole('button', { name: 'Generar venta · S/ 100.00' }).click();
+
+  const aviso = page.getByRole('status').filter({ hasText: 'Venta por confirmar.' });
+  await expect(aviso).toContainText('Se cortó la red al registrar S/ 100.00 de Regular');
+  await expect(aviso).toContainText('intento 2 de 5');
+  await expect(page.getByRole('button', { name: /Generar venta/ })).toBeDisabled();
+  await expect(page.getByRole('table', { name: 'Últimas ventas del turno' })).toContainText('Por confirmar');
+
+  await expect(page.getByText(/^Venta registrada · \S+ · S\/ 100\.00$/)).toBeVisible();
+  await expect(page.getByText('Venta por confirmar.')).toHaveCount(0);
+  expect(uuids).toHaveLength(2);
+  expect(uuids[1]).toBe(uuids[0]);
+  // Una sola venta en la API y una sola fila en pantalla.
+  expect(await ventasDeCaja(cajaId)).toHaveLength(1);
+  await expect(page.getByRole('table', { name: 'Últimas ventas del turno' }).getByRole('row')).toHaveCount(2);
+  await expect(page.getByText('Por confirmar')).toHaveCount(0);
+});
+
+test('11. capturas de la venta (1280×800 y 800×1280): formulario lleno, por confirmar y registrada; teclas de al menos 44 × 44 px', async ({ browser }) => {
+  test.setTimeout(120_000);
+  mkdirSync(CAPTURAS, { recursive: true });
+  for (const { ancho, alto } of TAMANOS) {
+    const tamano = `${ancho}x${alto}`;
+    const contexto = await browser.newContext({ viewport: { width: ancho, height: alto }, baseURL: 'http://localhost:5175', hasTouch: true });
+    const pagina = await contexto.newPage();
+    await entrarAVenta(pagina, contexto);
+    const cajaId = await abrirCaja(pagina);
+    await pagina.screenshot({ path: resolve(CAPTURAS, `6-venta-abrir-caja-${tamano}.png`) });
+
+    let cortada = false;
+    await pagina.route('**/api/v1/ventas', async (ruta) => {
+      if (ruta.request().method() !== 'POST' || cortada) return ruta.continue();
+      cortada = true;
+      await ruta.fetch();
+      return ruta.abort('failed');
+    });
+
+    await pagina.getByRole('button', { name: /Regular/ }).click();
+    await pagina.getByRole('button', { name: 'S/ 100', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Factura', exact: true }).click();
+    await pagina.getByLabel('RUC del cliente').fill(datosDeVenta.ruc);
+    await expect(pagina.getByText(/EMPRESA DE PRUEBA/)).toBeVisible();
+    await pagina.getByRole('button', { name: /Crédito/ }).click();
+    await pagina.getByLabel('Placa').selectOption({ label: datosDeVenta.placa });
+    await pagina.getByLabel('Kilometraje').fill('45210');
+    await expect(pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+    await pagina.screenshot({ path: resolve(CAPTURAS, `7-venta-llena-${tamano}.png`) });
+
+    // Todo lo que se toca mide al menos 44 × 44 px (los campos de texto, 44 de alto).
+    const tocables = [
+      ...(await pagina.getByRole('group', { name: 'Teclado numérico' }).getByRole('button').all()),
+      ...(await pagina.getByRole('group', { name: 'Vender por' }).getByRole('button').all()),
+      ...(await pagina.locator('.t-combustible, .t-chip, .t-atajo, .t-opcion, .t-generar').all()),
+      pagina.getByLabel('Kilometraje'),
+      pagina.getByLabel('RUC del cliente'),
+      pagina.getByLabel('Placa'),
+    ];
+    expect(tocables.length).toBeGreaterThanOrEqual(12 + 2 + 8);
+    for (const objetivo of tocables) {
+      const caja = await objetivo.boundingBox();
+      const nombre = ((await objetivo.textContent()) ?? '').trim().slice(0, 30);
+      expect(caja, `«${nombre}» tiene caja`).not.toBeNull();
+      expect(caja!.width, `«${nombre}» ancho (${tamano})`).toBeGreaterThanOrEqual(44);
+      expect(caja!.height, `«${nombre}» alto (${tamano})`).toBeGreaterThanOrEqual(44);
+    }
+
+    await pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' }).click();
+    await expect(pagina.getByText('Venta por confirmar.')).toBeVisible();
+    await pagina.screenshot({ path: resolve(CAPTURAS, `8-venta-por-confirmar-${tamano}.png`) });
+
+    await expect(pagina.getByText(/^Venta registrada · \S+ · S\/ 100\.00$/)).toBeVisible();
+    await pagina.screenshot({ path: resolve(CAPTURAS, `9-venta-registrada-${tamano}.png`) });
+    expect(await ventasDeCaja(cajaId)).toHaveLength(1);
+
+    await liberarTerminal(...operadoresCreados.splice(0));
     await contexto.close();
   }
 });

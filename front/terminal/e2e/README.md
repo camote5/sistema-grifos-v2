@@ -34,6 +34,16 @@ Playwright levanta solo dos servidores de Vite con `GRIFO_API_URL=http://localho
 3. Rechazo con motivo: vuelve al PIN mostrándolo.
 4. Cookies por canal: panel y terminal en el mismo navegador; salir o renovar en uno no toca al otro.
 5. Capturas (1280×800 y 800×1280) en `e2e/capturas/` (fuera de git) y áreas táctiles de al menos 44 × 44 px.
+7. Venta (parte 3b): abre caja y vende S/ 50 en efectivo con boleta (aparece en «Últimas ventas del turno»).
+8. Vende `5.000` galones con tarjeta: el botón muestra el total de la cotización y la venta lo cobra.
+9. Factura a crédito con placa y kilometraje.
+10. Red cortada: `page.route` deja llegar la primera `POST /ventas` al servidor y corta su respuesta; la venta queda «por
+    confirmar», el reintento usa el mismo uuid y la API (`GET /ventas?cajaId=`) cuenta una sola venta.
+11. Capturas de la venta (formulario lleno, por confirmar, registrada) y teclas de al menos 44 × 44 px.
+
+Antes de las pruebas de venta, `prepararVenta()` (en `apoyo.ts`) deja por la API, sin repetir lo que ya existe, un
+combustible «Regular» a S/ 20.90 con su tanque y una manguera en la isla de la terminal, y un cliente con RUC, línea
+activa y una unidad con placa.
 
 `apoyo.ts` habla con la API como administrador (crea trabajador, cuenta y PIN, aprueba y rechaza); los datos llevan un
 sufijo aleatorio, así que se puede repetir la corrida. Al terminar cada prueba se cierran las sesiones que quedaron
