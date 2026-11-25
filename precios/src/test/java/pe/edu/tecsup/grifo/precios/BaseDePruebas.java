@@ -15,5 +15,11 @@ public final class BaseDePruebas {
         jdbc.execute("DELETE FROM valor_lista");
         jdbc.execute("DELETE FROM lista_petroperu");
         jdbc.execute("DELETE FROM senal");
+        // lo que las pruebas pueden cambiar de los datos iniciales
+        jdbc.execute("UPDATE fuente_producto SET columna = 'DIESEL B5 UV S-50'"
+                + " WHERE producto_id = (SELECT id FROM producto WHERE codigo = '005')");
+        jdbc.execute("UPDATE parametro SET flete = 0.20, margen = 1.50, margen_minimo = 0.30, redondeo = 0.01,"
+                + " max_cambio = 1.00, max_cambio_dia = 1.50, max_salto_lista = 12");
+        jdbc.execute("UPDATE sede SET activa = true");
     }
 }
