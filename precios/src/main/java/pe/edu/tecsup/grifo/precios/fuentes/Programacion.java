@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import pe.edu.tecsup.grifo.precios.precio.ServicioDePrecios;
+import pe.edu.tecsup.grifo.precios.salida.Notificador;
 
 /**
  * Tareas programadas. Solo existen con {@code grifo.precios.programacion.activa=true} (las pruebas lo apagan).
@@ -20,11 +21,14 @@ public class Programacion {
     private final RevisionDeLista revision;
     private final RecolectorSenales senales;
     private final ServicioDePrecios precios;
+    private final Notificador notificador;
 
-    public Programacion(RevisionDeLista revision, RecolectorSenales senales, ServicioDePrecios precios) {
+    public Programacion(RevisionDeLista revision, RecolectorSenales senales, ServicioDePrecios precios,
+            Notificador notificador) {
         this.revision = revision;
         this.senales = senales;
         this.precios = precios;
+        this.notificador = notificador;
     }
 
     /** Cada 30 min (y poco después de arrancar): lista nueva → cálculo. También completa una lista a medias. */
@@ -47,6 +51,16 @@ public class Programacion {
             }
         } catch (RuntimeException e) {
             log.error("Falló la publicación de precios", e);
+        }
+    }
+
+    /** Cada 5 s: avisa a la API de lo publicado (y reintenta lo que no recibió). */
+    @Scheduled(initialDelayString = "PT5S", fixedDelayString = "PT5S")
+    public void notificar() {
+        try {
+            notificador.enviarPendientes();
+        } catch (RuntimeException e) {
+            log.error("Falló el aviso a la API", e);
         }
     }
 

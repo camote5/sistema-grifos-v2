@@ -40,6 +40,9 @@ public class EventoSalida {
     @Column(nullable = false)
     private int intentos;
 
+    @Column(name = "proximo_intento")
+    private OffsetDateTime proximoIntento;
+
     protected EventoSalida() {
     }
 
@@ -48,6 +51,12 @@ public class EventoSalida {
         this.tipo = tipo;
         this.datos = datos;
         this.creadoEn = creadoEn;
+    }
+
+    /** La API no recibió el aviso: un intento más, y no se reintenta hasta {@code espera} segundos después. */
+    public void fallo(long espera, OffsetDateTime ahora) {
+        this.intentos++;
+        this.proximoIntento = ahora.plusSeconds(espera);
     }
 
     public Long getId() {
@@ -72,6 +81,10 @@ public class EventoSalida {
 
     public OffsetDateTime getEnviadoEn() {
         return enviadoEn;
+    }
+
+    public OffsetDateTime getProximoIntento() {
+        return proximoIntento;
     }
 
     public int getIntentos() {
