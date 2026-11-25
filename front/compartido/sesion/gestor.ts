@@ -45,7 +45,15 @@ export type GestorDeSesion = FuenteDeToken & {
   confirmarAprobacion(): Promise<ResultadoDeAprobacion>;
   restaurar(): Promise<void>;
   /** Cierra la sesión; con `aviso`, el ingreso lo muestra (por ejemplo «Tu contraseña cambió…»). */
-  salir(aviso?: string): Promise<void>;
+  salir(aviso?: string, opciones?: OpcionesDeSalida): Promise<void>;
+};
+
+export type OpcionesDeSalida = {
+  /**
+   * Con `true`, si la API no confirma la salida (sin red o 5xx) lanza un error y la sesión sigue activa, para que la
+   * terminal pida reintentar en vez de dejar la cuenta ocupada (backend 4.14). Por omisión la salida es de mejor esfuerzo.
+   */
+  exigirServidor?: boolean;
 };
 
 const MARGEN_MS = 60_000;
@@ -231,8 +239,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     });
   }
 
-  /** Cierra la sesión en el servidor (mejor esfuerzo) y termina anónima pase lo que pase. */
-  async function cerrar(aviso?: string): Promise<void> {
+  /** Cierra la sesión en el servidor y termina anónima; con `exigirServidor`, solo si la API respondió (ver `OpcionesDeSalida`). */
+  async function cerrar(aviso?: string, opciones: OpcionesDeSalida = {}): Promise<void> {
+    const exigir = opciones.exigirServidor === true;
     try {
       if (token !== null) {
         if (porVencer()) await renovar(porVencer, false);
@@ -242,13 +251,14 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
           if (respuesta.status === 401 && token !== null) {
             if ((await renovar(() => token === usado, false)) !== null) respuesta = await llamarSalir();
           }
+          if (exigir && respuesta.status >= 500) throw new Error('No se pudo cerrar la sesión en el servidor');
         }
       }
-    } catch {
-      // Sin red igual se descarta la sesión local.
-    } finally {
-      olvidar(aviso);
+    } catch (error) {
+      // Sin red igual se descarta la sesión local, salvo que se exija la confirmación del servidor.
+      if (exigir) throw error;
     }
+    olvidar(aviso);
   }
 
   return {
@@ -318,6 +328,6 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       await entrar();
     },
 
-    salir: (aviso) => cerrar(aviso),
+    salir: (aviso, opciones) => cerrar(aviso, opciones),
   };
 }

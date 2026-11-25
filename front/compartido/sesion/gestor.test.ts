@@ -271,6 +271,44 @@ describe('gestor de sesion', () => {
     expect(await gestor.token()).toBeNull();
   });
 
+  it('salir con exigirServidor y la red caida lanza y la sesion sigue activa (backend 4.14)', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => HttpResponse.error()),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await expect(gestor.salir(undefined, { exigirServidor: true })).rejects.toThrow();
+    expect(gestor.estado().tipo).toBe('activa');
+    expect(await gestor.token()).toBe('t0');
+  });
+
+  it('salir con exigirServidor y un 5xx lanza y la sesion sigue activa; al reintentar con exito queda anonima', async () => {
+    let fallar = true;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: fallar ? 503 : 204 })),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await expect(gestor.salir(undefined, { exigirServidor: true })).rejects.toThrow();
+    expect(gestor.estado().tipo).toBe('activa');
+    fallar = false;
+    await gestor.salir(undefined, { exigirServidor: true });
+    expect(gestor.estado()).toEqual({ tipo: 'anonima' });
+  });
+
+  it('salir con exigirServidor y un 204 queda anonima', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await gestor.salir('Aviso', { exigirServidor: true });
+    expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Aviso' });
+  });
+
   it('un rol fuera de rolesPermitidos cierra la sesion y deja el aviso', async () => {
     let salidas = 0;
     servidor.use(

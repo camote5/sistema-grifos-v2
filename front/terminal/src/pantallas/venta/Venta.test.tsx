@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { BASE, CAJA, PANEL, equipoActivado, montar, sinSesion, ventaLista } from '../../pruebas/arbol';
+import { BASE, CAJA, JORNADA, PANEL, equipoActivado, jornadaActual, montar, sinSesion, ventaLista } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
 const SIN_CAJA = { ...PANEL, caja: null };
@@ -132,5 +132,95 @@ describe('Venta · cabecera y caja', () => {
     montar('/venta');
     await screen.findByText('Caja #128 · abierta a las 06:00');
     expect(screen.queryByText(/Una venta quedó por confirmar al recargar/)).not.toBeInTheDocument();
+  });
+
+  it('la cabecera muestra la jornada con su contador y el turno', async () => {
+    ventaLista();
+    montar('/venta');
+    expect(await screen.findByText('03:42:10')).toBeInTheDocument();
+    expect(screen.getByText('turno hasta las 14:00')).toBeInTheDocument();
+  });
+
+  it('sin jornada (404) no hay barra ni «Cerrar turno»', async () => {
+    ventaLista();
+    jornadaActual(null);
+    montar('/venta');
+    await screen.findByText('Caja #128 · abierta a las 06:00');
+    expect(screen.queryByText('Jornada')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cerrar turno' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Venta · cerrar turno y salir sin conexión', () => {
+  const SIN_CAJA_ABIERTA = { ...PANEL, caja: null };
+
+  it('«Cerrar turno» pide confirmar, cierra la jornada, sale y el ingreso dice cuánto trabajó', async () => {
+    let cierres = 0;
+    let salidas = 0;
+    ventaLista(SIN_CAJA_ABIERTA);
+    servidor.use(
+      http.post(`${BASE}/api/v1/jornadas/actual/cierre`, () => {
+        cierres += 1;
+        return HttpResponse.json({ ...JORNADA, minutosTrabajados: 222 });
+      }),
+      http.post(`${BASE}/api/v1/auth/salir`, () => {
+        salidas += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { enrutador, raiz } = montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    const dialogo = await screen.findByRole('dialog');
+    expect(within(dialogo).getByText('Se cierra tu jornada y sales de la terminal')).toBeInTheDocument();
+    expect(cierres).toBe(0);
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'Cerrar turno' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
+    expect(cierres).toBe(1);
+    expect(salidas).toBe(1);
+    expect(raiz.gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Turno cerrado: trabajaste 3 h 42 min' });
+  });
+
+  it('con una caja sin entregar el diálogo lo advierte (la oferta de «Entregar caja» llega con la entrega, tarea 2)', async () => {
+    ventaLista();
+    montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    const dialogo = await screen.findByRole('dialog');
+    expect(within(dialogo).getByText('Tu caja #128 sigue abierta: entrégala antes de cerrar el turno')).toBeInTheDocument();
+  });
+
+  it('«Cerrar turno» sin conexión deja al operador dentro con «No se pudo cerrar el turno…» y «Reintentar»', async () => {
+    let fallar = true;
+    ventaLista(SIN_CAJA_ABIERTA);
+    servidor.use(
+      http.post(`${BASE}/api/v1/jornadas/actual/cierre`, () => (fallar ? HttpResponse.error() : HttpResponse.json(JORNADA))),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { enrutador } = montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    await usuaria.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar turno' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cerrar el turno; revisa la conexión y reintenta');
+    expect(enrutador.state.location.pathname).toBe('/venta');
+    fallar = false;
+    await usuaria.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
+  });
+
+  it('«Salir» sin conexión: sigue dentro con «No se pudo salir…» y «Reintentar»; al volver la red sale', async () => {
+    let fallar = true;
+    ventaLista();
+    servidor.use(http.post(`${BASE}/api/v1/auth/salir`, () => (fallar ? HttpResponse.error() : new HttpResponse(null, { status: 204 }))));
+    const { enrutador, raiz } = montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Salir' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo salir; revisa la conexión y reintenta');
+    expect(enrutador.state.location.pathname).toBe('/venta');
+    expect(raiz.gestor.estado().tipo).toBe('activa');
+    fallar = false;
+    await usuaria.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
+    expect(raiz.gestor.estado().tipo).toBe('anonima');
   });
 });

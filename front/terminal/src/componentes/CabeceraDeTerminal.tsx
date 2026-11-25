@@ -1,6 +1,8 @@
 import { useEstadoDeConexion } from '@grifo/compartido/en-vivo';
 import { Boton } from '@grifo/compartido/ui';
 import { useEnLinea } from './useEnLinea';
+import { useJornada } from '../consultas/useJornada';
+import { BarraDeJornada } from './BarraDeJornada';
 import { iniciales, islaCorta } from './nombres';
 
 type CabeceraDeTerminalProps = {
@@ -8,8 +10,17 @@ type CabeceraDeTerminalProps = {
   terminal: { codigo?: string; islaCodigo?: string; estacionCodigo?: string };
   operador: string;
   onSalir: () => void;
-  /** Si hay una venta sin resolver, por qué no se puede salir; con texto, «Salir» queda deshabilitado y el texto se ve. */
-  salirBloqueadoPor?: string;
+  /** «Cerrar turno» abre su confirmación; solo se ofrece si el operador tiene una jornada abierta. */
+  onCerrarTurno: () => void;
+  /**
+   * Si hay una venta sin resolver, por qué no se puede salir, cerrar el turno ni entregar la caja: con texto, esos
+   * botones quedan deshabilitados y el texto se ve.
+   */
+  accionesBloqueadasPor?: string;
+  /** Si «Salir» no llegó a la API (sin conexión o 5xx): el operador sigue dentro y se le pide reintentar. */
+  errorDeSalida?: string;
+  /** Mientras «Salir» espera a la API. */
+  saliendo?: boolean;
 };
 
 type Conexion = { tono: 'vivo' | 'reconectando' | 'sin'; texto: string };
@@ -22,10 +33,12 @@ function conexionDe(enLinea: boolean, estado: ReturnType<typeof useEstadoDeConex
 }
 
 /**
- * Cabecera de la venta (prototipo Main): terminal, isla y estación, estado de la conexión, el operador y «Salir».
- * El cronómetro de la jornada y «Entregar caja» son de la parte 3c.
+ * Cabecera de la venta (prototipo Main): terminal, isla y estación, estado de la conexión, la jornada con su contador,
+ * el operador, «Cerrar turno» y «Salir».
  */
-export function CabeceraDeTerminal({ terminal, operador, onSalir, salirBloqueadoPor }: CabeceraDeTerminalProps) {
+export function CabeceraDeTerminal({ terminal, operador, onSalir, onCerrarTurno, accionesBloqueadasPor, errorDeSalida, saliendo = false }: CabeceraDeTerminalProps) {
+  const jornada = useJornada().data;
+  const bloqueado = accionesBloqueadasPor !== undefined;
   const conexion = conexionDe(useEnLinea(), useEstadoDeConexion());
   const ubicacion = [`Terminal ${terminal.codigo ?? ''}`, terminal.islaCodigo ? `Isla ${islaCorta(terminal.islaCodigo)}` : undefined]
     .filter(Boolean)
@@ -54,6 +67,7 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir, salirBloqueado
           <span className="t-conexion__punto" aria-hidden="true" />
           {conexion.texto}
         </span>
+        {jornada != null && <BarraDeJornada jornada={jornada} />}
         <div className="t-cabecera__operador">
           <span className="t-cabecera__avatar" aria-hidden="true">{iniciales(operador)}</span>
           <div className="t-cabecera__dato">
@@ -62,8 +76,16 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir, salirBloqueado
           </div>
         </div>
         <div className="t-cabecera__salida">
-          <Boton className="t-cabecera__salir" onClick={onSalir} disabled={salirBloqueadoPor !== undefined}>Salir</Boton>
-          {salirBloqueadoPor !== undefined && <span className="t-cabecera__motivo">{salirBloqueadoPor}</span>}
+          <div className="t-cabecera__botones">
+            {jornada != null && (
+              <Boton className="t-cabecera__boton" onClick={onCerrarTurno} disabled={bloqueado || saliendo}>Cerrar turno</Boton>
+            )}
+            <Boton className="t-cabecera__boton" onClick={onSalir} disabled={bloqueado || saliendo}>
+              {errorDeSalida === undefined ? 'Salir' : 'Reintentar'}
+            </Boton>
+          </div>
+          {bloqueado && <span className="t-cabecera__motivo">{accionesBloqueadasPor}</span>}
+          {errorDeSalida !== undefined && <span role="alert" className="t-cabecera__motivo t-cabecera__motivo--error">{errorDeSalida}</span>}
         </div>
       </div>
     </header>

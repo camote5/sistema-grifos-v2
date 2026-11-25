@@ -129,9 +129,33 @@ export function panelDeTerminal(panel: object = PANEL) {
   servidor.use(http.get(`${BASE}/api/v1/terminales/actual`, () => HttpResponse.json(panel)));
 }
 
+/** La jornada del operador: 3 h 42 min 10 s trabajados de un turno Mañana (06:00 a 14:00) a las 09:44:10. */
+export const JORNADA = {
+  id: 90,
+  turno: 'Mañana',
+  programada: true,
+  programadoInicio: '2026-11-24T06:00:00-05:00',
+  programadoFin: '2026-11-24T14:00:00-05:00',
+  entrada: '2026-11-24T06:02:00-05:00',
+  minutosTardanza: 0,
+  minutosTrabajados: 222,
+  segundosTrabajados: 13_330,
+  ahora: '2026-11-24T09:44:10-05:00',
+};
+
+/** La jornada que pide la cabecera (`GET /jornadas/actual`); `null` es el 404 de quien no tiene una. */
+export function jornadaActual(jornada: object | null = JORNADA) {
+  servidor.use(
+    http.get(`${BASE}/api/v1/jornadas/actual`, () =>
+      jornada === null ? HttpResponse.json({ title: 'No encontrado', status: 404, detail: 'No tienes una jornada abierta' }, { status: 404 }) : HttpResponse.json(jornada),
+    ),
+  );
+}
+
 /** Una sesión aprobada que se restaura sola, el aviso en vivo caído (respaldo) y el panel dado. */
 export function ventaLista(panel: object = PANEL) {
   equipoActivado();
+  jornadaActual();
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeOperador('ACTIVA')),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),

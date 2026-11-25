@@ -4,6 +4,7 @@ import { Boton, Dialogo, formatoHora } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
+import { CerrarTurno } from '../../componentes/CerrarTurno';
 import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
 import { pedirTicket } from '../../consultas/pedirTicket';
 import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
@@ -73,11 +74,19 @@ function VentaDelOperador() {
     if (hallada !== undefined) resolverComoRegistrada(hallada);
   }, [hallada, resolverComoRegistrada]);
 
-  // Siempre se vuelve al ingreso, termine como termine el cierre de sesión en el servidor.
+  // «Salir» solo termina si la API confirmó: sin conexión o con un 5xx el operador sigue dentro y reintenta (backend 4.14),
+  // si no, su cuenta quedaría ocupada hasta que venza.
+  const [errorDeSalida, setErrorDeSalida] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+  const [cerrandoTurno, setCerrandoTurno] = useState(false);
   const alSalir = () => {
-    void salir()
-      .catch(() => undefined)
-      .finally(() => navegar('/', { replace: true }));
+    if (saliendo) return;
+    setSaliendo(true);
+    setErrorDeSalida(false);
+    salir(undefined, { exigirServidor: true })
+      .then(() => navegar('/', { replace: true }))
+      .catch(() => setErrorDeSalida(true))
+      .finally(() => setSaliendo(false));
   };
 
   function cerrarAvisoDeRecarga() {
@@ -113,8 +122,12 @@ function VentaDelOperador() {
         terminal={datos.terminal ?? {}}
         operador={datos.operador?.nombre ?? ''}
         onSalir={alSalir}
-        {...(sinResolver && { salirBloqueadoPor: 'No puedes salir: hay una venta sin resolver' })}
+        onCerrarTurno={() => setCerrandoTurno(true)}
+        saliendo={saliendo}
+        {...(errorDeSalida && { errorDeSalida: 'No se pudo salir; revisa la conexión y reintenta' })}
+        {...(sinResolver && { accionesBloqueadasPor: 'No puedes salir: hay una venta sin resolver' })}
       />
+      <CerrarTurno abierto={cerrandoTurno} onCerrar={() => setCerrandoTurno(false)} {...(caja != null && { cajaAbierta: caja.id ?? 0 })} />
       <div className="t-venta__cuerpo">
         <main className="t-venta__principal">
           <div className="t-venta__titulo">
