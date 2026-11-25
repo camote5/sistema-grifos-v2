@@ -1,0 +1,84 @@
+# ms-precios
+
+Servicio interno de GRIFO v2 que **calcula, revisa y publica solo los precios de combustible de cada sede**. Spring
+Boot 4.2, Java 25, PostgreSQL 17 (base propia `grifo_precios`), puerto `8082`. Diseño:
+[`../docs/superpowers/specs/2026-11-25-ms-precios-design.md`](../docs/superpowers/specs/2026-11-25-ms-precios-design.md);
+cómo se integra con la API: [`../docs/v2/backend.md`](../docs/v2/backend.md), sección 4.17.
+
+```
+Fuentes ─► Recolectores ─► Calculador ─► Revisor ─► Publicador ─► bandeja de salida ─► Notificador ─► API
+                                                                                          ▲
+                                                       la API, cada 30 s: GET /precios/vigentes?desdeVersion=N
+```
+
+## Qué hace
+
+- Lee la **lista de precios de Petroperú** (PDF, por posición con PDFBox) cuando sale una nueva y guarda todas sus tablas.
+- Calcula, por sede y combustible: `precio = redondear(costo de su planta + flete + margen)`.
+- Un **revisor con reglas fijas** (piso, cambio por publicación, cambio en el día, salto de la lista, dato presente)
+  aprueba o **retiene** cada precio con su motivo. Un retenido no se publica: sigue el vigente. El dueño puede forzarlo.
+- **Publica** cada precio con una versión global correlativa y un evento en la bandeja de salida (misma transacción).
+  El **notificador** avisa a la API (`POST /api/v1/interno/precios/aviso`); si la API está caída reintenta con espera
+  creciente y la API se pone al día sola pidiendo `desdeVersion`.
+- La API **nunca** llama a `ms-precios` durante una venta o una cotización.
+
+## Fuentes y frecuencia
+
+| Fuente | Qué trae | Frecuencia |
+|---|---|---|
+| Petroperú, página de listas y su PDF | Costo por planta (se usa en el cálculo) | cada 30 min (y al arrancar); procesa una URL o huella una sola vez |
+| SUNAT, BCRP, open.er-api.com | Tipo de cambio (señal; el cálculo v1 no la usa). El primero que responda | cada 2 h |
+| OilPriceAPI | Brent y WTI (señal). Sin clave usa la demo | cada 30 min |
+
+Publicación de lo aprobado cuya vigencia ya llegó: cada 30 s. Aviso a la API: cada 5 s.
+
+## Variables de entorno
+
+Ver `.env.example`. Ninguna clave va en el código.
+
+| Variable | Para qué |
+|---|---|
+| `GRIFO_PRECIOS_DB_URL`, `GRIFO_PRECIOS_DB_USER`, `GRIFO_PRECIOS_DB_PASSWORD` | Base propia `grifo_precios` (nunca la de la API) |
+| `GRIFO_PRECIOS_PORT` | Puerto (8082) |
+| `GRIFO_JWKS_URL` | JWKS de la API, para verificar los tokens de usuario (RS256, emisor `grifo-api`, rol en la claim `rol`) |
+| `GRIFO_PRECIOS_CLAVE_SERVICIO` | Clave compartida con la API (cabecera `X-Grifo-Servicio`); la misma en los dos lados |
+| `GRIFO_API_URL` | Dónde avisar a la API. Vacía: la bandeja de salida solo acumula |
+| `GRIFO_PRECIOS_PROGRAMACION` | `false` apaga los procesos programados |
+| `GRIFO_OILPRICE_CLAVE` | Clave gratuita de OilPriceAPI (opcional) |
+
+## API REST
+
+Usuarios: token de la API; **escritura solo `DUENO`, lectura `DUENO` y `ADMIN`** (las sedes, solo `DUENO`). La API:
+cabecera `X-Grifo-Servicio`, solo para leer vigentes. Errores en RFC 9457.
+
+| Ruta | Quién |
+|---|---|
+| `GET /api/v1/precios/vigentes?desdeVersion=N` | Servicio (API), DUENO, ADMIN |
+| `GET /api/v1/precios/vigentes?sede=E01` | DUENO, ADMIN |
+| `POST /api/v1/precios/manual` | DUENO (precio del GNV de una sede) |
+| `GET /api/v1/calculos?sede=&resultado=&limite=` | DUENO, ADMIN |
+| `POST /api/v1/calculos/{id}/forzar` (motivo de 5 a 200 caracteres) | DUENO |
+| `GET /api/v1/parametros`, `PUT /api/v1/parametros/{sede}/{producto}` | lectura DUENO, ADMIN; cambio DUENO |
+| `GET/POST /api/v1/sedes`, `PUT /api/v1/sedes/{codigo}` | DUENO |
+| `GET /api/v1/fuentes`, `POST /api/v1/fuentes/petroperu/revisar` | lectura DUENO, ADMIN; revisar DUENO |
+| `GET /actuator/health/readiness` | público interno |
+
+Cambiar un parámetro recalcula con la lista vigente y **publica al instante** lo aprobado; si el revisor lo retiene,
+la respuesta trae el cálculo con su motivo.
+
+## Correr y probar
+
+```bash
+# Base temporal y vacía para las pruebas (nunca una base de desarrollo)
+docker exec grifo2_db createdb -U grifo grifo_precios_pruebas
+cd precios && ./mvnw -B verify       # usa GRIFO_PRECIOS_DB_URL o localhost:5433/grifo_precios_pruebas
+```
+
+Las pruebas no usan internet: cada fuente tiene su archivo guardado en `src/test/resources/fuentes/` (el PDF
+COMB-84-2026, la página de la lista y los JSON) y un servidor HTTP falso (`MockRestServiceServer`). Los tokens de las
+pruebas se firman con una llave RSA propia (`TokensDePrueba`).
+
+Para correrlo con la API en local: `docker exec grifo2_db createdb -U grifo grifo_precios`, luego en `precios/`
+`GRIFO_JWKS_URL=http://localhost:8081/api/v1/auth/jwks GRIFO_PRECIOS_CLAVE_SERVICIO=<clave> GRIFO_API_URL=http://localhost:8081 ./mvnw spring-boot:run`
+y en la API `GRIFO_PRECIOS_URL=http://localhost:8082 GRIFO_PRECIOS_CLAVE_SERVICIO=<la misma clave>`.
+La semilla `../datos/semillas/precios_iniciales.py` revisa la lista y muestra los precios.

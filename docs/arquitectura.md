@@ -33,6 +33,23 @@ flowchart TB
     api -->|JDBC| db
 ```
 
+## ms-precios (v2)
+
+Desde la v2, los precios de combustible los calcula y publica un servicio aparte, `precios/` (**ms-precios**), con su
+propia base `grifo_precios`. Es el único que escribe precios; la API copia por estación lo que él publica y nunca lo
+llama al vender ni cotizar: si cae, la API vende con su último precio. Detalle en
+[`v2/backend.md`](v2/backend.md), sección 4.17.
+
+```mermaid
+flowchart LR
+    fuentes["Petroperú (PDF)<br/>SUNAT · BCRP · OilPriceAPI"] --> ms["precios/ — ms-precios<br/>calcula · revisa · publica"]
+    ms --> dbp[("grifo_precios")]
+    ms -->|"aviso + GET vigentes (clave de servicio)"| api["api/ — API REST"]
+    api -->|"cada 30 s: desdeVersion=N"| ms
+    api --> db[("PostgreSQL grifo")]
+    api -->|"aviso en vivo"| term["terminales y panel"]
+```
+
 ## Qué hace cada parte
 
 | Parte | Responsabilidad | No le corresponde |

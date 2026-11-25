@@ -663,6 +663,35 @@ merma son cálculos del negocio). Roles: ADMIN, DUENO y REPORTES; el token debe 
 activo y sin ingreso pendiente. Un periodo mal escrito responde 422. Los reportes de Spring siguen
 hasta que la IA y React lean de la analítica.
 
+### 4.17 Precios: ms-precios
+**Reparto (25/11/26).** Los precios de combustible dejan de escribirse a mano en la API. `ms-precios` (`precios/`,
+Spring Boot 4.2, puerto 8082, base propia `grifo_precios`) los calcula, los revisa y los publica por sede. Es el
+único escritor de precios y **la API nunca lo llama durante una venta ni una cotización**: vende con la copia que
+tiene. Diseño: `docs/superpowers/specs/2026-11-25-ms-precios-design.md`; manual: `precios/README.md`.
+
+**Cálculo.** La lista de precios de Petroperú (PDF; se lee por posición) da el costo por planta; `precio = redondear
+(costo + flete + margen)`, con flete, margen y límites por sede y combustible que fija el DUENO. Un revisor de
+reglas fijas (piso, cambio por publicación, cambio en el día, salto de la lista, dato presente) aprueba o **retiene**
+el precio con su motivo; un retenido no se publica y el DUENO puede forzarlo con motivo. El GNV es manual.
+
+**Publicar y avisar.** Cada precio publicado lleva una versión global correlativa y un evento en la bandeja de
+salida, en la misma transacción. El notificador avisa a la API (`POST /api/v1/interno/precios/aviso`, 202, con
+`X-Grifo-Servicio`) y reintenta con espera creciente si no responde.
+
+**En la API (V29).** `precio_producto` gana `estacion_id` (NULL = toda la empresa) y `version_precios`; puede haber un
+vigente por producto y estación y uno de la empresa. La venta, la cotización y el panel de la terminal usan el precio
+de la estación de la terminal y, si no hay, el de la empresa. `SincronizadorDePrecios` (solo con `GRIFO_PRECIOS_URL`)
+pide `GET /precios/vigentes?desdeVersion=<última aplicada>` cada 30 s y al recibir el aviso, cierra el vigente de esa
+estación y producto, inserta el nuevo (`registrado_por` = la cuenta técnica inactiva `servicio.precios`), avisa en
+vivo solo a las terminales de esa estación y guarda la versión en `sincronizacion_precios`. Una sede o producto que la
+API no conoce se omite con un aviso en el registro. Si ms-precios no responde, el sincronizador registra y devuelve 0:
+no lanza ni bloquea. Con `GRIFO_PRECIOS_URL` definida, `PUT /productos/{id}/precio` responde 409 «Los precios los
+publica ms-precios». `/api/v1/interno/**` no usa token: lo protege la clave de servicio y nginx lo bloquea hacia
+internet.
+
+**Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
+vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
