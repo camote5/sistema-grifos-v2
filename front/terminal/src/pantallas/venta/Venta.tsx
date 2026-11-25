@@ -6,6 +6,7 @@ import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
 import { pedirTicket } from '../../consultas/pedirTicket';
 import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
 import { AbrirCaja } from './AbrirCaja';
+import { FormularioDeVenta } from './FormularioDeVenta';
 
 /**
  * Venta de la terminal (prototipo Main): cabecera, «Nueva venta» (abrir caja o formulario) y, a un lado, las
@@ -66,7 +67,7 @@ function VentaDelOperador() {
             {caja != null && <span className="t-venta__caja">Caja #{caja.id} · abierta a las {formatoHora(caja.abiertoEn)}</span>}
           </div>
           {bloqueada && <p role="alert" className="t-error">Estación bloqueada: {datos.bloqueoMotivo ?? 'sin motivo indicado'}</p>}
-          {caja == null ? <AbrirCaja bloqueada={bloqueada} /> : null}
+          {caja == null ? <AbrirCaja bloqueada={bloqueada} /> : <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} />}
         </main>
       </div>
     </div>

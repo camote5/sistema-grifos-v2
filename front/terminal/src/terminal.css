@@ -621,3 +621,311 @@ body {
   inline-size: min(100%, 480px);
   box-sizing: border-box;
 }
+
+/* ---- Formulario de venta (prototipo Main) ---- */
+:root {
+  --t-insignia-glp: #0f766e;
+  --t-insignia-regular: #1d4ed8;
+  --t-insignia-premium: #c2410c;
+  --t-insignia-gnv: #7e22ce;
+  --t-insignia-otro: #334155;
+  --t-generar: #15803d;
+}
+.t-formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.t-paso {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--g-texto-suave);
+}
+.t-paso--sola {
+  margin: 0;
+}
+.t-combustibles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.t-combustible,
+.t-opcion,
+.t-chip {
+  box-sizing: border-box;
+  border: 2px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  cursor: pointer;
+}
+.t-combustible[aria-pressed='true'],
+.t-opcion[aria-pressed='true'],
+.t-chip[aria-pressed='true'] {
+  border-color: var(--t-elegido);
+  background: var(--t-fondo-elegido);
+  color: #0f172a;
+}
+.t-combustible {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 58px;
+  padding: 0 14px;
+  border-radius: 12px;
+  text-align: start;
+}
+.t-insignia {
+  inline-size: 34px;
+  block-size: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  color: #ffffff;
+}
+.t-insignia--glp {
+  background: var(--t-insignia-glp);
+}
+.t-insignia--regular {
+  background: var(--t-insignia-regular);
+}
+.t-insignia--premium {
+  background: var(--t-insignia-premium);
+}
+.t-insignia--gnv {
+  background: var(--t-insignia-gnv);
+}
+.t-insignia--otro {
+  background: var(--t-insignia-otro);
+}
+.t-combustible__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.t-combustible__nombre {
+  font-size: 16px;
+  font-weight: 700;
+}
+.t-combustible__precio {
+  font-size: 13px;
+  color: #475569;
+}
+.t-mangueras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 8px;
+  align-items: center;
+}
+.t-mangueras__rotulo {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-chip {
+  min-block-size: var(--t-objetivo);
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.t-monto {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.t-monto__panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+  background: var(--g-superficie);
+}
+.t-monto__cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.t-segmentos {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--g-gris-fondo);
+}
+.t-segmentos button {
+  min-block-size: var(--t-objetivo);
+  min-inline-size: var(--t-objetivo);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-gris-texto);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-segmentos button[aria-pressed='true'] {
+  background: var(--t-texto);
+  color: #ffffff;
+}
+.t-monto__importe {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.t-monto__aviso {
+  margin: 0;
+  font-size: 14px;
+  color: var(--g-ambar-texto);
+}
+.t-monto__equivale {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.t-monto__equivale span {
+  color: var(--g-texto-suave);
+}
+.t-atajos {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 4px;
+}
+.t-atajo {
+  flex: 1;
+  min-block-size: var(--t-objetivo);
+  border-radius: 10px;
+  border: 1px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-teclado-monto {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.t-tecla-monto {
+  min-block-size: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-tecla-monto:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.t-pago-comprobante {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.t-opciones {
+  display: grid;
+  gap: 8px;
+}
+.t-opciones--dos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.t-opcion {
+  min-block-size: 52px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.t-opcion:disabled {
+  border-style: dashed;
+  background: var(--g-superficie);
+  color: var(--g-texto-suave);
+  cursor: not-allowed;
+}
+.t-opcion__nota {
+  font-size: 11px;
+  font-weight: 500;
+}
+.t-documento,
+.t-credito {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+.t-documento__nombre {
+  margin: 0;
+  font-weight: 700;
+}
+.t-documento__texto {
+  margin: 0;
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-credito__disponible {
+  margin: 0;
+  font-weight: 700;
+}
+.t-aviso--ambar {
+  background: var(--g-ambar-fondo);
+  color: var(--g-ambar-texto);
+}
+.t-formulario input,
+.t-formulario select {
+  box-sizing: border-box;
+  min-block-size: var(--t-objetivo);
+  inline-size: 100%;
+}
+.t-generar {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--t-generar);
+  color: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.t-generar:disabled {
+  background: var(--t-borde-tarjeta);
+  color: #334155;
+  cursor: not-allowed;
+}

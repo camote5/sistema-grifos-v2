@@ -138,3 +138,34 @@ export function ventaLista(panel: object = PANEL) {
   );
   panelDeTerminal(panel);
 }
+
+export const RUC_CON_LINEA = '20131312955';
+
+/** Lo que responde `GET /clientes/documento/{numero}` para un RUC con línea de crédito; `cambios` ajusta la línea o las unidades. */
+export function documentoConLinea(cambios: Record<string, unknown> = {}) {
+  return {
+    tipoDocumento: 'RUC',
+    numero: RUC_CON_LINEA,
+    valido: true,
+    nombre: 'Transportes Andes SAC',
+    direccion: 'Av. Los Andes 123',
+    fuente: 'CLIENTE',
+    clienteCreditoId: 9,
+    creditoDisponible: 1500.5,
+    verificacion: 'VERIFICADO',
+    lineaEstado: 'ACTIVA',
+    unidades: [
+      { id: 21, placa: 'ABC-123', descripcion: 'Camión' },
+      { id: 22, placa: 'XYZ-987', descripcion: 'Camioneta' },
+    ],
+    ...cambios,
+  };
+}
+
+/** Lo que cotiza la API para una venta por importe: 100.00 a S/ 20.90 son 4.785 gal. */
+export function cotizacionDe(mangueraId: number, importe: number, galones: number, producto = 'Regular', precio = 20.9) {
+  return {
+    items: [{ mangueraId, productoId: 2, producto, unidad: 'GAL', precio, galones, importe }],
+    total: importe,
+  };
+}

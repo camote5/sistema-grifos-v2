@@ -13,7 +13,7 @@ type TecladoNumericoProps = {
 const DIGITOS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 /** Si el foco está en un campo donde se escribe, el teclado físico es de ese campo. */
-function escribiendoEnUnCampo(destino: EventTarget | null): boolean {
+export function escribiendoEnUnCampo(destino: EventTarget | null): boolean {
   return destino instanceof HTMLElement && (destino.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(destino.tagName));
 }
 
