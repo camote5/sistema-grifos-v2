@@ -1354,3 +1354,19 @@ body {
   font-size: 12px;
   color: var(--g-texto-suave);
 }
+
+/* Aviso de un precio nuevo (en vivo): solo ocupa lugar mientras tiene texto. */
+.t-aviso-precio {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--g-ambar-texto);
+}
+.t-aviso-precio:not(:empty) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--g-ambar-fondo);
+}
+.t-aviso-precio:empty {
+  display: none;
+}

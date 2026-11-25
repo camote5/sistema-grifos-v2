@@ -1,4 +1,4 @@
-import { EnVivoProvider } from '@grifo/compartido/en-vivo';
+import { EnVivoProvider, useAlRecibir, useEnVivo } from '@grifo/compartido/en-vivo';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Dialogo, formatoHora, formatoSoles } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
@@ -7,9 +7,10 @@ import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
 import { CerrarTurno } from '../../componentes/CerrarTurno';
 import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
 import { pedirTicket } from '../../consultas/pedirTicket';
-import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
+import { CLAVE_PANEL, usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
 import { useVentasDeCaja } from '../../consultas/useVentasDeCaja';
-import { hayVentaPendienteDeRecarga, olvidarVentaPendiente } from '../../consultas/ventaPendiente';
+import { olvidarAvisoDeRecarga, tomarAvisoDeRecarga } from '../../consultas/ventaPendiente';
+import { useAvisoDePrecio } from '../../consultas/useAvisoDePrecio';
 import { AbrirCaja } from './AbrirCaja';
 import { ActividadDeLaIsla } from './ActividadDeLaIsla';
 import { EntregarCaja } from './EntregarCaja';
@@ -44,8 +45,19 @@ function VentaDelOperador() {
   // La confirmación de «no se registró» es de una venta concreta (su uuid): no reaparece sola en la siguiente.
   const [confirmandoUuid, setConfirmandoUuid] = useState<string | null>(null);
   // Una venta pudo quedar sin resolver antes de recargar: se avisa hasta que el operador lo cierre.
-  const [avisoDeRecarga, setAvisoDeRecarga] = useState(hayVentaPendienteDeRecarga);
+  const [avisoDeRecarga, setAvisoDeRecarga] = useState(tomarAvisoDeRecarga);
   const cajaId = panel.data?.caja?.id;
+
+  // Avisos en vivo (sección 5 de la spec): se vuelve a pedir lo que cambió; los datos del evento no se usan.
+  // Un precio nuevo además sube la versión del precio: la cotización de antes ya no vale y no se puede vender con ella.
+  const [versionDePrecio, setVersionDePrecio] = useState(0);
+  useEnVivo({
+    precio: [CLAVE_PANEL, ['terminal', 'cotizacion']],
+    bloqueo: [CLAVE_PANEL],
+    caja: [CLAVE_PANEL, ['terminal', 'ventas']],
+  });
+  useAlRecibir(['precio'], () => setVersionDePrecio((v) => v + 1));
+  const avisoDePrecio = useAvisoDePrecio(panel.data?.combustibles);
   const ventas = useVentasDeCaja(cajaId);
 
   const estado = envio.estado;
@@ -97,8 +109,8 @@ function VentaDelOperador() {
 
   function cerrarAvisoDeRecarga() {
     setAvisoDeRecarga(false);
-    // La marca es de la venta que se perdió al recargar; si ya hay otra en curso, es suya y se conserva.
-    if (!sinResolver) olvidarVentaPendiente();
+    // La marca del aviso es aparte de la de la venta en curso: cerrar el aviso no toca a otra venta.
+    olvidarAvisoDeRecarga();
   }
 
   function pedirConfirmacion() {
@@ -158,6 +170,7 @@ function VentaDelOperador() {
               <Boton onClick={cerrarAvisoDeRecarga}>Entendido</Boton>
             </div>
           )}
+          <p role="status" aria-live="polite" className="t-aviso-precio">{avisoDePrecio}</p>
           <p role="status" aria-live="polite" className="t-resultado">
             {caja == null && entregada !== null && `Caja #${entregada.cajaId} entregada · declaraste ${formatoSoles(entregada.efectivoDeclarado)}`}
           </p>
@@ -165,7 +178,7 @@ function VentaDelOperador() {
           {caja == null ? (
             <AbrirCaja bloqueada={bloqueada} />
           ) : (
-            <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} envio={envio} reinicio={reinicio} onRevisada={pedirConfirmacion} />
+            <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} versionDePrecio={versionDePrecio} envio={envio} reinicio={reinicio} onRevisada={pedirConfirmacion} />
           )}
         </main>
         <aside className="t-venta__lateral" aria-label="Turno">
