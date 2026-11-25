@@ -292,8 +292,18 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
 
   const ESPERAS_DE_RESTAURACION_S = [2, 4, 8, 16, 30];
 
+  // Una sola restauración a la vez: el botón «Reintentar» y el evento `online` pueden llegar juntos.
+  let restaurando: Promise<void> | null = null;
+
   /** Restaura la sesión con la cookie; ver `reintentarRestauracion` para lo que pasa si falla por la red. */
-  async function intentarRestaurar(): Promise<void> {
+  function intentarRestaurar(): Promise<void> {
+    restaurando ??= restaurarUnaVez().finally(() => {
+      restaurando = null;
+    });
+    return restaurando;
+  }
+
+  async function restaurarUnaVez(): Promise<void> {
     if (reintento !== null) clearTimeout(reintento);
     reintento = null;
     falloTransitorio = false;

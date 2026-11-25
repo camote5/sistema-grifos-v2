@@ -799,6 +799,25 @@ describe('restaurar con reintentarRestauracion (terminal, I1)', () => {
     expect(intentos).toBe(4);
   });
 
+  it('dos restauraciones a la vez (boton y evento online) son una sola: la espera siguiente sigue en 2 y 4 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let intentos = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+        intentos += 1;
+        return HttpResponse.error();
+      }),
+    );
+    const { gestor } = crear({ reintentarRestauracion: true, rolesPermitidos: ['OPERADOR'] });
+    await Promise.all([gestor.restaurar(), gestor.restaurar()]);
+    expect(intentos).toBe(1);
+    await vi.advanceTimersByTimeAsync(2_100); // 2 s
+    expect(intentos).toBe(2);
+    await vi.advanceTimersByTimeAsync(4_100); // +4 s, no +8 s
+    expect(intentos).toBe(3);
+    await gestor.salir();
+  });
+
   it('al volver la red (evento online) reintenta de inmediato', async () => {
     let intentos = 0;
     servidor.use(
