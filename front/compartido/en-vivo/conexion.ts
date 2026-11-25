@@ -2,7 +2,8 @@
 
 /**
  * Los avisos del administrador sobre terminales: `pendientes` (al conectarse, con los totales), `solicitud` y
- * `resuelta` (ingreso de un operador), `activacion` y `activacion-resuelta` (equipo que pide activarse).
+ * `resuelta` (ingreso de un operador), `activacion` y `activacion-resuelta` (equipo que pide activarse). Al
+ * operador que espera su aprobación le llega `aprobada` o `rechazada` (también al conectarse, si ya se resolvió).
  */
 export type EventoEnVivo =
   | 'venta'
@@ -14,7 +15,9 @@ export type EventoEnVivo =
   | 'solicitud'
   | 'resuelta'
   | 'activacion'
-  | 'activacion-resuelta';
+  | 'activacion-resuelta'
+  | 'aprobada'
+  | 'rechazada';
 export type EstadoDeConexion = 'conectando' | 'en-vivo' | 'respaldo';
 
 export const EVENTOS: readonly EventoEnVivo[] = [
@@ -28,6 +31,8 @@ export const EVENTOS: readonly EventoEnVivo[] = [
   'resuelta',
   'activacion',
   'activacion-resuelta',
+  'aprobada',
+  'rechazada',
 ];
 
 export interface OpcionesDeConexion {

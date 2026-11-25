@@ -3,12 +3,19 @@ import { ErrorDeApi } from '../api/errores';
 import type { FuenteDeToken } from '../api/cliente';
 
 export type Usuario = components['schemas']['UsuarioResponse'];
+export type TerminalDeSesion = components['schemas']['TerminalDeSesion'];
 type RespuestaDeToken = components['schemas']['TokenResponse'];
 
 export type EstadoDeSesion =
   | { tipo: 'cargando' }
   | { tipo: 'anonima'; aviso?: string }
-  | { tipo: 'activa'; usuario: Usuario };
+  /** `terminal` es la terminal donde se ingresó (null en el panel). */
+  | { tipo: 'activa'; usuario: Usuario; terminal: TerminalDeSesion | null }
+  /** Operador en una terminal cuyo ingreso espera la aprobación del administrador (4.2). */
+  | { tipo: 'pendiente'; usuario: Usuario; terminal: TerminalDeSesion };
+
+/** Cómo terminó la consulta de aprobación: `rechazada` también cubre «ya no hay ingreso que esperar». */
+export type ResultadoDeAprobacion = 'aprobada' | 'esperando' | 'rechazada';
 
 export type OpcionesGestor = {
   /** Prefijo de la API; vacío en el navegador (mismo origen). */
@@ -19,12 +26,23 @@ export type OpcionesGestor = {
   bloquear?: <T>(fn: () => Promise<T>) => Promise<T>;
   /** Roles que pueden usar esta aplicación; sin valor, todos. */
   rolesPermitidos?: string[];
+  /** Aviso cuando el rol no es de esta aplicación; por defecto el del panel. */
+  avisoRolNoPermitido?: string;
 };
 
 export type GestorDeSesion = FuenteDeToken & {
   estado(): EstadoDeSesion;
   suscribir(fn: () => void): () => void;
-  iniciar(usuario: string, clave: string): Promise<void>;
+  /** `desdeTerminal`: ingreso de la terminal; la API toma la credencial del equipo de su cookie. */
+  iniciar(usuario: string, clave: string, opciones?: { desdeTerminal?: boolean }): Promise<void>;
+  /** Ingreso del operador con su PIN (`POST /auth/login-pin`); la credencial del equipo va en su cookie. */
+  iniciarConPin(usuarioId: number, pin: string): Promise<void>;
+  /**
+   * Con un ingreso pendiente, pregunta a la API si ya fue aprobado (`POST /auth/renovar`): `aprobada` deja la
+   * sesión activa; `esperando` la deja pendiente; `rechazada` (también el 409 de otra pantalla) la cierra y
+   * deja el motivo como aviso de la sesión anónima.
+   */
+  confirmarAprobacion(): Promise<ResultadoDeAprobacion>;
   restaurar(): Promise<void>;
   /** Cierra la sesión; con `aviso`, el ingreso lo muestra (por ejemplo «Tu contraseña cambió…»). */
   salir(aviso?: string): Promise<void>;
@@ -33,6 +51,7 @@ export type GestorDeSesion = FuenteDeToken & {
 const MARGEN_MS = 60_000;
 const AVISO_VENCIDA = 'Tu sesión venció; vuelve a iniciar sesión';
 const AVISO_OPERADOR = 'Los operadores entran desde una terminal de playa';
+const AVISO_CONFIRMADO_EN_OTRA = 'Tu ingreso ya se confirmó en otra pantalla; vuelve a ingresar con tu PIN';
 const CABECERA = { 'X-Grifo-Cliente': 'navegador' };
 
 function bloquearConLocks<T>(fn: () => Promise<T>): Promise<T> {
@@ -65,6 +84,8 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   let token: string | null = null;
   let venceEn = 0;
   let usuarioDelToken: Usuario = {};
+  let terminalDelToken: TerminalDeSesion | null = null;
+  let confirmacion: Promise<ResultadoDeAprobacion> | null = null;
   // Época de la sesión: sube al cerrarla o iniciarla; una renovación que termina en otra época se descarta.
   let epoca = 0;
   let renovacion: Promise<string | null> | null = null;
@@ -82,6 +103,7 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     token = datos.token ?? null;
     venceEn = ahora() + (datos.expiraEnSegundos ?? 0) * 1000;
     usuarioDelToken = datos.usuario ?? {};
+    terminalDelToken = datos.terminal ?? null;
   };
 
   const olvidar = (aviso?: string) => {
@@ -133,10 +155,69 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     return renovacion;
   }
 
-  /** Deja la sesión activa con el usuario del último token, o la cierra si su rol no es de esta aplicación. */
+  /**
+   * Deja la sesión activa (o pendiente, si la terminal espera la aprobación) con el usuario del último token,
+   * o la cierra si su rol no es de esta aplicación.
+   */
   async function entrar(): Promise<void> {
-    if (rolPermitido(usuarioDelToken)) cambiar({ tipo: 'activa', usuario: usuarioDelToken });
-    else await cerrar(AVISO_OPERADOR);
+    if (!rolPermitido(usuarioDelToken)) {
+      await cerrar(opciones.avisoRolNoPermitido ?? AVISO_OPERADOR);
+    } else if (terminalDelToken?.estado === 'PENDIENTE') {
+      cambiar({ tipo: 'pendiente', usuario: usuarioDelToken, terminal: terminalDelToken });
+    } else {
+      cambiar({ tipo: 'activa', usuario: usuarioDelToken, terminal: terminalDelToken });
+    }
+  }
+
+  /** POST de ingreso (contraseña o PIN): guarda el token y entra; un rechazo lanza ErrorDeApi. */
+  async function ingresar(ruta: string, cuerpo: Record<string, unknown>): Promise<void> {
+    const respuesta = await enviar(`${base}${ruta}`, {
+      method: 'POST',
+      headers: { ...CABECERA, 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(cuerpo),
+    });
+    if (!respuesta.ok) throw await errorDeApi(respuesta);
+    const datos = (await respuesta.json()) as RespuestaDeToken;
+    epoca++;
+    guardar(datos);
+    await entrar();
+  }
+
+  async function consultarAprobacion(): Promise<ResultadoDeAprobacion> {
+    const usado = token;
+    const epocaAlPedir = epoca;
+    let respuesta: Response;
+    try {
+      respuesta = await enviar(`${base}/api/v1/auth/renovar`, {
+        method: 'POST',
+        headers: { ...CABECERA, Authorization: `Bearer ${usado}` },
+        credentials: 'same-origin',
+      });
+    } catch {
+      return 'esperando'; // sin red: se vuelve a preguntar
+    }
+    // La sesión se cerró o se inició otra mientras volaba la petición: el resultado ya no vale.
+    if (epoca !== epocaAlPedir) return 'esperando';
+    if (respuesta.ok) {
+      guardar((await respuesta.json()) as RespuestaDeToken);
+      await entrar();
+      return estado.tipo === 'activa' ? 'aprobada' : 'rechazada';
+    }
+    if (respuesta.status === 422) return 'esperando';
+    if (respuesta.status === 403) {
+      await cerrar((await errorDeApi(respuesta)).detalle);
+      return 'rechazada';
+    }
+    if (respuesta.status === 409) {
+      await cerrar(AVISO_CONFIRMADO_EN_OTRA);
+      return 'rechazada';
+    }
+    if (respuesta.status === 401) {
+      olvidar(AVISO_VENCIDA);
+      return 'rechazada';
+    }
+    return 'esperando'; // 5xx u otro fallo pasajero
   }
 
   async function llamarSalir(): Promise<Response> {
@@ -191,18 +272,24 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       return renovar(() => token !== null && token === rechazado, true);
     },
 
-    async iniciar(usuario, clave) {
-      const respuesta = await enviar(`${base}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { ...CABECERA, 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ username: usuario, password: clave }),
+    iniciar(usuario, clave, opciones) {
+      return ingresar('/api/v1/auth/login', {
+        username: usuario,
+        password: clave,
+        ...(opciones?.desdeTerminal === true && { desdeTerminal: true }),
       });
-      if (!respuesta.ok) throw await errorDeApi(respuesta);
-      const datos = (await respuesta.json()) as RespuestaDeToken;
-      epoca++;
-      guardar(datos);
-      await entrar();
+    },
+
+    iniciarConPin: (usuarioId, pin) => ingresar('/api/v1/auth/login-pin', { usuarioId, pin }),
+
+    confirmarAprobacion() {
+      if (estado.tipo === 'activa') return Promise.resolve('aprobada');
+      if (estado.tipo !== 'pendiente') return Promise.resolve('rechazada');
+      // El aviso en vivo y el respaldo de 30 s pueden coincidir: una sola consulta (la segunda daría 409).
+      confirmacion ??= consultarAprobacion().finally(() => {
+        confirmacion = null;
+      });
+      return confirmacion;
     },
 
     async restaurar() {
