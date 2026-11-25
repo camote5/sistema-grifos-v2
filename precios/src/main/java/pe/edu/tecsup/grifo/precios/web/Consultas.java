@@ -189,8 +189,13 @@ class Consultas {
                 JOIN producto p ON p.id = u.producto_id
                 LEFT JOIN lista_petroperu l ON l.id = u.lista_id
                 WHERE u.resultado = 'RETENIDO'
+                  -- Con una emergencia en vigor se oculta lo que ella ya atendió (lo retenido antes de fijarla)
+                  -- y el retenido que ella misma causa; una lista nueva que el revisor retiene después
+                  -- (salto, sin referencia…) sí se muestra al dueño.
                   AND NOT EXISTS (SELECT 1 FROM precio_emergencia e WHERE e.sede_id = u.sede_id
-                                  AND e.producto_id = u.producto_id AND e.estado = 'VIGENTE')
+                                  AND e.producto_id = u.producto_id AND e.estado = 'VIGENTE'
+                                  AND (u.creado_en <= e.creado_en
+                                       OR u.motivo LIKE 'Precio de emergencia en vigor%'))
                 ORDER BY s.codigo, p.codigo""",
                 (rs, n) -> new IntervencionDto.Requiere("CALCULO_RETENIDO", rs.getString("sede"),
                         rs.getString("producto"), rs.getString("nombre"), rs.getLong("id"), rs.getBigDecimal("precio"),

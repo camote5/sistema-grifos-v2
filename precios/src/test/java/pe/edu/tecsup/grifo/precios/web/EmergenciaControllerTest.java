@@ -279,6 +279,12 @@ class EmergenciaControllerTest extends PruebaWeb {
                 .containsEntry("motivo", "Sin referencia para comparar tras una emergencia");
         assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
+        // El dueño ve que la lista nueva quedó retenida y por qué, aunque su emergencia siga en vigor.
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/intervencion")
+                        .header("Authorization", dueno()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.requieren[?(@.motivo == 'Sin referencia para comparar tras una emergencia')]",
+                                org.hamcrest.Matchers.hasSize(1)));
     }
 
     @Test
