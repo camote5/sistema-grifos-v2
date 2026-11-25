@@ -122,4 +122,13 @@ class PreciosControllerTest extends PruebaWeb {
                 .content("{\"sede\":\"E99\",\"producto\":\"004\",\"precio\":2.10}"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void m4_un_precio_manual_con_tres_decimales_es_400() throws Exception {
+        mvc.perform(post("/api/v1/precios/manual").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sede\":\"E01\",\"producto\":\"004\",\"precio\":2.105}"))
+                .andExpect(status().isBadRequest());
+        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(8);
+    }
 }

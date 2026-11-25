@@ -51,9 +51,9 @@ public class ClientePrecios {
         return fabrica;
     }
 
-    /** Hay ms-precios configurado. */
+    /** Hay ms-precios configurado y con su clave: sin clave todo pedido daría 401, así que ni se intenta (M7). */
     public boolean activo() {
-        return !url.isEmpty();
+        return !url.isEmpty() && !clave.isBlank();
     }
 
     /** Los precios con versión mayor que {@code desdeVersion}, en orden de versión. */

@@ -40,6 +40,8 @@ public class SincronizadorDePrecios {
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher eventos;
     private final TransactionTemplate transaccion;
+    /** Pares «sede|producto» que ms-precios publicó y la API aún no conoce (en memoria; al arrancar se reconcilia). */
+    private final java.util.Set<String> desconocidos = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public SincronizadorDePrecios(ClientePrecios cliente, PrecioProductoRepository precios,
             ProductoRepository productos, EstacionRepository estaciones, JdbcTemplate jdbc,
@@ -63,6 +65,16 @@ public class SincronizadorDePrecios {
         sincronizar();
     }
 
+    /**
+     * Al arrancar y cada 10 min: compara TODOS los precios actuales de ms-precios con los de la API, sin depender de
+     * {@code desdeVersion}. Recupera lo que la API no conocía cuando llegó (una sede o un combustible nuevo), lo perdido
+     * por un aviso fallido y el caso de un ms-precios restaurado a una base anterior.
+     */
+    @Scheduled(initialDelayString = "PT15S", fixedDelayString = "PT10M")
+    void reconciliarPeriodicamente() {
+        reconciliar();
+    }
+
     /** Al recibir el aviso: responde de inmediato y sincroniza aparte. */
     public void sincronizarEnSegundoPlano() {
         CompletableFuture.runAsync(this::sincronizar, SEGUNDO_PLANO);
@@ -73,60 +85,134 @@ public class SincronizadorDePrecios {
         if (!cliente.activo()) {
             return 0;
         }
+        int aplicados = 0;
         try {
-            long desde = jdbc.queryForObject("SELECT version FROM sincronizacion_precios WHERE id = 1", Long.class);
+            if (hayDesconocidosQueYaExisten()) {
+                aplicados += reconciliar();
+            }
+            long desde = versionGuardada();
             ClientePrecios.RespuestaPrecios respuesta = cliente.vigentes(desde);
             if (respuesta == null) {
-                return 0;
+                return aplicados;
             }
-            Integer aplicados = transaccion.execute(s -> aplicar(respuesta, desde));
-            return aplicados == null ? 0 : aplicados;
+            if (respuesta.version() < desde) {
+                // ms-precios volvió a una versión anterior (base restaurada): la API ya no puede fiarse de su cursor
+                log.error("ms-precios informa la versión {} y la API ya había aplicado la {}: se reconcilian todos los "
+                        + "precios y se reajusta el cursor", respuesta.version(), desde);
+                aplicados += reconciliar(true);
+                jdbc.update("UPDATE sincronizacion_precios SET version = ?, actualizado_en = ? WHERE id = 1",
+                        respuesta.version(), Fechas.ahora());
+                return aplicados;
+            }
+            Integer nuevos = transaccion.execute(s -> aplicar(respuesta, desde));
+            return aplicados + (nuevos == null ? 0 : nuevos);
         } catch (RuntimeException e) {
             log.warn("No se pudieron sincronizar los precios con ms-precios (la API sigue con los que tiene): {}",
                     e.getMessage());
+            return aplicados;
+        }
+    }
+
+    public int reconciliar() {
+        return reconciliar(false);
+    }
+
+    /**
+     * Aplica el precio actual de cada sede y combustible de ms-precios. Sin {@code autoridad} solo cuenta si su versión
+     * es mayor que la ya aplicada (idempotente, ignora lo viejo); con ella (ms-precios retrocedió) manda ms-precios.
+     */
+    public synchronized int reconciliar(boolean autoridad) {
+        if (!cliente.activo()) {
+            return 0;
+        }
+        try {
+            ClientePrecios.RespuestaPrecios respuesta = cliente.vigentes(0);
+            if (respuesta == null) {
+                return 0;
+            }
+            Integer aplicados = transaccion.execute(s -> aplicarLista(respuesta, 0, autoridad));
+            return aplicados == null ? 0 : aplicados;
+        } catch (RuntimeException e) {
+            log.warn("No se pudo reconciliar los precios con ms-precios: {}", e.getMessage());
             return 0;
         }
     }
 
+    private long versionGuardada() {
+        return jdbc.queryForObject("SELECT version FROM sincronizacion_precios WHERE id = 1", Long.class);
+    }
+
+    private boolean hayDesconocidosQueYaExisten() {
+        return desconocidos.stream().anyMatch(clave -> {
+            String[] partes = clave.split("\\|", 2);
+            return estaciones.findByCodigo(partes[0]).isPresent() && productos.findByCodigo(partes[1]).isPresent();
+        });
+    }
+
     private int aplicar(ClientePrecios.RespuestaPrecios respuesta, long desde) {
-        List<Integer> registrador = jdbc.queryForList("SELECT id FROM usuario WHERE username = ?", Integer.class,
-                AdministradorInicial.CUENTA_DE_PRECIOS);
-        if (registrador.isEmpty()) {
-            throw new IllegalStateException("Falta la cuenta técnica " + AdministradorInicial.CUENTA_DE_PRECIOS
-                    + " (migración V29)");
+        int aplicados = aplicarLista(respuesta, desde, false);
+        // solo hasta la mayor versión que de verdad recibió: nunca una que no vio (I1)
+        long mayor = respuesta.precios() == null ? desde : respuesta.precios().stream()
+                .mapToLong(ClientePrecios.PrecioRemoto::version).max().orElse(desde);
+        if (mayor > desde) {
+            jdbc.update("UPDATE sincronizacion_precios SET version = ?, actualizado_en = ? WHERE id = 1 AND version < ?",
+                    mayor, Fechas.ahora(), mayor);
         }
-        long mayor = Math.max(desde, respuesta.version());
+        return aplicados;
+    }
+
+    private int aplicarLista(ClientePrecios.RespuestaPrecios respuesta, long desde, boolean autoridad) {
+        Integer registrador = cuentaTecnica();
         int aplicados = 0;
         List<ClientePrecios.PrecioRemoto> lista = respuesta.precios() == null ? List.<ClientePrecios.PrecioRemoto>of()
                 : respuesta.precios().stream().sorted(java.util.Comparator.comparingLong(
                         ClientePrecios.PrecioRemoto::version)).toList();
         for (ClientePrecios.PrecioRemoto p : lista) {
-            mayor = Math.max(mayor, p.version());
             if (p.version() <= desde || p.precio() == null || p.precio().signum() <= 0) {
                 continue;
             }
             var estacion = estaciones.findByCodigo(p.sede());
             var producto = productos.findByCodigo(p.producto());
+            String clave = p.sede() + "|" + p.producto();
             if (estacion.isEmpty() || producto.isEmpty()) {
-                log.warn("Precio de ms-precios para la sede {} y el producto {}: alguno no existe en la API, se omite",
-                        p.sede(), p.producto());
+                // no se pierde: queda anotado y se reconcilia cuando aparezca (y cada 10 min, y al arrancar)
+                log.warn("Precio de ms-precios para la sede {} y el producto {}: alguno no existe en la API todavía; "
+                        + "se aplicará cuando aparezca", p.sede(), p.producto());
+                desconocidos.add(clave);
                 continue;
             }
-            if (aplicarUno(p, estacion.get().getId(), producto.get(), registrador.get(0))) {
+            desconocidos.remove(clave);
+            if (aplicarUno(p, estacion.get().getId(), producto.get(), registrador, autoridad)) {
                 aplicados++;
             }
         }
-        jdbc.update("UPDATE sincronizacion_precios SET version = ?, actualizado_en = ? WHERE id = 1 AND version < ?",
-                mayor, Fechas.ahora(), mayor);
         return aplicados;
     }
 
-    private boolean aplicarUno(ClientePrecios.PrecioRemoto p, Short estacionId, Producto producto, Integer usuarioId) {
+    /** El id de la cuenta técnica; si alguien la renombró o la borró, se recrea (inactiva, sin clave usable). */
+    private Integer cuentaTecnica() {
+        List<Integer> ids = jdbc.queryForList("SELECT id FROM usuario WHERE username = ?", Integer.class,
+                AdministradorInicial.CUENTA_DE_PRECIOS);
+        if (!ids.isEmpty()) {
+            return ids.get(0);
+        }
+        log.error("Falta la cuenta técnica {}: se vuelve a crear", AdministradorInicial.CUENTA_DE_PRECIOS);
+        return jdbc.queryForObject("INSERT INTO usuario (username, password_hash, rol_id, activo)"
+                + " SELECT ?, '!', r.id, false FROM rol r WHERE r.codigo = 'REPORTES' RETURNING id", Integer.class,
+                AdministradorInicial.CUENTA_DE_PRECIOS);
+    }
+
+    private boolean aplicarUno(ClientePrecios.PrecioRemoto p, Short estacionId, Producto producto, Integer usuarioId,
+            boolean autoridad) {
         OffsetDateTime momento = Fechas.ahora();
         BigDecimal precio = p.precio().setScale(2, java.math.RoundingMode.HALF_UP);
         var anterior = precios.findByProductoIdAndEstacionIdAndVigenteHastaIsNull(producto.getId(), estacionId);
         if (anterior.isPresent()) {
             PrecioProducto vigente = anterior.get();
+            // idempotente: lo que ya se aplicó, o una versión más vieja que la que la API tiene, no se vuelve a aplicar
+            if (!autoridad && vigente.getVersionPrecios() != null && vigente.getVersionPrecios() >= p.version()) {
+                return false;
+            }
             if (vigente.getPrecio().compareTo(precio) == 0) {
                 return false;   // el mismo precio: no hay nada que cambiar ni avisar
             }

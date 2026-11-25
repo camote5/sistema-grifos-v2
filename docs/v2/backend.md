@@ -689,6 +689,18 @@ no lanza ni bloquea. Con `GRIFO_PRECIOS_URL` definida, `PUT /productos/{id}/prec
 publica ms-precios». `/api/v1/interno/**` no usa token: lo protege la clave de servicio y nginx lo bloquea hacia
 internet.
 
+**Sincronización robusta.** Las filas y la versión de `vigentes` salen de una sola foto de la base
+(`REPEATABLE READ`), y la API solo avanza hasta la mayor versión que recibió. Además reconcilia al arrancar y cada
+10 min (`desdeVersion=0`, el precio actual de cada par), y de inmediato cuando aparece una sede o un combustible que
+había omitido; aplicar es idempotente (ignora versiones iguales o más viejas) y si ms-precios informa una versión menor
+que el cursor (base restaurada) la API reconcilia y reajusta. La cuenta técnica `servicio.precios` no se ve ni se cambia
+desde `/usuarios` y se recrea si faltara. Sin `GRIFO_PRECIOS_CLAVE_SERVICIO` (con la URL definida) se registra un error al
+arrancar y no se sincroniza.
+
+**Entre hosts.** El canal entre la API y ms-precios debe ir cifrado (Tailscale/WireGuard o HTTPS), `/api/v1/interno/` solo
+debe alcanzarse desde el host de ms-precios y los dos hosts necesitan los relojes sincronizados (NTP). Las llamadas
+salientes de ms-precios tienen tiempos de espera, incluida la descarga del JWKS.
+
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
 

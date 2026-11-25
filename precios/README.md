@@ -46,6 +46,22 @@ Ver `.env.example`. Ninguna clave va en el código.
 | `GRIFO_PRECIOS_PROGRAMACION` | `false` apaga los procesos programados |
 | `GRIFO_OILPRICE_CLAVE` | Clave gratuita de OilPriceAPI (opcional) |
 
+## Despliegue en dos hosts (red, relojes, accesos)
+
+Cuando `ms-precios` corre en otra máquina que la API:
+
+- **El canal entre hosts debe ir cifrado** (una red privada tipo Tailscale/WireGuard o `https://` en `GRIFO_API_URL`,
+  `GRIFO_JWKS_URL` y `GRIFO_PRECIOS_URL`; el código acepta ambos): por él viajan la clave de servicio y los tokens del
+  dueño.
+- **`/api/v1/interno/` de la API solo debe ser alcanzable desde el host de ms-precios** (firewall o el nginx de la red
+  privada), nunca desde internet. El JWKS (`/api/v1/auth/jwks`) tiene que llegar también a ms-precios.
+- **Los relojes de los dos hosts deben estar sincronizados (NTP):** la hora de publicación (00:00 de Lima) la decide el
+  reloj de ms-precios, y la validez de los tokens JWT depende de ambos.
+- Toda llamada saliente tiene tiempos de espera (fuentes 5 s/20 s; aviso a la API 2 s/5 s; descarga del JWKS 2 s/5 s,
+  con las llaves ya conocidas guardadas: una caída corta de la API no rechaza tokens válidos).
+- Si `GRIFO_API_URL` está definida y `GRIFO_PRECIOS_CLAVE_SERVICIO` vacía, el arranque registra un error: sin la clave la
+  API rechaza todo.
+
 ## API REST
 
 Usuarios: token de la API; **escritura solo `DUENO`, lectura `DUENO` y `ADMIN`** (las sedes, solo `DUENO`). La API:

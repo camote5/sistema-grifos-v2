@@ -93,4 +93,16 @@ class ParametrosControllerTest extends PruebaWeb {
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo("1.80")))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void m4_los_decimales_de_mas_son_400_y_no_un_500_ni_un_redondeo_silencioso() throws Exception {
+        mvc.perform(put("/api/v1/parametros/E01/002").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo("1.50").replace("\"redondeo\":0.01", "\"redondeo\":0.005")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/parametros/E01/002").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("1.805")))
+                .andExpect(status().isBadRequest());
+        assertThat(contar("SELECT count(*) FROM parametro WHERE margen = 1.50")).isEqualTo(8);
+    }
 }

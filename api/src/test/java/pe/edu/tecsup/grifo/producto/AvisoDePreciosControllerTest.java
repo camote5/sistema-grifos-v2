@@ -75,4 +75,13 @@ class AvisoDePreciosControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Los precios los publica ms-precios"));
     }
+
+    @Test
+    void m12_el_aviso_con_el_cuerpo_real_que_envia_ms_precios_se_acepta() throws Exception {
+        String cuerpo = new String(new org.springframework.core.io.ClassPathResource("precios/aviso.json")
+                .getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        mvc.perform(post(AVISO).header("X-Grifo-Servicio", "clave-de-servicio-de-pruebas")
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isAccepted());
+        verify(sincronizador).sincronizarEnSegundoPlano();
+    }
 }

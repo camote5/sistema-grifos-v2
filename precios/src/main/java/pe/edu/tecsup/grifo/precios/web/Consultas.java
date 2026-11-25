@@ -8,6 +8,9 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.precios.comun.DatoInvalidoException;
 import pe.edu.tecsup.grifo.precios.comun.Fechas;
 import pe.edu.tecsup.grifo.precios.comun.RecursoNoEncontradoException;
@@ -21,9 +24,17 @@ class Consultas {
     private static final List<String> SENALES = List.of("TC_COMPRA", "TC_VENTA", "BRENT", "WTI");
 
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate foto;
 
-    Consultas(JdbcTemplate jdbc) {
+    /** Solo para pruebas: corre justo después de leer las filas de {@code vigentes} y antes de leer la versión. */
+    Runnable alTerminarLasFilas = () -> { };
+
+    Consultas(JdbcTemplate jdbc, PlatformTransactionManager tx) {
         this.jdbc = jdbc;
+        // REPEATABLE READ de solo lectura: todas las consultas de vigentes ven la misma foto de la base
+        this.foto = new TransactionTemplate(tx);
+        this.foto.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.foto.setReadOnly(true);
     }
 
     /**
@@ -31,6 +42,10 @@ class Consultas {
      * pedir una sede, solo el precio actual de cada sede y combustible.
      */
     PreciosVigentes vigentes(Long desdeVersion, String sede) {
+        return foto.execute(estado -> vigentesEnLaFoto(desdeVersion, sede));
+    }
+
+    private PreciosVigentes vigentesEnLaFoto(Long desdeVersion, String sede) {
         OffsetDateTime ahora = Fechas.ahora();
         if (sede != null && jdbc.queryForObject("SELECT count(*) FROM sede WHERE codigo = ?", Integer.class, sede) == 0) {
             throw new RecursoNoEncontradoException("No existe la sede " + sede);
@@ -55,6 +70,7 @@ class Consultas {
                 rs.getString("producto"), rs.getBigDecimal("precio"), rs.getLong("version"),
                 Fechas.enLima(rs.getObject("vigente_desde", OffsetDateTime.class)), rs.getString("origen")),
                 args.toArray());
+        alTerminarLasFilas.run();
         long actual = jdbc.queryForObject("SELECT coalesce(max(version), 0) FROM precio_publicado"
                 + " WHERE vigente_desde <= ?", Long.class, ahora);
         return new PreciosVigentes(actual, precios);

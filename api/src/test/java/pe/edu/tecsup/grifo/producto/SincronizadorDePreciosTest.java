@@ -189,4 +189,123 @@ class SincronizadorDePreciosTest {
         servidor.verify();
         assertThat(List.of(apagado.estaActivo())).containsExactly(false);
     }
+
+    // ---------- I1: la API solo avanza hasta lo que recibió ----------
+
+    @Test
+    void i1_no_guarda_una_version_mayor_que_la_de_las_filas_que_recibio() {
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(15,
+                precio(e.estacionCodigo, "V-G90", "17.30", 10), precio(e.estacionCodigo, "V-G90", "17.33", 12)),
+                MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(12);
+        // lo que falta (13 a 15) se pide en la siguiente vuelta
+        ms.reset();
+        ms.expect(requestTo(VIGENTES + "12")).andRespond(withSuccess(respuesta(15,
+                precio(e.estacionCodigo, "V-G90", "17.40", 15)), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(15);
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("17.40");
+    }
+
+    @Test
+    void i1_una_respuesta_sin_filas_no_adelanta_la_version() {
+        jdbc.update("UPDATE sincronizacion_precios SET version = 5 WHERE id = 1");
+        ms.expect(requestTo(VIGENTES + "5")).andRespond(withSuccess(respuesta(40), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(5);
+    }
+
+    // ---------- I2: lo que la API no conocía se recupera ----------
+
+    private void estacionNueva(String codigo) {
+        jdbc.update("INSERT INTO estacion (codigo, nombre, direccion, codigo_sunat) VALUES (?, 'Sede Nueva', 'Av. 1', ?)",
+                codigo, "9" + Math.abs(codigo.hashCode() % 900 + 100));
+    }
+
+    private BigDecimal vigenteDe(String estacionCodigo) {
+        return jdbc.queryForObject("SELECT pp.precio FROM precio_producto pp JOIN estacion es ON es.id = pp.estacion_id"
+                + " WHERE es.codigo = ? AND pp.producto_id = ? AND pp.vigente_hasta IS NULL", BigDecimal.class,
+                estacionCodigo, e.producto);
+    }
+
+    @Test
+    void i2_el_precio_de_una_estacion_que_aun_no_existia_se_aplica_cuando_aparece() {
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(30,
+                precio("R-NUEVA", "V-G90", "19.90", 30)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isZero();
+        assertThat(versionGuardada()).isEqualTo(30);   // la versión avanzó, pero queda anotado lo omitido
+
+        estacionNueva("R-NUEVA");
+        ms.reset();
+        // en la siguiente vuelta se reconcilia ANTES de pedir lo incremental, sin importar desdeVersion
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(30,
+                precio("R-NUEVA", "V-G90", "19.90", 30)), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "30")).andRespond(withSuccess(respuesta(30), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        ms.verify();
+        assertThat(vigenteDe("R-NUEVA")).isEqualByComparingTo("19.90");
+    }
+
+    @Test
+    void i2_la_reconciliacion_aplica_lo_que_falta_ignora_lo_viejo_y_es_idempotente() {
+        // la API ya tiene la versión 20 (17.33) de la estación
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(20,
+                precio(e.estacionCodigo, "V-G90", "17.33", 20)), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        // una respuesta con una versión MÁS VIEJA (por ejemplo, una réplica atrasada) no pisa lo nuevo
+        ms.reset();
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(20,
+                precio(e.estacionCodigo, "V-G90", "16.00", 15)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.reconciliar()).isZero();
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("17.33");
+        // una más nueva sí; dos veces seguidas, no duplica
+        for (int vez = 0; vez < 2; vez++) {
+            ms.reset();
+            ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(21,
+                    precio(e.estacionCodigo, "V-G90", "17.50", 21)), MediaType.APPLICATION_JSON));
+            assertThat(sincronizador.reconciliar()).isEqualTo(vez == 0 ? 1 : 0);
+        }
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("17.50");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM precio_producto WHERE producto_id = ? AND estacion_id = ?",
+                Integer.class, e.producto, e.estacion)).isEqualTo(2);
+    }
+
+    @Test
+    void i2_si_ms_precios_vuelve_a_una_version_menor_la_api_reconcilia_y_se_reajusta() {
+        jdbc.update("UPDATE sincronizacion_precios SET version = 50 WHERE id = 1");
+        precios.save(new PrecioProducto(productos.findById(e.producto).orElseThrow(), new BigDecimal("30.00"),
+                java.time.OffsetDateTime.now().minusDays(1), e.admin, e.estacion, 49L));
+        ms.expect(requestTo(VIGENTES + "50")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(3,
+                precio(e.estacionCodigo, "V-G90", "17.33", 3)), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        ms.verify();
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("17.33");
+        assertThat(versionGuardada()).isEqualTo(3);
+    }
+
+    // ---------- M8: la cuenta técnica ----------
+
+    @Test
+    void m8_si_falta_la_cuenta_tecnica_se_recrea_y_no_se_congelan_los_precios() {
+        jdbc.update("UPDATE usuario SET username = 'otro.nombre' WHERE username = 'servicio.precios'");
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(8,
+                precio(e.estacionCodigo, "V-G90", "17.33", 8)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM usuario WHERE username = 'servicio.precios' AND NOT activo",
+                Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void m8_la_cuenta_tecnica_no_aparece_ni_se_puede_tocar_desde_usuarios() throws Exception {
+        String admin = Escenario.entrar(mvc, "v.admin");
+        Integer id = jdbc.queryForObject("SELECT id FROM usuario WHERE username = 'servicio.precios'", Integer.class);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/usuarios")
+                .header("Authorization", "Bearer " + admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.username=='servicio.precios')]").isEmpty());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/usuarios/" + id)
+                .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rol\":\"ADMIN\",\"activo\":true}")).andExpect(status().isNotFound());
+    }
 }

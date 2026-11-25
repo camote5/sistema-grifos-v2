@@ -74,6 +74,27 @@ class NotificadorTest {
     }
 
     @Test
+    void el_cuerpo_del_aviso_es_el_que_la_api_espera() throws Exception {
+        evento(9);
+        java.util.concurrent.atomic.AtomicReference<String> enviado = new java.util.concurrent.atomic.AtomicReference<>();
+        api.expect(requestTo(AVISO)).andExpect(request -> enviado.set(
+                ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString()))
+                .andRespond(withStatus(HttpStatus.ACCEPTED));
+        notificador.enviarPendientes();
+        // M12: el mismo JSON lo consume la prueba de la API (api/src/test/resources/precios/aviso.json)
+        java.nio.file.Path aqui = java.nio.file.Path.of("src/test/resources/contrato/aviso.json");
+        java.nio.file.Path enLaApi = java.nio.file.Path.of("../api/src/test/resources/precios/aviso.json");
+        if (System.getProperty("regenerar") != null) {
+            java.nio.file.Files.createDirectories(aqui.getParent());
+            java.nio.file.Files.writeString(aqui, enviado.get() + "\n");
+            java.nio.file.Files.createDirectories(enLaApi.getParent());
+            java.nio.file.Files.writeString(enLaApi, enviado.get() + "\n");
+        }
+        assertThat(java.nio.file.Files.readString(aqui).trim()).isEqualTo(enviado.get());
+        assertThat(java.nio.file.Files.readString(enLaApi).trim()).isEqualTo(enviado.get());
+    }
+
+    @Test
     void si_la_api_falla_reintenta_con_espera() {
         evento(7);
         api.expect(requestTo(AVISO)).andRespond(withServerError());
