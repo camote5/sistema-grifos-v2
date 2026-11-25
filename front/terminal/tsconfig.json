@@ -2,7 +2,8 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022", "ES2023.Intl", "DOM", "DOM.Iterable"],
+    "allowJs": true,
     "types": ["node", "vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["src", "vite.config.ts", "playwright.config.ts", "e2e"]
+  "include": ["src", "public/sw.js", "vite.config.ts", "playwright.config.ts", "e2e"]
 }

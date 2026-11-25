@@ -5,6 +5,7 @@ import '@grifo/compartido/ui/estilos.css';
 import './terminal.css';
 import { App } from './App';
 import { crearRaiz } from './raiz';
+import { registrarServiceWorker } from './registrarServiceWorker';
 
 const raiz = document.getElementById('raiz');
 if (!raiz) {
@@ -19,3 +20,6 @@ createRoot(raiz).render(
     <App raiz={aplicacion} />
   </StrictMode>,
 );
+
+// Solo en producción: guarda la aplicación para abrir al instante (ver public/sw.js).
+registrarServiceWorker();
