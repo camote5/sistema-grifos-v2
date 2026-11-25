@@ -1370,3 +1370,10 @@ body {
 .t-aviso-precio:empty {
   display: none;
 }
+
+/* En pantallas angostas la columna lateral va debajo de la venta y ocupa todo el ancho. */
+@media (max-width: 63.99rem) {
+  .t-venta__lateral {
+    inline-size: auto;
+  }
+}

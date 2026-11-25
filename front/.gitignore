@@ -6,3 +6,4 @@ coverage/
 terminal/e2e/capturas/
 terminal/test-results/
 terminal/playwright-report/
+dist-e2e/

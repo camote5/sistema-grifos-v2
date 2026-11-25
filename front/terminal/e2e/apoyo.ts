@@ -202,3 +202,17 @@ export type VentaDeApi = {
 export async function ventasDeCaja(cajaId: number): Promise<VentaDeApi[]> {
   return pedir<VentaDeApi[]>(`/api/v1/ventas?cajaId=${cajaId}`, await tokenDeAdmin(), undefined, 'GET');
 }
+
+/** El administrador cambia el precio del combustible de prueba (`PUT /productos/{id}/precio`): la terminal lo recibe en vivo. */
+export async function cambiarPrecioDelCombustible(precio: number): Promise<void> {
+  const token = await tokenDeAdmin();
+  const productos = await pedir<Array<{ id: number; codigo: string }>>('/api/v1/productos', token, undefined, 'GET');
+  const producto = productos.find((p) => p.codigo === CODIGO_COMBUSTIBLE);
+  if (!producto) throw new Error('Falta el combustible de prueba: corre prepararVenta() antes');
+  await pedir(`/api/v1/productos/${producto.id}/precio`, token, { precio }, 'PUT');
+}
+
+/** El administrador bloquea o desbloquea la estación 1 (`POST /estaciones/{id}/bloqueo`). */
+export async function bloquearEstacion(bloquear: boolean, motivo = 'Cierre de inventario'): Promise<void> {
+  await pedir('/api/v1/estaciones/1/bloqueo', await tokenDeAdmin(), { bloquear, ...(bloquear && { motivo }) });
+}
