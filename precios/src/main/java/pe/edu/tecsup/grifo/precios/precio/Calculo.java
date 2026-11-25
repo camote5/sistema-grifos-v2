@@ -44,6 +44,9 @@ public class Calculo {
     @Column(name = "creado_en")
     private OffsetDateTime creadoEn;
 
+    @Column(name = "recalculo")
+    private boolean recalculo;
+
     protected Calculo() {
     }
 
@@ -57,6 +60,17 @@ public class Calculo {
         this.productoId = productoId;
         this.listaId = listaId;
         this.creadoEn = creadoEn;
+    }
+
+    /** Un cálculo nuevo que reemplaza a uno ya publicado o forzado (cambio de parámetro, de planta). */
+    public static Calculo recalculo(Long sedeId, Long productoId, Long listaId, OffsetDateTime creadoEn) {
+        Calculo c = new Calculo(sedeId, productoId, listaId, creadoEn);
+        c.recalculo = true;
+        return c;
+    }
+
+    public boolean isRecalculo() {
+        return recalculo;
     }
 
     /** Pone el resultado de un cálculo (o de un recálculo del mismo cálculo). */

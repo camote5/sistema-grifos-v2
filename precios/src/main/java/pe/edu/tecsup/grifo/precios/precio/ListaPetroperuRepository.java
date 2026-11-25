@@ -7,6 +7,18 @@ public interface ListaPetroperuRepository extends JpaRepository<ListaPetroperu, 
 
     boolean existsByUrl(String url);
 
+    Optional<ListaPetroperu> findByUrl(String url);
+
+    boolean existsByHuellaAndIdNot(String huella, Long id);
+
+    /** Las listas leídas con vigencia entre dos momentos: sirve para saber si una lista fue reemplazada. */
+    java.util.List<ListaPetroperu> findByEstadoAndVigenteDesdeBetween(String estado, java.time.OffsetDateTime desde,
+            java.time.OffsetDateTime hasta);
+
+    /** Las leídas con vigencia desde un momento (la que rige y las futuras), de la más antigua a la más nueva. */
+    java.util.List<ListaPetroperu> findByEstadoAndVigenteDesdeGreaterThanEqualOrderByVigenteDesdeAscIdAsc(
+            String estado, java.time.OffsetDateTime desde);
+
     boolean existsByHuella(String huella);
 
     /** La lista leída más reciente por vigencia (y por orden de llegada si coinciden). */

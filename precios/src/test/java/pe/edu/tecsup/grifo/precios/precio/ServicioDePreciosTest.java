@@ -242,11 +242,16 @@ class ServicioDePreciosTest {
         jdbc.update("UPDATE parametro SET margen = 1.80 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
                 + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
         servicio.recalcular("E01", "002");
-        assertThat(contar("SELECT count(*) FROM calculo")).isEqualTo(8);   // misma lista, mismo cálculo
+        // lo que ya se publicó queda como estaba (con su precio); el recálculo es un cálculo nuevo
+        assertThat(contar("SELECT count(*) FROM calculo")).isEqualTo(9);
+        assertThat(jdbc.queryForObject("SELECT c.precio FROM calculo c JOIN precio_publicado p ON p.calculo_id = c.id"
+                + " JOIN producto q ON q.id = c.producto_id WHERE q.codigo = '002' AND p.sede_id = c.sede_id"
+                + " AND c.resultado = 'PUBLICADO' AND c.sede_id = (SELECT id FROM sede WHERE codigo = 'E01')",
+                BigDecimal.class)).isEqualByComparingTo("17.33");
         assertThat(precioDe("calculo", "E01", "002")).isEqualByComparingTo("17.63");
         assertThat(jdbc.queryForObject("SELECT resultado FROM calculo c JOIN producto p ON p.id = c.producto_id"
-                + " JOIN sede s ON s.id = c.sede_id WHERE p.codigo = '002' AND s.codigo = 'E01'", String.class))
-                .isEqualTo("PENDIENTE");
+                + " JOIN sede s ON s.id = c.sede_id WHERE p.codigo = '002' AND s.codigo = 'E01' ORDER BY c.id DESC LIMIT 1",
+                String.class)).isEqualTo("PENDIENTE");
         assertThat(servicio.publicarPendientes(OffsetDateTime.now().plusSeconds(1))).isEqualTo(1);
         assertThat(servicio.vigente("E01", "002", OffsetDateTime.now().plusSeconds(1)).orElseThrow().getPrecio())
                 .isEqualByComparingTo("17.63");
@@ -267,5 +272,131 @@ class ServicioDePreciosTest {
                 + " VALUES ('https://x/mala.pdf', 'hmala', 'ILEGIBLE') RETURNING id", Long.class);
         assertThatThrownBy(() -> servicio.calcularLista(mala)).isInstanceOf(ReglaDeNegocioException.class);
         assertThat(contar("SELECT count(*) FROM calculo")).isZero();
+    }
+
+    // ---------- arreglos de la revisión final ----------
+
+    private Long listaAnterior(String numero, String vigencia, String huella) {
+        Long id = jdbc.queryForObject("INSERT INTO lista_petroperu (numero, url, vigente_desde, huella, estado)"
+                + " VALUES (?, ?, ?::timestamptz, ?, 'LEIDA') RETURNING id", Long.class,
+                numero, "https://x/" + numero + ".pdf", vigencia, huella);
+        jdbc.update("INSERT INTO valor_lista (lista_id, tabla, planta, columna, valor)"
+                + " SELECT ?, tabla, planta, columna, valor FROM valor_lista WHERE lista_id = ?", id, listaId);
+        return id;
+    }
+
+    @Test
+    void i3_al_publicar_se_vuelve_a_revisar_con_los_parametros_de_ese_momento() {
+        servicio.calcularLista(listaId);   // 17.33 con margen 1.50
+        jdbc.update("UPDATE parametro SET margen = 1.80 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(8);
+        assertThat(servicio.vigente("E01", "002", VIGENCIA.plusDays(1)).orElseThrow().getPrecio())
+                .isEqualByComparingTo("17.63");   // no deshace el cambio del dueño
+        assertThat(servicio.vigente("E02", "002", VIGENCIA.plusDays(1)).orElseThrow().getPrecio())
+                .isEqualByComparingTo("17.33");
+    }
+
+    @Test
+    void i3_si_al_publicar_ya_no_pasa_el_revisor_queda_retenido_con_motivo() {
+        publicadoAntes("E01", "002", "16.50", "2026-11-20T00:00:00-05:00");
+        servicio.calcularLista(listaId);   // 17.33 - 16.50 = 0.83: pasa con max_cambio 1.00
+        jdbc.update("UPDATE parametro SET max_cambio = 0.50 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT resultado || ': ' || motivo FROM calculo c JOIN producto p"
+                + " ON p.id = c.producto_id JOIN sede s ON s.id = c.sede_id WHERE p.codigo = '002'"
+                + " AND s.codigo = 'E01'", String.class)).startsWith("RETENIDO: Cambio por publicación");
+        assertThat(servicio.vigente("E01", "002", VIGENCIA.plusDays(1)).orElseThrow().getPrecio())
+                .isEqualByComparingTo("16.50");
+    }
+
+    @Test
+    void i3_lo_publicado_entre_el_calculo_y_la_hora_cuenta_como_vigente() {
+        publicadoAntes("E01", "002", "16.90", "2026-11-24T10:00:00-05:00");
+        servicio.calcularLista(listaId);   // 17.33 - 16.90 = 0.43: pasa
+        publicadoAntes("E01", "002", "16.00", "2026-11-24T23:00:00-05:00");   // luego el vigente baja a 16.00
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(7);       // 17.33 - 16.00 = 1.33 > 1.00
+        assertThat(jdbc.queryForObject("SELECT motivo FROM calculo c JOIN producto p ON p.id = c.producto_id"
+                + " JOIN sede s ON s.id = c.sede_id WHERE p.codigo = '002' AND s.codigo = 'E01'", String.class))
+                .startsWith("Cambio por publicación");
+    }
+
+    @Test
+    void i4_una_lista_mas_antigua_que_la_vigente_se_guarda_pero_no_se_calcula() {
+        Long vieja = listaAnterior("COMB-83-2026", "2026-11-24T00:00:00-05:00", "h83");
+        servicio.calcularLista(listaId);
+        servicio.calcularLista(vieja);   // COMB-84 (25/11) ya rige: COMB-83 (24/11) no se aplica
+        assertThat(contar("SELECT count(*) FROM calculo WHERE lista_id = " + vieja)).isZero();
+        assertThat(contar("SELECT count(*) FROM calculo WHERE lista_id = " + listaId)).isEqualTo(8);
+    }
+
+    @Test
+    void i4_un_pendiente_de_una_lista_reemplazada_no_se_publica() {
+        Long vieja = listaAnterior("COMB-83-2026", "2026-11-24T00:00:00-05:00", "h83");
+        jdbc.update("INSERT INTO calculo (sede_id, producto_id, lista_id, costo, precio, resultado, vigente_desde)"
+                + " SELECT s.id, p.id, ?, 15.0000, 16.70, 'PENDIENTE', '2026-11-24T00:00:00-05:00'"
+                + " FROM sede s, producto p WHERE s.codigo = 'E01' AND p.codigo = '002'", vieja);
+        servicio.calcularLista(listaId);
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("SELECT resultado || ': ' || motivo FROM calculo WHERE lista_id = ?",
+                String.class, vieja)).startsWith("RETENIDO: Lista anterior a la vigente");
+        assertThat(servicio.vigente("E01", "002", VIGENCIA.plusDays(1)).orElseThrow().getPrecio())
+                .isEqualByComparingTo("17.33");
+    }
+
+    @Test
+    void i4_una_lista_futura_no_reemplaza_a_la_que_rige_hasta_su_hora() {
+        servicio.calcularLista(listaId);
+        Long futura = listaAnterior("COMB-85-2099", "2099-01-01T00:00:00-05:00", "h85");
+        servicio.calcularLista(futura);
+        assertThat(contar("SELECT count(*) FROM calculo WHERE lista_id = " + futura)).isEqualTo(8);
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(8);   // la 84 sigue publicándose
+    }
+
+    @Test
+    void m2_no_se_fuerza_un_retenido_de_una_lista_reemplazada() {
+        Long vieja = listaAnterior("COMB-83-2026", "2026-11-24T00:00:00-05:00", "h83");
+        servicio.calcularLista(listaId);
+        Long id = jdbc.queryForObject("INSERT INTO calculo (sede_id, producto_id, lista_id, costo, precio, resultado,"
+                + " motivo, vigente_desde) SELECT s.id, p.id, ?, 15.0000, 16.70, 'RETENIDO', 'x',"
+                + " '2026-11-24T00:00:00-05:00' FROM sede s, producto p WHERE s.codigo = 'E01' AND p.codigo = '002'"
+                + " RETURNING id", Long.class, vieja);
+        assertThatThrownBy(() -> servicio.forzar(id, "Autorizado por el dueño", 1))
+                .isInstanceOf(ReglaDeNegocioException.class).hasMessageContaining("reemplazada");
+    }
+
+    @Test
+    void m1_recalcular_un_calculo_aun_pendiente_lo_reescribe_sin_duplicar() {
+        servicio.calcularLista(listaId);
+        jdbc.update("UPDATE parametro SET margen = 1.80 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        servicio.recalcular("E01", "002");
+        assertThat(contar("SELECT count(*) FROM calculo")).isEqualTo(8);
+        assertThat(precioDe("calculo", "E01", "002")).isEqualByComparingTo("17.63");
+    }
+
+    @Test
+    void m3_publicar_y_cambiar_parametros_a_la_vez_no_se_abrazan() throws Exception {
+        servicio.calcularLista(listaId);
+        servicio.publicarPendientes(VIGENCIA);
+        java.util.concurrent.ExecutorService hilos = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            List<java.util.concurrent.Future<?>> tareas = new java.util.ArrayList<>();
+            for (int i = 0; i < 15; i++) {
+                final int n = i;
+                tareas.add(hilos.submit(() -> servicio.publicarPendientes(OffsetDateTime.now())));
+                tareas.add(hilos.submit(() -> servicio.cambiarParametros("E02", "002",
+                        new pe.edu.tecsup.grifo.precios.calculo.Parametro(new BigDecimal("0.20"),
+                                new BigDecimal(n % 2 == 0 ? "1.50" : "1.51"), new BigDecimal("0.30"),
+                                new BigDecimal("0.01"), new BigDecimal("1.00"), new BigDecimal("1.50"),
+                                new BigDecimal("12")), 1)));
+            }
+            for (var t : tareas) {
+                t.get(60, java.util.concurrent.TimeUnit.SECONDS);   // un abrazo mortal aparece como excepción aquí
+            }
+        } finally {
+            hilos.shutdownNow();
+        }
     }
 }

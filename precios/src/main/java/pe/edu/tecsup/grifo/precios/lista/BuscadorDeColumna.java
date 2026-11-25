@@ -3,7 +3,6 @@ package pe.edu.tecsup.grifo.precios.lista;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,10 +24,22 @@ public final class BuscadorDeColumna {
         if (buscadas.isEmpty()) {
             return Optional.empty();
         }
-        return valores.stream()
+        List<ValorLista> coinciden = valores.stream()
                 .filter(v -> v.tabla() == tabla && normalizar(v.planta()).equals(plantaNormal))
                 .filter(v -> palabras(v.columna()).containsAll(buscadas))
-                .min(Comparator.comparingInt(v -> palabras(v.columna()).size()))
+                .toList();
+        if (coinciden.isEmpty()) {
+            return Optional.empty();
+        }
+        int menos = coinciden.stream().mapToInt(v -> palabras(v.columna()).size()).min().orElseThrow();
+        List<BigDecimal> candidatos = coinciden.stream()
+                .filter(v -> palabras(v.columna()).size() == menos)
+                .map(v -> v.valor().stripTrailingZeros()).distinct().toList();
+        // dos columnas igual de exactas (o dos valores de una misma columna) con valores distintos: ambiguo
+        if (candidatos.size() != 1) {
+            return Optional.empty();
+        }
+        return coinciden.stream().filter(v -> palabras(v.columna()).size() == menos).findFirst()
                 .map(ValorLista::valor);
     }
 

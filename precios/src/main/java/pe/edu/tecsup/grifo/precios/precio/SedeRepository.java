@@ -17,6 +17,11 @@ public interface SedeRepository extends JpaRepository<Sede, Long> {
     @Query("select s from Sede s where s.activa = true order by s.id")
     List<Sede> activasBloqueadas();
 
+    /** Todas las sedes bloqueadas en el mismo orden (id): quien cambia una sede toma primero todas, así no se abraza. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Sede s order by s.id")
+    List<Sede> todasBloqueadas();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Sede s where s.codigo = :codigo")
     Optional<Sede> bloquearPorCodigo(@Param("codigo") String codigo);

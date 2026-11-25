@@ -4,6 +4,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -12,6 +16,8 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +27,20 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class LectorListaPetroperu {
+
+    private static final Logger log = LoggerFactory.getLogger(LectorListaPetroperu.class);
+    /** Un valor debe quedar al menos en esta fracción de su ancho dentro de la columna que se le asigna. */
+    private static final double SUPERPOSICION_MINIMA = 0.5;
+    /** Tamaños de la base (planta varchar(200), columna varchar(300)). */
+    private static final int MAX_PLANTA = 200;
+    private static final int MAX_COLUMNA = 300;
+
+    /** La tabla no tiene la estructura esperada: se descarta entera (falla cerrado). */
+    private static final class TablaIlegible extends RuntimeException {
+        TablaIlegible(String motivo) {
+            super(motivo, null, false, false);
+        }
+    }
 
     private static final Pattern NUMERO = Pattern.compile("COMB-\\d+-\\d{4}");
     private static final Pattern VIGENCIA =
@@ -65,6 +85,10 @@ public class LectorListaPetroperu {
             }
             if (valores.isEmpty()) {
                 throw new ListaIlegibleException("No se encontró ninguna tabla de precios");
+            }
+            valores = sinAmbiguos(valores);
+            if (valores.isEmpty()) {
+                throw new ListaIlegibleException("Ninguna tabla de precios tiene una estructura confiable");
             }
             return new ListaLeida(numero, vigencia, List.copyOf(valores));
         } catch (IOException | RuntimeException e) {
@@ -114,7 +138,11 @@ public class LectorListaPetroperu {
                 continue;
             }
             Tabla tabla = tablaBase != null ? tablaBase : fila.y > yAmazonia ? Tabla.AMAZONIA : Tabla.PAGINA_1;
-            resultado.addAll(leerTabla(filas, i, tabla));
+            try {
+                resultado.addAll(leerTabla(filas, i, tabla));
+            } catch (TablaIlegible e) {
+                log.warn("Página {}: se descarta la tabla {} de la lista: {}", numeroPagina, tabla, e.getMessage());
+            }
         }
         return resultado;
     }
@@ -149,6 +177,19 @@ public class LectorListaPetroperu {
         if (columnas.isEmpty()) {
             return List.of();
         }
+        for (Columna c : columnas) {
+            String nombre = c.nombre();
+            Set<String> vistas = new HashSet<>();
+            for (String palabra : nombre.split(" ")) {
+                // un encabezado con una palabra repetida es el de dos columnas fundidas
+                if (palabra.length() > 2 && !vistas.add(palabra)) {
+                    throw new TablaIlegible("encabezado sospechoso (columnas fundidas): " + nombre);
+                }
+            }
+            if (nombre.length() > MAX_COLUMNA) {
+                throw new TablaIlegible("encabezado demasiado largo");
+            }
+        }
         List<ValorLista> valores = new ArrayList<>();
         for (int i = primeraDeDatos; i < filas.size(); i++) {
             Fila fila = filas.get(i);
@@ -159,16 +200,31 @@ public class LectorListaPetroperu {
             }
             StringBuilder planta = new StringBuilder();
             boolean yaHayValor = false;
+            List<Columna> usadas = new ArrayList<>();
+            List<Object[]> fila_ = new ArrayList<>();
             for (Palabra p : fila.palabras) {
                 if (p.esValor()) {
                     yaHayValor = true;
-                    BigDecimal valor = new BigDecimal(p.texto());
-                    // un 0.0000 es "sin precio", no un precio: nunca debe llegar a un cálculo
-                    if (valor.signum() > 0) {
-                        valores.add(new ValorLista(tabla, planta.toString().trim(), columnaDe(columnas, p).nombre(), valor));
+                    Columna c = columnaDe(columnas, p);
+                    if (usadas.contains(c)) {
+                        throw new TablaIlegible("dos valores en la misma columna (" + c.nombre() + ") de la fila "
+                                + planta.toString().trim());
                     }
+                    usadas.add(c);
+                    fila_.add(new Object[] {c, new BigDecimal(p.texto())});
                 } else if (!yaHayValor) {
                     planta.append(p.texto()).append(' ');
+                }
+            }
+            String nombrePlanta = planta.toString().trim();
+            if (nombrePlanta.length() > MAX_PLANTA) {
+                throw new TablaIlegible("nombre de planta demasiado largo");
+            }
+            for (Object[] celda : fila_) {
+                BigDecimal valor = (BigDecimal) celda[1];
+                // un 0.0000 es "sin precio", no un precio: nunca debe llegar a un cálculo
+                if (valor.signum() > 0) {
+                    valores.add(new ValorLista(tabla, nombrePlanta, ((Columna) celda[0]).nombre(), valor));
                 }
             }
         }
@@ -235,22 +291,56 @@ public class LectorListaPetroperu {
         return columnas;
     }
 
+    /**
+     * La columna con la que el valor se superpone al menos la mitad de su ancho y con ninguna otra. Si no hay una
+     * así, el valor no se asigna a la «más cercana»: la tabla se descarta.
+     */
     private static Columna columnaDe(List<Columna> columnas, Palabra valor) {
+        double ancho = Math.max(valor.xMax() - valor.xMin(), 1);
         Columna mejor = null;
         double mejorSuperposicion = 0;
+        int conSuperposicion = 0;
         for (Columna c : columnas) {
             double s = Math.min(c.xMax, valor.xMax()) - Math.max(c.xMin, valor.xMin());
-            if (s > mejorSuperposicion) {
-                mejorSuperposicion = s;
-                mejor = c;
+            if (s > 0) {
+                conSuperposicion++;
+                if (s > mejorSuperposicion) {
+                    mejorSuperposicion = s;
+                    mejor = c;
+                }
             }
         }
-        if (mejor != null) {
-            return mejor;
+        if (mejor == null) {
+            throw new TablaIlegible("el valor " + valor.texto() + " no queda bajo ningún encabezado");
         }
-        double centro = (valor.xMin() + valor.xMax()) / 2;
-        return columnas.stream()
-                .min(Comparator.comparingDouble(c -> Math.abs((c.xMin + c.xMax) / 2 - centro))).orElseThrow();
+        if (conSuperposicion > 1) {
+            throw new TablaIlegible("el valor " + valor.texto() + " queda bajo más de un encabezado");
+        }
+        if (mejorSuperposicion < ancho * SUPERPOSICION_MINIMA) {
+            throw new TablaIlegible("el valor " + valor.texto() + " está desalineado con su encabezado");
+        }
+        return mejor;
+    }
+
+    /** Quita los valores de una (tabla, planta, columna) que aparece con valores distintos: no se sabe cuál vale. */
+    private static List<ValorLista> sinAmbiguos(List<ValorLista> valores) {
+        Map<String, List<ValorLista>> porClave = new LinkedHashMap<>();
+        for (ValorLista v : valores) {
+            String clave = v.tabla() + "|" + BuscadorDeColumna.normalizar(v.planta()) + "|"
+                    + BuscadorDeColumna.normalizar(v.columna());
+            porClave.computeIfAbsent(clave, k -> new ArrayList<>()).add(v);
+        }
+        List<ValorLista> resultado = new ArrayList<>();
+        for (List<ValorLista> grupo : porClave.values()) {
+            boolean iguales = grupo.stream().map(v -> v.valor().stripTrailingZeros()).distinct().count() == 1;
+            if (iguales) {
+                resultado.add(grupo.get(0));
+            } else {
+                log.warn("Valores distintos para {} / {} / {}: se descartan", grupo.get(0).tabla(),
+                        grupo.get(0).planta(), grupo.get(0).columna());
+            }
+        }
+        return resultado;
     }
 
     // ---------- filas ----------

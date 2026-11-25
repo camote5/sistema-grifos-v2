@@ -37,9 +37,9 @@ class CalculosControllerTest extends PruebaWeb {
                 .andExpect(jsonPath("$[0].lista").value("COMB-84-2026"))
                 .andExpect(jsonPath("$[0].motivo").value(org.hamcrest.Matchers.containsString("Cambio")));
         mvc.perform(get("/api/v1/calculos").param("resultado", "PUBLICADO").header("Authorization", dueno()))
-                .andExpect(jsonPath("$", hasSize(7)));
+                .andExpect(jsonPath("$", hasSize(8)));   // lo publicado queda; el recálculo es un cálculo nuevo
         mvc.perform(get("/api/v1/calculos").header("Authorization", dueno()))
-                .andExpect(jsonPath("$", hasSize(8)));
+                .andExpect(jsonPath("$", hasSize(9)));
     }
 
     @Test

@@ -20,6 +20,6 @@ public final class BaseDePruebas {
                 + " WHERE producto_id = (SELECT id FROM producto WHERE codigo = '005')");
         jdbc.execute("UPDATE parametro SET flete = 0.20, margen = 1.50, margen_minimo = 0.30, redondeo = 0.01,"
                 + " max_cambio = 1.00, max_cambio_dia = 1.50, max_salto_lista = 12");
-        jdbc.execute("UPDATE sede SET activa = true");
+        jdbc.execute("UPDATE sede SET activa = true, planta = 'CALLAO'");
     }
 }

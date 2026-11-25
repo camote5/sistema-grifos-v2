@@ -62,4 +62,29 @@ class SedesControllerTest extends PruebaWeb {
                 .content("{\"nombre\":\"\",\"planta\":\"CALLAO\",\"activa\":true}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void m11_una_sede_nueva_recibe_tambien_el_calculo_de_la_lista_futura() throws Exception {
+        Long futura = jdbc.queryForObject("INSERT INTO lista_petroperu (numero, url, vigente_desde, huella, estado)"
+                + " VALUES ('COMB-85-2099', 'https://x/85.pdf', '2099-01-01T00:00:00-05:00', 'h85', 'LEIDA')"
+                + " RETURNING id", Long.class);
+        jdbc.update("INSERT INTO valor_lista (lista_id, tabla, planta, columna, valor)"
+                + " SELECT ?, tabla, planta, columna, valor FROM valor_lista WHERE lista_id = ?", futura, listaId);
+        servicio.calcularLista(futura);
+        mvc.perform(post("/api/v1/sedes").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"codigo\":\"E03\",\"nombre\":\"Sede Sur\",\"planta\":\"CALLAO\"}"))
+                .andExpect(status().isCreated());
+        assertThat(publicado("E03", "002")).isEqualByComparingTo("17.33");   // la que rige, al instante
+        assertThat(contar("SELECT count(*) FROM calculo c JOIN sede s ON s.id = c.sede_id WHERE s.codigo = 'E03'"
+                + " AND c.lista_id = " + futura + " AND c.resultado = 'PENDIENTE'")).isEqualTo(4);   // y la de mañana
+    }
+
+    @Test
+    void m11_cambiar_la_planta_de_una_sede_recalcula_sus_precios() throws Exception {
+        mvc.perform(put("/api/v1/sedes/E02").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Sede Norte\",\"planta\":\"PISCO\",\"activa\":true}"))
+                .andExpect(status().isOk());
+        assertThat(publicado("E02", "002")).isEqualByComparingTo("17.54");   // 15.8332 + 1.70
+        assertThat(publicado("E01", "002")).isEqualByComparingTo("17.33");
+    }
 }

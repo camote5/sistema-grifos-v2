@@ -80,11 +80,18 @@ public class ServicioDePrecios {
     @Transactional
     public void calcularLista(Long listaId) {
         ListaPetroperu lista = listaLeida(listaId);
+        sedes.todasBloqueadas();
+        OffsetDateTime ahora = Fechas.ahora();
+        Optional<ListaPetroperu> reemplazo = reemplazadaPor(lista, ahora);
+        if (reemplazo.isPresent()) {
+            log.warn("La lista {} es anterior a la que rige ({}): se guarda pero no se aplica", lista.getNumero(),
+                    reemplazo.get().getNumero());
+            return;
+        }
         List<Sede> activas = sedes.activasBloqueadas();
         List<Producto> automaticos = productos.findByModoOrderById(AUTOMATICO);
         List<ValorLista> valores = valoresDe(lista);
         BigDecimal kgPorGalon = kgPorGalon();
-        OffsetDateTime ahora = Fechas.ahora();
         int nuevos = 0;
         for (Sede sede : activas) {
             for (Producto producto : automaticos) {
@@ -100,20 +107,28 @@ public class ServicioDePrecios {
         log.info("Lista {}: {} cálculos nuevos", lista.getNumero(), nuevos);
     }
 
-    /** Calcula la lista leída más reciente (por si el proceso cayó entre guardarla y calcularla). Idempotente. */
+    /**
+     * Calcula la lista que rige y las futuras que ya están leídas (por si el proceso cayó entre guardar y calcular, o
+     * si hay una sede nueva). Idempotente: no toca lo que ya tiene cálculo.
+     */
     @Transactional
     public void calcularUltimaLista() {
-        listas.findFirstByEstadoOrderByVigenteDesdeDescIdDesc(ListaPetroperu.LEIDA)
-                .ifPresent(l -> calcularLista(l.getId()));
+        OffsetDateTime desde = listas
+                .findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(ListaPetroperu.LEIDA,
+                        Fechas.ahora())
+                .map(ListaPetroperu::getVigenteDesde).orElse(OffsetDateTime.parse("1970-01-01T00:00:00Z"));
+        listas.findByEstadoAndVigenteDesdeGreaterThanEqualOrderByVigenteDesdeAscIdAsc(ListaPetroperu.LEIDA, desde)
+                .forEach(l -> calcularLista(l.getId()));
     }
 
     /**
      * Tras cambiar un parámetro: vuelve a calcular el combustible de la sede con la lista leída que ya rige, con
-     * vigencia desde ahora. Como (lista, sede, producto) es único, se reescribe el mismo cálculo; queda PENDIENTE y
-     * lo publica {@link #publicarPendientes(OffsetDateTime)} en la siguiente pasada (cada 30 s) o al llamarlo.
+     * vigencia desde ahora. Si el cálculo de esa lista aún no se publicó (PENDIENTE o RETENIDO) se reescribe; si ya
+     * se publicó o se forzó, queda como estaba y se crea un cálculo nuevo. Queda PENDIENTE y lo publica {@link #publicarPendientes(OffsetDateTime)} en la siguiente pasada (cada 30 s) o al llamarlo.
      */
     @Transactional
     public void recalcular(String codigoSede, String codigoProducto) {
+        sedes.todasBloqueadas();
         Sede sede = sedes.bloquearPorCodigo(codigoSede)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
         Producto producto = productos.findByCodigo(codigoProducto)
@@ -129,8 +144,14 @@ public class ServicioDePrecios {
             return;
         }
         ListaPetroperu lista = vigente.get();
-        Calculo calculo = calculos.findByListaIdAndSedeIdAndProductoId(lista.getId(), sede.getId(), producto.getId())
-                .orElseGet(() -> new Calculo(sede.getId(), producto.getId(), lista.getId(), ahora));
+        Optional<Calculo> ultimo = calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(lista.getId(),
+                sede.getId(), producto.getId());
+        // lo ya publicado o forzado no se reescribe: el recálculo es un cálculo nuevo
+        Calculo calculo = ultimo.isEmpty()
+                ? new Calculo(sede.getId(), producto.getId(), lista.getId(), ahora)
+                : abierto(ultimo.get())
+                        ? ultimo.get()
+                        : Calculo.recalculo(sede.getId(), producto.getId(), lista.getId(), ahora);
         evaluar(calculo, sede, producto, lista, valoresDe(lista), kgPorGalon(), ahora, ahora);
         calculos.save(calculo);
     }
@@ -142,6 +163,7 @@ public class ServicioDePrecios {
     @Transactional
     public Optional<Calculo> cambiarParametros(String codigoSede, String codigoProducto, Parametro nuevo,
             Integer usuarioId) {
+        sedes.todasBloqueadas();   // todas, en orden: así no se abraza con la publicación
         Sede sede = sedes.bloquearPorCodigo(codigoSede)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
         Producto producto = productos.findByCodigo(codigoProducto)
@@ -156,7 +178,8 @@ public class ServicioDePrecios {
         publicarPendientes();
         return listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
                 ListaPetroperu.LEIDA, Fechas.ahora())
-                .flatMap(l -> calculos.findByListaIdAndSedeIdAndProductoId(l.getId(), sede.getId(), producto.getId()));
+                .flatMap(l -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(l.getId(), sede.getId(),
+                        producto.getId()));
     }
 
     private void evaluar(Calculo calculo, Sede sede, Producto producto, ListaPetroperu lista, List<ValorLista> valores,
@@ -195,7 +218,8 @@ public class ServicioDePrecios {
         return listas
                 .findFirstByEstadoAndIdNotAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
                         ListaPetroperu.LEIDA, lista.getId(), lista.getVigenteDesde())
-                .flatMap(anterior -> calculos.findByListaIdAndSedeIdAndProductoId(anterior.getId(), sedeId, productoId))
+                .flatMap(anterior -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(anterior.getId(), sedeId,
+                        productoId))
                 .map(Calculo::getCosto)
                 .orElse(null);
     }
@@ -222,12 +246,33 @@ public class ServicioDePrecios {
 
     // ---------- publicar ----------
 
-    /** Publica los PENDIENTE cuya vigencia ya llegó. Devuelve cuántos. Una segunda llamada no repite nada. */
+    /**
+     * Publica los PENDIENTE cuya vigencia ya llegó. Devuelve cuántos. Antes de publicar cada uno vuelve a revisarlo
+     * con los parámetros, el precio vigente y los cambios del día de ESTE momento (no los del cálculo): si ya no pasa,
+     * queda RETENIDO con su motivo. Una lista reemplazada por otra más nueva que ya rige tampoco se publica.
+     */
     @Transactional
     public int publicarPendientes(OffsetDateTime ahora) {
-        sedes.activasBloqueadas();   // los bloqueos primero; recién después se mira qué está pendiente
+        sedes.todasBloqueadas();   // los bloqueos primero; recién después se mira qué está pendiente
+        BigDecimal kgPorGalon = kgPorGalon();
+        Map<Long, List<ValorLista>> valoresPorLista = new java.util.HashMap<>();
         int publicados = 0;
         for (Calculo c : calculos.pendientesHasta(ahora)) {
+            ListaPetroperu lista = listas.findById(c.getListaId()).orElseThrow();
+            Optional<ListaPetroperu> reemplazo = reemplazadaPor(lista, ahora);
+            if (reemplazo.isPresent()) {
+                c.resultado(c.getCosto(), c.getPrecio(), Calculo.RETENIDO, "Lista anterior a la vigente: "
+                        + lista.getNumero() + " fue reemplazada por " + reemplazo.get().getNumero(), c.getVigenteDesde());
+                continue;
+            }
+            Sede sede = sedes.findById(c.getSedeId()).orElseThrow();
+            Producto producto = productos.findById(c.getProductoId()).orElseThrow();
+            List<ValorLista> valores = valoresPorLista.computeIfAbsent(lista.getId(), id -> valoresDe(lista));
+            evaluar(c, sede, producto, lista, valores, kgPorGalon, c.getVigenteDesde(), ahora);
+            if (!Calculo.PENDIENTE.equals(c.getResultado())) {
+                log.warn("{} {}: retenido al publicar: {}", sede.getCodigo(), producto.getCodigo(), c.getMotivo());
+                continue;
+            }
             publicar(c.getSedeId(), c.getProductoId(), c.getPrecio(), c.getVigenteDesde(), "AUTOMATICO", c.getId(), null,
                     null);
             c.marcar(Calculo.PUBLICADO);
@@ -249,6 +294,7 @@ public class ServicioDePrecios {
         if (precio == null || precio.signum() <= 0) {
             throw new ReglaDeNegocioException("El precio debe ser mayor que cero");
         }
+        sedes.todasBloqueadas();
         Sede sede = sedes.bloquearPorCodigo(codigoSede)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
         Producto producto = productos.findByCodigo(codigoProducto)
@@ -268,7 +314,7 @@ public class ServicioDePrecios {
         if (sedeDelCalculo.isEmpty()) {
             throw new RecursoNoEncontradoException("No existe el cálculo " + calculoId);
         }
-        sedes.bloquearPorCodigo(sedes.findById(sedeDelCalculo.get(0)).orElseThrow().getCodigo());
+        sedes.todasBloqueadas();
         Calculo calculo = calculos.findById(calculoId).orElseThrow();
         if (!Calculo.RETENIDO.equals(calculo.getResultado())) {
             throw new ReglaDeNegocioException("Solo se puede forzar un precio retenido");
@@ -280,6 +326,11 @@ public class ServicioDePrecios {
         if (calculo.getVigenteDesde().isAfter(ahora)) {
             throw new ReglaDeNegocioException("La lista de este cálculo todavía no está vigente");
         }
+        ListaPetroperu listaDelCalculo = listas.findById(calculo.getListaId()).orElseThrow();
+        reemplazadaPor(listaDelCalculo, ahora).ifPresent(nueva -> {
+            throw new ReglaDeNegocioException("La lista " + listaDelCalculo.getNumero()
+                    + " ya fue reemplazada por " + nueva.getNumero() + ": no se fuerza un precio de una lista vieja");
+        });
         PrecioPublicado publicado = publicar(calculo.getSedeId(), calculo.getProductoId(), calculo.getPrecio(), ahora,
                 "FORZADO", calculo.getId(), usuarioId, motivo);
         calculo.marcar(Calculo.FORZADO);
@@ -324,6 +375,39 @@ public class ServicioDePrecios {
     }
 
     // ---------- apoyo ----------
+
+    private static boolean abierto(Calculo c) {
+        return Calculo.PENDIENTE.equals(c.getResultado()) || Calculo.RETENIDO.equals(c.getResultado());
+    }
+
+    /**
+     * La lista leída más nueva que ya rige y es posterior a esta (por vigencia; si empatan, por número de lista).
+     * Una lista futura no reemplaza a nadie hasta su hora.
+     */
+    private Optional<ListaPetroperu> reemplazadaPor(ListaPetroperu lista, OffsetDateTime ahora) {
+        return listas.findByEstadoAndVigenteDesdeBetween(ListaPetroperu.LEIDA, lista.getVigenteDesde(), ahora).stream()
+                .filter(o -> !o.getId().equals(lista.getId()) && esPosterior(o, lista))
+                .max(java.util.Comparator.comparing(ListaPetroperu::getVigenteDesde)
+                        .thenComparingLong(o -> clave(o.getNumero())).thenComparing(ListaPetroperu::getId));
+    }
+
+    private static boolean esPosterior(ListaPetroperu a, ListaPetroperu b) {
+        int porVigencia = a.getVigenteDesde().compareTo(b.getVigenteDesde());
+        if (porVigencia != 0) {
+            return porVigencia > 0;
+        }
+        int porNumero = Long.compare(clave(a.getNumero()), clave(b.getNumero()));
+        return porNumero != 0 ? porNumero > 0 : a.getId() > b.getId();
+    }
+
+    private static final java.util.regex.Pattern NUMERO = java.util.regex.Pattern.compile("COMB-(\\d+)-(\\d{4})");
+
+    /** COMB-84-2026 → año × 100000 + 84, para ordenar. */
+    private static long clave(String numero) {
+        java.util.regex.Matcher m = numero == null ? null : NUMERO.matcher(numero);
+        return m != null && m.matches() ? Long.parseLong(m.group(2)) * 100_000L + Long.parseLong(m.group(1)) : 0L;
+    }
+
 
     private ListaPetroperu listaLeida(Long listaId) {
         ListaPetroperu lista = listas.findById(listaId)

@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.precios.fuentes;
 import java.time.Duration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Cliente HTTP para las fuentes públicas. Nunca se usa en una venta: una fuente lenta o caída solo retrasa
@@ -31,8 +32,20 @@ public class ClienteFuentes {
         return cliente.get().uri(url).retrieve().body(String.class);
     }
 
-    public byte[] bytes(String url) {
-        return cliente.get().uri(url).retrieve().body(byte[].class);
+    /** Descarga a lo más {@code maximo} bytes; una respuesta con error o más grande lanza RestClientException. */
+    public byte[] bytes(String url, int maximo) {
+        return cliente.get().uri(url).exchange((peticion, respuesta) -> {
+            if (respuesta.getStatusCode().isError()) {
+                throw new RestClientException("HTTP " + respuesta.getStatusCode().value());
+            }
+            try (java.io.InputStream cuerpo = respuesta.getBody()) {
+                byte[] datos = cuerpo.readNBytes(maximo + 1);
+                if (datos.length > maximo) {
+                    throw new RestClientException("La respuesta supera los " + maximo + " bytes");
+                }
+                return datos;
+            }
+        });
     }
 
     /** Para quien necesita cabeceras propias (por ejemplo, la clave de OilPriceAPI). */

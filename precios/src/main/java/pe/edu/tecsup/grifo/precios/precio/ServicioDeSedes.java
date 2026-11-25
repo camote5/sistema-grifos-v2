@@ -12,11 +12,14 @@ import pe.edu.tecsup.grifo.precios.comun.ReglaDeNegocioException;
 public class ServicioDeSedes {
 
     private final SedeRepository sedes;
+    private final ProductoRepository productos;
     private final ServicioDePrecios precios;
     private final JdbcTemplate jdbc;
 
-    public ServicioDeSedes(SedeRepository sedes, ServicioDePrecios precios, JdbcTemplate jdbc) {
+    public ServicioDeSedes(SedeRepository sedes, ProductoRepository productos, ServicioDePrecios precios,
+            JdbcTemplate jdbc) {
         this.sedes = sedes;
+        this.productos = productos;
         this.precios = precios;
         this.jdbc = jdbc;
     }
@@ -29,6 +32,7 @@ public class ServicioDeSedes {
     /** Crea la sede con los mismos parámetros que la primera sede por combustible, y calcula su primer precio. */
     @Transactional
     public Sede crear(String codigo, String nombre, String planta) {
+        sedes.todasBloqueadas();
         if (sedes.findByCodigo(codigo).isPresent()) {
             throw new ReglaDeNegocioException("Ya existe la sede " + codigo);
         }
@@ -44,10 +48,17 @@ public class ServicioDeSedes {
 
     @Transactional
     public Sede cambiar(String codigo, String nombre, String planta, boolean activa) {
+        sedes.todasBloqueadas();   // todas, en orden: así no se abraza con la publicación
         Sede sede = sedes.bloquearPorCodigo(codigo)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigo));
+        boolean cambioLaPlanta = !sede.getPlanta().equals(planta);
         sede.cambiar(nombre, planta, activa);
         if (activa) {
+            sedes.flush();
+            if (cambioLaPlanta) {
+                // el costo sale de la planta: se vuelve a calcular lo que rige (lo futuro se revisa al publicar)
+                productos.findByModoOrderById("AUTOMATICO").forEach(p -> precios.recalcular(codigo, p.getCodigo()));
+            }
             ponerAlDia();
         }
         return sede;

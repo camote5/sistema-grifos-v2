@@ -49,6 +49,21 @@ public class ListaPetroperu {
         this.leidaEn = leidaEn;
     }
 
+    /** Una lista que estaba ILEGIBLE se pudo leer (el PDF se corrigió o el lector mejoró). */
+    public void marcarLeida(String numero, OffsetDateTime vigenteDesde, String huella, OffsetDateTime leidaEn) {
+        this.numero = numero;
+        this.vigenteDesde = vigenteDesde;
+        this.huella = huella;
+        this.estado = LEIDA;
+        this.leidaEn = leidaEn;
+    }
+
+    /** Se volvió a intentar y sigue ilegible. */
+    public void sigueIlegible(String huella, OffsetDateTime leidaEn) {
+        this.huella = huella;
+        this.leidaEn = leidaEn;
+    }
+
     public Long getId() {
         return id;
     }

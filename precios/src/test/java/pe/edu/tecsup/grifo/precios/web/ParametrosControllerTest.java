@@ -41,8 +41,8 @@ class ParametrosControllerTest extends PruebaWeb {
                 .andExpect(jsonPath("$.calculo.resultado").value("PUBLICADO"));
         // nuevo cálculo y publicado al instante, con su evento para la API
         assertThat(jdbc.queryForObject("SELECT c.precio FROM calculo c JOIN sede s ON s.id = c.sede_id"
-                + " JOIN producto p ON p.id = c.producto_id WHERE s.codigo = 'E01' AND p.codigo = '002'",
-                java.math.BigDecimal.class)).isEqualByComparingTo("17.63");
+                + " JOIN producto p ON p.id = c.producto_id WHERE s.codigo = 'E01' AND p.codigo = '002'"
+                + " ORDER BY c.id DESC LIMIT 1", java.math.BigDecimal.class)).isEqualByComparingTo("17.63");
         assertThat(publicado("E01", "002")).isEqualByComparingTo("17.63");
         assertThat(contar("SELECT count(*) FROM precio_publicado WHERE version > " + antes)).isEqualTo(1);
         assertThat(contar("SELECT count(*) FROM evento_salida WHERE version > " + antes + " AND enviado_en IS NULL"))

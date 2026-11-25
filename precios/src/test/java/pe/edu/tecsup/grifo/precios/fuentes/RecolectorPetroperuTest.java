@@ -132,4 +132,100 @@ class RecolectorPetroperuTest {
         assertThat(revisar().revision()).isEqualTo(Revision.SIN_CAMBIOS);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isEqualTo(1);
     }
+
+    // ---------- arreglos de la revisión final (I5, M5) ----------
+
+    /** Un servidor nuevo con la página y el PDF dados (el anterior no admite más expectativas tras usarse). */
+    private void paginaYPdf(byte[] pdf) {
+        RestClient.Builder constructor = RestClient.builder();
+        servidor = MockRestServiceServer.bindTo(constructor).build();
+        recolector = new RecolectorPetroperu(new ClienteFuentes(constructor), lector, listas, valores, PAGINA);
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
+        servidor.expect(requestTo(PDF_1750)).andRespond(withSuccess(pdf, APPLICATION_PDF));
+    }
+
+    @Test
+    void i5_una_lista_ilegible_se_vuelve_a_intentar_y_se_recupera() {
+        paginaYPdf(Recursos.pdfConTexto("Hola"));
+        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+        paginaYPdf(pdf84);   // misma URL: el PDF se corrigió
+        var r = revisar();
+        assertThat(r.revision()).isEqualTo(Revision.NUEVA);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isEqualTo(1);
+        assertThat(listas.findById(r.listaId()).orElseThrow().getEstado()).isEqualTo("LEIDA");
+        assertThat(listas.findById(r.listaId()).orElseThrow().getNumero()).isEqualTo("COMB-84-2026");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_lista", Integer.class)).isGreaterThan(50);
+        // ya LEIDA: no se vuelve a descargar
+        RestClient.Builder otro = RestClient.builder();
+        servidor = MockRestServiceServer.bindTo(otro).build();
+        recolector = new RecolectorPetroperu(new ClienteFuentes(otro), lector, listas, valores, PAGINA);
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
+        assertThat(revisar().revision()).isEqualTo(Revision.SIN_CAMBIOS);
+        servidor.verify();
+    }
+
+    @Test
+    void i5_si_sigue_ilegible_no_se_duplica_la_fila() {
+        paginaYPdf(Recursos.pdfConTexto("Hola"));
+        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+        paginaYPdf(Recursos.pdfConTexto("Hola otra vez"));
+        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu WHERE estado = 'ILEGIBLE'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void i5_una_respuesta_200_que_no_es_un_pdf_no_se_guarda_y_se_reintenta() {
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
+        servidor.expect(requestTo(PDF_1750)).andRespond(withSuccess("<html>captcha</html>".getBytes(), TEXT_HTML));
+        assertThat(revisar().revision()).isEqualTo(Revision.SIN_CONEXION);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isZero();
+        paginaYPdf(pdf84);
+        assertThat(revisar().revision()).isEqualTo(Revision.NUEVA);
+    }
+
+    @Test
+    void m5_un_enlace_con_comillas_simples_se_lee_solo_hasta_su_pdf() {
+        String simples = "<a href='/Storage/tbl_listas_de_precio/fld_1177_Archivo_file/1750-d1Tu5Jm6Cq0Xg0B.pdf'"
+                + " title='x.pdf'>lista</a>";
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(simples, TEXT_HTML));
+        servidor.expect(requestTo(PDF_1750)).andRespond(withSuccess(pdf84, APPLICATION_PDF));
+        assertThat(revisar().revision()).isEqualTo(Revision.NUEVA);
+    }
+
+    @Test
+    void m5_un_enlace_con_caracteres_invalidos_no_lanza() {
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(
+                "<a href=\"/Storage/tbl_listas_de_precio/a{b|c.pdf\">x</a>", TEXT_HTML));
+        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+    }
+
+    @Test
+    void m5_un_pdf_desmesurado_se_rechaza_sin_guardarlo() {
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
+        servidor.expect(requestTo(PDF_1750)).andRespond(withSuccess(new byte[RecolectorPetroperu.MAX_PDF + 10],
+                APPLICATION_PDF));
+        assertThat(revisar().revision()).isEqualTo(Revision.SIN_CONEXION);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isZero();
+    }
+
+    @Test
+    void m5_con_su_propia_transaccion_guarda_la_lista_completa() {
+        RestClient.Builder constructor = RestClient.builder();
+        servidor = MockRestServiceServer.bindTo(constructor).build();
+        servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
+        servidor.expect(requestTo(PDF_1750)).andRespond(withSuccess(pdf84, APPLICATION_PDF));
+        var propio = new RecolectorPetroperu(new ClienteFuentes(constructor), lector, listas, valores, PAGINA, tx);
+        assertThat(propio.revisar().revision()).isEqualTo(Revision.NUEVA);   // sin transacción del llamador
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_lista", Integer.class)).isGreaterThan(50);
+    }
+
+    @Test
+    void m6_la_base_admite_nombres_largos_de_planta_y_columna() {
+        Long lista = jdbc.queryForObject("INSERT INTO lista_petroperu (url, huella, estado) VALUES ('https://x/l.pdf',"
+                + " 'hl', 'ILEGIBLE') RETURNING id", Long.class);
+        jdbc.update("INSERT INTO valor_lista (lista_id, tabla, planta, columna, valor) VALUES (?, 'ADENDA_1', ?, ?, 1)",
+                lista, "P".repeat(200), "C".repeat(300));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_lista", Integer.class)).isEqualTo(1);
+    }
 }
