@@ -56,6 +56,9 @@ import pe.edu.tecsup.grifo.terminal.TerminalService;
 import pe.edu.tecsup.grifo.trabajador.Trabajador;
 import pe.edu.tecsup.grifo.trabajador.TrabajadorRepository;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.ClienteRequest;
+import pe.edu.tecsup.grifo.venta.dto.VentaDtos.Cotizacion;
+import pe.edu.tecsup.grifo.venta.dto.VentaDtos.CotizacionRequest;
+import pe.edu.tecsup.grifo.venta.dto.VentaDtos.ItemCotizado;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.ItemRequest;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.PagoRequest;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.VentaRequest;
@@ -319,6 +322,17 @@ public class VentaService {
     // ---------- reglas ----------
 
     private Despacho despachar(ItemRequest item, Terminal terminal, Trabajador trabajador, OffsetDateTime ahora) {
+        Calculo c = calcular(item, terminal, ahora);
+        return despachos.save(new Despacho(UUID.randomUUID(), c.manguera(), trabajador, ahora, c.galones(), c.precio(),
+                c.importe(), ahora));
+    }
+
+    /** Lo que sale de cobrar un despacho al precio vigente: la venta y la cotización lo calculan aquí, una sola vez. */
+    private record Calculo(Manguera manguera, Producto producto, BigDecimal precio, BigDecimal galones,
+            BigDecimal importe) {
+    }
+
+    private Calculo calcular(ItemRequest item, Terminal terminal, OffsetDateTime ahora) {
         if ((item.galones() == null) == (item.importe() == null)) {
             throw new ReglaDeNegocioException("En cada despacho indica los galones o el importe, no ambos");
         }
@@ -340,8 +354,26 @@ public class VentaService {
         if (galones.signum() == 0 || importe.signum() == 0) {
             throw new ReglaDeNegocioException("El despacho es tan pequeño que redondea a cero");
         }
-        return despachos.save(new Despacho(UUID.randomUUID(), manguera, trabajador, ahora, galones, precio, importe,
-                ahora));
+        return new Calculo(manguera, producto, precio, galones, importe);
+    }
+
+    /**
+     * Cuánto costaría lo que se va a vender, con el precio de ahora y las reglas de la venta. No guarda nada: la
+     * terminal lo pide para mostrar el total sin calcular dinero en el navegador.
+     */
+    @Transactional(readOnly = true)
+    public Cotizacion cotizar(CotizacionRequest solicitud, Sesion sesion) {
+        Terminal terminal = terminales.sesionVigente(sesion).getTerminal();
+        OffsetDateTime ahora = Fechas.ahora();
+        List<ItemCotizado> items = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (ItemRequest item : solicitud.items()) {
+            Calculo c = calcular(item, terminal, ahora);
+            items.add(new ItemCotizado(c.manguera().getId(), c.producto().getId(), c.producto().getNombre(),
+                    c.producto().getUnidad(), c.precio(), c.galones(), c.importe()));
+            total = total.add(c.importe());
+        }
+        return new Cotizacion(items, total);
     }
 
     /** La manguera debe estar operativa, ser de la estación de la terminal y, si la terminal es de playa, de su isla. */
@@ -390,7 +422,7 @@ public class VentaService {
         }
         if (suma.compareTo(total) != 0) {
             throw new ReglaDeNegocioException("Los pagos suman S/ " + suma.setScale(2).toPlainString()
-                    + " y la venta es de S/ " + total.toPlainString());
+                    + " y la venta es de S/ " + total.toPlainString(), "PAGOS_NO_SUMAN");
         }
         return aCredito;
     }

@@ -253,6 +253,15 @@ class VentaControllerTest {
     }
 
     @Test
+    void unPagoQueNoSumaElTotalResponde422ConUnCodigoEstable() throws Exception {
+        // La terminal reconoce el cambio de precio por el código, no por el texto del mensaje.
+        vender(operador, VentaJson.boleta().galones(e.manguera, "10").pago("EFECTIVO", "100.00"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Los pagos suman S/ 100.00 y la venta es de S/ 165.00"))
+                .andExpect(jsonPath("$.codigo").value("PAGOS_NO_SUMAN"));
+    }
+
+    @Test
     void laTerminalDePlayaSoloVendeLasManguerasDeSuIsla() throws Exception {
         vender(operador, VentaJson.boleta().galones(e.mangueraOtraIsla, "1").pago("EFECTIVO", "16.50"))
                 .andExpect(status().isUnprocessableContent())

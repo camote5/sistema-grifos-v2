@@ -34,7 +34,22 @@ Playwright levanta solo dos servidores de Vite con `GRIFO_API_URL=http://localho
 3. Rechazo con motivo: vuelve al PIN mostrándolo.
 4. Cookies por canal: panel y terminal en el mismo navegador; salir o renovar en uno no toca al otro.
 5. Capturas (1280×800 y 800×1280) en `e2e/capturas/` (fuera de git) y áreas táctiles de al menos 44 × 44 px.
+7. Venta (parte 3b): abre caja y vende S/ 50 en efectivo con boleta (aparece en «Últimas ventas del turno»).
+8. Vende `5.000` galones con tarjeta: el botón muestra el total de la cotización y la venta lo cobra.
+9. Factura a crédito con placa y kilometraje.
+10. Red cortada: `page.route` deja llegar la primera `POST /ventas` al servidor y corta su respuesta; la venta queda «por
+    confirmar», el reintento usa el mismo uuid y la API (`GET /ventas?cajaId=`) cuenta una sola venta.
+11. Capturas de la venta (formulario lleno, por confirmar, registrada) y teclas de al menos 44 × 44 px.
+
+Antes de las pruebas de venta, `prepararVenta()` (en `apoyo.ts`) deja por la API, sin repetir lo que ya existe, un
+combustible «Regular» a S/ 20.90 con su tanque y una manguera en la isla de la terminal, y un cliente con RUC, línea
+activa y una unidad con placa.
 
 `apoyo.ts` habla con la API como administrador (crea trabajador, cuenta y PIN, aprueba y rechaza); los datos llevan un
 sufijo aleatorio, así que se puede repetir la corrida. Al terminar cada prueba se cierran las sesiones que quedaron
 abiertas para liberar la terminal.
+
+12. Diseño de la venta: en 1280×800 la columna de venta cabe sin desplazar la página (de «01 · Combustible» a «Generar
+    venta», también con crédito) y, con la venta por confirmar o sin conexión, el aviso y el botón siguen a la vista; en
+    800×1280 el botón y el aviso siguen a la vista. Cuando la respuesta se pierde, la prueba también corta la lista de
+    ventas (como una red caída de verdad); si no, la terminal ve la venta en la lista y la resuelve sola.

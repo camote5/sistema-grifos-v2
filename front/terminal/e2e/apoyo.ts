@@ -126,3 +126,79 @@ export async function liberarTerminal(...usuarioIds: number[]): Promise<void> {
     }
   }
 }
+
+/** Lo que una venta de prueba necesita: el RUC de un cliente con línea activa y la placa de su unidad. */
+export type DatosDeVenta = { ruc: string; placa: string; combustible: string; precio: string };
+
+type Isla = { id: number; surtidores: Array<{ id: number; mangueras: Array<{ productoCodigo: string }> }> };
+
+const CODIGO_COMBUSTIBLE = 'E2EREG';
+const CODIGO_TANQUE = 'E2E-T1';
+const RUC_DE_PRUEBA = '20131312955';
+
+/**
+ * Deja en la base de pruebas lo mínimo para vender, por la API y sin repetir lo que ya existe (se puede correr varias
+ * veces): un combustible «Regular» a S/ 20.90, su tanque, una manguera en la isla de la terminal, un cliente con RUC,
+ * línea activa y una unidad con placa.
+ */
+export async function prepararVenta(): Promise<DatosDeVenta> {
+  const token = await tokenDeAdmin();
+  const productos = await pedir<Array<{ id: number; codigo: string }>>('/api/v1/productos', token, undefined, 'GET');
+  const producto =
+    productos.find((p) => p.codigo === CODIGO_COMBUSTIBLE) ??
+    (await pedir<{ id: number }>('/api/v1/productos', token, {
+      codigo: CODIGO_COMBUSTIBLE,
+      nombre: 'Regular',
+      tipo: 'COMBUSTIBLE',
+      unidad: 'GAL',
+      precio: 20.9,
+      letraRamal: 'R',
+    }));
+
+  const tanques = await pedir<Array<{ id: number; codigo: string; ramales: Array<{ id: number }> }>>('/api/v1/tanques', token, undefined, 'GET');
+  const tanque =
+    tanques.find((t) => t.codigo === CODIGO_TANQUE) ??
+    (await pedir<{ id: number; ramales: Array<{ id: number }> }>('/api/v1/tanques', token, {
+      estacionId: 1,
+      codigo: CODIGO_TANQUE,
+      productoId: producto.id,
+      capacidadGal: 10_000,
+      nivelMinimoGal: 100,
+      nivelCriticoGal: 50,
+      ramales: 1,
+    }));
+
+  // La manguera va en la isla de la terminal que se activa (la de menor número).
+  const terminales = await pedir<Array<{ islaId: number; numero: number | null; activo: boolean }>>('/api/v1/terminales', token, undefined, 'GET');
+  const terminal = terminales.filter((t) => t.activo && t.numero !== null).sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0))[0];
+  if (!terminal) throw new Error('No hay una terminal activa en la base de pruebas');
+  const islas = await pedir<Isla[]>('/api/v1/islas', token, undefined, 'GET');
+  const isla = islas.find((i) => i.id === terminal.islaId);
+  const surtidor = isla?.surtidores[0];
+  if (!isla || !surtidor) throw new Error('La isla de la terminal no tiene surtidor');
+  if (!surtidor.mangueras.some((m) => m.productoCodigo === CODIGO_COMBUSTIBLE)) {
+    await pedir(`/api/v1/islas/${isla.id}/surtidores/${surtidor.id}/mangueras`, token, { ramalId: tanque.ramales[0]!.id });
+  }
+
+  const clientes = await pedir<Array<{ id: number; ruc: string }>>('/api/v1/clientes', token, undefined, 'GET');
+  const cliente = clientes.find((c) => c.ruc === RUC_DE_PRUEBA) ?? (await pedir<{ id: number }>('/api/v1/clientes', token, { ruc: RUC_DE_PRUEBA, limiteCredito: 50_000 }));
+  const unidades = await pedir<Array<{ placa: string }>>(`/api/v1/clientes/${cliente.id}/unidades`, token, undefined, 'GET');
+  const unidad = unidades[0] ?? (await pedir<{ placa: string }>(`/api/v1/clientes/${cliente.id}/unidades`, token, { placa: 'E2E-001', descripcion: 'Camión de prueba' }));
+  return { ruc: RUC_DE_PRUEBA, placa: unidad.placa, combustible: 'Regular', precio: '20.90' };
+}
+
+export type VentaDeApi = {
+  id: number;
+  uuid: string;
+  total: number;
+  estado: string;
+  items: Array<{ galones: number; importe: number; producto: string }>;
+  pagos: Array<{ medio: string; monto: number }>;
+  placa: string | null;
+  kilometraje: number | null;
+};
+
+/** Las ventas de una caja, contadas por la API (no por la pantalla). */
+export async function ventasDeCaja(cajaId: number): Promise<VentaDeApi[]> {
+  return pedir<VentaDeApi[]>(`/api/v1/ventas?cajaId=${cajaId}`, await tokenDeAdmin(), undefined, 'GET');
+}

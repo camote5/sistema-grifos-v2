@@ -42,6 +42,22 @@ public final class VentaDtos {
             BigDecimal importe) {
     }
 
+    /** Lo que se quiere cobrar, para saber cuánto costaría antes de vender. */
+    public record CotizacionRequest(
+            @NotEmpty(message = "Indica qué se va a vender")
+            @Size(max = 5, message = "Una venta admite hasta 5 despachos")
+            List<@Valid @NotNull ItemRequest> items) {
+    }
+
+    /** Un despacho calculado con el precio vigente: galones a 3 decimales, importe a 2. */
+    public record ItemCotizado(Integer mangueraId, Integer productoId, String producto, String unidad,
+            BigDecimal precio, BigDecimal galones, BigDecimal importe) {
+    }
+
+    /** El total que la venta cobraría ahora mismo. No guarda nada. */
+    public record Cotizacion(List<ItemCotizado> items, BigDecimal total) {
+    }
+
     /** El cliente que figura en el comprobante. Vacío o NINGUNO: boleta sin identificar. */
     @Schema(name = "ClienteDelComprobanteRequest")
     public record ClienteRequest(

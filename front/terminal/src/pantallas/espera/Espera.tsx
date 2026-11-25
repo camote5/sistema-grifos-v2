@@ -1,19 +1,12 @@
-import { exigir } from '@grifo/compartido/api';
 import { EnVivoProvider, useAlRecibir, useEstadoDeConexion } from '@grifo/compartido/en-vivo';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Boton } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { clienteApi } from '../../consultas/cliente';
+import { pedirTicket } from '../../consultas/pedirTicket';
 
 const RESPALDO_MS = 30_000;
 const PERDIDO = 'Tu ingreso pendiente se perdió al recargar; vuelve a ingresar con tu PIN';
-
-async function pedirTicket(): Promise<string> {
-  const datos = exigir(await clienteApi().POST('/api/v1/auth/eventos/ticket'));
-  if (!datos.ticket) throw new Error('La API no entregó el ticket de avisos en vivo');
-  return datos.ticket;
-}
 
 const dosDigitos = (n: number) => String(n).padStart(2, '0');
 const minutosYSegundos = (segundos: number) => `${dosDigitos(Math.floor(segundos / 60))}:${dosDigitos(segundos % 60)}`;

@@ -1,4 +1,4 @@
-import { formatoFechaHora, formatoSoles, formatoVolumen } from './formato';
+import { formatoFechaHora, formatoHora, formatoSoles, formatoVolumen } from './formato';
 
 describe('formatoSoles', () => {
   it('muestra el monto con símbolo, miles y dos decimales', () => {
@@ -60,5 +60,17 @@ describe('formatoFechaHora', () => {
   it('sin instante (null o ausente, como lo manda la API) dice «Sin dato», no 1969', () => {
     expect(formatoFechaHora(null)).toBe('Sin dato');
     expect(formatoFechaHora(undefined)).toBe('Sin dato');
+  });
+});
+
+describe('formatoHora', () => {
+  it('muestra solo la hora de Lima, también pasada la medianoche UTC', () => {
+    expect(formatoHora('2026-11-24T11:00:00Z')).toBe('06:00');
+    expect(formatoHora('2026-11-25T03:30:00Z')).toBe('22:30');
+  });
+
+  it('sin instante dice «Sin dato»', () => {
+    expect(formatoHora(null)).toBe('Sin dato');
+    expect(formatoHora(undefined)).toBe('Sin dato');
   });
 });

@@ -4,6 +4,8 @@ import { createBrowserRouter } from 'react-router';
 import { iniciarClienteApi } from './consultas/cliente';
 import { crearRutas } from './rutas';
 
+const DEL_EQUIPO = ['equipo', 'operadores'];
+
 type OpcionesDeRaiz = {
   /** Prefijo de la API; vacío en el navegador (mismo origen). Las pruebas pasan una URL absoluta. */
   base?: string;
@@ -26,14 +28,15 @@ export function crearRaiz({ base = '', enrutador }: OpcionesDeRaiz = {}) {
   const consultas = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true, staleTime: 10_000 } },
   });
-  // La caché es de la sesión que la llenó: al terminar o cambiar de operador se vacía, salvo los datos del
-  // equipo, que no son de nadie (código, isla, turno) y la pantalla de ingreso los necesita sin sesión.
+  // La caché es de la sesión que la llenó: al terminar o cambiar de operador se vacía (el panel, la caja, las
+  // ventas), salvo los datos del equipo, que no son de nadie (código, isla, turno) y la pantalla de ingreso los
+  // necesita sin sesión.
   let usuarioActivo: number | undefined;
   gestor.suscribir(() => {
     const estado = gestor.estado();
     const nuevo = estado.tipo === 'activa' ? estado.usuario.id : undefined;
     if (nuevo !== usuarioActivo) {
-      consultas.removeQueries({ predicate: (consulta) => consulta.queryKey[0] !== 'terminal' });
+      consultas.removeQueries({ predicate: (consulta) => !DEL_EQUIPO.includes(String(consulta.queryKey[1])) });
     }
     usuarioActivo = nuevo;
   });

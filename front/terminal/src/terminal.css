@@ -443,21 +443,764 @@ body {
   background: var(--g-ambar-texto);
 }
 
-/* ---- Venta (marcador de la parte 3b) ---- */
+/* ---- Venta (prototipo Main): cabecera, columna de venta y columna lateral ---- */
 .t-venta {
-  padding: 24px;
+  --t-cabecera: #0f172a;
+  box-sizing: border-box;
+  block-size: 100dvh;
+  min-block-size: 560px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
+  background: var(--g-fondo);
+  color: var(--t-texto);
+  font-variant-numeric: tabular-nums;
+}
+.t-cabecera {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-block-size: 64px;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--t-cabecera);
+  color: #ffffff;
+}
+.t-cabecera__identidad,
+.t-cabecera__acciones,
+.t-cabecera__marca,
+.t-cabecera__operador {
+  display: flex;
+  align-items: center;
+}
+.t-cabecera__identidad {
+  gap: 16px;
+}
+.t-cabecera__acciones {
+  gap: 20px;
+}
+.t-cabecera__marca {
+  gap: 10px;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.t-cabecera__separador {
+  inline-size: 1px;
+  block-size: 28px;
+  background: #334155;
+}
+.t-cabecera__dato {
+  display: flex;
+  flex-direction: column;
+}
+.t-cabecera__terminal {
+  font-size: 15px;
+  font-weight: 600;
+}
+.t-cabecera__suave {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.t-cabecera__operador {
+  gap: 10px;
+}
+.t-cabecera__avatar {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+  background: #1e40af;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.t-cabecera__nombre {
+  font-size: 14px;
+  font-weight: 600;
+}
+.t-cabecera .t-cabecera__salir {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  border: 1px solid #94a3b8;
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.t-conexion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 30px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.t-conexion__punto {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+}
+.t-conexion--vivo {
+  background: #14532d;
+  color: #dcfce7;
+}
+.t-conexion--vivo .t-conexion__punto {
+  background: #4ade80;
+}
+.t-conexion--reconectando {
+  background: #78350f;
+  color: #fef3c7;
+}
+.t-conexion--reconectando .t-conexion__punto {
+  background: #fbbf24;
+}
+.t-conexion--sin {
+  background: #7f1d1d;
+  color: #fee2e2;
+}
+.t-conexion--sin .t-conexion__punto {
+  background: #f87171;
+}
+
+.t-venta__cuerpo {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+}
+.t-venta__principal {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  background: var(--g-tarjeta);
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  padding: 20px 24px;
 }
 .t-venta__titulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.t-venta__titulo h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 800;
+}
+.t-venta__caja {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-caja {
+  inline-size: min(100%, 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+.t-caja__texto {
+  margin: 0;
+  color: var(--g-texto-suave);
+}
+.t-caja input {
+  min-block-size: var(--t-objetivo);
 }
 
 .t-activacion__aviso {
   inline-size: min(100%, 480px);
   box-sizing: border-box;
+}
+
+/* ---- Formulario de venta (prototipo Main) ---- */
+:root {
+  --t-insignia-glp: #0f766e;
+  --t-insignia-regular: #1d4ed8;
+  --t-insignia-premium: #c2410c;
+  --t-insignia-gnv: #7e22ce;
+  --t-insignia-otro: #334155;
+  --t-generar: #15803d;
+}
+.t-formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.t-paso {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--g-texto-suave);
+}
+.t-paso--sola {
+  margin: 0;
+}
+.t-combustibles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.t-combustible,
+.t-opcion,
+.t-chip {
+  box-sizing: border-box;
+  border: 2px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  cursor: pointer;
+}
+.t-combustible[aria-pressed='true'],
+.t-opcion[aria-pressed='true'],
+.t-chip[aria-pressed='true'] {
+  border-color: var(--t-elegido);
+  background: var(--t-fondo-elegido);
+  color: #0f172a;
+}
+.t-combustible {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 58px;
+  padding: 0 14px;
+  border-radius: 12px;
+  text-align: start;
+}
+.t-insignia {
+  inline-size: 34px;
+  block-size: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  color: #ffffff;
+}
+.t-insignia--glp {
+  background: var(--t-insignia-glp);
+}
+.t-insignia--regular {
+  background: var(--t-insignia-regular);
+}
+.t-insignia--premium {
+  background: var(--t-insignia-premium);
+}
+.t-insignia--gnv {
+  background: var(--t-insignia-gnv);
+}
+.t-insignia--otro {
+  background: var(--t-insignia-otro);
+}
+.t-combustible__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.t-combustible__nombre {
+  font-size: 16px;
+  font-weight: 700;
+}
+.t-combustible__precio {
+  font-size: 13px;
+  color: #475569;
+}
+.t-mangueras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 8px;
+  align-items: center;
+}
+.t-mangueras__rotulo {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-chip {
+  min-block-size: var(--t-objetivo);
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.t-monto {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.t-monto__panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+  background: var(--g-superficie);
+}
+.t-monto__cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.t-segmentos {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--g-gris-fondo);
+}
+.t-segmentos button {
+  min-block-size: var(--t-objetivo);
+  min-inline-size: var(--t-objetivo);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-gris-texto);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-segmentos button[aria-pressed='true'] {
+  background: var(--t-texto);
+  color: #ffffff;
+}
+.t-monto__importe {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.t-monto__aviso {
+  margin: 0;
+  font-size: 14px;
+  color: var(--g-ambar-texto);
+}
+.t-monto__equivale {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.t-monto__equivale span {
+  color: var(--g-texto-suave);
+}
+.t-atajos {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 4px;
+}
+.t-atajo {
+  flex: 1;
+  min-block-size: var(--t-objetivo);
+  border-radius: 10px;
+  border: 1px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-teclado-monto {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.t-tecla-monto {
+  min-block-size: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--t-borde-tarjeta);
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-tecla-monto:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.t-pago-comprobante {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.t-opciones {
+  display: grid;
+  gap: 8px;
+}
+.t-opciones--dos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.t-opcion {
+  min-block-size: 52px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.t-opcion:disabled {
+  border-style: dashed;
+  background: var(--g-superficie);
+  color: var(--g-texto-suave);
+  cursor: not-allowed;
+}
+.t-opcion__nota {
+  font-size: 11px;
+  font-weight: 500;
+}
+.t-documento,
+.t-credito {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+.t-documento__nombre {
+  margin: 0;
+  font-weight: 700;
+}
+.t-documento__texto {
+  margin: 0;
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.t-credito__disponible {
+  margin: 0;
+  font-weight: 700;
+}
+.t-aviso--ambar {
+  background: var(--g-ambar-fondo);
+  color: var(--g-ambar-texto);
+}
+.t-formulario input,
+.t-formulario select {
+  box-sizing: border-box;
+  min-block-size: var(--t-objetivo);
+  inline-size: 100%;
+}
+.t-generar {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--t-generar);
+  color: #ffffff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.t-generar:disabled {
+  background: var(--t-borde-tarjeta);
+  color: #334155;
+  cursor: not-allowed;
+}
+
+/* ---- Envío de la venta: avisos y resultado ---- */
+.t-formulario__campos {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.t-resultado {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--g-verde-texto);
+}
+.t-resultado:not(:empty) {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--g-verde-fondo);
+}
+.t-banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.t-banner svg {
+  flex-shrink: 0;
+  margin-block-start: 1px;
+}
+.t-banner p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.t-banner__cuerpo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.t-banner--ambar {
+  background: var(--g-ambar-fondo);
+  color: var(--g-ambar-texto);
+  border-color: #fcd34d;
+}
+.t-banner--rojo {
+  background: var(--g-rojo-fondo);
+  color: var(--g-rojo-texto);
+  border-color: #fca5a5;
+}
+
+/* ---- Columna lateral: últimas ventas del turno (la actividad de la isla y el resumen de caja son de la 3c) ---- */
+.t-venta__lateral {
+  inline-size: 392px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+.t-ultimas {
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.t-ultimas__titulo {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.t-ultimas__vacio {
+  margin: 0;
+  color: var(--g-texto-suave);
+}
+.t-ultimas__tabla {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.t-ultimas__tabla th {
+  padding: 4px 0;
+  font-weight: 600;
+  text-align: start;
+  color: var(--g-texto-suave);
+}
+.t-ultimas__tabla td {
+  padding: 6px 0;
+  border-block-start: 1px solid var(--g-borde-tarjeta);
+}
+.t-ultimas__tabla .t-ultimas__monto {
+  text-align: end;
+}
+@media (max-width: 63.99rem) {
+  .t-venta__cuerpo {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .t-venta__lateral {
+    inline-size: auto;
+  }
+  .t-venta__principal {
+    overflow: visible;
+    flex: none;
+  }
+}
+
+
+/* ---- Ola de arreglos 3b: todo el formulario a la vista en 1280 x 800, avisos y botón siempre visibles ---- */
+.t-venta__principal {
+  gap: 10px;
+  padding: 12px 16px;
+}
+.t-venta__lateral {
+  inline-size: 340px;
+}
+.t-formulario {
+  gap: 10px;
+}
+.t-formulario__campos {
+  gap: 10px;
+}
+.t-paso {
+  margin: 0 0 6px;
+}
+.t-combustible {
+  min-block-size: 52px;
+}
+.t-mangueras {
+  margin-block-start: 6px;
+}
+.t-monto {
+  gap: 12px;
+}
+.t-monto__panel {
+  padding: 10px 14px;
+  gap: 4px;
+}
+.t-monto__importe {
+  font-size: 38px;
+}
+.t-teclado-monto {
+  gap: 6px;
+}
+.t-tecla-monto {
+  min-block-size: 44px;
+  font-size: 20px;
+}
+.t-opcion {
+  min-block-size: 48px;
+}
+.t-opciones {
+  gap: 6px;
+}
+.t-pago-comprobante {
+  gap: 12px;
+  align-items: start;
+}
+.t-documento,
+.t-credito {
+  margin-block-start: 6px;
+  gap: 4px;
+}
+.t-credito__campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.t-credito__campos .g-campo {
+  min-inline-size: 0;
+}
+.t-formulario .g-campo {
+  gap: 2px;
+}
+/* Avisos y botón de venta fijos: se ven aunque la columna se desplace. */
+.t-avisos {
+  position: sticky;
+  inset-block-start: -12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: -4px;
+  padding-block: 4px;
+  background: var(--g-tarjeta);
+  outline: none;
+}
+.t-avisos:empty {
+  display: none;
+}
+.t-resultado:empty {
+  display: none;
+}
+.t-resultado:not(:empty) {
+  padding: 8px 12px;
+}
+.t-banner {
+  padding: 8px 12px;
+}
+.t-banner__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.t-generar {
+  position: sticky;
+  inset-block-end: -12px;
+  z-index: 2;
+  min-block-size: 56px;
+  box-shadow: 0 -6px 8px -4px rgba(15, 23, 42, 0.15);
+}
+.t-cabecera__salida {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.t-cabecera__motivo {
+  max-inline-size: 180px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #fde68a;
+}
+.t-dialogo__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+/* Con el formulario bloqueado (venta por confirmar) lo elegido sigue marcado: se ve qué se envió. */
+.t-opcion:disabled[aria-pressed='true'] {
+  border-style: solid;
+  border-color: var(--t-elegido);
+  background: var(--t-fondo-elegido);
+  color: #0f172a;
+  opacity: 0.85;
+}
+@media (max-width: 63.99rem) {
+  .t-avisos {
+    inset-block-start: 0;
+  }
+  .t-generar {
+    inset-block-end: 0;
+  }
+}
+
+/* Las mangueras van en la fila del título de «01 · Combustible»: una fila menos. */
+.t-combustible__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block-end: 6px;
+}
+.t-combustible__cabeza .t-mangueras {
+  margin: 0;
+}
+.t-monto__importe {
+  font-size: 34px;
+}
+.t-monto__panel {
+  padding: 8px 14px;
+}
+.t-venta__principal {
+  padding: 10px 16px;
+}
+.t-credito__disponible {
+  font-size: 14px;
 }

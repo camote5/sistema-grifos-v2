@@ -140,7 +140,8 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/comprobantes/envios", "/api/v1/comprobantes/*/xml",
                                 "/api/v1/comprobantes/*/cdr").hasAnyRole(ADMIN, DUENO)
                         .requestMatchers(HttpMethod.GET, CAJA).hasAnyRole(PERSONAS)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/cajas", "/api/v1/cajas/*/movimientos",
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ventas", "/api/v1/ventas/cotizacion",
+                                "/api/v1/cajas", "/api/v1/cajas/*/movimientos",
                                 "/api/v1/cajas/actual/entrega")
                                 .hasAnyRole(ADMIN, OPERADOR)
                         .requestMatchers(CAJA).hasRole(ADMIN)
