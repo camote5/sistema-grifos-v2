@@ -1,0 +1,16 @@
+/* Terminal de playa: tokens propios sobre los de @grifo/compartido/ui/estilos.css; el aspecto sigue
+   docs/v2/prototipo/TerminalPin.dc.html. Pantalla táctil: áreas de 44 x 44 px como mínimo. */
+:root {
+  --t-elegido: #1d4ed8; /* borde de la tarjeta elegida */
+  --t-fondo-elegido: #eff6ff;
+  --t-borde-tarjeta: #cbd5e1;
+  --t-texto: #0f172a;
+  --t-panel-oscuro: #1e293b;
+  --t-objetivo: 44px;
+}
+
+body {
+  margin: 0;
+  background: var(--g-fondo);
+  color: var(--g-texto);
+}

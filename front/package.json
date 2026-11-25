@@ -11,7 +11,7 @@
     "test": "pnpm -r test",
     "build": "pnpm -r build",
     "tipos": "pnpm dlx --package=openapi-typescript@7.13.0 --package=typescript@5.9.3 openapi-typescript http://localhost:8081/v3/api-docs -o compartido/api/esquema.d.ts",
-    "tamano": "pnpm --filter @grifo/panel exec size-limit"
+    "tamano": "pnpm --filter @grifo/panel --filter @grifo/terminal exec size-limit"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "8.0.0",
