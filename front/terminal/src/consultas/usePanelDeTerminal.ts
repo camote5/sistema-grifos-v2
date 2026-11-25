@@ -1,5 +1,6 @@
 import { exigir } from '@grifo/compartido/api';
 import type { components } from '@grifo/compartido/api';
+import { useIntervaloDeRespaldo } from '@grifo/compartido/en-vivo';
 import { useQuery } from '@tanstack/react-query';
 import { clienteApi } from './cliente';
 
@@ -14,7 +15,10 @@ export const CLAVE_PANEL = ['terminal', 'panel'] as const;
  * (`null` si no hay) y los combustibles de la isla con su precio vigente y sus mangueras.
  */
 export function usePanelDeTerminal() {
+  // Con el aviso en vivo caído (respaldo) el panel se vuelve a pedir cada 30 s.
+  const refetchInterval = useIntervaloDeRespaldo();
   return useQuery({
+    refetchInterval,
     queryKey: CLAVE_PANEL,
     queryFn: async () => exigir(await clienteApi().GET('/api/v1/terminales/actual')),
   });

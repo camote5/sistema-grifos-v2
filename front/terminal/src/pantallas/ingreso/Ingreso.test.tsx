@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE, EQUIPO, equipoActivado, escribirPin, montar, panelDeTerminal, respuestaDeOperador, sinSesion } from '../../pruebas/arbol';
@@ -9,7 +10,10 @@ const NO_ACTIVA = 'Este equipo no es una terminal activa; pide al administrador 
 const respuestaNoActiva = () => HttpResponse.json({ title: 'Acceso denegado', status: 403, detail: NO_ACTIVA }, { status: 403 });
 
 describe('Ingreso', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    onlineManager.setOnline(true);
+  });
 
   it('muestra los datos del equipo y quién atiende', async () => {
     equipoActivado();
@@ -244,6 +248,28 @@ describe('Ingreso', () => {
       window.dispatchEvent(new Event('online'));
     });
     expect(await screen.findByText('En línea')).toBeInTheDocument();
+  });
+
+  it('la terminal abre sin red y lo dice («Sin conexión…») en vez de quedarse cargando', async () => {
+    equipoActivado();
+    sinSesion();
+    onlineManager.setOnline(false);
+    montar('/');
+    expect(await screen.findByRole('status')).toHaveTextContent('Sin conexión; revisa la red. Esta pantalla sigue sola cuando vuelva.');
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+    // Al volver la red, sigue sola con el equipo y sus operadores.
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Terminal T-03' })).toBeInTheDocument();
+  });
+
+  it('si la terminal se abre sin red y la consulta del equipo falla, dice «Sin conexión» en vez de «Cargando…»', async () => {
+    servidor.use(http.post(`${BASE}/api/v1/auth/terminal/equipo`, () => HttpResponse.error()));
+    sinSesion();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    montar('/');
+    // De inmediato, sin esperar los reintentos: «Sin conexión», no «Cargando…».
+    expect(await screen.findByRole('status')).toHaveTextContent('Sin conexión; revisa la red.');
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
   });
 
   it('un equipo sin activar lleva a /activar', async () => {

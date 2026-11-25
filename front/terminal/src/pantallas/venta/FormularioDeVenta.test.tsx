@@ -434,7 +434,7 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
     await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
     await screen.findByText(/Venta por confirmar\./);
     expect(screen.getByRole('button', { name: 'Salir' })).toBeDisabled();
-    expect(screen.getByText('No puedes salir: hay una venta sin resolver')).toBeInTheDocument();
+    expect(screen.getByText('Hay una venta sin resolver: resuélvela antes de salir, entregar la caja o cerrar el turno')).toBeInTheDocument();
     await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00', undefined, { timeout: 3_000 });
     expect(screen.getByRole('button', { name: 'Salir' })).toBeEnabled();
   });

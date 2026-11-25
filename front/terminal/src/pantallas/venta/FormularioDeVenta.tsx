@@ -32,6 +32,8 @@ type FormularioDeVentaProps = {
   reinicio: RefObject<(() => void) | null>;
   /** «La revisé: no se registró» (abre la confirmación de la pantalla). */
   onRevisada: () => void;
+  /** Sube con cada aviso en vivo de precio: la cotización anterior ya no vale. */
+  versionDePrecio: number;
 };
 
 const ATAJOS = ['50', '100'] as const;
@@ -44,7 +46,7 @@ const documentoCompleto = (tipo: TipoDeComprobante, numero: string) => (tipo ===
  * Lo que se escribe viaja como texto; el total, el volumen equivalente y el monto del pago salen de la cotización de
  * la API, nunca de una cuenta en el navegador.
  */
-export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, onRevisada }: FormularioDeVentaProps) {
+export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, onRevisada, versionDePrecio }: FormularioDeVentaProps) {
   const [productoId, setProductoId] = useState<number | null>(null);
   const [mangueraId, setMangueraId] = useState<number | null>(null);
   const [modo, setModo] = useState<ModoDeMonto>('S');
@@ -65,7 +67,7 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
   // Monto y cotización.
   const normalizada = esValida(entrada, modo) ? normalizarMonto(entrada, modo === 'S' ? 2 : 3) : null;
   const itemParaCotizar: ItemParaCotizar | null = mangueraId !== null && normalizada !== null ? { mangueraId, modo, entrada: normalizada } : null;
-  const cotizacion = useCotizacion(itemParaCotizar);
+  const cotizacion = useCotizacion(itemParaCotizar, `${versionDePrecio}|${combustible?.precio ?? ''}`);
 
   // Comprobante y crédito.
   const hayDocumento = documento.length > 0 && documentoCompleto(tipo, documento);

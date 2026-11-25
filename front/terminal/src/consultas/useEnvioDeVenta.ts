@@ -114,6 +114,8 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
             enCurso.current = false;
             olvidarVentaPendiente();
             setEstado({ tipo: 'rechazada', mensaje: (error as ErrorDeApi).detalle });
+            // Un rechazo puede ser porque la caja ya no está abierta (la entregó o la cerró el administrador): se mira el panel.
+            void consultas.invalidateQueries({ queryKey: CLAVE_PANEL });
             // El precio cambió entre la cotización y la venta: se cotiza de nuevo y el operador confirma.
             if ((error as ErrorDeApi).codigo === 'PAGOS_NO_SUMAN') void consultas.invalidateQueries({ queryKey: ['terminal', 'cotizacion'] });
             return;

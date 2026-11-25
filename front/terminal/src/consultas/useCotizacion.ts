@@ -32,13 +32,15 @@ function useDemorado<T>(valor: T, ms: number): T {
 /**
  * Cuánto costaría la venta de un solo ítem: `POST /ventas/cotizacion`, 300 ms después del último cambio y
  * cancelando la petición anterior. El front no calcula nada: el total y el volumen equivalente salen de la API.
- * Siempre se vuelve a preguntar (el precio puede cambiar entre una pregunta y otra).
+ * Siempre se vuelve a preguntar (el precio puede cambiar entre una pregunta y otra); `vigencia` va en la clave, así que
+ * un precio nuevo deja de ofrecer la cotización anterior en ese mismo render.
  */
-export function useCotizacion(item: ItemParaCotizar | null): EstadoDeCotizacion {
+export function useCotizacion(item: ItemParaCotizar | null, vigencia = ''): EstadoDeCotizacion {
   const estable = useMemo(() => item, [item?.mangueraId, item?.modo, item?.entrada]);
   const demorado = useDemorado(estable, ESPERA_DE_COTIZACION_MS);
   const consulta = useQuery({
-    queryKey: ['terminal', 'cotizacion', demorado?.mangueraId, demorado?.modo, demorado?.entrada],
+    // `vigencia` cambia cuando cambia el precio (aviso en vivo o panel nuevo): es otra pregunta y la anterior ya no vale.
+    queryKey: ['terminal', 'cotizacion', demorado?.mangueraId, demorado?.modo, demorado?.entrada, vigencia],
     queryFn: async ({ signal }) => {
       const pedido = demorado!;
       const monto = pedido.modo === 'S' ? { importe: comoDecimal(pedido.entrada) } : { galones: comoDecimal(pedido.entrada) };

@@ -9,6 +9,11 @@ type RespuestaDeToken = components['schemas']['TokenResponse'];
 export type EstadoDeSesion =
   | { tipo: 'cargando' }
   | { tipo: 'anonima'; aviso?: string }
+  /**
+   * Solo con `reintentarRestauracion` (la terminal): la sesión no se pudo restaurar por la red o un 5xx. No es un
+   * ingreso perdido: se reintenta sola y la cuenta puede seguir ocupada, así que no se pide el PIN.
+   */
+  | { tipo: 'sin-conexion' }
   /** `terminal` es la terminal donde se ingresó (null en el panel). */
   | { tipo: 'activa'; usuario: Usuario; terminal: TerminalDeSesion | null }
   /** Operador en una terminal cuyo ingreso espera la aprobación del administrador (4.2). */
@@ -28,6 +33,12 @@ export type OpcionesGestor = {
   rolesPermitidos?: string[];
   /** Aviso cuando el rol no es de esta aplicación; por defecto el del panel. */
   avisoRolNoPermitido?: string;
+  /**
+   * Con `true`, si `restaurar()` falla por la red o un 5xx el estado es `sin-conexion` (no `anonima`) y se reintenta
+   * al volver la red (`online`) y con esperas de 2, 4, 8, 16 y 30 s (luego cada 30 s); solo un 401 o 403 deja la
+   * sesión anónima. Por omisión (el panel) un fallo termina anónima, como siempre.
+   */
+  reintentarRestauracion?: boolean;
 };
 
 export type GestorDeSesion = FuenteDeToken & {
@@ -45,7 +56,15 @@ export type GestorDeSesion = FuenteDeToken & {
   confirmarAprobacion(): Promise<ResultadoDeAprobacion>;
   restaurar(): Promise<void>;
   /** Cierra la sesión; con `aviso`, el ingreso lo muestra (por ejemplo «Tu contraseña cambió…»). */
-  salir(aviso?: string): Promise<void>;
+  salir(aviso?: string, opciones?: OpcionesDeSalida): Promise<void>;
+};
+
+export type OpcionesDeSalida = {
+  /**
+   * Con `true`, si la API no confirma la salida (sin red o 5xx) lanza un error y la sesión sigue activa, para que la
+   * terminal pida reintentar en vez de dejar la cuenta ocupada (backend 4.14). Por omisión la salida es de mejor esfuerzo.
+   */
+  exigirServidor?: boolean;
 };
 
 const MARGEN_MS = 60_000;
@@ -90,6 +109,10 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   // Época de la sesión: sube al cerrarla o iniciarla; una renovación que termina en otra época se descarta.
   let epoca = 0;
   let renovacion: Promise<string | null> | null = null;
+  // El último intento de renovar falló por la red o un 5xx (no por un rechazo de la API).
+  let falloTransitorio = false;
+  let reintento: ReturnType<typeof setTimeout> | null = null;
+  let intentosDeRestauracion = 0;
   const oyentes = new Set<() => void>();
 
   const cambiar = (nuevo: EstadoDeSesion) => {
@@ -107,8 +130,17 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     terminalDelToken = datos.terminal ?? null;
   };
 
+  const alVolverLaRed = () => void intentarRestaurar();
+  function detenerReintento() {
+    if (reintento !== null) clearTimeout(reintento);
+    reintento = null;
+    intentosDeRestauracion = 0;
+    if (typeof window !== 'undefined') window.removeEventListener('online', alVolverLaRed);
+  }
+
   const olvidar = (aviso?: string) => {
     epoca++;
+    detenerReintento();
     token = null;
     venceEn = 0;
     cambiar(aviso ? { tipo: 'anonima', aviso } : { tipo: 'anonima' });
@@ -117,7 +149,7 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
   const porVencer = () => token !== null && venceEn - ahora() < MARGEN_MS;
 
   /** Pide un acceso nuevo con la cookie; nunca lleva Authorization. */
-  async function pedirRenovacion(): Promise<{ datos: RespuestaDeToken } | { rechazada: boolean }> {
+  async function pedirRenovacion(): Promise<{ datos: RespuestaDeToken } | { rechazada: boolean; transitoria: boolean }> {
     try {
       const respuesta = await enviar(`${base}/api/v1/auth/renovar-sesion`, {
         method: 'POST',
@@ -125,9 +157,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
         credentials: 'same-origin',
       });
       if (respuesta.ok) return { datos: (await respuesta.json()) as RespuestaDeToken };
-      return { rechazada: respuesta.status === 401 };
+      return { rechazada: respuesta.status === 401, transitoria: respuesta.status >= 500 || respuesta.status === 408 || respuesta.status === 429 };
     } catch {
-      return { rechazada: false };
+      return { rechazada: false, transitoria: true };
     }
   }
 
@@ -144,9 +176,11 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       // La sesión se cerró o se inició otra mientras volaba la petición: el resultado ya no vale.
       if (epoca !== epocaAlPedir) return token;
       if ('datos' in resultado) {
+        falloTransitorio = false;
         guardar(resultado.datos);
         return token;
       }
+      falloTransitorio = resultado.transitoria;
       // Solo un 401 cierra la sesión; un fallo de red deja el estado como está.
       if (resultado.rechazada) olvidar(avisarSiVence ? AVISO_VENCIDA : undefined);
       return null;
@@ -231,8 +265,9 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
     });
   }
 
-  /** Cierra la sesión en el servidor (mejor esfuerzo) y termina anónima pase lo que pase. */
-  async function cerrar(aviso?: string): Promise<void> {
+  /** Cierra la sesión en el servidor y termina anónima; con `exigirServidor`, solo si la API respondió (ver `OpcionesDeSalida`). */
+  async function cerrar(aviso?: string, opciones: OpcionesDeSalida = {}): Promise<void> {
+    const exigir = opciones.exigirServidor === true;
     try {
       if (token !== null) {
         if (porVencer()) await renovar(porVencer, false);
@@ -242,13 +277,54 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
           if (respuesta.status === 401 && token !== null) {
             if ((await renovar(() => token === usado, false)) !== null) respuesta = await llamarSalir();
           }
+          // Con `exigirServidor` solo vale un 2xx o un 401 cuya renovación el servidor rechazó (la sesión ya no existía).
+          if (exigir && !respuesta.ok && !(respuesta.status === 401 && token === null)) {
+            throw new Error('No se pudo cerrar la sesión en el servidor');
+          }
         }
       }
-    } catch {
-      // Sin red igual se descarta la sesión local.
-    } finally {
-      olvidar(aviso);
+    } catch (error) {
+      // Sin red igual se descarta la sesión local, salvo que se exija la confirmación del servidor.
+      if (exigir) throw error;
     }
+    olvidar(aviso);
+  }
+
+  const ESPERAS_DE_RESTAURACION_S = [2, 4, 8, 16, 30];
+
+  // Una sola restauración a la vez: el botón «Reintentar» y el evento `online` pueden llegar juntos.
+  let restaurando: Promise<void> | null = null;
+
+  /** Restaura la sesión con la cookie; ver `reintentarRestauracion` para lo que pasa si falla por la red. */
+  function intentarRestaurar(): Promise<void> {
+    restaurando ??= restaurarUnaVez().finally(() => {
+      restaurando = null;
+    });
+    return restaurando;
+  }
+
+  async function restaurarUnaVez(): Promise<void> {
+    if (reintento !== null) clearTimeout(reintento);
+    reintento = null;
+    falloTransitorio = false;
+    await renovar(() => true, false);
+    if (token !== null) {
+      detenerReintento();
+      await entrar();
+      return;
+    }
+    if (opciones.reintentarRestauracion === true && falloTransitorio) {
+      if (estado.tipo !== 'sin-conexion') {
+        cambiar({ tipo: 'sin-conexion' });
+        if (typeof window !== 'undefined') window.addEventListener('online', alVolverLaRed);
+      }
+      const espera = ESPERAS_DE_RESTAURACION_S[Math.min(intentosDeRestauracion, ESPERAS_DE_RESTAURACION_S.length - 1)]! * 1000;
+      intentosDeRestauracion += 1;
+      reintento = setTimeout(() => void intentarRestaurar(), espera);
+      return;
+    }
+    // Sin cookie válida (401/403) o, sin la opción, sin red: se entra como anónima, sin aviso.
+    if (estado.tipo === 'cargando' || estado.tipo === 'sin-conexion') olvidar();
   }
 
   return {
@@ -308,16 +384,8 @@ export function crearGestorDeSesion(opciones: OpcionesGestor = {}): GestorDeSesi
       return confirmacion;
     },
 
-    async restaurar() {
-      await renovar(() => true, false);
-      if (token === null) {
-        // Sin cookie válida (401) o sin red: se entra como anónima, sin aviso.
-        if (estado.tipo === 'cargando') olvidar();
-        return;
-      }
-      await entrar();
-    },
+    restaurar: () => intentarRestaurar(),
 
-    salir: (aviso) => cerrar(aviso),
+    salir: (aviso, opciones) => cerrar(aviso, opciones),
   };
 }

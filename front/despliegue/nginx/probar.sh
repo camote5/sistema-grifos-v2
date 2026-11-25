@@ -106,6 +106,9 @@ contiene "8089 /assets/ es immutable" "$(h $T/assets/$ARCHIVO_JS_T)" "Cache-Cont
 contiene "8089 / no se guarda en caché" "$(h $T/)" "Cache-Control: no-cache"
 igual "8089 /assets/ inexistente es 404 (no cae en index.html)" "$(codigo $T/assets/no-existe.js)" "404"
 if h "$T/assets/no-existe.js" | grep -qi immutable; then mal "el 404 de /assets/ del 8089 no debe ser immutable" "$(h $T/assets/no-existe.js)"; else ok "el 404 de /assets/ del 8089 no es immutable"; fi
+contiene "8089 /sw.js sirve el service worker" "$(c $T/sw.js)" "grifo-terminal-"
+contiene "8089 /sw.js siempre se revalida (no-cache)" "$(h $T/sw.js)" "Cache-Control: no-cache"
+contiene "8089 /sw.js lleva la CSP" "$(h $T/sw.js)" "Content-Security-Policy"
 contiene "8089 /version.json sirve el archivo" "$(c $T/version.json)" "prueba"
 contiene "8089 /version.json no-store" "$(h $T/version.json)" "Cache-Control: no-store"
 

@@ -24,8 +24,9 @@ flujo con el administrador aprobando. Corren en un Chromium real, **en local** (
 GRIFO_E2E_ADMIN_CLAVE=... pnpm --filter @grifo/terminal e2e
 ```
 
-Playwright levanta solo dos servidores de Vite con `GRIFO_API_URL=http://localhost:8092`: la terminal en **5175**
-(canal `terminal`) y el panel en **5176** (canal `admin`). No usa 4173, 5173, 5174 ni 8081.
+Playwright levanta solo tres servidores con `GRIFO_API_URL=http://localhost:8092`: la terminal en **5175**
+(canal `terminal`), el panel en **5176** (canal `admin`) y la terminal de producción (`vite build` en `dist-e2e/` y
+`vite preview`) en **5177**, la única donde se registra el service worker. No usa 4173, 5173, 5174 ni 8081.
 
 ## Qué prueban (`terminal.spec.ts`)
 
@@ -53,3 +54,23 @@ abiertas para liberar la terminal.
     venta», también con crédito) y, con la venta por confirmar o sin conexión, el aviso y el botón siguen a la vista; en
     800×1280 el botón y el aviso siguen a la vista. Cuando la respuesta se pierde, la prueba también corta la lista de
     ventas (como una red caída de verdad); si no, la terminal ve la venta en la lista y la resuelve sola.
+
+## Parte 3c (jornada, caja, avisos en vivo y aplicación guardada)
+
+13. Jornada: el contador de la cabecera corre; «Entregar caja» con el efectivo declarado (`100,5` → `S/ 100.50`) muestra
+    «Caja #N entregada · declaraste S/ …» y pide abrir otra caja (sin resumen de la anterior).
+14. «Cerrar turno» con una caja abierta lo advierte y deja «Entregar caja» primero; al cerrar, el ingreso dice «Turno
+    cerrado: trabajaste H h M min».
+15. El administrador cambia el precio (`PUT /productos/{id}/precio`): la terminal muestra «Nuevo precio de Regular: S/
+    21.50» sin recargar, vuelve a cotizar (4.651 gal) y la venta cobra con el precio nuevo (lo cuenta la API). Al terminar
+    devuelve el precio a S/ 20.90.
+16. El administrador bloquea y desbloquea la estación (`POST /estaciones/1/bloqueo`): el formulario se deshabilita al
+    instante y vuelve sin perder el monto ni el combustible.
+17. Con el service worker (build de producción en el 5177): tras una visita, recargar con `context.setOffline(true)`
+    abre la terminal con «Sin conexión…»; el caché guarda `/index.html` y `/assets/`, nunca `/api/`.
+18. Capturas 1280×800 y 800×1280 de la venta con la columna lateral completa (actividad de la isla, últimas ventas y
+    resumen de caja) y de los diálogos de entrega y de cerrar turno; en 1280×800 ni la página ni la columna se desplazan.
+19. Con crédito y el aviso «Sin conexión» a la vista, la placa y el kilometraje no quedan bajo el botón fijo ni bajo el
+    aviso.
+20. Recargar sin red con la sesión abierta (build de producción en el 5177): la terminal dice «Sin conexión; recuperando tu
+    sesión…» (no pide el PIN) y, al volver la red, sigue en la venta sin teclear nada.

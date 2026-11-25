@@ -1,6 +1,7 @@
 import { Monto, Pastilla, formatoHora } from '@grifo/compartido/ui';
 import type { EstadoDeEnvio } from '../../consultas/useEnvioDeVenta';
 import type { VentaDeCaja, useVentasDeCaja } from '../../consultas/useVentasDeCaja';
+import { rotuloDeMedio } from './rotulos';
 
 type UltimasVentasProps = {
   /** La consulta de las ventas del turno (la pantalla la comparte con la revisión de «sin confirmar»). */
@@ -9,10 +10,8 @@ type UltimasVentasProps = {
   envio: EstadoDeEnvio;
 };
 
-const MEDIOS: Readonly<Record<string, string>> = { EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', BILLETERA: 'Billetera', CREDITO: 'Crédito' };
-
 const combustibleDe = (venta: VentaDeCaja) => [...new Set((venta.items ?? []).map((i) => i.producto ?? ''))].join(' + ');
-const medioDe = (venta: VentaDeCaja) => (venta.pagos ?? []).map((p) => MEDIOS[p.medio ?? ''] ?? p.medio ?? '').join(' + ');
+const medioDe = (venta: VentaDeCaja) => (venta.pagos ?? []).map((p) => rotuloDeMedio(p.medio)).join(' + ');
 
 /**
  * Últimas ventas del turno (prototipo Main): hora, combustible, pago y monto, las más nuevas primero. Una venta por

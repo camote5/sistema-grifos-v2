@@ -5,6 +5,7 @@ export type {
   ResultadoDeAprobacion,
   TerminalDeSesion,
   Usuario,
+  OpcionesDeSalida,
   OpcionesGestor,
 } from './gestor';
 export { SesionProvider } from './SesionProvider';

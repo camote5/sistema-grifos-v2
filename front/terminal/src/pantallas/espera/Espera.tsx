@@ -3,6 +3,7 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { SesionSinConexion } from '../../componentes/SesionSinConexion';
 import { pedirTicket } from '../../consultas/pedirTicket';
 
 const RESPALDO_MS = 30_000;
@@ -23,6 +24,7 @@ export function Espera() {
   const cancelado = useRef(false);
 
   if (estado.tipo === 'cargando') return <p role="status" aria-busy="true" className="t-cargando">Cargando…</p>;
+  if (estado.tipo === 'sin-conexion') return <SesionSinConexion />;
   if (estado.tipo === 'activa') return <Navigate to="/venta" replace />;
   if (estado.tipo === 'anonima') {
     const aviso = estado.aviso ?? (cancelado.current ? undefined : PERDIDO);

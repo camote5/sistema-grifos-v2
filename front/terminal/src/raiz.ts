@@ -22,6 +22,8 @@ export function crearRaiz({ base = '', enrutador }: OpcionesDeRaiz = {}) {
   const gestor = crearGestorDeSesion({
     base,
     rolesPermitidos: ['OPERADOR'],
+    // Una recarga sin red no deja al operador fuera con su cuenta ocupada: la sesión se recupera sola (4.14).
+    reintentarRestauracion: true,
     avisoRolNoPermitido: 'Esta terminal es solo para operadores; el administrador entra desde el panel',
   });
   iniciarClienteApi(gestor, base);

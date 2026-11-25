@@ -8,6 +8,7 @@ import { Navigate } from 'react-router';
 import { DatosDelEquipo } from '../../componentes/DatosDelEquipo';
 import { TecladoNumerico } from '../../componentes/TecladoNumerico';
 import { iniciales } from '../../componentes/nombres';
+import { SesionSinConexion } from '../../componentes/SesionSinConexion';
 import { useAvisoDeNavegacion } from '../../componentes/useAvisoDeNavegacion';
 import { useEnLinea } from '../../componentes/useEnLinea';
 import { CLAVE_EQUIPO, useEquipo } from '../../consultas/useEquipo';
@@ -51,6 +52,7 @@ export function Ingreso() {
     }
   }, [errorDeOperadores, consultas]);
 
+  if (estado.tipo === 'sin-conexion') return <SesionSinConexion />;
   if (estado.tipo === 'activa') return <Navigate to="/venta" replace />;
   if (estado.tipo === 'pendiente') return <Navigate to="/espera" replace />;
   // Sin credencial de equipo (400) hay que activarlo; desvinculado o desactivado (403), también, y se explica por qué.
@@ -136,11 +138,16 @@ export function Ingreso() {
         {aviso !== undefined && error === null && <p role="status" className="t-aviso">{aviso}</p>}
         {error !== null && <p role="alert" className="t-error">{error.texto}</p>}
 
-        {equipo.isPending || estado.tipo === 'cargando' ? (
+        {equipo.isPending && (equipo.fetchStatus === 'paused' || !enLinea) ? (
+          // Sin red la consulta espera (TanStack la pausa) o reintenta sola: se dice, no se queda «Cargando…».
+          <p role="status">Sin conexión; revisa la red. Esta pantalla sigue sola cuando vuelva.</p>
+        ) : equipo.isPending || estado.tipo === 'cargando' ? (
           <p role="status" aria-busy="true">Cargando…</p>
         ) : equipo.isError ? (
           <div className="t-reintento">
-            <p role="alert" className="t-error">No se pudo conectar con el servidor; inténtalo de nuevo.</p>
+            <p role="alert" className="t-error">
+              {enLinea ? 'No se pudo conectar con el servidor; inténtalo de nuevo.' : 'Sin conexión; revisa la red y reintenta.'}
+            </p>
             <Boton onClick={() => void equipo.refetch()}>Reintentar</Boton>
           </div>
         ) : conClave ? (

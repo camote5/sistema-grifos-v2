@@ -9,6 +9,7 @@ export function useSesion(): {
   iniciarConPin: GestorDeSesion['iniciarConPin'];
   confirmarAprobacion: GestorDeSesion['confirmarAprobacion'];
   salir: GestorDeSesion['salir'];
+  restaurar: GestorDeSesion['restaurar'];
 } {
   const gestor = use(ContextoDeSesion);
   if (!gestor) throw new Error('useSesion debe usarse dentro de <SesionProvider>');
@@ -19,5 +20,6 @@ export function useSesion(): {
     iniciarConPin: gestor.iniciarConPin,
     confirmarAprobacion: gestor.confirmarAprobacion,
     salir: gestor.salir,
+    restaurar: gestor.restaurar,
   };
 }

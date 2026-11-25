@@ -5,6 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ADMIN_USUARIO,
+  bloquearEstacion,
+  cambiarPrecioDelCombustible,
   PANEL_URL,
   activarEquipo,
   adminClave,
@@ -530,6 +532,248 @@ test('12. diseño: en 1280×800 la columna de venta cabe sin desplazar la págin
     await pagina.screenshot({ path: resolve(CAPTURAS, `13-venta-sin-conexion-${tamano}.png`) });
     await contexto.setOffline(false);
 
+    await liberarTerminal(...operadoresCreados.splice(0));
+    await contexto.close();
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Parte 3c: jornada, caja, avisos en vivo y la aplicación guardada
+
+/** Entra a la venta con la caja abierta y devuelve el operador y el número de la caja. */
+async function ventaConCaja(pagina: Page, contexto: BrowserContext, monto = '100,5') {
+  const operador = await entrarAVenta(pagina, contexto);
+  const cajaId = await abrirCaja(pagina, monto);
+  return { operador, cajaId };
+}
+
+test('13. la cabecera muestra la jornada con un contador que corre; entregar caja con el efectivo declarado pide abrir otra', async ({ page, context }) => {
+  const { cajaId } = await ventaConCaja(page, context);
+  const contador = page.locator('.t-jornada__contador');
+  await expect(contador).toHaveText(/^\d\d:\d\d:\d\d$/);
+  const antes = await contador.textContent();
+  await expect.poll(async () => contador.textContent(), { timeout: 5000 }).not.toBe(antes);
+  await expect(page.getByText(/^((turno hasta las|extra desde las) \d\d:\d\d|sin turno programado)$/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Entregar caja' }).click();
+  const dialogo = page.getByRole('dialog', { name: 'Entregar caja' });
+  await expect(dialogo.getByText('Efectivo esperado S/ 100.50')).toBeVisible();
+  await dialogo.getByLabel('Efectivo que entregas (S/)').fill('100,5');
+  await dialogo.getByLabel('Observación').fill('Todo conforme');
+  await dialogo.getByRole('button', { name: 'Entregar' }).click();
+
+  await expect(page.getByText(`Caja #${cajaId} entregada · declaraste S/ 100.50`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Resumen de caja' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Entregar caja' })).toHaveCount(0);
+});
+
+test('14. «Cerrar turno» advierte de la caja abierta, deja entregarla y cierra la jornada: el ingreso dice cuánto se trabajó', async ({ page, context }) => {
+  await ventaConCaja(page, context);
+  await page.getByRole('button', { name: 'Cerrar turno' }).click();
+  const dialogo = page.getByRole('dialog', { name: 'Cerrar turno' });
+  await expect(dialogo.getByText(/^Tu caja #\d+ sigue abierta: entrégala antes de cerrar el turno$/)).toBeVisible();
+  await dialogo.getByRole('button', { name: 'Entregar caja' }).click();
+  const entrega = page.getByRole('dialog', { name: 'Entregar caja' });
+  await entrega.getByLabel('Efectivo que entregas (S/)').fill('100.50');
+  await entrega.getByRole('button', { name: 'Entregar' }).click();
+  await expect(page.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cerrar turno' }).click();
+  await expect(page.getByRole('dialog', { name: 'Cerrar turno' }).getByText('Se cierra tu jornada y sales de la terminal')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Cerrar turno' }).getByRole('button', { name: 'Cerrar turno' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText(/^Turno cerrado: trabajaste \d+ h \d+ min$/)).toBeVisible();
+});
+
+test('15. el administrador cambia el precio: la terminal lo muestra sin recargar, vuelve a cotizar y la venta usa el precio nuevo', async ({ page, context }) => {
+  const { cajaId } = await ventaConCaja(page, context);
+  try {
+    await page.getByRole('button', { name: /Regular/ }).click();
+    await page.getByRole('button', { name: 'S/ 100', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+    await expect(page.locator('.t-monto__equivale strong')).toHaveText('4.785 gal');
+
+    await cambiarPrecioDelCombustible(21.5);
+    await expect(page.getByText('Nuevo precio de Regular: S/ 21.50')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Regular.*S\/ 21\.50 \/ gal/ })).toBeVisible();
+    await expect(page.locator('.t-monto__equivale strong')).toHaveText('4.651 gal');
+    const generar = page.getByRole('button', { name: 'Generar venta · S/ 100.00' });
+    await expect(generar).toBeEnabled();
+    await generar.click();
+    await expect(page.getByText(/^Venta registrada · \S+ · S\/ 100\.00$/)).toBeVisible();
+
+    const ventas = await ventasDeCaja(cajaId);
+    expect(ventas).toHaveLength(1);
+    expect(ventas[0]!.items[0]!.galones).toBeCloseTo(100 / 21.5, 2);
+  } finally {
+    await cambiarPrecioDelCombustible(20.9);
+  }
+});
+
+test('16. el administrador bloquea y desbloquea la estación: el formulario se deshabilita y vuelve sin perder lo escrito', async ({ page, context }) => {
+  await ventaConCaja(page, context);
+  try {
+    await page.getByRole('button', { name: /Regular/ }).click();
+    await page.getByRole('button', { name: 'S/ 50', exact: true }).click();
+    const generar = page.getByRole('button', { name: 'Generar venta · S/ 50.00' });
+    await expect(generar).toBeEnabled();
+
+    await bloquearEstacion(true);
+    await expect(page.getByText('Estación bloqueada: Cierre de inventario')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Generar venta/ })).toBeDisabled();
+    await expect(teclaDeMonto(page, '5')).toBeDisabled();
+
+    await bloquearEstacion(false);
+    await expect(page.getByText(/Estación bloqueada/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Generar venta · S/ 50.00' })).toBeEnabled();
+    await expect(page.getByRole('status', { name: 'Monto' })).toHaveText('S/ 50');
+    await expect(page.getByRole('button', { name: /Regular/ })).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await bloquearEstacion(false);
+  }
+});
+
+test('17. con el service worker (build de producción) recargar sin red abre la terminal con su estado, sin la página de error del navegador', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexto = await browser.newContext({ baseURL: 'http://localhost:5177' });
+  const pagina = await contexto.newPage();
+  try {
+    await activarEquipo(contexto);
+    await pagina.goto('/');
+    await expect(pagina.getByRole('heading', { level: 2, name: '¿Quién atiende?' })).toBeVisible();
+    // Registrado y controlando la página; lo que cargó ya está guardado.
+    await pagina.evaluate(() => navigator.serviceWorker.ready);
+    await pagina.reload();
+    await expect.poll(() => pagina.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    const guardadasEnCache = () =>
+      pagina.evaluate(async () => {
+        const nombres = (await caches.keys()).filter((n) => n.startsWith('grifo-terminal-'));
+        const rutas: string[] = [];
+        for (const nombre of nombres) rutas.push(...(await (await caches.open(nombre)).keys()).map((p) => new URL(p.url).pathname));
+        return { nombres, rutas };
+      });
+    await expect.poll(async () => (await guardadasEnCache()).rutas.length).toBeGreaterThan(2);
+    // El service worker no guarda nada de /api/ y el caché es de esta compilación (no el marcador sin reemplazar).
+    const { nombres, rutas: guardadas } = await guardadasEnCache();
+    expect(nombres).toHaveLength(1);
+    expect(nombres[0]).not.toContain('__VERSION');
+    expect(guardadas.some((ruta) => ruta.startsWith('/api/'))).toBe(false);
+    expect(guardadas).toContain('/index.html');
+
+    await contexto.setOffline(true);
+    await pagina.reload();
+    await expect(pagina.locator('#raiz')).not.toBeEmpty();
+    await expect(pagina.getByText(/Sin conexión/).first()).toBeVisible();
+    mkdirSync(CAPTURAS, { recursive: true });
+    await pagina.screenshot({ path: resolve(CAPTURAS, '18-sin-red-con-service-worker.png') });
+  } finally {
+    await contexto.close();
+  }
+});
+
+test('18. capturas de la venta con la columna lateral completa y de los diálogos de entrega y de cerrar turno (1280×800 y 800×1280)', async ({ browser }) => {
+  test.setTimeout(120_000);
+  mkdirSync(CAPTURAS, { recursive: true });
+  for (const { ancho, alto } of TAMANOS) {
+    const tamano = `${ancho}x${alto}`;
+    const contexto = await browser.newContext({ viewport: { width: ancho, height: alto }, baseURL: 'http://localhost:5175', hasTouch: true });
+    const pagina = await contexto.newPage();
+    await entrarAVenta(pagina, contexto);
+    await abrirCaja(pagina);
+    await pagina.getByRole('button', { name: /Regular/ }).click();
+    await pagina.getByRole('button', { name: 'S/ 100', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' }).click();
+    await expect(pagina.getByText(/^Venta registrada · /)).toBeVisible();
+
+    const lateral = pagina.getByRole('complementary', { name: 'Turno' });
+    await expect(lateral.getByRole('heading', { name: 'Actividad de la isla' })).toBeVisible();
+    await expect(lateral.getByRole('heading', { name: 'Últimas ventas del turno' })).toBeVisible();
+    await expect(lateral.getByRole('region', { name: 'Resumen de caja' })).toContainText('1 venta');
+    await expect(lateral.getByRole('region', { name: 'Resumen de caja' })).toContainText('S/ 100.00');
+    if (ancho >= 1024) {
+      const medidas = await pagina.evaluate(() => ({ pagina: document.documentElement.scrollHeight, ventana: window.innerHeight }));
+      expect(medidas.pagina, `la página no se desplaza (${tamano})`).toBeLessThanOrEqual(medidas.ventana);
+      const columna = await pagina.locator('.t-venta__principal').evaluate((el) => ({ total: el.scrollHeight, visible: el.clientHeight }));
+      expect(columna.total, `la columna de venta no se desplaza (${tamano})`).toBeLessThanOrEqual(columna.visible);
+    }
+    await pagina.screenshot({ path: resolve(CAPTURAS, `14-venta-lateral-completa-${tamano}.png`) });
+
+    await pagina.getByRole('button', { name: 'Cerrar turno' }).click();
+    await expect(pagina.getByRole('dialog', { name: 'Cerrar turno' })).toBeVisible();
+    await pagina.screenshot({ path: resolve(CAPTURAS, `15-dialogo-cerrar-turno-${tamano}.png`) });
+    await pagina.getByRole('dialog', { name: 'Cerrar turno' }).getByRole('button', { name: 'Entregar caja' }).click();
+    await expect(pagina.getByRole('dialog', { name: 'Entregar caja' })).toBeVisible();
+    await pagina.screenshot({ path: resolve(CAPTURAS, `16-dialogo-entregar-caja-${tamano}.png`) });
+
+    await liberarTerminal(...operadoresCreados.splice(0));
+    await contexto.close();
+  }
+});
+
+test('19. con crédito y el aviso «Sin conexión» a la vista, el botón fijo no tapa la fila de placa y kilometraje', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexto = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:5175', hasTouch: true });
+  const pagina = await contexto.newPage();
+  try {
+    await entrarAVenta(pagina, contexto);
+    await abrirCaja(pagina);
+    await pagina.getByRole('button', { name: /Regular/ }).click();
+    await pagina.getByRole('button', { name: 'S/ 100', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Factura', exact: true }).click();
+    await pagina.getByLabel('RUC del cliente').fill(datosDeVenta.ruc);
+    await expect(pagina.getByText(/EMPRESA DE PRUEBA/)).toBeVisible();
+    await pagina.getByRole('button', { name: /Crédito/ }).click();
+    await contexto.setOffline(true);
+    await pagina.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(pagina.getByRole('alert').filter({ hasText: 'Sin conexión con el servidor.' })).toBeVisible();
+
+    for (const campo of ['Placa', 'Kilometraje']) {
+      const control = pagina.getByLabel(campo);
+      await control.scrollIntoViewIfNeeded();
+      const c = (await control.boundingBox())!;
+      const boton = (await pagina.getByRole('button', { name: /^Generar venta/ }).boundingBox())!;
+      const aviso = (await pagina.getByRole('alert').filter({ hasText: 'Sin conexión con el servidor.' }).boundingBox())!;
+      expect(c.y + c.height, `«${campo}» queda sobre el botón fijo`).toBeLessThanOrEqual(boton.y + 1);
+      expect(c.y, `«${campo}» queda bajo el aviso fijo`).toBeGreaterThanOrEqual(aviso.y + aviso.height - 1);
+    }
+    await pagina.screenshot({ path: resolve(CAPTURAS, '17-credito-con-aviso-1280x800.png') });
+    await contexto.setOffline(false);
+  } finally {
+    await liberarTerminal(...operadoresCreados.splice(0));
+    await contexto.close();
+  }
+});
+
+test('20. un operador con la sesión abierta recarga sin red y al volver la red sigue en la venta, sin teclear el PIN', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexto = await browser.newContext({ baseURL: 'http://localhost:5177' });
+  const pagina = await contexto.newPage();
+  try {
+    await activarEquipo(contexto);
+    const operador = await nuevoOperador();
+    await pagina.goto('/');
+    await expect(pagina.getByRole('heading', { level: 2, name: '¿Quién atiende?' })).toBeVisible();
+    await pagina.evaluate(() => navigator.serviceWorker.ready);
+    await pagina.reload();
+    await expect.poll(() => pagina.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    await escribirPin(pagina, operador);
+    await pagina.getByRole('button', { name: 'Ingresar' }).click();
+    await expect(pagina).toHaveURL(/\/espera$/);
+    await aprobarIngreso(operador.usuarioId);
+    await expect(pagina).toHaveURL(/\/venta$/);
+    await expect(pagina.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+
+    await contexto.setOffline(true);
+    await pagina.reload();
+    await expect(pagina.getByText('Sin conexión; recuperando tu sesión…')).toBeVisible();
+    await expect(pagina.getByRole('heading', { name: '¿Quién atiende?' })).toHaveCount(0);
+
+    await contexto.setOffline(false);
+    await expect(pagina.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+    await expect(pagina).toHaveURL(/\/venta$/);
+    await expect(pagina.getByText(operador.nombre, { exact: true })).toBeVisible();
+  } finally {
     await liberarTerminal(...operadoresCreados.splice(0));
     await contexto.close();
   }
