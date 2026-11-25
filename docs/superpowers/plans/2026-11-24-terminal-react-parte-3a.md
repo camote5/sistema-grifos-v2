@@ -196,6 +196,56 @@ queda en la cookie `grifo_terminal`). Produces `useEquipo()` (consulta de `/auth
   con el mensaje; teclado físico.
 - [ ] `docs/v2/frontend.md` «Estado»: terminal 3a hecha. Commit `V2: ingreso con pin y espera de aprobacion en la terminal`.
 
+### Tarea 5: Playwright — punta a punta en un Chrome real y capturas
+
+Pedido del usuario (24/11/26): «agrega playwright en esta parte». Objetivo: cubrir lo que jsdom + MSW no
+prueban (cookies reales entre dos puertos, Web Locks, SSE real, flujo con el administrador aprobando) y
+sacar capturas para comparar con `docs/v2/prototipo/TerminalPin.dc.html`.
+
+**Files:** Create `front/terminal/playwright.config.ts`, `front/terminal/e2e/{terminal.spec.ts,apoyo.ts}`,
+`front/terminal/e2e/README.md`; Modify `front/terminal/package.json` (devDependency `@playwright/test`
+— última versión estable, exacta — y script `e2e`), `front/terminal/vite.config.ts` y `front/panel/vite.config.ts`
+(destino del proxy configurable con `GRIFO_API_URL`, por defecto `http://localhost:8081`: sin la variable todo
+sigue igual), `front/.gitignore` (`terminal/e2e/capturas/`, `terminal/test-results/`, `terminal/playwright-report/`),
+`front/AGENTS.md` y `docs/v2/frontend.md` (cómo correrlo), el plan
+`docs/superpowers/plans/2026-11-24-terminal-react-parte-3a.md` (agregar esta Tarea 5 tal cual y una línea en «Cobertura»).
+
+## Cómo corre (local, no en el CI todavía)
+- Una API propia en **8092** con una base nueva `grifo_v2_e2e` (créala con
+  `docker exec grifo2_db createdb -U grifo grifo_v2_e2e`; si existe, bórrala antes con `dropdb --force`),
+  `GRIFO_COOKIES_SEGURAS=false`, JDK 25. Nunca la API del usuario (8081) ni su base.
+- `webServer` de Playwright levanta dos servidores de Vite con `GRIFO_API_URL=http://localhost:8092`:
+  la terminal en **5175** (canal `terminal`) y el panel en **5176** (canal `admin`). No usar 4173, 5173, 5174, 8081.
+- La clave del administrador se lee de `GRIFO_E2E_ADMIN_CLAVE` (sin valor por defecto en el código); en la base
+  nueva es la de desarrollo, que pasas por la variable al correr.
+- Navegador: solo Chromium (`npx playwright install chromium`). Script `e2e`: `playwright test`.
+- `apoyo.ts`: funciones que hablan con la API como administrador (`fetch` a 8092 sin la cabecera del
+  navegador): crear trabajador + cuenta OPERADOR + PIN, aprobar la activación (devuelve el código), aprobar o
+  rechazar el ingreso pendiente. Datos con sufijo aleatorio para poder repetir la corrida.
+
+## Pruebas (`terminal.spec.ts`)
+1. **Activación:** equipo nuevo → `/activar`, escribe la referencia, «Pedir activación»; el administrador
+   aprueba por la API → la prueba escribe el código → llega al ingreso con «Terminal {codigo}». La cookie
+   `grifo_terminal` existe y es HttpOnly (`context.cookies()`).
+2. **PIN y aprobación en vivo:** elige al operador, PIN con el teclado en pantalla → `/espera`; el administrador
+   aprueba por la API → la terminal pasa sola a `/venta` (sin recargar). Recargar `/venta` restaura la sesión.
+3. **Rechazo:** otro ingreso; el administrador rechaza con motivo → vuelve al PIN mostrando el motivo.
+4. **Cookies por canal:** en el **mismo contexto** del navegador, ingresar al panel (5176) como administrador
+   y a la terminal (5175) como operador aprobado: existen `grifo_renovacion` y `grifo_renovacion_terminal`;
+   «Salir» en el panel no cierra la terminal (recargar `/venta` sigue adentro) y recargar el panel tras renovar
+   la terminal sigue adentro.
+5. **Capturas** (1280×800 y 800×1280) de `/activar` (paso 1 y paso del código), ingreso con un operador
+   elegido y 4 dígitos, `/espera` y `/venta` → `front/terminal/e2e/capturas/` (fuera de git). Además un chequeo
+   de áreas táctiles: cada tecla del teclado y cada tarjeta de operador mide ≥ 44 × 44 px (`boundingBox()`).
+
+## Verificación
+Las 5 pruebas en verde dos veces seguidas. Deja la API de 8092 detenida al terminar (solo la que levantaste) y
+la base `grifo_v2_e2e` puede quedar. En el informe: versión de Playwright, comando exacto, salida y la lista de
+capturas con su ruta absoluta.
+
+## Commit
+`V2: pruebas de punta a punta de la terminal con playwright` (+ Co-Authored-By).
+
 ## Cobertura
 
 | Spec / prototipo | Tarea |
@@ -206,6 +256,7 @@ queda en la cookie `grifo_terminal`). Produces `useEquipo()` (consulta de `/auth
 | Sección 4 (sesión del navegador, ingreso pendiente) | 2, 4 |
 | `backend.md` 4.2 (activación del equipo) | 3 |
 | Sección 11 «Terminal · Ingreso con PIN» y espera | 4 |
+| Pedido del 24/11: Playwright en un Chrome real y capturas | 5 |
 
 ## Después (hoja de ruta, cada una con su plan)
 

@@ -3,3 +3,6 @@ dist/
 coverage/
 *.tsbuildinfo
 .vite/
+terminal/e2e/capturas/
+terminal/test-results/
+terminal/playwright-report/

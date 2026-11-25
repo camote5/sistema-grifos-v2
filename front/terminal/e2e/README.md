@@ -1,0 +1,40 @@
+# Pruebas de punta a punta de la terminal (Playwright)
+
+Cubren lo que jsdom + MSW no prueban: cookies reales entre dos puertos, Web Locks, avisos en vivo (SSE) reales y el
+flujo con el administrador aprobando. Corren en un Chromium real, **en local** (todavía no en el CI).
+
+## Qué necesitas
+
+1. Una API propia en el **8092** con una base nueva (nunca la API del 8081 ni su base):
+
+   ```bash
+   docker exec grifo2_db dropdb -U grifo --if-exists --force grifo_v2_e2e
+   docker exec grifo2_db createdb -U grifo grifo_v2_e2e
+   cd api && GRIFO_API_PORT=8092 GRIFO_COOKIES_SEGURAS=false \
+     GRIFO_DB_URL=jdbc:postgresql://localhost:5433/grifo_v2_e2e ./mvnw -q spring-boot:run
+   ```
+
+2. Chromium: `pnpm --filter @grifo/terminal exec playwright install chromium` (una vez).
+3. La clave del administrador de esa base en `GRIFO_E2E_ADMIN_CLAVE` (en la base nueva es la de desarrollo, la de
+   `grifo.admin.password`); el usuario es `admin` o el de `GRIFO_E2E_ADMIN_USUARIO`. No hay valor por defecto en el código.
+
+## Cómo correrlas (desde `front/`)
+
+```bash
+GRIFO_E2E_ADMIN_CLAVE=... pnpm --filter @grifo/terminal e2e
+```
+
+Playwright levanta solo dos servidores de Vite con `GRIFO_API_URL=http://localhost:8092`: la terminal en **5175**
+(canal `terminal`) y el panel en **5176** (canal `admin`). No usa 4173, 5173, 5174 ni 8081.
+
+## Qué prueban (`terminal.spec.ts`)
+
+1. Activación: pedir, aprobar el administrador por la API, escribir el código; la cookie `grifo_terminal` es HttpOnly.
+2. PIN y aprobación en vivo: espera, aprobación y paso a `/venta` sin recargar; recargar restaura la sesión.
+3. Rechazo con motivo: vuelve al PIN mostrándolo.
+4. Cookies por canal: panel y terminal en el mismo navegador; salir o renovar en uno no toca al otro.
+5. Capturas (1280×800 y 800×1280) en `e2e/capturas/` (fuera de git) y áreas táctiles de al menos 44 × 44 px.
+
+`apoyo.ts` habla con la API como administrador (crea trabajador, cuenta y PIN, aprueba y rechaza); los datos llevan un
+sufijo aleatorio, así que se puede repetir la corrida. Al terminar cada prueba se cierran las sesiones que quedaron
+abiertas para liberar la terminal.

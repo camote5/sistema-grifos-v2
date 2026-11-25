@@ -42,6 +42,7 @@ pnpm test                          # vitest run en cada paquete
 pnpm --filter @grifo/panel dev     # panel en http://localhost:5173 (reenvía /api a :8081)
 pnpm --filter @grifo/panel build
 pnpm --filter @grifo/terminal dev  # terminal en http://localhost:5174 (reenvía /api a :8081 con canal terminal)
+pnpm --filter @grifo/terminal e2e  # Playwright (Chromium real, en local); necesita una API propia en 8092, ver terminal/e2e/README.md
 pnpm tamano                        # presupuesto de JavaScript del panel (250 KB) y la terminal (150 KB)
 pnpm tipos                         # regenera los tipos; la API local debe correr con GRIFO_OPENAPI_PUBLICO=true
 ```

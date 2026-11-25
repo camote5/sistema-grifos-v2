@@ -1,6 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+// Destino de /api en desarrollo: la API de siempre (8081) o, para las pruebas de punta a punta, la propia (GRIFO_API_URL).
+const apiUrl = process.env.GRIFO_API_URL ?? 'http://localhost:8081';
+
 export default defineConfig({
   base: '/',
   plugins: [react()],
@@ -15,7 +18,7 @@ export default defineConfig({
         headers: { 'X-Grifo-Canal': 'admin' },
       },
       '/api': {
-        target: 'http://localhost:8081',
+        target: apiUrl,
         changeOrigin: true,
         headers: { 'X-Grifo-Canal': 'admin' },
       },
