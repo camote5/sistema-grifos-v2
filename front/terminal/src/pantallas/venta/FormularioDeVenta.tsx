@@ -1,10 +1,14 @@
 import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 import { useState } from 'react';
-import { normalizarMonto } from '../../consultas/decimal';
+import { useEnLinea } from '../../componentes/useEnLinea';
+import { comoDecimal, normalizarMonto } from '../../consultas/decimal';
 import { useCotizacion } from '../../consultas/useCotizacion';
 import type { ItemParaCotizar } from '../../consultas/useCotizacion';
 import { useDocumento } from '../../consultas/useDocumento';
+import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
+import type { VentaPorEnviar } from '../../consultas/useEnvioDeVenta';
 import type { Combustible } from '../../consultas/usePanelDeTerminal';
+import { AvisoDeEnvio } from './AvisoDeEnvio';
 import { SeccionDeComprobante } from './Comprobante';
 import type { TipoDeComprobante } from './Comprobante';
 import { esValida, pulsar } from './entrada';
@@ -42,6 +46,8 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
   const [unidadId, setUnidadId] = useState('');
   const [kilometraje, setKilometraje] = useState('');
 
+  const envio = useEnvioDeVenta({ alRegistrar: reiniciar });
+  const enLinea = useEnLinea();
   const combustible = combustibles.find((c) => c.productoId === productoId);
   const unidad = unidadCorta(combustible?.unidad);
 
@@ -70,7 +76,22 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
     (documento.length === 0 || (consulta.estado !== 'cargando' && datos?.valido !== false));
   const creditoListo =
     !conCredito || (datos?.creditoDisponible !== 0 && unidades.some((u) => String(u.id) === unidadId) && kilometrajeValido);
-  const listo = !bloqueada && mangueraId !== null && cotizacion.tipo === 'lista' && documentoListo && creditoListo;
+  // Con una venta en curso (enviando, por confirmar o sin confirmar) el formulario no se toca: la venta ya salió.
+  const tipoDeEnvio = envio.estado.tipo;
+  const ocupado = tipoDeEnvio === 'enviando' || tipoDeEnvio === 'por-confirmar' || tipoDeEnvio === 'sin-confirmar';
+  const listo = !bloqueada && !ocupado && enLinea && mangueraId !== null && cotizacion.tipo === 'lista' && documentoListo && creditoListo;
+
+  /** Tras registrar la venta: todo vuelve al inicio, menos el combustible y la manguera (el siguiente cliente suele cargar lo mismo). */
+  function reiniciar() {
+    setModo('S');
+    setEntrada('');
+    setTanqueLleno(false);
+    setMedio('EFECTIVO');
+    setTipo('BOLETA');
+    setDocumento('');
+    setUnidadId('');
+    setKilometraje('');
+  }
 
   function elegirCombustible(elegido: Combustible) {
     setProductoId(elegido.productoId ?? null);
@@ -114,6 +135,24 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
     setUnidadId('');
   }
 
+  /** Arma lo que se envía a partir de lo escrito y de la cotización vigente; nada se calcula aquí. */
+  function generar() {
+    if (!listo || cotizacion.tipo !== 'lista' || normalizada === null || mangueraId === null) return;
+    const total = String(cotizacion.cotizacion.total ?? 0);
+    const monto = modo === 'S' ? { importe: comoDecimal(normalizada) } : { galones: comoDecimal(normalizada) };
+    const venta: VentaPorEnviar = {
+      items: [{ mangueraId, ...monto }],
+      comprobante: tipo,
+      pagos: [{ medio: medioEfectivo, monto: comoDecimal(total) }],
+      ...(conCredito
+        ? { clienteCreditoId: datos?.clienteCreditoId ?? 0, unidadId: Number(unidadId), kilometraje: Number(kilometraje) }
+        : documento.length > 0 && {
+            cliente: { tipoDocumento: tipo === 'FACTURA' ? 'RUC' : 'DNI', numero: documento, ...(datos?.nombre != null && { nombre: datos.nombre }) },
+          }),
+    };
+    envio.enviar(venta, `${formatoSoles(total)} de ${cotizacion.item.producto ?? combustible?.nombre ?? ''}`);
+  }
+
   const montoTexto = modo === 'S' ? `S/ ${entrada || '0'}` : `${entrada || '0'} ${unidad}`;
   const equivalente =
     mangueraId === null
@@ -129,8 +168,15 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
               : formatoSoles(String(cotizacion.item.importe ?? 0));
   const total = cotizacion.tipo === 'lista' ? formatoSoles(String(cotizacion.cotizacion.total ?? 0)) : null;
 
+  const registrada = envio.estado.tipo === 'registrada' ? envio.estado.venta : null;
+
   return (
     <div className="t-formulario">
+      <AvisoDeEnvio estado={envio.estado} sinConexion={!enLinea} onReintentar={envio.reintentar} />
+      <p role="status" aria-live="polite" className="t-resultado">
+        {registrada !== null && `Venta registrada · ${registrada.comprobante?.numeroCompleto ?? `N.º ${registrada.id}`} · ${formatoSoles(String(registrada.total ?? 0))}`}
+      </p>
+      <fieldset disabled={ocupado} className="t-formulario__campos">
       <section aria-labelledby="paso-combustible">
         <h2 id="paso-combustible" className="t-paso">01 · Combustible</h2>
         <div className="t-combustibles">
@@ -178,7 +224,7 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
             <button type="button" className="t-atajo" onClick={elegirTanqueLleno}>Tanque lleno</button>
           </div>
         </section>
-        <TecladoDeMonto activo={!bloqueada} onTecla={escribirTecla} />
+        <TecladoDeMonto activo={!bloqueada && !ocupado} onTecla={escribirTecla} onConfirmar={generar} />
       </div>
 
       <div className="t-pago-comprobante">
@@ -197,10 +243,11 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
         />
       </div>
 
-      <button type="button" className="t-generar" disabled={!listo}>
+      <button type="button" className="t-generar" disabled={!listo} onClick={generar}>
         <span>{total === null ? 'Generar venta' : `Generar venta · ${total}`}</span>
         <span aria-hidden="true">→</span>
       </button>
+      </fieldset>
     </div>
   );
 }

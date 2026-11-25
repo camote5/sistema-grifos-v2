@@ -1,0 +1,212 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import type { ReactNode } from 'react';
+import { http, HttpResponse, delay } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BASE } from '../pruebas/arbol';
+import { servidor } from '../pruebas/preparar';
+import { crearRaiz } from '../raiz';
+import { useEnvioDeVenta } from './useEnvioDeVenta';
+import type { VentaPorEnviar } from './useEnvioDeVenta';
+
+const VENTA: VentaPorEnviar = {
+  items: [{ mangueraId: 11, importe: '100.00' as unknown as number }],
+  comprobante: 'BOLETA',
+  pagos: [{ medio: 'EFECTIVO', monto: '100' as unknown as number }],
+};
+const RESUMEN = 'S/ 100.00 de Regular';
+
+type Cuerpo = { uuid: string };
+
+/** Una API que guarda las ventas por uuid: repetir el uuid devuelve la misma venta con 200, como la real. */
+function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'colgada'> = []) {
+  const recibidas: string[] = [];
+  const guardadas = new Map<string, number>();
+  const cola = [...fallos];
+  servidor.use(
+    http.post(`${BASE}/api/v1/ventas`, async ({ request }) => {
+      const { uuid } = (await request.json()) as Cuerpo;
+      recibidas.push(uuid);
+      const fallo = cola.shift();
+      if (fallo === 'red') return HttpResponse.error();
+      if (fallo === '503') return new HttpResponse(null, { status: 503 });
+      if (fallo === '422-pagos') {
+        return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50' }, { status: 422 });
+      }
+      if (fallo === 'colgada') await delay('infinite');
+      const existente = guardadas.has(uuid);
+      if (!existente) guardadas.set(uuid, guardadas.size + 1);
+      // La venta quedó registrada, pero la respuesta se perdió por el camino.
+      if (fallo === 'perdida') return HttpResponse.error();
+      return HttpResponse.json(
+        { id: guardadas.get(uuid), uuid, total: 100, estado: 'EMITIDA', comprobante: { numeroCompleto: 'B001-00000007' } },
+        { status: existente ? 200 : 201 },
+      );
+    }),
+  );
+  return { recibidas, guardadas };
+}
+
+function montarHook() {
+  const raiz = crearRaiz({ base: BASE });
+  const alRegistrar = vi.fn();
+  const envoltorio = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: raiz.consultas }, children);
+  const hook = renderHook(() => useEnvioDeVenta({ alRegistrar }), { wrapper: envoltorio });
+  return { ...hook, raiz, alRegistrar };
+}
+
+const avanzar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+describe('useEnvioDeVenta', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('un doble toque envía una sola petición con un solo uuid', async () => {
+    const { recibidas } = apiDeVentas();
+    const { result } = montarHook();
+    act(() => {
+      result.current.enviar(VENTA, RESUMEN);
+      result.current.enviar(VENTA, RESUMEN);
+    });
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas).toHaveLength(1);
+  });
+
+  it('manda el cuerpo con el uuid, los items y el pago, todo como texto', async () => {
+    let cuerpo: unknown;
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas`, async ({ request }) => {
+        cuerpo = await request.json();
+        return HttpResponse.json({ id: 1, total: 100 }, { status: 201 });
+      }),
+    );
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(cuerpo).toEqual({ uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'EFECTIVO', monto: '100' }] });
+  });
+
+  it('con la red caída dos veces y luego un 200 hace 3 peticiones con el mismo uuid y registra una venta', async () => {
+    const { recibidas, guardadas } = apiDeVentas(['red', 'red']);
+    const { result, alRegistrar } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', intento: 2, de: 5, resumen: RESUMEN });
+    await avanzar(1_000);
+    await waitFor(() => expect(recibidas).toHaveLength(2));
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', intento: 3 }));
+    await avanzar(2_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas).toHaveLength(3);
+    expect(new Set(recibidas).size).toBe(1);
+    expect(guardadas.size).toBe(1);
+    expect(alRegistrar).toHaveBeenCalledTimes(1);
+  });
+
+  it('un 5xx y un tiempo agotado (10 s) también se reintentan con el mismo uuid', async () => {
+    const { recibidas } = apiDeVentas(['503', 'colgada']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    await avanzar(1_000);
+    await waitFor(() => expect(recibidas).toHaveLength(2));
+    expect(result.current.estado.tipo).toBe('enviando');
+    await avanzar(10_000);
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', intento: 3 }));
+    await avanzar(2_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(new Set(recibidas).size).toBe(1);
+  });
+
+  it('si la API registró la venta pero la respuesta se perdió, el reintento recibe la misma venta: una sola fila', async () => {
+    const { recibidas, guardadas } = apiDeVentas(['perdida']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    expect(guardadas.size).toBe(1);
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas).toHaveLength(2);
+    expect(new Set(recibidas).size).toBe(1);
+    expect(guardadas.size).toBe(1);
+    expect(result.current.estado).toMatchObject({ tipo: 'registrada', venta: { id: 1 } });
+  });
+
+  it('nunca genera otro uuid ni otra petición mientras la venta está por confirmar', async () => {
+    const { recibidas } = apiDeVentas(['red', 'red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    expect(recibidas).toHaveLength(1);
+  });
+
+  it('tras 5 fallos queda «sin confirmar» con el mismo uuid y «reintentar» lo vuelve a enviar', async () => {
+    const { recibidas } = apiDeVentas(['red', 'red', 'red', 'red', 'red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    for (const espera of [1_000, 2_000, 4_000, 8_000]) {
+      await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+      await avanzar(espera);
+    }
+    await waitFor(() => expect(result.current.estado.tipo).toBe('sin-confirmar'));
+    expect(recibidas).toHaveLength(5);
+    expect(new Set(recibidas).size).toBe(1);
+    // No reintenta por su cuenta.
+    await avanzar(60_000);
+    expect(recibidas).toHaveLength(5);
+    const uuid = (result.current.estado as { uuid: string }).uuid;
+    expect(uuid).toBe(recibidas[0]);
+    act(() => result.current.reintentar());
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas).toHaveLength(6);
+    expect(recibidas[5]).toBe(uuid);
+  });
+
+  it('un 4xx es definitivo: muestra el mensaje de la API y el siguiente intento usa un uuid nuevo', async () => {
+    const recibidas: string[] = [];
+    let respuestas = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas`, async ({ request }) => {
+        recibidas.push(((await request.json()) as Cuerpo).uuid);
+        respuestas += 1;
+        if (respuestas === 1) {
+          return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Abre tu caja antes de vender' }, { status: 422 });
+        }
+        return HttpResponse.json({ id: 2, total: 100 }, { status: 201 });
+      }),
+    );
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado).toEqual({ tipo: 'rechazada', mensaje: 'Abre tu caja antes de vender' }));
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas).toHaveLength(2);
+    expect(recibidas[1]).not.toBe(recibidas[0]);
+  });
+
+  it('un 422 por «Los pagos suman…» vuelve a cotizar (el precio cambió)', async () => {
+    apiDeVentas(['422-pagos']);
+    const { result, raiz } = montarHook();
+    const invalidar = vi.spyOn(raiz.consultas, 'invalidateQueries');
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'rechazada', mensaje: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50' }));
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'cotizacion'] });
+  });
+
+  it('al registrar invalida las ventas del turno y el panel', async () => {
+    apiDeVentas();
+    const { result, raiz } = montarHook();
+    const invalidar = vi.spyOn(raiz.consultas, 'invalidateQueries');
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'ventas'] });
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'panel'] });
+  });
+});

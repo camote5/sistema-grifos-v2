@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -268,5 +268,132 @@ describe('FormularioDeVenta · 03 medio de pago y 04 comprobante', () => {
     await usuaria.selectOptions(screen.getByLabelText('Placa'), 'ABC-123');
     await usuaria.type(screen.getByLabelText('Kilometraje'), '100');
     expect(screen.getByRole('button', { name: /Generar venta/ })).toBeDisabled();
+  });
+});
+
+describe('FormularioDeVenta · envío sin duplicar', () => {
+  const VENTA_REGISTRADA = { id: 31, uuid: 'x', total: 100, estado: 'EMITIDA', comprobante: { numeroCompleto: 'B001-00000007' } };
+
+  /** Lista para vender S/ 100 de Regular; `respuestas` decide qué contesta cada POST /ventas (por orden). */
+  async function prepararVenta(respuestas: Array<'ok' | 'red' | 'rechazo'> = ['ok']) {
+    const cuerpos: Array<Record<string, unknown>> = [];
+    const cola = [...respuestas];
+    const montada = formulario();
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas`, async ({ request }) => {
+        cuerpos.push((await request.json()) as Record<string, unknown>);
+        const siguiente = cola.shift() ?? 'ok';
+        if (siguiente === 'red') return HttpResponse.error();
+        if (siguiente === 'rechazo') {
+          return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Abre tu caja antes de vender' }, { status: 422 });
+        }
+        return HttpResponse.json(VENTA_REGISTRADA, { status: 201 });
+      }),
+    );
+    await elegirRegular(montada.usuaria);
+    await escribir(montada.usuaria, '100');
+    await screen.findByRole('button', { name: 'Generar venta · S/ 100.00' });
+    return { ...montada, cuerpos };
+  }
+
+  it('envía uuid, items, comprobante y el pago por el total de la cotización, todo como texto', async () => {
+    const { cuerpos, usuaria } = await prepararVenta();
+    await usuaria.click(screen.getByRole('button', { name: 'Tarjeta' }));
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos).toEqual([
+      { uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'TARJETA', monto: '100' }] },
+    ]);
+  });
+
+  it('un doble toque o un Enter repetido envían una sola petición', async () => {
+    const { cuerpos, usuaria } = await prepararVenta();
+    await usuaria.dblClick(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos).toHaveLength(1);
+    await usuaria.click(screen.getByRole('button', { name: 'S/ 50' }));
+    await screen.findByRole('button', { name: /Generar venta · S\/ 50\.00/ });
+  });
+
+  it('Enter en el teclado físico genera la venta, y repetido no la duplica', async () => {
+    const { cuerpos, usuaria } = await prepararVenta();
+    // Con el foco en una tecla, Enter la pulsaría; con un teclado físico el foco está en la página.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await usuaria.keyboard('{Enter}{Enter}');
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos).toHaveLength(1);
+  });
+
+  it('al registrarse anuncia el resultado en una región en vivo y el formulario vuelve al inicio con el mismo combustible y manguera', async () => {
+    const { usuaria } = await prepararVenta();
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const resultado = await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(resultado).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('status', { name: 'Monto' })).toHaveTextContent('S/ 0');
+    expect(screen.getByRole('button', { name: /Regular/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Manguera 1 · S1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Generar venta' })).toBeDisabled();
+  });
+
+  it('con la red cortada deja la venta «por confirmar» con el texto del prototipo, bloquea el botón y reintenta sola', async () => {
+    const { cuerpos, usuaria } = await prepararVenta(['red', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const aviso = await screen.findByText(/Se cortó la red al registrar S\/ 100\.00 de Regular/);
+    expect(aviso.closest('[role="status"]')).toHaveTextContent(
+      'Venta por confirmar. Se cortó la red al registrar S/ 100.00 de Regular. Se reintenta con la misma clave (intento 2 de 5), así que no se cobra dos veces. No entregues el comprobante todavía.',
+    );
+    expect(screen.getByRole('button', { name: /Generar venta/ })).toBeDisabled();
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00', undefined, { timeout: 3_000 });
+    expect(cuerpos).toHaveLength(2);
+    expect(cuerpos[1]!['uuid']).toBe(cuerpos[0]!['uuid']);
+    expect(screen.queryByText(/Venta por confirmar/)).not.toBeInTheDocument();
+  });
+
+  it('un rechazo de la API muestra su mensaje y deja volver a intentar con los datos escritos', async () => {
+    const { usuaria } = await prepararVenta(['rechazo', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Abre tu caja antes de vender');
+    expect(screen.getByRole('status', { name: 'Monto' })).toHaveTextContent('S/ 100');
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+  });
+
+  it('sin conexión avisa con el texto del prototipo y no deja generar', async () => {
+    const { usuaria } = await prepararVenta();
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      act(() => void window.dispatchEvent(new Event('offline')));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión con el servidor. No se pueden registrar ventas hasta que vuelva la conexión.');
+      expect(screen.getByRole('button', { name: /Generar venta/ })).toBeDisabled();
+      await usuaria.keyboard('{Enter}');
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      act(() => void window.dispatchEvent(new Event('online')));
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: /Generar venta/ })).toBeEnabled());
+  });
+
+  it('una venta a crédito manda el cliente, la unidad y el kilometraje, sin repetir el cliente del comprobante', async () => {
+    const { cuerpos, usuaria } = await prepararVenta();
+    await usuaria.click(screen.getByRole('button', { name: 'Factura' }));
+    await usuaria.type(screen.getByLabelText('RUC del cliente'), RUC_CON_LINEA);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Crédito/ })).toBeEnabled());
+    await usuaria.click(screen.getByRole('button', { name: /Crédito/ }));
+    await usuaria.selectOptions(screen.getByLabelText('Placa'), 'XYZ-987');
+    await usuaria.type(screen.getByLabelText('Kilometraje'), '45210');
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos[0]).toMatchObject({ comprobante: 'FACTURA', clienteCreditoId: 9, unidadId: 22, kilometraje: 45210, pagos: [{ medio: 'CREDITO', monto: '100' }] });
+    expect(cuerpos[0]).not.toHaveProperty('cliente');
+  });
+
+  it('una factura al contado manda el RUC y el nombre que dijo la API', async () => {
+    const { cuerpos, usuaria } = await prepararVenta();
+    await usuaria.click(screen.getByRole('button', { name: 'Factura' }));
+    await usuaria.type(screen.getByLabelText('RUC del cliente'), RUC_CON_LINEA);
+    await screen.findByText('Transportes Andes SAC');
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos[0]).toMatchObject({ comprobante: 'FACTURA', cliente: { tipoDocumento: 'RUC', numero: RUC_CON_LINEA, nombre: 'Transportes Andes SAC' }, pagos: [{ medio: 'EFECTIVO', monto: '100' }] });
   });
 });
