@@ -96,6 +96,11 @@ public class PrecioProducto {
         return estacionId;
     }
 
+    /** Adopta la numeración de ms-precios (restaurado a una base anterior) sin cambiar el precio. */
+    public void renumerar(Long version) {
+        this.versionPrecios = version;
+    }
+
     public Long getVersionPrecios() {
         return versionPrecios;
     }

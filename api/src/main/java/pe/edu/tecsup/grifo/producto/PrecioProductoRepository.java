@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, Integer> {
@@ -28,6 +29,11 @@ public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, 
 
     /** Todos los vigentes de un producto: el de cada estación que tiene el suyo y el de la empresa. */
     List<PrecioProducto> findByProductoIdAndVigenteHastaIsNull(Integer productoId);
+
+    /** Tras restaurar la base de ms-precios: ninguna versión guardada puede quedar por encima de la que él informa. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE PrecioProducto p SET p.versionPrecios = :tope WHERE p.versionPrecios > :tope")
+    int bajarVersionesPor(long tope);
 
     long countByProductoIdAndVigenteHastaIsNull(Integer productoId);
 

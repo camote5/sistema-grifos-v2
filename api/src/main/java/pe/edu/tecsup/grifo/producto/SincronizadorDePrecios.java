@@ -99,7 +99,8 @@ public class SincronizadorDePrecios {
                 // ms-precios volvió a una versión anterior (base restaurada): la API ya no puede fiarse de su cursor
                 log.error("ms-precios informa la versión {} y la API ya había aplicado la {}: se reconcilian todos los "
                         + "precios y se reajusta el cursor", respuesta.version(), desde);
-                aplicados += reconciliar(true);
+                // si la reconciliación falla, la excepción sale: el cursor NO se reajusta y se reintenta en el próximo ciclo
+                aplicados += reconciliarConAutoridad(respuesta.version());
                 jdbc.update("UPDATE sincronizacion_precios SET version = ?, actualizado_en = ? WHERE id = 1",
                         respuesta.version(), Fechas.ahora());
                 return aplicados;
@@ -136,6 +137,22 @@ public class SincronizadorDePrecios {
             log.warn("No se pudo reconciliar los precios con ms-precios: {}", e.getMessage());
             return 0;
         }
+    }
+
+    /**
+     * Reconcilia sin atrapar errores y en una sola transacción: baja a {@code versionMs} toda {@code version_precios}
+     * mayor (también la de pares con precio igual o que ms-precios ya no trae) y aplica lo que informa ms-precios.
+     */
+    private int reconciliarConAutoridad(long versionMs) {
+        ClientePrecios.RespuestaPrecios respuesta = cliente.vigentes(0);
+        if (respuesta == null) {
+            throw new IllegalStateException("ms-precios no respondió a la reconciliación");
+        }
+        Integer aplicados = transaccion.execute(s -> {
+            precios.bajarVersionesPor(versionMs);
+            return aplicarLista(respuesta, 0, true);
+        });
+        return aplicados == null ? 0 : aplicados;
     }
 
     private long versionGuardada() {
@@ -214,6 +231,11 @@ public class SincronizadorDePrecios {
                 return false;
             }
             if (vigente.getPrecio().compareTo(precio) == 0) {
+                if (autoridad && vigente.getVersionPrecios() != null && vigente.getVersionPrecios() != p.version()) {
+                    // el precio es el mismo pero la numeración es la de ms-precios: si no, ignoraría sus versiones siguientes
+                    vigente.renumerar(p.version());
+                    precios.save(vigente);
+                }
                 return false;   // el mismo precio: no hay nada que cambiar ni avisar
             }
             if (!momento.isAfter(vigente.getVigenteDesde())) {

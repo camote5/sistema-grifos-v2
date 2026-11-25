@@ -285,6 +285,73 @@ class SincronizadorDePreciosTest {
         assertThat(versionGuardada()).isEqualTo(3);
     }
 
+    private Long versionDelPar(String productoCodigo) {
+        return jdbc.queryForObject("SELECT pp.version_precios FROM precio_producto pp JOIN producto p ON p.id = pp.producto_id"
+                + " WHERE p.codigo = ? AND pp.estacion_id = ? AND pp.vigente_hasta IS NULL", Long.class, productoCodigo,
+                e.estacion);
+    }
+
+    @Test
+    void n1_tras_restaurar_la_base_un_par_de_precio_igual_baja_su_version_y_acepta_la_publicacion_siguiente() {
+        jdbc.update("UPDATE sincronizacion_precios SET version = 50 WHERE id = 1");
+        precios.save(new PrecioProducto(productos.findById(e.producto).orElseThrow(), new BigDecimal("30.00"),
+                java.time.OffsetDateTime.now().minusDays(1), e.admin, e.estacion, 49L));
+        precios.flush();
+        ms.expect(requestTo(VIGENTES + "50")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(3,
+                precio(e.estacionCodigo, "V-G90", "30.00", 3)), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(3);
+        assertThat(versionDelPar("V-G90")).isEqualTo(3);
+        ms.verify();
+        ms.reset();
+        // ms-precios vuelve a numerar desde ahí: la v4 con otro precio debe aplicarse
+        ms.expect(requestTo(VIGENTES + "3")).andRespond(withSuccess(respuesta(4,
+                precio(e.estacionCodigo, "V-G90", "31.00", 4)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isEqualTo(1);
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("31.00");
+        ms.verify();
+    }
+
+    @Test
+    void n1_tras_restaurar_la_base_un_par_que_la_respuesta_no_trae_tambien_baja_su_version() {
+        jdbc.update("UPDATE sincronizacion_precios SET version = 50 WHERE id = 1");
+        precios.save(new PrecioProducto(productos.findById(e.producto).orElseThrow(), new BigDecimal("30.00"),
+                java.time.OffsetDateTime.now().minusDays(1), e.admin, e.estacion, 49L));
+        precios.flush();
+        ms.expect(requestTo(VIGENTES + "50")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(3);
+        assertThat(versionDelPar("V-G90")).isLessThanOrEqualTo(3L);
+        ms.reset();
+        ms.expect(requestTo(VIGENTES + "3")).andRespond(withSuccess(respuesta(4,
+                precio(e.estacionCodigo, "V-G90", "31.00", 4)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isEqualTo(1);
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("31.00");
+    }
+
+    @Test
+    void n1_si_la_reconciliacion_falla_el_cursor_no_se_reajusta_y_se_reintenta_en_el_ciclo_siguiente() {
+        jdbc.update("UPDATE sincronizacion_precios SET version = 50 WHERE id = 1");
+        precios.save(new PrecioProducto(productos.findById(e.producto).orElseThrow(), new BigDecimal("30.00"),
+                java.time.OffsetDateTime.now().minusDays(1), e.admin, e.estacion, 49L));
+        precios.flush();
+        ms.expect(requestTo(VIGENTES + "50")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withServerError());
+        assertThatCode(() -> sincronizador.sincronizar()).doesNotThrowAnyException();
+        assertThat(versionGuardada()).isEqualTo(50);
+        ms.reset();
+        // siguiente ciclo: ms-precios responde y todo queda consistente
+        ms.expect(requestTo(VIGENTES + "50")).andRespond(withSuccess(respuesta(3), MediaType.APPLICATION_JSON));
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(3,
+                precio(e.estacionCodigo, "V-G90", "30.00", 3)), MediaType.APPLICATION_JSON));
+        sincronizador.sincronizar();
+        assertThat(versionGuardada()).isEqualTo(3);
+        assertThat(versionDelPar("V-G90")).isEqualTo(3);
+        ms.verify();
+    }
+
     // ---------- M8: la cuenta técnica ----------
 
     @Test
