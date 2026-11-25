@@ -135,6 +135,7 @@ export function ventaLista(panel: object = PANEL) {
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeOperador('ACTIVA')),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+    http.get(`${BASE}/api/v1/ventas`, () => HttpResponse.json([])),
   );
   panelDeTerminal(panel);
 }
@@ -169,3 +170,6 @@ export function cotizacionDe(mangueraId: number, importe: number, galones: numbe
     total: importe,
   };
 }
+
+/** El panel de la terminal sin caja abierta. */
+export const SIN_CAJA_PRUEBA = { ...PANEL, caja: null };

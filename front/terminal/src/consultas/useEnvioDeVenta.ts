@@ -136,3 +136,5 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
 
   return { enviar, reintentar, estado };
 }
+
+export type EnvioDeVenta = ReturnType<typeof useEnvioDeVenta>;

@@ -984,3 +984,60 @@ body {
   color: var(--g-rojo-texto);
   border-color: #fca5a5;
 }
+
+/* ---- Columna lateral: últimas ventas del turno (la actividad de la isla y el resumen de caja son de la 3c) ---- */
+.t-venta__lateral {
+  inline-size: 392px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+.t-ultimas {
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.t-ultimas__titulo {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.t-ultimas__vacio {
+  margin: 0;
+  color: var(--g-texto-suave);
+}
+.t-ultimas__tabla {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.t-ultimas__tabla th {
+  padding: 4px 0;
+  font-weight: 600;
+  text-align: start;
+  color: var(--g-texto-suave);
+}
+.t-ultimas__tabla td {
+  padding: 6px 0;
+  border-block-start: 1px solid var(--g-borde-tarjeta);
+}
+.t-ultimas__tabla .t-ultimas__monto {
+  text-align: end;
+}
+@media (max-width: 63.99rem) {
+  .t-venta__cuerpo {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .t-venta__lateral {
+    inline-size: auto;
+  }
+  .t-venta__principal {
+    overflow: visible;
+    flex: none;
+  }
+}

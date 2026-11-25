@@ -1,12 +1,11 @@
 import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useEnLinea } from '../../componentes/useEnLinea';
 import { comoDecimal, normalizarMonto } from '../../consultas/decimal';
 import { useCotizacion } from '../../consultas/useCotizacion';
 import type { ItemParaCotizar } from '../../consultas/useCotizacion';
 import { useDocumento } from '../../consultas/useDocumento';
-import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
-import type { VentaPorEnviar } from '../../consultas/useEnvioDeVenta';
+import type { EnvioDeVenta, VentaPorEnviar } from '../../consultas/useEnvioDeVenta';
 import type { Combustible } from '../../consultas/usePanelDeTerminal';
 import { AvisoDeEnvio } from './AvisoDeEnvio';
 import { SeccionDeComprobante } from './Comprobante';
@@ -22,6 +21,8 @@ type FormularioDeVentaProps = {
   combustibles: Combustible[];
   /** Con la estación bloqueada no se vende. */
   bloqueada: boolean;
+  /** El envío vive en la pantalla: la lista de últimas ventas también lo lee. */
+  envio: EnvioDeVenta;
 };
 
 const ATAJOS = ['50', '100'] as const;
@@ -34,7 +35,7 @@ const documentoCompleto = (tipo: TipoDeComprobante, numero: string) => (tipo ===
  * Lo que se escribe viaja como texto; el total, el volumen equivalente y el monto del pago salen de la cotización de
  * la API, nunca de una cuenta en el navegador.
  */
-export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVentaProps) {
+export function FormularioDeVenta({ combustibles, bloqueada, envio }: FormularioDeVentaProps) {
   const [productoId, setProductoId] = useState<number | null>(null);
   const [mangueraId, setMangueraId] = useState<number | null>(null);
   const [modo, setModo] = useState<ModoDeMonto>('S');
@@ -46,7 +47,6 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
   const [unidadId, setUnidadId] = useState('');
   const [kilometraje, setKilometraje] = useState('');
 
-  const envio = useEnvioDeVenta({ alRegistrar: reiniciar });
   const enLinea = useEnLinea();
   const combustible = combustibles.find((c) => c.productoId === productoId);
   const unidad = unidadCorta(combustible?.unidad);
@@ -80,6 +80,11 @@ export function FormularioDeVenta({ combustibles, bloqueada }: FormularioDeVenta
   const tipoDeEnvio = envio.estado.tipo;
   const ocupado = tipoDeEnvio === 'enviando' || tipoDeEnvio === 'por-confirmar' || tipoDeEnvio === 'sin-confirmar';
   const listo = !bloqueada && !ocupado && enLinea && mangueraId !== null && cotizacion.tipo === 'lista' && documentoListo && creditoListo;
+
+  // Al registrarse la venta el formulario vuelve al inicio.
+  useEffect(() => {
+    if (envio.estado.tipo === 'registrada') reiniciar();
+  }, [envio.estado]);
 
   /** Tras registrar la venta: todo vuelve al inicio, menos el combustible y la manguera (el siguiente cliente suele cargar lo mismo). */
   function reiniciar() {

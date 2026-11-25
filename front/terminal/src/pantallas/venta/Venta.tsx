@@ -3,10 +3,12 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, formatoHora } from '@grifo/compartido/ui';
 import { Navigate, useNavigate } from 'react-router';
 import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
+import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
 import { pedirTicket } from '../../consultas/pedirTicket';
 import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
 import { AbrirCaja } from './AbrirCaja';
 import { FormularioDeVenta } from './FormularioDeVenta';
+import { UltimasVentas } from './UltimasVentas';
 
 /**
  * Venta de la terminal (prototipo Main): cabecera, «Nueva venta» (abrir caja o formulario) y, a un lado, las
@@ -30,6 +32,7 @@ function VentaDelOperador() {
   const { salir } = useSesion();
   const navegar = useNavigate();
   const panel = usePanelDeTerminal();
+  const envio = useEnvioDeVenta();
 
   // Siempre se vuelve al ingreso, termine como termine el cierre de sesión en el servidor.
   const alSalir = () => {
@@ -67,8 +70,13 @@ function VentaDelOperador() {
             {caja != null && <span className="t-venta__caja">Caja #{caja.id} · abierta a las {formatoHora(caja.abiertoEn)}</span>}
           </div>
           {bloqueada && <p role="alert" className="t-error">Estación bloqueada: {datos.bloqueoMotivo ?? 'sin motivo indicado'}</p>}
-          {caja == null ? <AbrirCaja bloqueada={bloqueada} /> : <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} />}
+          {caja == null ? <AbrirCaja bloqueada={bloqueada} /> : <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} envio={envio} />}
         </main>
+        {caja != null && (
+          <aside className="t-venta__lateral" aria-label="Turno">
+            <UltimasVentas cajaId={caja.id} envio={envio.estado} />
+          </aside>
+        )}
       </div>
     </div>
   );
