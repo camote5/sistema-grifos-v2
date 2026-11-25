@@ -31,3 +31,9 @@ export function tonoDeInsignia(nombre: string | undefined): TonoDeInsignia {
       return 'otro';
   }
 }
+
+/** Los medios de pago como los dice el piso, en el orden en que se muestran. */
+export const MEDIOS: Readonly<Record<string, string>> = { EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', BILLETERA: 'Billetera', CREDITO: 'Crédito' };
+
+/** «EFECTIVO» → «Efectivo»; un medio que la terminal no conoce se muestra como llega. */
+export const rotuloDeMedio = (medio: string | undefined): string => MEDIOS[medio ?? ''] ?? medio ?? '';

@@ -105,7 +105,23 @@ function combustible(productoId: number, codigo: string, nombre: string, unidad:
   };
 }
 
-export const CAJA = { id: 128, estado: 'ABIERTA', abiertoEn: '2026-11-24T06:00:00-05:00', montoInicial: 100 };
+/** Lo que la API cuenta de la caja: el total NO es la suma de los medios a propósito, para probar que la terminal no suma. */
+export const RESUMEN_DE_CAJA = {
+  ventas: 37,
+  anuladas: 1,
+  total: 2845.6,
+  porMedioDePago: { EFECTIVO: 1520, TARJETA: 905.6, BILLETERA: 420 },
+  efectivoEsperado: 1620,
+};
+
+export const CAJA = {
+  id: 128,
+  estado: 'ABIERTA',
+  abiertoEn: '2026-11-24T06:00:00-05:00',
+  montoInicial: 100,
+  efectivoEsperado: 1620,
+  resumen: RESUMEN_DE_CAJA,
+};
 
 /** El panel de la terminal T-03 con la caja abierta y cuatro combustibles. */
 export const PANEL = {

@@ -1,6 +1,6 @@
 import { EnVivoProvider } from '@grifo/compartido/en-vivo';
 import { useSesion } from '@grifo/compartido/sesion';
-import { Boton, Dialogo, formatoHora } from '@grifo/compartido/ui';
+import { Boton, Dialogo, formatoHora, formatoSoles } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
@@ -11,6 +11,8 @@ import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
 import { useVentasDeCaja } from '../../consultas/useVentasDeCaja';
 import { hayVentaPendienteDeRecarga, olvidarVentaPendiente } from '../../consultas/ventaPendiente';
 import { AbrirCaja } from './AbrirCaja';
+import { EntregarCaja } from './EntregarCaja';
+import { ResumenDeCaja } from './ResumenDeCaja';
 import { FormularioDeVenta } from './FormularioDeVenta';
 import { UltimasVentas } from './UltimasVentas';
 
@@ -79,6 +81,9 @@ function VentaDelOperador() {
   const [errorDeSalida, setErrorDeSalida] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [cerrandoTurno, setCerrandoTurno] = useState(false);
+  const [entregando, setEntregando] = useState(false);
+  // Lo último que se entregó, para el aviso «Caja #N entregada» mientras no haya otra caja abierta.
+  const [entregada, setEntregada] = useState<{ cajaId: number; efectivoDeclarado: string } | null>(null);
   const alSalir = () => {
     if (saliendo) return;
     setSaliendo(true);
@@ -122,12 +127,24 @@ function VentaDelOperador() {
         terminal={datos.terminal ?? {}}
         operador={datos.operador?.nombre ?? ''}
         onSalir={alSalir}
+        {...(caja != null && { onEntregarCaja: () => setEntregando(true) })}
         onCerrarTurno={() => setCerrandoTurno(true)}
         saliendo={saliendo}
         {...(errorDeSalida && { errorDeSalida: 'No se pudo salir; revisa la conexión y reintenta' })}
         {...(sinResolver && { accionesBloqueadasPor: 'No puedes salir: hay una venta sin resolver' })}
       />
-      <CerrarTurno abierto={cerrandoTurno} onCerrar={() => setCerrandoTurno(false)} {...(caja != null && { cajaAbierta: caja.id ?? 0 })} />
+      <CerrarTurno
+        abierto={cerrandoTurno}
+        onCerrar={() => setCerrandoTurno(false)}
+        {...(caja != null && {
+          cajaAbierta: caja.id ?? 0,
+          onEntregarCaja: () => {
+            setCerrandoTurno(false);
+            setEntregando(true);
+          },
+        })}
+      />
+      {caja != null && <EntregarCaja abierto={entregando} onCerrar={() => setEntregando(false)} caja={caja} onEntregada={setEntregada} />}
       <div className="t-venta__cuerpo">
         <main className="t-venta__principal">
           <div className="t-venta__titulo">
@@ -140,6 +157,9 @@ function VentaDelOperador() {
               <Boton onClick={cerrarAvisoDeRecarga}>Entendido</Boton>
             </div>
           )}
+          <p role="status" aria-live="polite" className="t-resultado">
+            {caja == null && entregada !== null && `Caja #${entregada.cajaId} entregada · declaraste ${formatoSoles(entregada.efectivoDeclarado)}`}
+          </p>
           {bloqueada && <p role="alert" className="t-error">Estación bloqueada: {datos.bloqueoMotivo ?? 'sin motivo indicado'}</p>}
           {caja == null ? (
             <AbrirCaja bloqueada={bloqueada} />
@@ -150,6 +170,7 @@ function VentaDelOperador() {
         {caja != null && (
           <aside className="t-venta__lateral" aria-label="Turno">
             <UltimasVentas consulta={ventas} envio={envio.estado} />
+            <ResumenDeCaja caja={caja} />
           </aside>
         )}
       </div>

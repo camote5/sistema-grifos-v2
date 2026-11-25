@@ -181,13 +181,16 @@ describe('Venta · cerrar turno y salir sin conexión', () => {
     expect(raiz.gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Turno cerrado: trabajaste 3 h 42 min' });
   });
 
-  it('con una caja sin entregar el diálogo lo advierte (la oferta de «Entregar caja» llega con la entrega, tarea 2)', async () => {
+  it('con una caja sin entregar el diálogo lo advierte y ofrece «Entregar caja» primero', async () => {
     ventaLista();
     montar('/venta');
     const usuaria = userEvent.setup();
     await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
     const dialogo = await screen.findByRole('dialog');
     expect(within(dialogo).getByText('Tu caja #128 sigue abierta: entrégala antes de cerrar el turno')).toBeInTheDocument();
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'Entregar caja' }));
+    expect(await screen.findByLabelText('Efectivo que entregas (S/)')).toBeInTheDocument();
+    expect(screen.getByText('Efectivo esperado S/ 1,620.00')).toBeInTheDocument();
   });
 
   it('«Cerrar turno» sin conexión deja al operador dentro con «No se pudo cerrar el turno…» y «Reintentar»', async () => {

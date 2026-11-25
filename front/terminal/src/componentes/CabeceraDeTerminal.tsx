@@ -10,6 +10,8 @@ type CabeceraDeTerminalProps = {
   terminal: { codigo?: string; islaCodigo?: string; estacionCodigo?: string };
   operador: string;
   onSalir: () => void;
+  /** «Entregar caja» abre su diálogo; solo se ofrece con una caja abierta. */
+  onEntregarCaja?: () => void;
   /** «Cerrar turno» abre su confirmación; solo se ofrece si el operador tiene una jornada abierta. */
   onCerrarTurno: () => void;
   /**
@@ -34,9 +36,9 @@ function conexionDe(enLinea: boolean, estado: ReturnType<typeof useEstadoDeConex
 
 /**
  * Cabecera de la venta (prototipo Main): terminal, isla y estación, estado de la conexión, la jornada con su contador,
- * el operador, «Cerrar turno» y «Salir».
+ * el operador, «Entregar caja», «Cerrar turno» y «Salir».
  */
-export function CabeceraDeTerminal({ terminal, operador, onSalir, onCerrarTurno, accionesBloqueadasPor, errorDeSalida, saliendo = false }: CabeceraDeTerminalProps) {
+export function CabeceraDeTerminal({ terminal, operador, onSalir, onEntregarCaja, onCerrarTurno, accionesBloqueadasPor, errorDeSalida, saliendo = false }: CabeceraDeTerminalProps) {
   const jornada = useJornada().data;
   const bloqueado = accionesBloqueadasPor !== undefined;
   const conexion = conexionDe(useEnLinea(), useEstadoDeConexion());
@@ -77,6 +79,9 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir, onCerrarTurno,
         </div>
         <div className="t-cabecera__salida">
           <div className="t-cabecera__botones">
+            {onEntregarCaja !== undefined && (
+              <Boton className="t-cabecera__boton" onClick={onEntregarCaja} disabled={bloqueado || saliendo}>Entregar caja</Boton>
+            )}
             {jornada != null && (
               <Boton className="t-cabecera__boton" onClick={onCerrarTurno} disabled={bloqueado || saliendo}>Cerrar turno</Boton>
             )}
