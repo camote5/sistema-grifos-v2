@@ -280,6 +280,27 @@ async function abrirCaja(pagina: Page, monto = '100,5'): Promise<number> {
   return Number(/#(\d+)/.exec((await rotulo.textContent()) ?? '')![1]);
 }
 
+
+/**
+ * Corta la red como en la isla: la primera `POST /ventas` llega al servidor (la venta se registra) pero su respuesta se
+ * pierde, y mientras no se reintente la lista de ventas tampoco responde. Devuelve los uuid enviados, en orden.
+ */
+async function perderLaPrimeraRespuesta(pagina: Page): Promise<string[]> {
+  const uuids: string[] = [];
+  await pagina.route('**/api/v1/ventas?**', (ruta) => (uuids.length >= 2 ? ruta.continue() : ruta.abort('failed')));
+  await pagina.route('**/api/v1/ventas', async (ruta) => {
+    const peticion = ruta.request();
+    if (peticion.method() !== 'POST') return ruta.continue();
+    uuids.push((JSON.parse(peticion.postData() ?? '{}') as { uuid: string }).uuid);
+    if (uuids.length === 1) {
+      await ruta.fetch();
+      return ruta.abort('failed');
+    }
+    return ruta.continue();
+  });
+  return uuids;
+}
+
 const teclaDeMonto = (pagina: Page, nombre: string) => pagina.getByRole('group', { name: 'Teclado numérico' }).getByRole('button', { name: nombre, exact: true });
 
 let datosDeVenta: DatosDeVenta;
@@ -360,18 +381,7 @@ test('9. factura a crédito con placa y kilometraje', async ({ page, context }) 
 test('10. red cortada: la API registra la venta pero la respuesta se pierde; el reintento con el mismo uuid deja una sola venta', async ({ page, context }) => {
   await entrarAVenta(page, context);
   const cajaId = await abrirCaja(page);
-  const uuids: string[] = [];
-  await page.route('**/api/v1/ventas', async (ruta) => {
-    const peticion = ruta.request();
-    if (peticion.method() !== 'POST') return ruta.continue();
-    uuids.push((JSON.parse(peticion.postData() ?? '{}') as { uuid: string }).uuid);
-    if (uuids.length === 1) {
-      // La petición llega al servidor y la venta se registra; la respuesta nunca vuelve al navegador.
-      await ruta.fetch();
-      return ruta.abort('failed');
-    }
-    return ruta.continue();
-  });
+  const uuids = await perderLaPrimeraRespuesta(page);
 
   await page.getByRole('button', { name: /Regular/ }).click();
   await page.getByRole('button', { name: 'S/ 100', exact: true }).click();
@@ -404,13 +414,7 @@ test('11. capturas de la venta (1280×800 y 800×1280): formulario lleno, por co
     const cajaId = await abrirCaja(pagina);
     await pagina.screenshot({ path: resolve(CAPTURAS, `6-venta-abrir-caja-${tamano}.png`) });
 
-    let cortada = false;
-    await pagina.route('**/api/v1/ventas', async (ruta) => {
-      if (ruta.request().method() !== 'POST' || cortada) return ruta.continue();
-      cortada = true;
-      await ruta.fetch();
-      return ruta.abort('failed');
-    });
+    await perderLaPrimeraRespuesta(pagina);
 
     await pagina.getByRole('button', { name: /Regular/ }).click();
     await pagina.getByRole('button', { name: 'S/ 100', exact: true }).click();
@@ -448,6 +452,83 @@ test('11. capturas de la venta (1280×800 y 800×1280): formulario lleno, por co
     await expect(pagina.getByText(/^Venta registrada · \S+ · S\/ 100\.00$/)).toBeVisible();
     await pagina.screenshot({ path: resolve(CAPTURAS, `9-venta-registrada-${tamano}.png`) });
     expect(await ventasDeCaja(cajaId)).toHaveLength(1);
+
+    await liberarTerminal(...operadoresCreados.splice(0));
+    await contexto.close();
+  }
+});
+
+test('12. diseño: en 1280×800 la columna de venta cabe sin desplazar la página (de «01 · Combustible» a «Generar venta») y el aviso «por confirmar» y el botón siempre se ven; en 800×1280 el botón y el aviso siguen a la vista', async ({ browser }) => {
+  test.setTimeout(120_000);
+  mkdirSync(CAPTURAS, { recursive: true });
+  for (const { ancho, alto } of TAMANOS) {
+    const tamano = `${ancho}x${alto}`;
+    const contexto = await browser.newContext({ viewport: { width: ancho, height: alto }, baseURL: 'http://localhost:5175', hasTouch: true });
+    const pagina = await contexto.newPage();
+    await entrarAVenta(pagina, contexto);
+    await abrirCaja(pagina);
+
+    const dentroDeLaVentana = async (nombre: string, objetivo: ReturnType<Page['locator']>) => {
+      const caja = await objetivo.boundingBox();
+      expect(caja, `«${nombre}» tiene caja (${tamano})`).not.toBeNull();
+      expect(caja!.y, `«${nombre}» empieza dentro (${tamano})`).toBeGreaterThanOrEqual(0);
+      expect(caja!.y + caja!.height, `«${nombre}» termina dentro (${tamano})`).toBeLessThanOrEqual(alto + 1);
+    };
+    const sinDesplazarLaPagina = async (donde: string) => {
+      const medidas = await pagina.evaluate(() => ({ pagina: document.documentElement.scrollHeight, ventana: window.innerHeight }));
+      if (ancho >= 1024) expect(medidas.pagina, `${donde}: la página no se desplaza (${tamano})`).toBeLessThanOrEqual(medidas.ventana);
+    };
+
+    // 1. Formulario básico: todo, de «01 · Combustible» a «Generar venta», sin desplazar nada.
+    await pagina.getByRole('button', { name: /Regular/ }).click();
+    await pagina.getByRole('button', { name: 'S/ 100', exact: true }).click();
+    await expect(pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+    await sinDesplazarLaPagina('formulario básico');
+    for (const encabezado of ['01 · Combustible', '02 · Monto', '03 · Medio de pago', '04 · Comprobante']) {
+      await dentroDeLaVentana(encabezado, pagina.getByRole('heading', { name: encabezado }));
+    }
+    await dentroDeLaVentana('Generar venta', pagina.getByRole('button', { name: /^Generar venta/ }));
+    if (ancho >= 1024) {
+      const columna = await pagina.locator('.t-venta__principal').evaluate((el) => ({ total: el.scrollHeight, visible: el.clientHeight }));
+      expect(columna.total, `la columna de venta no se desplaza (${tamano})`).toBeLessThanOrEqual(columna.visible);
+    }
+    await pagina.screenshot({ path: resolve(CAPTURAS, `10-venta-sin-desplazar-${tamano}.png`) });
+
+    // 2. Con crédito (más campos), la venta por confirmar y su aviso: el aviso y el botón siguen a la vista.
+    await perderLaPrimeraRespuesta(pagina);
+    await pagina.getByRole('button', { name: 'Factura', exact: true }).click();
+    await pagina.getByLabel('RUC del cliente').fill(datosDeVenta.ruc);
+    await expect(pagina.getByText(/EMPRESA DE PRUEBA/)).toBeVisible();
+    await pagina.getByRole('button', { name: /Crédito/ }).click();
+    await pagina.getByLabel('Placa').selectOption({ label: datosDeVenta.placa });
+    await pagina.getByLabel('Kilometraje').fill('45210');
+    await expect(pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+    await sinDesplazarLaPagina('con crédito');
+    if (ancho >= 1024) {
+      const columna = await pagina.locator('.t-venta__principal').evaluate((el) => ({ total: el.scrollHeight, visible: el.clientHeight }));
+      expect(columna.total, `con crédito la columna de venta tampoco se desplaza (${tamano})`).toBeLessThanOrEqual(columna.visible);
+    }
+    await dentroDeLaVentana('Generar venta (crédito)', pagina.getByRole('button', { name: /^Generar venta/ }));
+    await pagina.screenshot({ path: resolve(CAPTURAS, `11-venta-credito-${tamano}.png`) });
+
+    await pagina.getByRole('button', { name: 'Generar venta · S/ 100.00' }).click();
+    const aviso = pagina.getByRole('status').filter({ hasText: 'Venta por confirmar.' });
+    await expect(aviso).toBeVisible();
+    await dentroDeLaVentana('aviso «Venta por confirmar»', aviso);
+    await dentroDeLaVentana('Generar venta (por confirmar)', pagina.getByRole('button', { name: /^Generar venta/ }));
+    await sinDesplazarLaPagina('por confirmar');
+    await pagina.screenshot({ path: resolve(CAPTURAS, `12-venta-por-confirmar-visible-${tamano}.png`) });
+    await expect(pagina.getByText(/^Venta registrada · /)).toBeVisible();
+
+    // 3. Sin conexión: el aviso queda arriba, a la vista.
+    await contexto.setOffline(true);
+    await pagina.evaluate(() => window.dispatchEvent(new Event('offline')));
+    const sinConexion = pagina.getByRole('alert').filter({ hasText: 'Sin conexión con el servidor.' });
+    await expect(sinConexion).toBeVisible();
+    await dentroDeLaVentana('aviso «Sin conexión»', sinConexion);
+    await dentroDeLaVentana('Generar venta (sin conexión)', pagina.getByRole('button', { name: /^Generar venta/ }));
+    await pagina.screenshot({ path: resolve(CAPTURAS, `13-venta-sin-conexion-${tamano}.png`) });
+    await contexto.setOffline(false);
 
     await liberarTerminal(...operadoresCreados.splice(0));
     await contexto.close();

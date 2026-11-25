@@ -5,14 +5,17 @@ export class ErrorDeApi extends Error {
   readonly detalle: string;
   /** Mensajes por campo de un 400 de validación (`errores` del ProblemDetail); vacío si no los trae. */
   readonly errores: Readonly<Record<string, string>>;
+  /** Identificador estable de la regla de negocio (p. ej. `PAGOS_NO_SUMAN`), si la API lo manda. */
+  readonly codigo: string | undefined;
 
-  constructor(estado: number, titulo: string, detalle: string, errores: Readonly<Record<string, string>> = {}) {
+  constructor(estado: number, titulo: string, detalle: string, errores: Readonly<Record<string, string>> = {}, codigo?: string) {
     super(detalle);
     this.name = 'ErrorDeApi';
     this.estado = estado;
     this.titulo = titulo;
     this.detalle = detalle;
     this.errores = errores;
+    this.codigo = codigo;
   }
 }
 
@@ -45,5 +48,6 @@ export function exigir<T>(resultado: Resultado<T>): T {
     texto(problema.title) ?? resultado.response.statusText,
     texto(problema.detail) ?? DETALLE_GENERICO,
     erroresPorCampo(problema.errores),
+    texto(problema.codigo),
   );
 }

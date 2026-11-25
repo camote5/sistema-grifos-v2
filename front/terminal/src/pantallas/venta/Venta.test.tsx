@@ -114,4 +114,23 @@ describe('Venta · cabecera y caja', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }));
     await waitFor(() => expect(raiz.consultas.getQueryData(['terminal', 'panel'])).toBeUndefined());
   });
+
+  it('I2d: si una venta quedó sin resolver al recargar, avisa que revise las últimas ventas hasta que el operador lo cierre', async () => {
+    sessionStorage.setItem('grifo-venta-pendiente', '1');
+    ventaLista();
+    montar('/venta');
+    expect(await screen.findByText('Una venta quedó por confirmar al recargar. Revisa “Últimas ventas del turno” antes de cobrar de nuevo.')).toBeInTheDocument();
+    // Sigue ahí aunque el operador trabaje: hasta que lo cierre.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByText(/Una venta quedó por confirmar al recargar/)).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('grifo-venta-pendiente')).toBeNull();
+  });
+
+  it('I2d: sin marca no hay aviso de recarga', async () => {
+    sessionStorage.clear();
+    ventaLista();
+    montar('/venta');
+    await screen.findByText('Caja #128 · abierta a las 06:00');
+    expect(screen.queryByText(/Una venta quedó por confirmar al recargar/)).not.toBeInTheDocument();
+  });
 });

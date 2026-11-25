@@ -48,3 +48,8 @@ activa y una unidad con placa.
 `apoyo.ts` habla con la API como administrador (crea trabajador, cuenta y PIN, aprueba y rechaza); los datos llevan un
 sufijo aleatorio, así que se puede repetir la corrida. Al terminar cada prueba se cierran las sesiones que quedaron
 abiertas para liberar la terminal.
+
+12. Diseño de la venta: en 1280×800 la columna de venta cabe sin desplazar la página (de «01 · Combustible» a «Generar
+    venta», también con crédito) y, con la venta por confirmar o sin conexión, el aviso y el botón siguen a la vista; en
+    800×1280 el botón y el aviso siguen a la vista. Cuando la respuesta se pierde, la prueba también corta la lista de
+    ventas (como una red caída de verdad); si no, la terminal ve la venta en la lista y la resuelve sola.

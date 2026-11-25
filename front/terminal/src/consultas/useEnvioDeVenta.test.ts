@@ -20,7 +20,7 @@ const RESUMEN = 'S/ 100.00 de Regular';
 type Cuerpo = { uuid: string };
 
 /** Una API que guarda las ventas por uuid: repetir el uuid devuelve la misma venta con 200, como la real. */
-function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'colgada'> = []) {
+function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'colgada' | '401' | '409' | '429'> = []) {
   const recibidas: string[] = [];
   const guardadas = new Map<string, number>();
   const cola = [...fallos];
@@ -32,8 +32,14 @@ function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'co
       if (fallo === 'red') return HttpResponse.error();
       if (fallo === '503') return new HttpResponse(null, { status: 503 });
       if (fallo === '422-pagos') {
-        return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50' }, { status: 422 });
+        return HttpResponse.json(
+          { title: 'Operación no permitida', status: 422, detail: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50', codigo: 'PAGOS_NO_SUMAN' },
+          { status: 422 },
+        );
       }
+      if (fallo === '401') return HttpResponse.json({ title: 'No autenticado', status: 401, detail: 'Tu sesión venció' }, { status: 401 });
+      if (fallo === '409') return HttpResponse.json({ title: 'Conflicto', status: 409, detail: 'Ya existe otra venta con ese identificador' }, { status: 409 });
+      if (fallo === '429') return HttpResponse.json({ title: 'Demasiadas peticiones', status: 429, detail: 'Espera un momento' }, { status: 429 });
       if (fallo === 'colgada') await delay('infinite');
       const existente = guardadas.has(uuid);
       if (!existente) guardadas.set(uuid, guardadas.size + 1);
@@ -58,9 +64,13 @@ function montarHook() {
 
 const avanzar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+const MARCA = 'grifo-venta-pendiente';
+
 describe('useEnvioDeVenta', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    sessionStorage.clear();
+    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => new HttpResponse(null, { status: 401 })));
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -208,5 +218,173 @@ describe('useEnvioDeVenta', () => {
     await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'ventas'] });
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'panel'] });
+  });
+
+  // ---- Ola de arreglos ----
+
+  it('I1: tras un intento sin respuesta, un 401 en el reintento NO es «rechazada»: sigue el mismo uuid y se registra', async () => {
+    const { recibidas, guardadas } = apiDeVentas(['perdida', '401']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    await avanzar(1_000);
+    await waitFor(() => expect(recibidas).toHaveLength(2));
+    expect(result.current.estado.tipo).not.toBe('rechazada');
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', intento: 3 }));
+    await avanzar(2_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(new Set(recibidas).size).toBe(1);
+    expect(guardadas.size).toBe(1);
+  });
+
+  it('I1: un 429 en el reintento también se reintenta con el mismo uuid', async () => {
+    const { recibidas } = apiDeVentas(['red', '429']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', intento: 3 }));
+    await avanzar(2_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(new Set(recibidas).size).toBe(1);
+  });
+
+  it('I1: un 409 en un reintento muestra el mensaje de la API pero deja la venta sin resolver (mismo uuid, formulario bloqueado)', async () => {
+    const { recibidas } = apiDeVentas(['red', '409']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'sin-confirmar', mensaje: 'Ya existe otra venta con ese identificador' }));
+    expect(new Set(recibidas).size).toBe(1);
+    await avanzar(60_000);
+    expect(recibidas).toHaveLength(2);
+    // Sigue sin resolver: enviar otra venta no genera otro uuid.
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    expect(recibidas).toHaveLength(2);
+  });
+
+  it('I1: un 4xx del PRIMER intento sí libera: nada pudo registrarse, uuid nuevo después', async () => {
+    const { recibidas } = apiDeVentas(['409']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('rechazada'));
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas[1]).not.toBe(recibidas[0]);
+  });
+
+  it('M2: el cambio de precio se reconoce por el código PAGOS_NO_SUMAN, no por el texto', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas`, () =>
+        HttpResponse.json({ title: 'Operación no permitida', status: 422, detail: 'Texto distinto del mensaje', codigo: 'PAGOS_NO_SUMAN' }, { status: 422 }),
+      ),
+    );
+    const { result, raiz } = montarHook();
+    const invalidar = vi.spyOn(raiz.consultas, 'invalidateQueries');
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('rechazada'));
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['terminal', 'cotizacion'] });
+  });
+
+  it('M4: al volver la red (`online`) reintenta de inmediato, sin esperar la cuenta', async () => {
+    const { recibidas } = apiDeVentas(['red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    expect(recibidas).toHaveLength(1);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'), { timeout: 400 });
+    expect(recibidas).toHaveLength(2);
+    expect(new Set(recibidas).size).toBe(1);
+  });
+
+  it('M4: la cuenta regresiva baja cada segundo', async () => {
+    apiDeVentas(['red', 'red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', proximoEnSegundos: 2 }));
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado).toMatchObject({ tipo: 'por-confirmar', proximoEnSegundos: 1 }));
+  });
+
+  it('M3: «descartar» desde sin-confirmar libera el formulario y la siguiente venta lleva otro uuid', async () => {
+    const { recibidas } = apiDeVentas(['red', 'red', 'red', 'red', 'red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    for (const espera of [1_000, 2_000, 4_000, 8_000]) {
+      await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+      await avanzar(espera);
+    }
+    await waitFor(() => expect(result.current.estado.tipo).toBe('sin-confirmar'));
+    act(() => result.current.descartar());
+    expect(result.current.estado.tipo).toBe('libre');
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(recibidas[5]).not.toBe(recibidas[0]);
+  });
+
+  it('M3: «descartar» fuera de sin-confirmar no hace nada (no libera una venta por confirmar)', async () => {
+    const { recibidas } = apiDeVentas(['red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    act(() => result.current.descartar());
+    expect(result.current.estado.tipo).toBe('por-confirmar');
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(new Set(recibidas).size).toBe(1);
+  });
+
+  it('M3: si la lista del turno trae la venta (mismo uuid), «resolverComoRegistrada» la da por registrada y avisa una vez', async () => {
+    apiDeVentas(['red', 'red', 'red', 'red', 'red']);
+    const { result, alRegistrar } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    for (const espera of [1_000, 2_000, 4_000, 8_000]) {
+      await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+      await avanzar(espera);
+    }
+    await waitFor(() => expect(result.current.estado.tipo).toBe('sin-confirmar'));
+    const uuid = (result.current.estado as { uuid: string }).uuid;
+    act(() => result.current.resolverComoRegistrada({ id: 77, uuid, total: 100 }));
+    expect(result.current.estado).toMatchObject({ tipo: 'registrada', venta: { id: 77 } });
+    expect(alRegistrar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+  });
+
+  it('I2d: guarda solo una marca («1») mientras la venta está sin resolver y la borra al resolverse', async () => {
+    apiDeVentas(['red']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    expect(sessionStorage.getItem(MARCA)).toBe('1');
+    await waitFor(() => expect(result.current.estado.tipo).toBe('por-confirmar'));
+    expect(sessionStorage.getItem(MARCA)).toBe('1');
+    // Nada más: ni uuid, ni montos, ni documentos.
+    expect(sessionStorage.length).toBe(1);
+    await avanzar(1_000);
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+  });
+
+  it('I2d: un rechazo del primer intento borra la marca', async () => {
+    apiDeVentas(['409']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('rechazada'));
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+  });
+
+  it('I2d: si sessionStorage falla, el envío sigue funcionando', async () => {
+    apiDeVentas();
+    const guardar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    guardar.mockRestore();
   });
 });

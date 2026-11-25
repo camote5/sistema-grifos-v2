@@ -6,6 +6,8 @@ type AvisoDeEnvioProps = {
   /** El navegador dice que no hay red. */
   sinConexion: boolean;
   onReintentar: () => void;
+  /** «La revisé: no se registró»: abre la confirmación para liberar el formulario. */
+  onRevisada: () => void;
 };
 
 const ICONO_REINTENTO = (
@@ -24,18 +26,23 @@ const ICONO_ALERTA = (
 );
 
 /**
- * Avisos del envío de la venta (textos del prototipo Main): venta por confirmar (ámbar), sin confirmar con
- * «Reintentar», rechazo de la API y sin conexión (rojo). El resultado bueno lo anuncia la región en vivo del formulario.
+ * Avisos del envío de la venta (textos del prototipo Main): venta por confirmar (ámbar, con la cuenta atrás),
+ * sin confirmar con «Reintentar» y «La revisé: no se registró», rechazo de la API y sin conexión (rojo). El resultado
+ * bueno lo anuncia la región en vivo del formulario.
  */
-export function AvisoDeEnvio({ estado, sinConexion, onReintentar }: AvisoDeEnvioProps) {
+export function AvisoDeEnvio({ estado, sinConexion, onReintentar, onRevisada }: AvisoDeEnvioProps) {
+  // Un reintento en curso (del 2.º al 5.º intento) sigue siendo una venta por confirmar.
+  const reintentando = estado.tipo === 'enviando' && estado.intento > 1;
+  const porConfirmar = estado.tipo === 'por-confirmar' || reintentando;
   return (
     <>
-      {estado.tipo === 'por-confirmar' && (
+      {porConfirmar && (
         <div role="status" className="t-banner t-banner--ambar">
           {ICONO_REINTENTO}
           <p>
-            <strong>Venta por confirmar.</strong> Se cortó la red al registrar {estado.resumen}. Se reintenta con la misma clave (intento{' '}
-            {estado.intento} de {estado.de}), así que no se cobra dos veces. No entregues el comprobante todavía.
+            <strong>Venta por confirmar.</strong> Se cortó la red al registrar {estado.tipo === 'por-confirmar' || estado.tipo === 'enviando' ? estado.resumen : ''}. Se reintenta con la misma clave (intento{' '}
+            {estado.tipo === 'por-confirmar' || estado.tipo === 'enviando' ? estado.intento : ''} de 5), así que no se cobra dos veces. No entregues el comprobante todavía.{' '}
+            {estado.tipo === 'por-confirmar' ? `Reintentando en ${estado.proximoEnSegundos} s.` : 'Reintentando ahora.'}
           </p>
         </div>
       )}
@@ -44,10 +51,14 @@ export function AvisoDeEnvio({ estado, sinConexion, onReintentar }: AvisoDeEnvio
           {ICONO_REINTENTO}
           <div className="t-banner__cuerpo">
             <p>
-              <strong>Venta sin confirmar.</strong> No hubo respuesta al registrar {estado.resumen} tras 5 intentos. Reintenta con la misma clave: no se
-              cobra dos veces. No entregues el comprobante todavía.
+              <strong>Venta sin confirmar.</strong> No hubo respuesta al registrar {estado.resumen}
+              {estado.mensaje === undefined ? ' tras 5 intentos' : ''}. Reintenta con la misma clave: no se cobra dos veces. No entregues el comprobante todavía.
+              {estado.mensaje !== undefined && ` La API respondió: ${estado.mensaje}`}
             </p>
-            <Boton variante="primario" onClick={onReintentar}>Reintentar</Boton>
+            <div className="t-banner__acciones">
+              <Boton variante="primario" onClick={onReintentar}>Reintentar</Boton>
+              <Boton onClick={onRevisada}>La revisé: no se registró</Boton>
+            </div>
           </div>
         </div>
       )}

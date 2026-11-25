@@ -51,7 +51,8 @@ export function useCotizacion(item: ItemParaCotizar | null): EstadoDeCotizacion 
 
   if (estable === null) return { tipo: 'sin-item' };
   // La respuesta es de lo último que se escribió, no de un valor anterior que aún está en espera.
-  if (demorado !== estable || consulta.isPending) return { tipo: 'calculando' };
+  // Mientras se vuelve a preguntar (p. ej. tras un cambio de precio) no se ofrece el total anterior.
+  if (demorado !== estable || consulta.isPending || consulta.isFetching) return { tipo: 'calculando' };
   if (consulta.isError) {
     return { tipo: 'error', mensaje: consulta.error instanceof ErrorDeApi ? consulta.error.detalle : 'No se pudo calcular el total; revisa la conexión' };
   }

@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { http, HttpResponse, delay } from 'msw';
+import { describe, expect, it, vi } from 'vitest';
 import { BASE, PANEL, RUC_CON_LINEA, cotizacionDe, documentoConLinea, montar, ventaLista } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
@@ -23,8 +23,8 @@ function formulario(opciones: { panel?: object; documento?: object } = {}) {
       HttpResponse.json(params['numero'] === RUC_CON_LINEA ? (opciones.documento ?? documentoConLinea()) : { numero: params['numero'], valido: true, nombre: 'Juan Pérez', unidades: [] }),
     ),
   );
-  montar('/venta');
-  return { cuerpos, usuaria: userEvent.setup() };
+  const { raiz } = montar('/venta');
+  return { cuerpos, usuaria: userEvent.setup(), raiz };
 }
 
 const tecla = (nombre: string) => screen.getByRole('button', { name: nombre });
@@ -395,5 +395,185 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
     await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
     await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
     expect(cuerpos[0]).toMatchObject({ comprobante: 'FACTURA', cliente: { tipoDocumento: 'RUC', numero: RUC_CON_LINEA, nombre: 'Transportes Andes SAC' }, pagos: [{ medio: 'EFECTIVO', monto: '100' }] });
+  });
+
+  // ---- Ola de arreglos ----
+
+  const CONFLICTO = { title: 'Conflicto', status: 409, detail: 'Ya existe otra venta con ese identificador' };
+
+  /** Como prepararVenta, pero con respuestas a medida por orden: 'ok', 'red', '409' o '422-pagos'. */
+  async function prepararConRespuestas(respuestas: Array<'ok' | 'red' | '409' | '422-pagos'>, extra: { uuid?: string } = {}) {
+    const cuerpos: Array<Record<string, unknown>> = [];
+    const cola = [...respuestas];
+    if (extra.uuid !== undefined) vi.spyOn(crypto, 'randomUUID').mockReturnValue(extra.uuid as `${string}-${string}-${string}-${string}-${string}`);
+    const montada = formulario();
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas`, async ({ request }) => {
+        cuerpos.push((await request.json()) as Record<string, unknown>);
+        const siguiente = cola.shift() ?? 'ok';
+        if (siguiente === 'red') return HttpResponse.error();
+        if (siguiente === '409') return HttpResponse.json(CONFLICTO, { status: 409 });
+        if (siguiente === '422-pagos') {
+          return HttpResponse.json(
+            { title: 'Operación no permitida', status: 422, detail: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50', codigo: 'PAGOS_NO_SUMAN' },
+            { status: 422 },
+          );
+        }
+        return HttpResponse.json(VENTA_REGISTRADA, { status: 201 });
+      }),
+    );
+    await elegirRegular(montada.usuaria);
+    await escribir(montada.usuaria, '100');
+    await screen.findByRole('button', { name: 'Generar venta · S/ 100.00' });
+    return { ...montada, cuerpos };
+  }
+
+  it('I2a: con una venta sin resolver «Salir» queda deshabilitado y dice por qué', async () => {
+    const { usuaria } = await prepararConRespuestas(['red', 'ok']);
+    expect(screen.getByRole('button', { name: 'Salir' })).toBeEnabled();
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText(/Venta por confirmar\./);
+    expect(screen.getByRole('button', { name: 'Salir' })).toBeDisabled();
+    expect(screen.getByText('No puedes salir: hay una venta sin resolver')).toBeInTheDocument();
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00', undefined, { timeout: 3_000 });
+    expect(screen.getByRole('button', { name: 'Salir' })).toBeEnabled();
+  });
+
+  it('I2b: con una venta sin resolver, cerrar o recargar la pestaña pide confirmación; sin ella, no', async () => {
+    const { usuaria } = await prepararConRespuestas(['red', 'ok']);
+    const libre = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(libre);
+    expect(libre.defaultPrevented).toBe(false);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText(/Venta por confirmar\./);
+    const sinResolver = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(sinResolver);
+    expect(sinResolver.defaultPrevented).toBe(true);
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00', undefined, { timeout: 3_000 });
+    const resuelta = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(resuelta);
+    expect(resuelta.defaultPrevented).toBe(false);
+  });
+
+  it('I2c: un refresco fallido del panel no reemplaza la pantalla: el aviso «por confirmar» y su venta siguen', async () => {
+    const { usuaria, raiz } = await prepararConRespuestas(['red', 'red', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText(/Venta por confirmar\./);
+    servidor.use(http.get(`${BASE}/api/v1/terminales/actual`, () => new HttpResponse(null, { status: 500 })));
+    await act(() => raiz.consultas.invalidateQueries({ queryKey: ['terminal', 'panel'] }));
+    await waitFor(() => expect(raiz.consultas.getQueryState(['terminal', 'panel'])?.status).toBe('error'));
+    expect(screen.queryByText('No se pudo cargar la terminal; inténtalo de nuevo.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Venta por confirmar\./)).toBeInTheDocument();
+  });
+
+  it('I3: tras registrar nunca hay un instante con «Generar venta» habilitado y los datos de la venta anterior', async () => {
+    const { usuaria } = await prepararConRespuestas(['ok']);
+    const peligros: string[] = [];
+    const vigilante = new MutationObserver(() => {
+      const registrada = screen.queryByText(/^Venta registrada/) !== null;
+      const boton = screen.queryByRole('button', { name: /^Generar venta/ });
+      if (registrada && boton !== null && !(boton as HTMLButtonElement).disabled) peligros.push(boton.textContent ?? '');
+    });
+    vigilante.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    await new Promise((listo) => setTimeout(listo, 50));
+    vigilante.disconnect();
+    expect(peligros).toEqual([]);
+  });
+
+  it('I3: un toque justo después de registrar no envía una segunda venta', async () => {
+    const { cuerpos, usuaria } = await prepararConRespuestas(['ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    await usuaria.click(screen.getByRole('button', { name: /^Generar venta/ }));
+    await usuaria.keyboard('{Enter}');
+    expect(cuerpos).toHaveLength(1);
+  });
+
+  it('M1: tras el 422 «Los pagos suman…» el botón no conserva el total viejo: calcula de nuevo y muestra el nuevo', async () => {
+    const { usuaria } = await prepararConRespuestas(['422-pagos']);
+    // El precio subió: lo que se cotice de nuevo vale 104.50, y tarda en llegar.
+    servidor.use(
+      http.post(`${BASE}/api/v1/ventas/cotizacion`, async () => {
+        await delay(400);
+        return HttpResponse.json(cotizacionDe(11, 104.5, 4.785));
+      }),
+    );
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    expect(await screen.findByText(/Los pagos suman S\/ 100\.00 y la venta es de S\/ 104\.50/)).toBeInTheDocument();
+    expect(screen.getByText('Calculando…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Generar venta/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Generar venta · S/ 104.50' })).toBeEnabled();
+  });
+
+  it('M3: de «sin confirmar» solo se sale tras revisar las últimas ventas y confirmar el riesgo; entonces el formulario se libera', async () => {
+    const { cuerpos, usuaria } = await prepararConRespuestas(['red', '409', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const aviso = await screen.findByRole('alert', {}, { timeout: 3_000 });
+    expect(aviso).toHaveTextContent('Venta sin confirmar.');
+    expect(aviso).toHaveTextContent('Ya existe otra venta con ese identificador');
+    expect(screen.getByRole('button', { name: /^Generar venta/ })).toBeDisabled();
+    await usuaria.click(within(aviso).getByRole('button', { name: 'La revisé: no se registró' }));
+    const dialogo = await screen.findByRole('dialog');
+    expect(dialogo).toHaveTextContent('podrías cobrar dos veces');
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'Sí, no se registró' }));
+    await waitFor(() => expect(screen.queryByText(/Venta sin confirmar\./)).not.toBeInTheDocument());
+    // Libre, con lo escrito intacto: una venta nueva lleva otro uuid.
+    await usuaria.click(await screen.findByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos).toHaveLength(3);
+    expect(cuerpos[2]!['uuid']).not.toBe(cuerpos[0]!['uuid']);
+  });
+
+  it('M3: si al revisar la lista del turno trae la venta (mismo uuid), se resuelve como registrada sin pedir confirmación', async () => {
+    const uuid = '11111111-1111-4111-8111-111111111111';
+    const { usuaria } = await prepararConRespuestas(['red', '409'], { uuid });
+    servidor.use(
+      http.get(`${BASE}/api/v1/ventas`, () =>
+        HttpResponse.json([{ id: 31, uuid, fechaHora: '2026-11-24T10:44:00-05:00', total: 100, estado: 'EMITIDA', items: [{ producto: 'Regular' }], pagos: [{ medio: 'EFECTIVO' }], comprobante: { numeroCompleto: 'B001-00000007' } }]),
+      ),
+    );
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00', undefined, { timeout: 4_000 });
+    expect(screen.queryByText(/Venta sin confirmar\./)).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('M4: la cuenta regresiva se ve en el aviso («Reintentando en N s»)', async () => {
+    const { usuaria } = await prepararConRespuestas(['red', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    expect(await screen.findByText(/Reintentando en 1 s/)).toBeInTheDocument();
+  });
+
+  it('M6: tras registrar, el foco pasa al estado de la venta (no se pierde en el body)', async () => {
+    const { usuaria } = await prepararConRespuestas(['ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(screen.getByRole('region', { name: 'Estado de la venta' })).toHaveFocus();
+  });
+
+  it('M7: una boleta con un DNI que la API no verificó pide el nombre y lo envía', async () => {
+    const { cuerpos, usuaria } = await prepararConRespuestas(['ok']);
+    servidor.use(http.get(`${BASE}/api/v1/clientes/documento/:numero`, ({ params }) => HttpResponse.json({ numero: params['numero'], valido: true, unidades: [] })));
+    await usuaria.type(screen.getByLabelText('DNI del cliente (opcional)'), '12345678');
+    const nombre = await screen.findByLabelText('Nombre del cliente');
+    await usuaria.type(nombre, 'Ana Quispe');
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos[0]).toMatchObject({ cliente: { tipoDocumento: 'DNI', numero: '12345678', nombre: 'Ana Quispe' } });
+  });
+
+  it('M8: un disponible negativo cuenta como «sin crédito disponible»', async () => {
+    const { usuaria } = await prepararConRespuestas(['ok']);
+    servidor.use(http.get(`${BASE}/api/v1/clientes/documento/:numero`, () => HttpResponse.json(documentoConLinea({ creditoDisponible: -50 }))));
+    await usuaria.click(screen.getByRole('button', { name: 'Factura' }));
+    await usuaria.type(screen.getByLabelText('RUC del cliente'), RUC_CON_LINEA);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Crédito/ })).toBeEnabled());
+    await usuaria.click(screen.getByRole('button', { name: /Crédito/ }));
+    expect(await screen.findByText('Este cliente no tiene crédito disponible')).toBeInTheDocument();
+    await usuaria.selectOptions(screen.getByLabelText('Placa'), 'ABC-123');
+    await usuaria.type(screen.getByLabelText('Kilometraje'), '100');
+    expect(screen.getByRole('button', { name: /Generar venta/ })).toBeDisabled();
   });
 });

@@ -274,7 +274,9 @@ a 2 decimales (tasa configurable).
 - Crédito: solo clientes registrados, con RUC y disponible suficiente.
 
 **Medios de pago:** efectivo, tarjeta, billetera digital (Yape, Plin) y crédito. Pueden
-combinarse; deben sumar exactamente el total y no repetir medio.
+combinarse; deben sumar exactamente el total y no repetir medio. Si no suman, el 422 lleva además
+`codigo: PAGOS_NO_SUMAN` (el precio pudo cambiar entre la cotización y la venta): la terminal reconoce el caso por el
+código, no por el texto del mensaje.
 
 **Cotizar.** `POST /ventas/cotizacion` (ADMIN y OPERADOR, con sesión de terminal) recibe los mismos `items` de la venta
 y responde `{items: [{mangueraId, productoId, producto, unidad, precio, galones, importe}], total}` con el precio

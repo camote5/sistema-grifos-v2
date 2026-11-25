@@ -422,7 +422,7 @@ public class VentaService {
         }
         if (suma.compareTo(total) != 0) {
             throw new ReglaDeNegocioException("Los pagos suman S/ " + suma.setScale(2).toPlainString()
-                    + " y la venta es de S/ " + total.toPlainString());
+                    + " y la venta es de S/ " + total.toPlainString(), "PAGOS_NO_SUMAN");
         }
         return aCredito;
     }

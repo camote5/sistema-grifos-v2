@@ -8,6 +8,8 @@ type CabeceraDeTerminalProps = {
   terminal: { codigo?: string; islaCodigo?: string; estacionCodigo?: string };
   operador: string;
   onSalir: () => void;
+  /** Si hay una venta sin resolver, por qué no se puede salir; con texto, «Salir» queda deshabilitado y el texto se ve. */
+  salirBloqueadoPor?: string;
 };
 
 type Conexion = { tono: 'vivo' | 'reconectando' | 'sin'; texto: string };
@@ -23,7 +25,7 @@ function conexionDe(enLinea: boolean, estado: ReturnType<typeof useEstadoDeConex
  * Cabecera de la venta (prototipo Main): terminal, isla y estación, estado de la conexión, el operador y «Salir».
  * El cronómetro de la jornada y «Entregar caja» son de la parte 3c.
  */
-export function CabeceraDeTerminal({ terminal, operador, onSalir }: CabeceraDeTerminalProps) {
+export function CabeceraDeTerminal({ terminal, operador, onSalir, salirBloqueadoPor }: CabeceraDeTerminalProps) {
   const conexion = conexionDe(useEnLinea(), useEstadoDeConexion());
   const ubicacion = [`Terminal ${terminal.codigo ?? ''}`, terminal.islaCodigo ? `Isla ${islaCorta(terminal.islaCodigo)}` : undefined]
     .filter(Boolean)
@@ -59,7 +61,10 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir }: CabeceraDeTe
             <span className="t-cabecera__suave">Operador</span>
           </div>
         </div>
-        <Boton className="t-cabecera__salir" onClick={onSalir}>Salir</Boton>
+        <div className="t-cabecera__salida">
+          <Boton className="t-cabecera__salir" onClick={onSalir} disabled={salirBloqueadoPor !== undefined}>Salir</Boton>
+          {salirBloqueadoPor !== undefined && <span className="t-cabecera__motivo">{salirBloqueadoPor}</span>}
+        </div>
       </div>
     </header>
   );

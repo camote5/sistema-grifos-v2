@@ -67,7 +67,11 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ReglaDeNegocioException.class)
     ProblemDetail reglaDeNegocio(ReglaDeNegocioException e) {
-        return problema(HttpStatus.UNPROCESSABLE_CONTENT, "Operación no permitida", e.getMessage());
+        ProblemDetail problema = problema(HttpStatus.UNPROCESSABLE_CONTENT, "Operación no permitida", e.getMessage());
+        if (e.getCodigo() != null) {
+            problema.setProperty("codigo", e.getCodigo());
+        }
+        return problema;
     }
 
     /** Falta un dato que llega por cuerpo o cookie: la misma respuesta que da @Valid. */

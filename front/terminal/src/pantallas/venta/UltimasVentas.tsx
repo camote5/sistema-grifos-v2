@@ -1,10 +1,10 @@
 import { Monto, Pastilla, formatoHora } from '@grifo/compartido/ui';
 import type { EstadoDeEnvio } from '../../consultas/useEnvioDeVenta';
-import { useVentasDeCaja } from '../../consultas/useVentasDeCaja';
-import type { VentaDeCaja } from '../../consultas/useVentasDeCaja';
+import type { VentaDeCaja, useVentasDeCaja } from '../../consultas/useVentasDeCaja';
 
 type UltimasVentasProps = {
-  cajaId: number | undefined;
+  /** La consulta de las ventas del turno (la pantalla la comparte con la revisión de «sin confirmar»). */
+  consulta: ReturnType<typeof useVentasDeCaja>;
   /** Estado del envío: una venta por confirmar se ve arriba aunque aún no esté en la lista. */
   envio: EstadoDeEnvio;
 };
@@ -19,11 +19,10 @@ const medioDe = (venta: VentaDeCaja) => (venta.pagos ?? []).map((p) => MEDIOS[p.
  * confirmar va arriba con su pastilla ámbar; las anuladas se rotulan. La actividad de la isla y el resumen de caja
  * son de la parte 3c.
  */
-export function UltimasVentas({ cajaId, envio }: UltimasVentasProps) {
-  const consulta = useVentasDeCaja(cajaId);
+export function UltimasVentas({ consulta, envio }: UltimasVentasProps) {
   const ventas = consulta.data ?? [];
   // Si la lista ya trae la venta (la API la registró y solo se perdió la respuesta), no se repite como pendiente.
-  const sinResolver = envio.tipo === 'por-confirmar' || envio.tipo === 'sin-confirmar' ? envio : null;
+  const sinResolver = envio.tipo === 'por-confirmar' || envio.tipo === 'sin-confirmar' || (envio.tipo === 'enviando' && envio.intento > 1) ? envio : null;
   const pendiente = sinResolver !== null && !ventas.some((v) => v.uuid === sinResolver.uuid) ? sinResolver : null;
 
   return (
