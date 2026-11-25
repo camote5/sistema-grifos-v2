@@ -37,7 +37,8 @@ function VentaDelOperador() {
   const panel = usePanelDeTerminal();
   const reinicio = useRef<(() => void) | null>(null);
   const envio = useEnvioDeVenta({ alRegistrar: () => reinicio.current?.() });
-  const [confirmando, setConfirmando] = useState(false);
+  // La confirmación de «no se registró» es de una venta concreta (su uuid): no reaparece sola en la siguiente.
+  const [confirmandoUuid, setConfirmandoUuid] = useState<string | null>(null);
   // Una venta pudo quedar sin resolver antes de recargar: se avisa hasta que el operador lo cierre.
   const [avisoDeRecarga, setAvisoDeRecarga] = useState(hayVentaPendienteDeRecarga);
   const cajaId = panel.data?.caja?.id;
@@ -86,7 +87,7 @@ function VentaDelOperador() {
   }
 
   function pedirConfirmacion() {
-    setConfirmando(true);
+    setConfirmandoUuid(uuidSinResolver ?? null);
     void ventas.refetch();
   }
 
@@ -139,7 +140,11 @@ function VentaDelOperador() {
           </aside>
         )}
       </div>
-      <Dialogo abierto={confirmando && estado.tipo === 'sin-confirmar'} titulo="¿Seguro que no se registró?" onCerrar={() => setConfirmando(false)}>
+      <Dialogo
+        abierto={estado.tipo === 'sin-confirmar' && confirmandoUuid === estado.uuid}
+        titulo="¿Seguro que no se registró?"
+        onCerrar={() => setConfirmandoUuid(null)}
+      >
         {ventas.isFetching ? (
           <p role="status">Consultando las últimas ventas del turno…</p>
         ) : ventas.isError ? (
@@ -151,11 +156,11 @@ function VentaDelOperador() {
               veces: el cliente pagaría de nuevo. Confirma solo si estás seguro de que no se cobró.
             </p>
             <div className="t-dialogo__acciones">
-              <Boton onClick={() => setConfirmando(false)}>Cancelar</Boton>
+              <Boton onClick={() => setConfirmandoUuid(null)}>Cancelar</Boton>
               <Boton
                 variante="peligro"
                 onClick={() => {
-                  setConfirmando(false);
+                  setConfirmandoUuid(null);
                   envio.descartar();
                 }}
               >
