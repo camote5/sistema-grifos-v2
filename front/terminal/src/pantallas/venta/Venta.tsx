@@ -11,6 +11,7 @@ import { usePanelDeTerminal } from '../../consultas/usePanelDeTerminal';
 import { useVentasDeCaja } from '../../consultas/useVentasDeCaja';
 import { hayVentaPendienteDeRecarga, olvidarVentaPendiente } from '../../consultas/ventaPendiente';
 import { AbrirCaja } from './AbrirCaja';
+import { ActividadDeLaIsla } from './ActividadDeLaIsla';
 import { EntregarCaja } from './EntregarCaja';
 import { ResumenDeCaja } from './ResumenDeCaja';
 import { FormularioDeVenta } from './FormularioDeVenta';
@@ -167,12 +168,15 @@ function VentaDelOperador() {
             <FormularioDeVenta combustibles={datos.combustibles ?? []} bloqueada={bloqueada} envio={envio} reinicio={reinicio} onRevisada={pedirConfirmacion} />
           )}
         </main>
-        {caja != null && (
-          <aside className="t-venta__lateral" aria-label="Turno">
-            <UltimasVentas consulta={ventas} envio={envio.estado} />
-            <ResumenDeCaja caja={caja} />
-          </aside>
-        )}
+        <aside className="t-venta__lateral" aria-label="Turno">
+          <ActividadDeLaIsla surtidores={datos.surtidores ?? []} />
+          {caja != null && (
+            <>
+              <UltimasVentas consulta={ventas} envio={envio.estado} />
+              <ResumenDeCaja caja={caja} />
+            </>
+          )}
+        </aside>
       </div>
       <Dialogo
         abierto={estado.tipo === 'sin-confirmar' && confirmandoUuid === estado.uuid}

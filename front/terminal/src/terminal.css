@@ -1290,3 +1290,67 @@ body {
   font-size: 16px;
   font-weight: 700;
 }
+
+/* ---- Actividad de la isla (prototipo Main) ---- */
+.t-actividad {
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 14px;
+  background: var(--g-tarjeta);
+}
+.t-actividad__cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+.t-actividad__titulo {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.t-actividad__canal {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--g-texto-suave);
+}
+.t-actividad__canal--vivo {
+  color: var(--g-verde-texto);
+}
+.t-actividad__canal--respaldo {
+  color: var(--g-ambar-texto);
+}
+.t-actividad__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-actividad__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--g-fondo);
+}
+.t-actividad__datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-inline-size: 0;
+}
+.t-actividad__codigo {
+  font-size: 14px;
+  font-weight: 700;
+}
+.t-actividad__detalle {
+  font-size: 12px;
+  color: var(--g-texto-suave);
+}
