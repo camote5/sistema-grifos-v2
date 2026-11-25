@@ -50,6 +50,7 @@ public class ServicioDePrecios {
     private final CalculoRepository calculos;
     private final PrecioPublicadoRepository publicados;
     private final EventoSalidaRepository eventos;
+    private final PrecioEmergenciaRepository emergencias;
     private final Revisor revisor;
     private final JdbcTemplate jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -57,7 +58,7 @@ public class ServicioDePrecios {
     public ServicioDePrecios(SedeRepository sedes, ProductoRepository productos, FuenteProductoRepository fuentes,
             ParametroPrecioRepository parametros, ListaPetroperuRepository listas, ValorListaRepository valoresLista,
             CalculoRepository calculos, PrecioPublicadoRepository publicados, EventoSalidaRepository eventos,
-            Revisor revisor, JdbcTemplate jdbc) {
+            PrecioEmergenciaRepository emergencias, Revisor revisor, JdbcTemplate jdbc) {
         this.sedes = sedes;
         this.productos = productos;
         this.fuentes = fuentes;
@@ -67,6 +68,7 @@ public class ServicioDePrecios {
         this.calculos = calculos;
         this.publicados = publicados;
         this.eventos = eventos;
+        this.emergencias = emergencias;
         this.revisor = revisor;
         this.jdbc = jdbc;
     }
@@ -200,6 +202,27 @@ public class ServicioDePrecios {
                     .orElse(null);
         }
         BigDecimal precio = costo == null ? null : Calculadora.precio(costo, p);
+        Optional<PrecioEmergencia> emergencia = emergencias.findBySedeIdAndProductoIdAndEstado(sede.getId(),
+                producto.getId(), PrecioEmergencia.VIGENTE);
+        if (emergencia.isPresent() && !esListaNuevaParaLaEmergencia(lista, emergencia.get())) {
+            // el dueño fijó el precio a mano: recalcular la misma lista (o una anterior) no lo pisa
+            calculo.resultado(costo, precio, Calculo.RETENIDO, "Precio de emergencia en vigor (S/ "
+                    + emergencia.get().getPrecio().toPlainString() + "): se mantiene hasta que llegue una lista nueva que "
+                    + "pase la revisión, o hasta que el dueño lo libere", vigenteDesde);
+            return;
+        }
+        if (emergencia.isPresent()) {
+            // lista nueva tras una emergencia: se revisa su costo y su margen, pero sin los topes de cambio frente a un
+            // precio que el dueño fijó a mano (el automático debe poder volver solo)
+            BigDecimal sinTope = BigDecimal.valueOf(1_000_000);
+            Revision revisionNueva = revisor.revisar(new EntradaRevision(costo, precio, emergencia.get().getPrecio(),
+                    BigDecimal.ZERO, costoAnterior(lista, sede.getId(), producto.getId()),
+                    new Parametro(p.flete(), p.margen(), p.margenMinimo(), p.redondeo(), sinTope, sinTope,
+                            p.maxSaltoLista())));
+            calculo.resultado(costo, precio, revisionNueva.aprobado() ? Calculo.PENDIENTE : Calculo.RETENIDO,
+                    revisionNueva.motivo(), vigenteDesde);
+            return;
+        }
         // el vigente es el que regirá cuando entre este precio (o el de ahora si su hora ya pasó)
         OffsetDateTime referencia = vigenteDesde.isAfter(ahora) ? vigenteDesde : ahora;
         BigDecimal vigente = publicados
@@ -273,8 +296,15 @@ public class ServicioDePrecios {
                 log.warn("{} {}: retenido al publicar: {}", sede.getCodigo(), producto.getCodigo(), c.getMotivo());
                 continue;
             }
-            publicar(c.getSedeId(), c.getProductoId(), c.getPrecio(), c.getVigenteDesde(), "AUTOMATICO", c.getId(), null,
-                    null);
+            Optional<PrecioEmergencia> emergencia = emergencias.findBySedeIdAndProductoIdAndEstado(c.getSedeId(),
+                    c.getProductoId(), PrecioEmergencia.VIGENTE);
+            String motivoDeReanudacion = emergencia.map(e -> "Reanuda el modo automático: la lista " + lista.getNumero()
+                    + " pasó la revisión (emergencia de S/ " + e.getPrecio().toPlainString() + " del "
+                    + Fechas.enLima(e.getCreadoEn()).toLocalDate() + ": " + e.getMotivo() + ")").orElse(null);
+            PrecioPublicado publicado = publicar(c.getSedeId(), c.getProductoId(), c.getPrecio(), c.getVigenteDesde(),
+                    "AUTOMATICO", c.getId(), null, motivoDeReanudacion);
+            emergencia.ifPresent(e -> e.terminar(PrecioEmergencia.REANUDADO, ahora, null, motivoDeReanudacion,
+                    publicado.getVersion()));
             c.marcar(Calculo.PUBLICADO);
             publicados++;
         }
@@ -303,7 +333,11 @@ public class ServicioDePrecios {
             throw new ReglaDeNegocioException(
                     "El combustible " + producto.getNombre() + " es automático: su precio sale de la lista");
         }
-        return publicar(sede.getId(), producto.getId(), precio, Fechas.ahora(), MANUAL, null, usuarioId, null);
+        PrecioPublicado publicado = publicar(sede.getId(), producto.getId(), precio, Fechas.ahora(), MANUAL, null,
+                usuarioId, null);
+        terminarEmergencia(sede.getId(), producto.getId(), PrecioEmergencia.LIBERADO,
+                "Reemplazada por un precio manual", usuarioId, publicado.getVersion());
+        return publicado;
     }
 
     /** Publica un cálculo RETENIDO con origen FORZADO. Solo si su lista ya rige. */
@@ -331,9 +365,17 @@ public class ServicioDePrecios {
             throw new ReglaDeNegocioException("La lista " + listaDelCalculo.getNumero()
                     + " ya fue reemplazada por " + nueva.getNumero() + ": no se fuerza un precio de una lista vieja");
         });
+        Optional<PrecioEmergencia> emergencia = emergencias.findBySedeIdAndProductoIdAndEstado(calculo.getSedeId(),
+                calculo.getProductoId(), PrecioEmergencia.VIGENTE);
+        if (emergencia.isPresent() && !esListaNuevaParaLaEmergencia(listaDelCalculo, emergencia.get())) {
+            throw new ReglaDeNegocioException("Hay un precio de emergencia en vigor para este combustible: libérelo "
+                    + "antes de forzar un cálculo de la lista anterior");
+        }
         PrecioPublicado publicado = publicar(calculo.getSedeId(), calculo.getProductoId(), calculo.getPrecio(), ahora,
                 "FORZADO", calculo.getId(), usuarioId, motivo);
         calculo.marcar(Calculo.FORZADO);
+        emergencia.ifPresent(e -> e.terminar(PrecioEmergencia.LIBERADO, ahora, usuarioId,
+                "Reemplazada por el cálculo forzado " + calculo.getId(), publicado.getVersion()));
         return publicado;
     }
 
@@ -356,8 +398,105 @@ public class ServicioDePrecios {
         datos.put("version", version);
         datos.put("vigenteDesde", Fechas.enLima(vigenteDesde).toString());
         datos.put("origen", origen);
+        if (motivo != null) {
+            datos.put("motivo", motivo);
+        }
         eventos.save(new EventoSalida(version, EventoSalida.PRECIO_PUBLICADO, json.writeValueAsString(datos), ahora));
         return publicado;
+    }
+
+    // ---------- emergencia: el dueño es la última instancia ----------
+
+    /** Lo que sale de fijar un precio de emergencia: el precio publicado, el anterior y una advertencia si se aleja. */
+    public record ResultadoEmergencia(PrecioPublicado publicado, BigDecimal precioAnterior, String advertencia) {
+    }
+
+    /**
+     * Fija a mano el precio de CUALQUIER combustible de una sede (origen MANUAL_EMERGENCIA), con motivo, auditado y
+     * publicado por la vía normal (versión y evento). Los topes de cambio del revisor no lo bloquean: si el precio se
+     * aleja más del máximo configurado del último publicado, solo se advierte. Queda en vigor hasta que llegue una
+     * lista nueva que pase el revisor (el automático vuelve solo) o el dueño lo libere.
+     */
+    @Transactional
+    public ResultadoEmergencia publicarEmergencia(String codigoSede, String codigoProducto, BigDecimal precio,
+            String motivo, Integer usuarioId) {
+        if (precio == null || precio.signum() <= 0) {
+            throw new ReglaDeNegocioException("El precio debe ser mayor que cero");
+        }
+        sedes.todasBloqueadas();
+        Sede sede = sedes.bloquearPorCodigo(codigoSede)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
+        Producto producto = productos.findByCodigo(codigoProducto)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el combustible " + codigoProducto));
+        OffsetDateTime ahora = Fechas.ahora();
+        BigDecimal anterior = publicados
+                .findFirstBySedeIdAndProductoIdAndVigenteDesdeLessThanEqualOrderByVersionDesc(sede.getId(),
+                        producto.getId(), ahora)
+                .map(PrecioPublicado::getPrecio).orElse(null);
+        Long listaBase = listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
+                ListaPetroperu.LEIDA, ahora).map(ListaPetroperu::getId).orElse(null);
+        BigDecimal nuevo = precio.setScale(2, RoundingMode.HALF_UP);
+        PrecioPublicado publicado = publicar(sede.getId(), producto.getId(), nuevo, ahora, "MANUAL_EMERGENCIA", null,
+                usuarioId, motivo);
+        terminarEmergencia(sede.getId(), producto.getId(), PrecioEmergencia.REEMPLAZADO,
+                "Reemplazada por otra emergencia", usuarioId, publicado.getVersion());
+        emergencias.saveAndFlush(new PrecioEmergencia(sede.getId(), producto.getId(), nuevo, anterior, motivo, usuarioId,
+                ahora, listaBase, publicado.getVersion()));
+        String advertencia = null;
+        Optional<ParametroPrecio> parametro = parametros.findBySedeIdAndProductoId(sede.getId(), producto.getId());
+        if (anterior != null && parametro.isPresent()) {
+            BigDecimal tope = parametro.get().getMaxCambio();
+            BigDecimal diferencia = nuevo.subtract(anterior).abs();
+            if (diferencia.compareTo(tope) > 0) {
+                advertencia = "El precio difiere S/ " + diferencia.toPlainString() + " del último publicado (S/ "
+                        + anterior.toPlainString() + "), más del máximo configurado de S/ " + tope.toPlainString()
+                        + ". Se publicó igual: es una decisión del dueño";
+            }
+        }
+        log.warn("Precio de emergencia de {} en {}: S/ {} (antes {}), por el usuario {}: {}", producto.getCodigo(),
+                sede.getCodigo(), nuevo, anterior, usuarioId, motivo);
+        return new ResultadoEmergencia(publicado, anterior, advertencia);
+    }
+
+    /**
+     * El dueño libera la emergencia: el modo automático vuelve a calcular con la lista que rige y el revisor decide
+     * si publica. Devuelve el cálculo resultante (vacío si el combustible es manual o no hay lista vigente).
+     */
+    @Transactional
+    public Optional<Calculo> liberarEmergencia(String codigoSede, String codigoProducto, Integer usuarioId) {
+        sedes.todasBloqueadas();
+        Sede sede = sedes.bloquearPorCodigo(codigoSede)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
+        Producto producto = productos.findByCodigo(codigoProducto)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el combustible " + codigoProducto));
+        PrecioEmergencia emergencia = emergencias
+                .findBySedeIdAndProductoIdAndEstado(sede.getId(), producto.getId(), PrecioEmergencia.VIGENTE)
+                .orElseThrow(() -> new ReglaDeNegocioException("No hay un precio de emergencia en vigor para "
+                        + producto.getNombre() + " en la sede " + codigoSede));
+        emergencia.terminar(PrecioEmergencia.LIBERADO, Fechas.ahora(), usuarioId, "Liberada por el dueño", null);
+        emergencias.saveAndFlush(emergencia);
+        recalcular(codigoSede, codigoProducto);
+        publicarPendientes();
+        return listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
+                ListaPetroperu.LEIDA, Fechas.ahora())
+                .flatMap(l -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(l.getId(), sede.getId(),
+                        producto.getId()));
+    }
+
+    private void terminarEmergencia(Long sedeId, Long productoId, String estado, String motivo, Integer usuarioId,
+            Long versionFin) {
+        emergencias.findBySedeIdAndProductoIdAndEstado(sedeId, productoId, PrecioEmergencia.VIGENTE).ifPresent(e -> {
+            e.terminar(estado, Fechas.ahora(), usuarioId, motivo, versionFin);
+            emergencias.saveAndFlush(e);
+        });
+    }
+
+    /** Solo una lista posterior a la que regía al fijar la emergencia puede reanudar el modo automático. */
+    private boolean esListaNuevaParaLaEmergencia(ListaPetroperu lista, PrecioEmergencia emergencia) {
+        if (emergencia.getListaBaseId() == null) {
+            return true;
+        }
+        return listas.findById(emergencia.getListaBaseId()).map(base -> esPosterior(lista, base)).orElse(true);
     }
 
     // ---------- consultar ----------

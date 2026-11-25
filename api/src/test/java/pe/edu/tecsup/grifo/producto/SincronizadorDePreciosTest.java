@@ -308,4 +308,24 @@ class SincronizadorDePreciosTest {
                 .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"rol\":\"ADMIN\",\"activo\":true}")).andExpect(status().isNotFound());
     }
+
+    // ---------- I7: un precio de emergencia es un precio publicado como cualquier otro ----------
+
+    @Test
+    void i7_un_precio_de_emergencia_y_la_reanudacion_automatica_se_aplican_como_cualquier_otro() {
+        String emergencia = "{\"sede\":\"" + e.estacionCodigo + "\",\"producto\":\"V-G90\",\"precio\":25.00,"
+                + "\"version\":40,\"vigenteDesde\":\"2026-11-25T10:00:00-05:00\",\"origen\":\"MANUAL_EMERGENCIA\"}";
+        ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(40, emergencia),
+                MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isEqualTo(1);
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("25.00");
+        assertThat(versionGuardada()).isEqualTo(40);
+
+        ms.reset();
+        ms.expect(requestTo(VIGENTES + "40")).andRespond(withSuccess(respuesta(41,
+                precio(e.estacionCodigo, "V-G90", "17.43", 41)), MediaType.APPLICATION_JSON));
+        assertThat(sincronizador.sincronizar()).isEqualTo(1);
+        assertThat(vigenteDeLaEstacion()).isEqualByComparingTo("17.43");
+        assertThat(versionGuardada()).isEqualTo(41);
+    }
 }

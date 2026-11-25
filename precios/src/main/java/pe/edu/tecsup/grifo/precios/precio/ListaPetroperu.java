@@ -36,6 +36,10 @@ public class ListaPetroperu {
     @Column(name = "leida_en", nullable = false)
     private OffsetDateTime leidaEn;
 
+    /** Desde cuándo está ilegible (leidaEn cambia con cada reintento): para saber si necesita atención. */
+    @Column(name = "ilegible_desde")
+    private OffsetDateTime ilegibleDesde;
+
     protected ListaPetroperu() {
     }
 
@@ -47,6 +51,7 @@ public class ListaPetroperu {
         this.huella = huella;
         this.estado = estado;
         this.leidaEn = leidaEn;
+        this.ilegibleDesde = ILEGIBLE.equals(estado) ? leidaEn : null;
     }
 
     /** Una lista que estaba ILEGIBLE se pudo leer (el PDF se corrigió o el lector mejoró). */
@@ -56,12 +61,17 @@ public class ListaPetroperu {
         this.huella = huella;
         this.estado = LEIDA;
         this.leidaEn = leidaEn;
+        this.ilegibleDesde = null;
     }
 
     /** Se volvió a intentar y sigue ilegible. */
     public void sigueIlegible(String huella, OffsetDateTime leidaEn) {
         this.huella = huella;
         this.leidaEn = leidaEn;
+    }
+
+    public OffsetDateTime getIlegibleDesde() {
+        return ilegibleDesde;
     }
 
     public Long getId() {

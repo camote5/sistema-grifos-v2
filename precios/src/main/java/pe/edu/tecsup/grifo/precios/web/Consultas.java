@@ -29,8 +29,13 @@ class Consultas {
     /** Solo para pruebas: corre justo después de leer las filas de {@code vigentes} y antes de leer la versión. */
     Runnable alTerminarLasFilas = () -> { };
 
-    Consultas(JdbcTemplate jdbc, PlatformTransactionManager tx) {
+    private final long ilegibleMinutos;
+
+    Consultas(JdbcTemplate jdbc, PlatformTransactionManager tx,
+            @org.springframework.beans.factory.annotation.Value("${grifo.precios.intervencion.ilegible-minutos:60}")
+            long ilegibleMinutos) {
         this.jdbc = jdbc;
+        this.ilegibleMinutos = ilegibleMinutos;
         // REPEATABLE READ de solo lectura: todas las consultas de vigentes ven la misma foto de la base
         this.foto = new TransactionTemplate(tx);
         this.foto.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -162,5 +167,54 @@ class Consultas {
                     }, tipo).forEach(senales::add);
         }
         return new FuentesDto(lista, senales);
+    }
+
+    /**
+     * Lo que el automático no resuelve solo: el último cálculo RETENIDO de cada sede y combustible cuya lista ya rige
+     * (si no hay emergencia en vigor) y una lista ilegible que sigue así pasada la espera de los reintentos
+     * automáticos, además de las emergencias en vigor.
+     */
+    IntervencionDto intervencion() {
+        OffsetDateTime ahora = Fechas.ahora();
+        List<IntervencionDto.Requiere> requieren = new ArrayList<>(jdbc.query("""
+                SELECT u.id, s.codigo AS sede, p.codigo AS producto, p.nombre AS nombre, u.precio, u.motivo,
+                       u.vigente_desde, l.numero AS lista,
+                       (SELECT pp.precio FROM precio_publicado pp WHERE pp.sede_id = u.sede_id
+                          AND pp.producto_id = u.producto_id AND pp.vigente_desde <= ?
+                        ORDER BY pp.version DESC LIMIT 1) AS publicado
+                FROM (SELECT DISTINCT ON (c.sede_id, c.producto_id) c.* FROM calculo c
+                      WHERE c.vigente_desde <= ? ORDER BY c.sede_id, c.producto_id, c.id DESC) u
+                JOIN sede s ON s.id = u.sede_id AND s.activa
+                JOIN producto p ON p.id = u.producto_id
+                LEFT JOIN lista_petroperu l ON l.id = u.lista_id
+                WHERE u.resultado = 'RETENIDO'
+                  AND NOT EXISTS (SELECT 1 FROM precio_emergencia e WHERE e.sede_id = u.sede_id
+                                  AND e.producto_id = u.producto_id AND e.estado = 'VIGENTE')
+                ORDER BY s.codigo, p.codigo""",
+                (rs, n) -> new IntervencionDto.Requiere("CALCULO_RETENIDO", rs.getString("sede"),
+                        rs.getString("producto"), rs.getString("nombre"), rs.getLong("id"), rs.getBigDecimal("precio"),
+                        rs.getBigDecimal("publicado"), rs.getString("motivo"),
+                        Fechas.enLima(rs.getObject("vigente_desde", OffsetDateTime.class)), rs.getString("lista"), null),
+                ahora, ahora));
+        requieren.addAll(jdbc.query("""
+                SELECT l.url, l.ilegible_desde FROM lista_petroperu l
+                WHERE l.estado = 'ILEGIBLE' AND l.ilegible_desde <= ?
+                  AND NOT EXISTS (SELECT 1 FROM lista_petroperu o WHERE o.estado = 'LEIDA' AND o.leida_en > l.leida_en)
+                ORDER BY l.ilegible_desde""",
+                (rs, n) -> new IntervencionDto.Requiere("LISTA_ILEGIBLE", null, null, null, null, null, null,
+                        "La lista de Petroperú no se pudo leer y los reintentos automáticos siguen fallando",
+                        Fechas.enLima(rs.getObject("ilegible_desde", OffsetDateTime.class)), null, rs.getString("url")),
+                ahora.minusMinutes(ilegibleMinutos)));
+        List<IntervencionDto.EmergenciaVigente> emergencias = jdbc.query("""
+                SELECT s.codigo AS sede, p.codigo AS producto, p.nombre, e.precio, e.precio_anterior, e.motivo,
+                       e.creado_en, e.creado_por, l.numero AS lista
+                FROM precio_emergencia e JOIN sede s ON s.id = e.sede_id JOIN producto p ON p.id = e.producto_id
+                LEFT JOIN lista_petroperu l ON l.id = e.lista_base_id
+                WHERE e.estado = 'VIGENTE' ORDER BY s.codigo, p.codigo""",
+                (rs, n) -> new IntervencionDto.EmergenciaVigente(rs.getString("sede"), rs.getString("producto"),
+                        rs.getString("nombre"), rs.getBigDecimal("precio"), rs.getBigDecimal("precio_anterior"),
+                        rs.getString("motivo"), Fechas.enLima(rs.getObject("creado_en", OffsetDateTime.class)),
+                        (Integer) rs.getObject("creado_por"), rs.getString("lista")));
+        return new IntervencionDto(requieren, emergencias);
     }
 }

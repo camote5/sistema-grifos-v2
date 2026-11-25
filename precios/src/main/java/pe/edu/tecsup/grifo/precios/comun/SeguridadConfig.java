@@ -44,11 +44,12 @@ public class SeguridadConfig {
                         .hasAnyRole(SERVICIO, DUENO, ADMIN)
                         // escritura: solo el dueño
                         .requestMatchers(HttpMethod.POST, "/api/v1/precios/manual", "/api/v1/calculos/*/forzar",
-                                "/api/v1/fuentes/petroperu/revisar", "/api/v1/sedes")
+                                "/api/v1/fuentes/petroperu/revisar", "/api/v1/sedes", "/api/v1/precios/emergencia",
+                                "/api/v1/precios/emergencia/*/*/liberar")
                         .hasRole(DUENO)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/parametros/*/*", "/api/v1/sedes/*").hasRole(DUENO)
-                        // las sedes son del dueño
-                        .requestMatchers(HttpMethod.GET, "/api/v1/sedes").hasRole(DUENO)
+                        // las sedes y lo que requiere intervención son del dueño
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sedes", "/api/v1/intervencion").hasRole(DUENO)
                         // lectura: dueño y administrador
                         .requestMatchers(HttpMethod.GET, "/api/v1/calculos", "/api/v1/parametros", "/api/v1/fuentes")
                         .hasAnyRole(DUENO, ADMIN)

@@ -707,6 +707,12 @@ arrancar y no se sincroniza.
 debe alcanzarse desde el host de ms-precios y los dos hosts necesitan los relojes sincronizados (NTP). Las llamadas
 salientes de ms-precios tienen tiempos de espera, incluida la descarga del JWKS.
 
+**El dueño, última instancia.** El automático resuelve primero; si no puede, `GET /intervencion` (DUENO) lista lo que
+requiere atención (cálculos retenidos con su motivo, lista ilegible persistente) y `POST /precios/emergencia` fija a mano
+el precio de cualquier combustible (motivo 10–200, origen `MANUAL_EMERGENCIA`, auditado en `precio_emergencia`). Rige hasta
+que una lista nueva pase el revisor (el modo automático vuelve solo, con evento y auditoría que lo dicen) o el dueño lo
+libere (`POST /precios/emergencia/{sede}/{producto}/liberar`). La API lo trata como cualquier precio publicado.
+
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
 

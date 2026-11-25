@@ -46,6 +46,28 @@ Ver `.env.example`. Ninguna clave va en el código.
 | `GRIFO_PRECIOS_PROGRAMACION` | `false` apaga los procesos programados |
 | `GRIFO_OILPRICE_CLAVE` | Clave gratuita de OilPriceAPI (opcional) |
 
+## Precio de emergencia: el dueño es la última instancia
+
+El automático resuelve primero (retiene, conserva el precio anterior, reintenta, reanuda solo); el dueño interviene
+cuando todo lo demás falla.
+
+- `GET /api/v1/intervencion` (DUENO): los combustibles por sede que **requieren intervención** (último cálculo
+  `RETENIDO` con su motivo y desde cuándo, o una lista de Petroperú `ILEGIBLE` que sigue así pasada una hora de
+  reintentos automáticos, configurable con `grifo.precios.intervencion.ilegible-minutos`) y los precios de emergencia en
+  vigor.
+- `POST /api/v1/precios/emergencia` (DUENO): `{sede, producto, precio, motivo}` fija a mano el precio de CUALQUIER
+  combustible (motivo de 10 a 200 caracteres; precio > 0 con 2 decimales). Se publica por la vía normal (versión y evento)
+  con origen `MANUAL_EMERGENCIA` y queda auditado (`precio_emergencia`: quién, cuándo, motivo, precio anterior, cómo
+  terminó). Los topes de cambio del revisor no lo bloquean; si se aleja más del máximo del último publicado, la respuesta
+  trae una `advertencia`.
+- **Se queda en vigor** hasta que llegue una lista NUEVA que pase el revisor (el costo, el margen y el salto de la lista;
+  sin los topes de cambio frente al precio del dueño): entonces **el modo automático vuelve solo** y el evento y la
+  auditoría lo dicen («Reanuda el modo automático…»). Recalcular la misma lista (por ejemplo al cambiar un parámetro) no
+  lo pisa.
+- `POST /api/v1/precios/emergencia/{sede}/{producto}/liberar` (DUENO): lo libera; el automático recalcula con la lista que
+  rige y el revisor decide (la respuesta trae el cálculo: publicado o retenido con su motivo). Un precio manual (GNV) o una
+  segunda emergencia también lo terminan.
+
 ## Despliegue en dos hosts (red, relojes, accesos)
 
 Cuando `ms-precios` corre en otra máquina que la API:

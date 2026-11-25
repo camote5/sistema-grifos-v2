@@ -9,6 +9,7 @@ public final class BaseDePruebas {
     }
 
     public static void limpiar(JdbcTemplate jdbc) {
+        jdbc.execute("DELETE FROM precio_emergencia");
         jdbc.execute("DELETE FROM evento_salida");
         jdbc.execute("DELETE FROM precio_publicado");
         jdbc.execute("DELETE FROM calculo");
