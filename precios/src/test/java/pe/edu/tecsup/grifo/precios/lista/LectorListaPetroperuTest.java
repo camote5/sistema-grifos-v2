@@ -3,23 +3,16 @@ package pe.edu.tecsup.grifo.precios.lista;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import pe.edu.tecsup.grifo.precios.Recursos;
 
 class LectorListaPetroperuTest {
 
-    ListaLeida lista = new LectorListaPetroperu().leer(leerRecurso("/fuentes/comb-84-2026.pdf"));
+    ListaLeida lista = new LectorListaPetroperu().leer(Recursos.leerRecurso("/fuentes/comb-84-2026.pdf"));
 
     @Test
     void lee_numero_y_vigencia() {
@@ -72,7 +65,7 @@ class LectorListaPetroperuTest {
 
     @Test
     void un_pdf_sin_tablas_es_ilegible() {
-        assertThatThrownBy(() -> new LectorListaPetroperu().leer(pdfConTexto("Hola")))
+        assertThatThrownBy(() -> new LectorListaPetroperu().leer(Recursos.pdfConTexto("Hola")))
                 .isInstanceOf(ListaIlegibleException.class);
     }
 
@@ -80,31 +73,5 @@ class LectorListaPetroperuTest {
     void bytes_que_no_son_pdf_son_ilegibles() {
         assertThatThrownBy(() -> new LectorListaPetroperu().leer(new byte[] {1, 2, 3}))
                 .isInstanceOf(ListaIlegibleException.class);
-    }
-
-    static byte[] leerRecurso(String ruta) {
-        try (InputStream in = LectorListaPetroperuTest.class.getResourceAsStream(ruta)) {
-            return in.readAllBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    static byte[] pdfConTexto(String texto) {
-        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
-            PDPage pagina = new PDPage();
-            doc.addPage(pagina);
-            try (PDPageContentStream c = new PDPageContentStream(doc, pagina)) {
-                c.beginText();
-                c.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
-                c.newLineAtOffset(50, 700);
-                c.showText(texto);
-                c.endText();
-            }
-            doc.save(salida);
-            return salida.toByteArray();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

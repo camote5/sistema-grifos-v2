@@ -1,0 +1,79 @@
+package pe.edu.tecsup.grifo.precios.precio;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "lista_petroperu")
+public class ListaPetroperu {
+
+    public static final String LEIDA = "LEIDA";
+    public static final String ILEGIBLE = "ILEGIBLE";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String numero;
+
+    @Column(nullable = false)
+    private String url;
+
+    @Column(name = "vigente_desde")
+    private OffsetDateTime vigenteDesde;
+
+    @Column(nullable = false)
+    private String huella;
+
+    @Column(nullable = false)
+    private String estado;
+
+    @Column(name = "leida_en", nullable = false)
+    private OffsetDateTime leidaEn;
+
+    protected ListaPetroperu() {
+    }
+
+    public ListaPetroperu(String numero, String url, OffsetDateTime vigenteDesde, String huella, String estado,
+            OffsetDateTime leidaEn) {
+        this.numero = numero;
+        this.url = url;
+        this.vigenteDesde = vigenteDesde;
+        this.huella = huella;
+        this.estado = estado;
+        this.leidaEn = leidaEn;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getNumero() {
+        return numero;
+    }
+
+    public String getUrl() {
+        return url;
+    }
+
+    public OffsetDateTime getVigenteDesde() {
+        return vigenteDesde;
+    }
+
+    public String getHuella() {
+        return huella;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public OffsetDateTime getLeidaEn() {
+        return leidaEn;
+    }
+}
