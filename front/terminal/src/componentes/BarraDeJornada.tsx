@@ -1,5 +1,5 @@
 import { formatoHora } from '@grifo/compartido/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Jornada } from '../consultas/useJornada';
 
 const dos = (n: number) => String(n).padStart(2, '0');
@@ -21,7 +21,9 @@ export function formatoDeTrabajado(minutos: number): string {
  */
 export function BarraDeJornada({ jornada }: { jornada: Jornada }) {
   // Cada respuesta nueva reinicia el origen: segundos de la API + lo que corrió el reloj monotónico desde que llegó.
-  const origen = useMemo(() => performance.now(), [jornada]);
+  const [referencia, setReferencia] = useState(() => ({ jornada, marca: performance.now() }));
+  if (referencia.jornada !== jornada) setReferencia({ jornada, marca: performance.now() });
+  const origen = referencia.marca;
   const [ahora, setAhora] = useState(origen);
 
   useEffect(() => {

@@ -133,6 +133,58 @@ describe('Avisos en vivo', () => {
   });
 });
 
+describe('Arreglos de la revisión', () => {
+  it('M3: si la caja desaparece con «Entregar caja» abierto, el diálogo no reaparece solo con la caja siguiente', async () => {
+    let cerrada = false;
+    const { usuaria, emitir } = await enVivo(() => (cerrada ? { ...PANEL, caja: null } : PANEL));
+    await usuaria.click(await screen.findByRole('button', { name: 'Entregar caja' }));
+    expect(await screen.findByRole('dialog', { name: 'Entregar caja' })).toBeInTheDocument();
+    cerrada = true;
+    emitir('caja');
+    expect(await screen.findByRole('heading', { name: 'Abre tu caja' })).toBeInTheDocument();
+    cerrada = false;
+    emitir('caja');
+    expect(await screen.findByText('Caja #128 · abierta a las 06:00')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('M8: otro cambio del panel que no toca precios no deja el aviso de precio fijo para siempre', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let precio = 20.9;
+    let extra = false;
+    const { emitir } = await enVivo(() => ({
+      ...conPrecioDeRegular(precio),
+      // Otra manguera cambia de surtidor: `combustibles` es otro objeto, pero ningún precio cambió.
+      combustibles: conPrecioDeRegular(precio).combustibles.map((c) => ({ ...c, mangueras: c.mangueras.map((m) => ({ ...m, surtidor: extra ? 'S9' : m.surtidor })) })),
+    }));
+    precio = 21.5;
+    emitir('precio');
+    expect(await screen.findByText('Nuevo precio de Regular: S/ 21.50')).toBeInTheDocument();
+    extra = true;
+    emitir('bloqueo');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    await waitFor(() => expect(screen.queryByText('Nuevo precio de Regular: S/ 21.50')).not.toBeInTheDocument());
+  });
+
+  it('M7: la región viva del aviso de precio sigue en la página aunque esté vacía (sin display: none)', async () => {
+    await enVivo();
+    const region = document.querySelector('.t-aviso-precio')!;
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+    // jsdom no carga la hoja: se comprueba su texto. Una región viva que sale del árbol de accesibilidad no siempre se anuncia.
+    const css = (await import('../../terminal.css?raw')).default;
+    for (const regla of ['.t-aviso-precio:empty', '.t-resultado:empty']) {
+      const cuerpo = new RegExp(`${regla.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+      expect(cuerpo, regla).not.toMatch(/display:\s*none/);
+    }
+  });
+});
+
 describe('Aviso de recarga (N2 de la 3b)', () => {
   it('la marca de la recarga se conserva hasta que el operador cierre el aviso, aunque otra venta termine', async () => {
     sessionStorage.setItem('grifo-venta-pendiente', '1');

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { BASE, CAJA, JORNADA, PANEL, equipoActivado, jornadaActual, montar, sinSesion, ventaLista } from '../../pruebas/arbol';
+import { BASE, CAJA, JORNADA, PANEL, equipoActivado, jornadaActual, montar, respuestaDeOperador, sinSesion, ventaLista } from '../../pruebas/arbol';
 import { servidor } from '../../pruebas/preparar';
 
 const SIN_CAJA = { ...PANEL, caja: null };
@@ -222,8 +222,100 @@ describe('Venta · cerrar turno y salir sin conexión', () => {
     expect(enrutador.state.location.pathname).toBe('/venta');
     expect(raiz.gestor.estado().tipo).toBe('activa');
     fallar = false;
-    await usuaria.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await usuaria.click(screen.getByRole('button', { name: 'Reintentar salir' }));
     await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
     expect(raiz.gestor.estado().tipo).toBe('anonima');
+  });
+});
+
+describe('Venta · arreglos de la revisión', () => {
+  it('I2: en «No se pudo cargar la terminal», «Salir» sin conexión muestra el error y «Reintentar salir»', async () => {
+    let fallar = true;
+    ventaLista();
+    servidor.use(
+      http.get(`${BASE}/api/v1/terminales/actual`, () => new HttpResponse(null, { status: 503 })),
+      http.post(`${BASE}/api/v1/auth/salir`, () => (fallar ? HttpResponse.error() : new HttpResponse(null, { status: 204 }))),
+    );
+    const { enrutador, raiz } = montar('/venta');
+    const usuaria = userEvent.setup();
+    expect(await screen.findByText('No se pudo cargar la terminal; inténtalo de nuevo.')).toBeInTheDocument();
+    await usuaria.click(screen.getByRole('button', { name: 'Salir' }));
+    expect(await screen.findByText('No se pudo salir; revisa la conexión y reintenta')).toBeInTheDocument();
+    expect(raiz.gestor.estado().tipo).toBe('activa');
+    fallar = false;
+    await usuaria.click(screen.getByRole('button', { name: 'Reintentar salir' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
+  });
+
+  it.each([404, 422])('M5: reintentar «Cerrar turno» cuando la jornada ya estaba cerrada (%i) sale con «Turno cerrado» en vez de fallar', async (estado) => {
+    ventaLista({ ...PANEL, caja: null });
+    servidor.use(
+      http.post(`${BASE}/api/v1/jornadas/actual/cierre`, () => HttpResponse.json({ title: 'x', status: estado, detail: 'No tienes una jornada abierta' }, { status: estado })),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { enrutador, raiz } = montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    await usuaria.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar turno' }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/'));
+    expect(raiz.gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Turno cerrado' });
+  });
+
+  it('M5: tras el éxito del cierre el diálogo no deja pulsar otra vez mientras sale', async () => {
+    let cierres = 0;
+    ventaLista({ ...PANEL, caja: null });
+    servidor.use(
+      http.post(`${BASE}/api/v1/jornadas/actual/cierre`, () => {
+        cierres += 1;
+        return HttpResponse.json(JORNADA);
+      }),
+      http.post(`${BASE}/api/v1/auth/salir`, async () => {
+        await new Promise((listo) => setTimeout(listo, 150));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    const dialogo = await screen.findByRole('dialog');
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'Cerrar turno' }));
+    await waitFor(() => expect(cierres).toBe(1));
+    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Cerrar turno' })).toBeDisabled());
+  });
+
+  it('M6: al abrir «Entregar caja» el foco va al campo del efectivo y al abrir «Cerrar turno», a «Cancelar»', async () => {
+    ventaLista();
+    montar('/venta');
+    const usuaria = userEvent.setup();
+    await usuaria.click(await screen.findByRole('button', { name: 'Entregar caja' }));
+    await waitFor(() => expect(screen.getByLabelText('Efectivo que entregas (S/)')).toHaveFocus());
+    await usuaria.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    await usuaria.click(screen.getByRole('button', { name: 'Cerrar turno' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Cerrar turno' })).getByRole('button', { name: 'Cancelar' })).toHaveFocus());
+  });
+});
+
+describe('Venta · recargar sin conexión (I1)', () => {
+  it('si la sesión no se puede restaurar por la red no pide el PIN: dice «Sin conexión…» y, al reintentar, vuelve a la venta', async () => {
+    let hayRed = false;
+    ventaLista();
+    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => (hayRed ? respuestaDeOperador('ACTIVA') : HttpResponse.error())));
+    const { enrutador, raiz } = montar('/venta');
+    expect(await screen.findByText('Sin conexión; recuperando tu sesión…')).toBeInTheDocument();
+    expect(raiz.gestor.estado().tipo).toBe('sin-conexion');
+    expect(enrutador.state.location.pathname).toBe('/venta');
+    expect(screen.queryByRole('button', { name: /Rosa Paz/ })).not.toBeInTheDocument();
+    hayRed = true;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Caja #128 · abierta a las 06:00')).toBeInTheDocument();
+    expect(enrutador.state.location.pathname).toBe('/venta');
+  });
+
+  it('en el ingreso tampoco pide el PIN mientras recupera la sesión', async () => {
+    ventaLista();
+    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => new HttpResponse(null, { status: 503 })));
+    montar('/');
+    expect(await screen.findByText('Sin conexión; recuperando tu sesión…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '¿Quién atiende?' })).not.toBeInTheDocument();
   });
 });

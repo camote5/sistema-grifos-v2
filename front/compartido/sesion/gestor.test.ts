@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crearClienteApi } from '../api/cliente';
 import { ErrorDeApi } from '../api/errores';
 import { servidor } from '../pruebas/preparar';
@@ -307,6 +307,29 @@ describe('gestor de sesion', () => {
     await gestor.iniciar('ana', 'x');
     await gestor.salir('Aviso', { exigirServidor: true });
     expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Aviso' });
+  });
+
+  it('M4: con exigirServidor un 429 (u otro 4xx que no sea 401) lanza y la sesion sigue activa', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 429 })),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await expect(gestor.salir(undefined, { exigirServidor: true })).rejects.toThrow();
+    expect(gestor.estado().tipo).toBe('activa');
+  });
+
+  it('M4: con exigirServidor un 401 cuya renovacion falla por la red lanza y la sesion sigue activa', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 401 })),
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => HttpResponse.error()),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('ana', 'x');
+    await expect(gestor.salir(undefined, { exigirServidor: true })).rejects.toThrow();
+    expect(gestor.estado().tipo).toBe('activa');
   });
 
   it('un rol fuera de rolesPermitidos cierra la sesion y deja el aviso', async () => {
@@ -721,5 +744,84 @@ describe('gestor de sesion en la terminal (PIN y espera de aprobacion)', () => {
     const { gestor } = crear();
     await gestor.iniciar('pepe', 'x');
     expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Los operadores entran desde una terminal de playa' });
+  });
+});
+
+describe('restaurar con reintentarRestauracion (terminal, I1)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('sin la opcion, un fallo de red al restaurar deja la sesion anonima (el panel no cambia)', async () => {
+    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => HttpResponse.error()));
+    const { gestor } = crear();
+    await gestor.restaurar();
+    expect(gestor.estado()).toEqual({ tipo: 'anonima' });
+  });
+
+  it('con la opcion, red caida o 5xx dejan «sin-conexion» y no «anonima»', async () => {
+    for (const falla of [() => HttpResponse.error(), () => new HttpResponse(null, { status: 503 })]) {
+      servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, falla));
+      const { gestor } = crear({ reintentarRestauracion: true });
+      await gestor.restaurar();
+      expect(gestor.estado()).toEqual({ tipo: 'sin-conexion' });
+      await gestor.salir();
+    }
+  });
+
+  it('con la opcion, un 401 o un 403 si van a «anonima»', async () => {
+    for (const estado of [401, 403]) {
+      servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => new HttpResponse(null, { status: estado })));
+      const { gestor } = crear({ reintentarRestauracion: true });
+      await gestor.restaurar();
+      expect(gestor.estado()).toEqual({ tipo: 'anonima' });
+    }
+  });
+
+  it('reintenta con esperas de 2, 4, 8, 16 y 30 s y termina «activa» sin que nadie teclee el PIN', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let intentos = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+        intentos += 1;
+        return intentos < 4 ? HttpResponse.error() : respuestaToken('t1', 'OPERADOR');
+      }),
+    );
+    const { gestor } = crear({ reintentarRestauracion: true, rolesPermitidos: ['OPERADOR'] });
+    await gestor.restaurar();
+    expect(intentos).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(intentos).toBe(1);
+    await vi.advanceTimersByTimeAsync(200); // 2 s
+    expect(intentos).toBe(2);
+    await vi.advanceTimersByTimeAsync(4_100); // +4 s
+    expect(intentos).toBe(3);
+    await vi.advanceTimersByTimeAsync(8_100); // +8 s
+    await vi.waitFor(() => expect(gestor.estado().tipo).toBe('activa'));
+    expect(intentos).toBe(4);
+  });
+
+  it('al volver la red (evento online) reintenta de inmediato', async () => {
+    let intentos = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+        intentos += 1;
+        return intentos < 2 ? HttpResponse.error() : respuestaToken('t1', 'OPERADOR');
+      }),
+    );
+    const { gestor } = crear({ reintentarRestauracion: true, rolesPermitidos: ['OPERADOR'] });
+    await gestor.restaurar();
+    expect(gestor.estado().tipo).toBe('sin-conexion');
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(gestor.estado().tipo).toBe('activa'));
+  });
+
+  it('restaurar de nuevo (el boton «Reintentar») intenta ya, y un 401 en el reintento deja «anonima»', async () => {
+    let respuesta: () => Response = () => HttpResponse.error();
+    servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuesta()));
+    const { gestor } = crear({ reintentarRestauracion: true });
+    await gestor.restaurar();
+    expect(gestor.estado().tipo).toBe('sin-conexion');
+    respuesta = () => new HttpResponse(null, { status: 401 });
+    await gestor.restaurar();
+    expect(gestor.estado()).toEqual({ tipo: 'anonima' });
   });
 });

@@ -86,7 +86,7 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir, onEntregarCaja
               <Boton className="t-cabecera__boton" onClick={onCerrarTurno} disabled={bloqueado || saliendo}>Cerrar turno</Boton>
             )}
             <Boton className="t-cabecera__boton" onClick={onSalir} disabled={bloqueado || saliendo}>
-              {errorDeSalida === undefined ? 'Salir' : 'Reintentar'}
+              {errorDeSalida === undefined ? 'Salir' : 'Reintentar salir'}
             </Boton>
           </div>
           {bloqueado && <span className="t-cabecera__motivo">{accionesBloqueadasPor}</span>}

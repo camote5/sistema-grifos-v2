@@ -100,3 +100,20 @@ describe('versión por nombre de caché', () => {
     expect(esDeCacheViejo('otra-aplicacion')).toBe(false);
   });
 });
+
+describe('arreglos de la revisión (M1, M2)', () => {
+  it('M1: una navegación cuya respuesta no es HTML (por ejemplo /version.json) se devuelve pero no reemplaza la aplicación guardada', async () => {
+    const e = entorno({
+      red: async () => new Response('{"version":"x"}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+      guardado: { '/index.html': new Response('guardado') },
+    });
+    const respuesta = await responder('red-primero', { url: `${ORIGEN}/version.json` }, e.deps);
+    expect(await respuesta.text()).toBe('{"version":"x"}');
+    expect(e.cache.put).not.toHaveBeenCalled();
+  });
+
+  it('M2: el nombre del caché lleva la versión de la compilación y un caché de otra versión es viejo', () => {
+    expect(NOMBRE_DE_CACHE).toMatch(/^grifo-terminal-.+/);
+    expect(esDeCacheViejo('grifo-terminal-otra-compilacion')).toBe(true);
+  });
+});

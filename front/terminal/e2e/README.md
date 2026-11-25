@@ -72,3 +72,5 @@ abiertas para liberar la terminal.
     resumen de caja) y de los diálogos de entrega y de cerrar turno; en 1280×800 ni la página ni la columna se desplazan.
 19. Con crédito y el aviso «Sin conexión» a la vista, la placa y el kilometraje no quedan bajo el botón fijo ni bajo el
     aviso.
+20. Recargar sin red con la sesión abierta (build de producción en el 5177): la terminal dice «Sin conexión; recuperando tu
+    sesión…» (no pide el PIN) y, al volver la red, sigue en la venta sin teclear nada.

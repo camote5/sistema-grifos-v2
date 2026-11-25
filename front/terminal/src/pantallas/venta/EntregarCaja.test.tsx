@@ -104,7 +104,7 @@ describe('Entregar caja', () => {
     const teclado = within(screen.getByRole('group', { name: 'Teclado numérico' }));
     for (const digito of '100') await usuaria.click(teclado.getByRole('button', { name: digito }));
     await usuaria.click(await screen.findByRole('button', { name: 'Generar venta · S/ 100.00' }));
-    expect(await screen.findByText('No puedes salir: hay una venta sin resolver')).toBeInTheDocument();
+    expect(await screen.findByText('Hay una venta sin resolver: resuélvela antes de salir, entregar la caja o cerrar el turno')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Entregar caja' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cerrar turno' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Salir' })).toBeDisabled();

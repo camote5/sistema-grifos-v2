@@ -23,9 +23,14 @@ export function useAvisoDePrecio(combustibles: Combustible[] | undefined): strin
     const cambiados = combustibles.filter((c) => previos.has(c.productoId ?? 0) && previos.get(c.productoId ?? 0) !== c.precio);
     if (cambiados.length === 0) return;
     setAviso(cambiados.map((c) => `Nuevo precio de ${c.nombre}: ${formatoSoles(String(c.precio ?? 0))}`).join(' · '));
+  }, [combustibles]);
+
+  // El temporizador es del texto del aviso, no de la comparación: otro cambio del panel no lo cancela.
+  useEffect(() => {
+    if (aviso === '') return;
     const temporizador = setTimeout(() => setAviso(''), AVISO_DE_PRECIO_MS);
     return () => clearTimeout(temporizador);
-  }, [combustibles]);
+  }, [aviso]);
 
   return aviso;
 }

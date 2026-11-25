@@ -1,7 +1,7 @@
 import { ErrorDeApi } from '@grifo/compartido/api';
 import type { components } from '@grifo/compartido/api';
 import { Boton, Campo, Dialogo, formatoSoles } from '@grifo/compartido/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { normalizarMonto } from '../../consultas/decimal';
 import { useEntregarCaja } from '../../consultas/useEntregarCaja';
@@ -20,6 +20,11 @@ type EntregarCajaProps = {
  */
 export function EntregarCaja({ abierto, onCerrar, caja, onEntregada }: EntregarCajaProps) {
   const entrega = useEntregarCaja();
+  const campo = useRef<HTMLInputElement>(null);
+  // `Dialogo` abre con showModal() (enfoca «Cerrar»): el foco va al campo del efectivo, ya con el diálogo abierto.
+  useEffect(() => {
+    if (abierto) campo.current?.focus();
+  }, [abierto]);
   const [efectivo, setEfectivo] = useState('');
   const [observacion, setObservacion] = useState('');
   const [errorLocal, setErrorLocal] = useState<string | undefined>();
@@ -77,7 +82,7 @@ export function EntregarCaja({ abierto, onCerrar, caja, onEntregada }: EntregarC
             type="text"
             inputMode="decimal"
             autoComplete="off"
-            autoFocus
+            ref={campo}
             placeholder="0.00"
             value={efectivo}
             onChange={(evento) => setEfectivo(evento.target.value)}

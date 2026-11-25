@@ -646,11 +646,18 @@ test('17. con el service worker (build de producción) recargar sin red abre la 
     await pagina.evaluate(() => navigator.serviceWorker.ready);
     await pagina.reload();
     await expect.poll(() => pagina.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
-    await expect
-      .poll(() => pagina.evaluate(async () => (await (await caches.open('grifo-terminal-v1')).keys()).length))
-      .toBeGreaterThan(2);
-    // El service worker no guarda nada de /api/.
-    const guardadas = await pagina.evaluate(async () => (await (await caches.open('grifo-terminal-v1')).keys()).map((p) => new URL(p.url).pathname));
+    const guardadasEnCache = () =>
+      pagina.evaluate(async () => {
+        const nombres = (await caches.keys()).filter((n) => n.startsWith('grifo-terminal-'));
+        const rutas: string[] = [];
+        for (const nombre of nombres) rutas.push(...(await (await caches.open(nombre)).keys()).map((p) => new URL(p.url).pathname));
+        return { nombres, rutas };
+      });
+    await expect.poll(async () => (await guardadasEnCache()).rutas.length).toBeGreaterThan(2);
+    // El service worker no guarda nada de /api/ y el caché es de esta compilación (no el marcador sin reemplazar).
+    const { nombres, rutas: guardadas } = await guardadasEnCache();
+    expect(nombres).toHaveLength(1);
+    expect(nombres[0]).not.toContain('__VERSION');
     expect(guardadas.some((ruta) => ruta.startsWith('/api/'))).toBe(false);
     expect(guardadas).toContain('/index.html');
 
@@ -658,7 +665,6 @@ test('17. con el service worker (build de producción) recargar sin red abre la 
     await pagina.reload();
     await expect(pagina.locator('#raiz')).not.toBeEmpty();
     await expect(pagina.getByText(/Sin conexión/).first()).toBeVisible();
-    await expect(pagina.getByText('GRIFO', { exact: true }).first()).toBeVisible();
     mkdirSync(CAPTURAS, { recursive: true });
     await pagina.screenshot({ path: resolve(CAPTURAS, '18-sin-red-con-service-worker.png') });
   } finally {
@@ -733,6 +739,40 @@ test('19. con crédito y el aviso «Sin conexión» a la vista, el botón fijo n
     }
     await pagina.screenshot({ path: resolve(CAPTURAS, '17-credito-con-aviso-1280x800.png') });
     await contexto.setOffline(false);
+  } finally {
+    await liberarTerminal(...operadoresCreados.splice(0));
+    await contexto.close();
+  }
+});
+
+test('20. un operador con la sesión abierta recarga sin red y al volver la red sigue en la venta, sin teclear el PIN', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexto = await browser.newContext({ baseURL: 'http://localhost:5177' });
+  const pagina = await contexto.newPage();
+  try {
+    await activarEquipo(contexto);
+    const operador = await nuevoOperador();
+    await pagina.goto('/');
+    await expect(pagina.getByRole('heading', { level: 2, name: '¿Quién atiende?' })).toBeVisible();
+    await pagina.evaluate(() => navigator.serviceWorker.ready);
+    await pagina.reload();
+    await expect.poll(() => pagina.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+    await escribirPin(pagina, operador);
+    await pagina.getByRole('button', { name: 'Ingresar' }).click();
+    await expect(pagina).toHaveURL(/\/espera$/);
+    await aprobarIngreso(operador.usuarioId);
+    await expect(pagina).toHaveURL(/\/venta$/);
+    await expect(pagina.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+
+    await contexto.setOffline(true);
+    await pagina.reload();
+    await expect(pagina.getByText('Sin conexión; recuperando tu sesión…')).toBeVisible();
+    await expect(pagina.getByRole('heading', { name: '¿Quién atiende?' })).toHaveCount(0);
+
+    await contexto.setOffline(false);
+    await expect(pagina.getByRole('heading', { name: 'Abre tu caja' })).toBeVisible();
+    await expect(pagina).toHaveURL(/\/venta$/);
+    await expect(pagina.getByText(operador.nombre, { exact: true })).toBeVisible();
   } finally {
     await liberarTerminal(...operadoresCreados.splice(0));
     await contexto.close();

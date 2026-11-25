@@ -8,8 +8,9 @@
 // Las decisiones son funciones puras (`decidirRuta`, `responder`) para probarlas sin un navegador.
 
 const PREFIJO_DE_CACHE = 'grifo-terminal-';
-/** La versión va en el nombre: si cambia la estrategia se sube el número y `activate` borra los cachés viejos. */
-export const NOMBRE_DE_CACHE = `${PREFIJO_DE_CACHE}v1`;
+/** La versión de la compilación va en el nombre: al instalarse la nueva, `activate` borra los cachés de las anteriores. */
+const VERSION = '__VERSION_DE_LA_COMPILACION__'; // `vite build` la reemplaza (vite.config.ts): un caché por compilación
+export const NOMBRE_DE_CACHE = `${PREFIJO_DE_CACHE}${VERSION}`;
 const ENTRADA = '/index.html';
 
 /**
@@ -49,7 +50,8 @@ export async function responder(estrategia, peticion, deps) {
   try {
     const respuesta = await deps.red(peticion);
     if (respuesta.ok) {
-      await cache.put(ENTRADA, respuesta.clone());
+      // Solo una página HTML reemplaza la aplicación guardada (no un /version.json ni un JS abierto en la pestaña).
+      if ((respuesta.headers.get('Content-Type') ?? '').includes('text/html')) await cache.put(ENTRADA, respuesta.clone());
       return respuesta;
     }
     // Un error del servidor con la aplicación guardada: se abre la guardada; sin ella, lo que respondió la red.

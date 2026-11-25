@@ -3,6 +3,7 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { Boton, Dialogo, formatoHora, formatoSoles } from '@grifo/compartido/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { SesionSinConexion } from '../../componentes/SesionSinConexion';
 import { CabeceraDeTerminal } from '../../componentes/CabeceraDeTerminal';
 import { CerrarTurno } from '../../componentes/CerrarTurno';
 import { useEnvioDeVenta } from '../../consultas/useEnvioDeVenta';
@@ -26,6 +27,7 @@ export function Venta() {
   const { estado } = useSesion();
 
   if (estado.tipo === 'cargando') return <p role="status" aria-busy="true" className="t-cargando">Cargando…</p>;
+  if (estado.tipo === 'sin-conexion') return <SesionSinConexion />;
   if (estado.tipo === 'anonima') return <Navigate to="/" replace />;
   if (estado.tipo === 'pendiente') return <Navigate to="/espera" replace />;
 
@@ -52,7 +54,7 @@ function VentaDelOperador() {
   // Un precio nuevo además sube la versión del precio: la cotización de antes ya no vale y no se puede vender con ella.
   const [versionDePrecio, setVersionDePrecio] = useState(0);
   useEnVivo({
-    precio: [CLAVE_PANEL, ['terminal', 'cotizacion']],
+    precio: [CLAVE_PANEL],
     bloqueo: [CLAVE_PANEL],
     caja: [CLAVE_PANEL, ['terminal', 'ventas']],
   });
@@ -95,6 +97,11 @@ function VentaDelOperador() {
   const [saliendo, setSaliendo] = useState(false);
   const [cerrandoTurno, setCerrandoTurno] = useState(false);
   const [entregando, setEntregando] = useState(false);
+  // Si la caja desaparece (el administrador la cerró, o ya no existe), el diálogo de entrega no queda «armado» para la siguiente.
+  const hayCaja = panel.data?.caja != null;
+  useEffect(() => {
+    if (!hayCaja) setEntregando(false);
+  }, [hayCaja]);
   // Lo último que se entregó, para el aviso «Caja #N entregada» mientras no haya otra caja abierta.
   const [entregada, setEntregada] = useState<{ cajaId: number; efectivoDeclarado: string } | null>(null);
   const alSalir = () => {
@@ -125,7 +132,8 @@ function VentaDelOperador() {
       <div className="t-reintento t-cargando">
         <p role="alert" className="t-error">No se pudo cargar la terminal; inténtalo de nuevo.</p>
         <Boton onClick={() => void panel.refetch()}>Reintentar</Boton>
-        <Boton onClick={alSalir}>Salir</Boton>
+        {errorDeSalida && <p role="alert" className="t-error">No se pudo salir; revisa la conexión y reintenta</p>}
+        <Boton onClick={alSalir} disabled={saliendo}>{errorDeSalida ? 'Reintentar salir' : 'Salir'}</Boton>
       </div>
     );
   }
@@ -144,7 +152,7 @@ function VentaDelOperador() {
         onCerrarTurno={() => setCerrandoTurno(true)}
         saliendo={saliendo}
         {...(errorDeSalida && { errorDeSalida: 'No se pudo salir; revisa la conexión y reintenta' })}
-        {...(sinResolver && { accionesBloqueadasPor: 'No puedes salir: hay una venta sin resolver' })}
+        {...(sinResolver && { accionesBloqueadasPor: 'Hay una venta sin resolver: resuélvela antes de salir, entregar la caja o cerrar el turno' })}
       />
       <CerrarTurno
         abierto={cerrandoTurno}

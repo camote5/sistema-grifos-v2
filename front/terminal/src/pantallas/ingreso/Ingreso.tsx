@@ -8,6 +8,7 @@ import { Navigate } from 'react-router';
 import { DatosDelEquipo } from '../../componentes/DatosDelEquipo';
 import { TecladoNumerico } from '../../componentes/TecladoNumerico';
 import { iniciales } from '../../componentes/nombres';
+import { SesionSinConexion } from '../../componentes/SesionSinConexion';
 import { useAvisoDeNavegacion } from '../../componentes/useAvisoDeNavegacion';
 import { useEnLinea } from '../../componentes/useEnLinea';
 import { CLAVE_EQUIPO, useEquipo } from '../../consultas/useEquipo';
@@ -51,6 +52,7 @@ export function Ingreso() {
     }
   }, [errorDeOperadores, consultas]);
 
+  if (estado.tipo === 'sin-conexion') return <SesionSinConexion />;
   if (estado.tipo === 'activa') return <Navigate to="/venta" replace />;
   if (estado.tipo === 'pendiente') return <Navigate to="/espera" replace />;
   // Sin credencial de equipo (400) hay que activarlo; desvinculado o desactivado (403), también, y se explica por qué.

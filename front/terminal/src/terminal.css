@@ -1126,7 +1126,13 @@ body {
   display: none;
 }
 .t-resultado:empty {
-  display: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .t-resultado:not(:empty) {
   padding: 8px 12px;
@@ -1368,7 +1374,13 @@ body {
   background: var(--g-ambar-fondo);
 }
 .t-aviso-precio:empty {
-  display: none;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* En pantallas angostas la columna lateral va debajo de la venta y ocupa todo el ancho. */
