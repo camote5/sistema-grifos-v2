@@ -17,12 +17,12 @@ public class Programacion {
 
     private static final Logger log = LoggerFactory.getLogger(Programacion.class);
 
-    private final RecolectorPetroperu petroperu;
+    private final RevisionDeLista revision;
     private final RecolectorSenales senales;
     private final ServicioDePrecios precios;
 
-    public Programacion(RecolectorPetroperu petroperu, RecolectorSenales senales, ServicioDePrecios precios) {
-        this.petroperu = petroperu;
+    public Programacion(RevisionDeLista revision, RecolectorSenales senales, ServicioDePrecios precios) {
+        this.revision = revision;
         this.senales = senales;
         this.precios = precios;
     }
@@ -31,11 +31,7 @@ public class Programacion {
     @Scheduled(initialDelayString = "${grifo.precios.programacion.espera-inicial:PT5S}", fixedDelayString = "PT30M")
     public void revisarLista() {
         try {
-            ResultadoRevision r = petroperu.revisar();
-            if (r.revision() == Revision.NUEVA) {
-                precios.calcularLista(r.listaId());
-            }
-            precios.calcularUltimaLista();
+            revision.revisar();
         } catch (RuntimeException e) {
             log.error("Falló la revisión de la lista de Petroperú", e);
         }

@@ -30,6 +30,19 @@ public class Sede {
     protected Sede() {
     }
 
+    public Sede(String codigo, String nombre, String planta) {
+        this.codigo = codigo;
+        this.nombre = nombre;
+        this.planta = planta;
+        this.activa = true;
+    }
+
+    public void cambiar(String nombre, String planta, boolean activa) {
+        this.nombre = nombre;
+        this.planta = planta;
+        this.activa = activa;
+    }
+
     public Long getId() {
         return id;
     }

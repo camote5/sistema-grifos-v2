@@ -39,6 +39,7 @@ public class ServicioDePrecios {
     private static final Logger log = LoggerFactory.getLogger(ServicioDePrecios.class);
     private static final String AUTOMATICO = "AUTOMATICO";
     private static final String MANUAL = "MANUAL";
+    private static final long LOCK_PUBLICAR = 7_410_001L;
 
     private final SedeRepository sedes;
     private final ProductoRepository productos;
@@ -132,6 +133,30 @@ public class ServicioDePrecios {
                 .orElseGet(() -> new Calculo(sede.getId(), producto.getId(), lista.getId(), ahora));
         evaluar(calculo, sede, producto, lista, valoresDe(lista), kgPorGalon(), ahora, ahora);
         calculos.save(calculo);
+    }
+
+    /**
+     * Cambia los parámetros de una sede y combustible, recalcula con la lista que ya rige y publica al instante lo
+     * aprobado. Devuelve el cálculo resultante (PUBLICADO, o RETENIDO con su motivo), o vacío si no hay lista vigente.
+     */
+    @Transactional
+    public Optional<Calculo> cambiarParametros(String codigoSede, String codigoProducto, Parametro nuevo,
+            Integer usuarioId) {
+        Sede sede = sedes.bloquearPorCodigo(codigoSede)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + codigoSede));
+        Producto producto = productos.findByCodigo(codigoProducto)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el combustible " + codigoProducto));
+        ParametroPrecio parametro = parametros.findBySedeIdAndProductoId(sede.getId(), producto.getId())
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "No hay parámetros para " + producto.getNombre() + " en la sede " + codigoSede));
+        parametro.cambiar(nuevo.flete(), nuevo.margen(), nuevo.margenMinimo(), nuevo.redondeo(), nuevo.maxCambio(),
+                nuevo.maxCambioDia(), nuevo.maxSaltoLista(), usuarioId, Fechas.ahora());
+        parametros.save(parametro);
+        recalcular(codigoSede, codigoProducto);
+        publicarPendientes();
+        return listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
+                ListaPetroperu.LEIDA, Fechas.ahora())
+                .flatMap(l -> calculos.findByListaIdAndSedeIdAndProductoId(l.getId(), sede.getId(), producto.getId()));
     }
 
     private void evaluar(Calculo calculo, Sede sede, Producto producto, ListaPetroperu lista, List<ValorLista> valores,
@@ -264,6 +289,10 @@ public class ServicioDePrecios {
     /** Graba el precio con su versión y su evento de salida, en la transacción en curso. */
     private PrecioPublicado publicar(Long sedeId, Long productoId, BigDecimal precio, OffsetDateTime vigenteDesde,
             String origen, Long calculoId, Integer usuarioId, String motivo) {
+        // Una publicación a la vez en todo el servicio: la versión se toma y se confirma en orden, así la API que
+        // pide «desde la versión N» nunca se salta una que otra transacción aún no confirmó.
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> {
+        }, LOCK_PUBLICAR);
         long version = jdbc.queryForObject("SELECT nextval('version_precios')", Long.class);
         OffsetDateTime ahora = Fechas.ahora();
         PrecioPublicado publicado = publicados.save(new PrecioPublicado(sedeId, productoId,
