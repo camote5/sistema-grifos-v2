@@ -1380,6 +1380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/productos/{id}/precios-por-estacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preciosPorEstacion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/personal/{trabajadorId}/jornadas": {
         parameters: {
             query?: never;
@@ -3136,6 +3152,16 @@ export interface components {
             vigente?: boolean;
             /** Format: int32 */
             registradoPor?: number;
+        };
+        PrecioPorEstacionResponse: {
+            /** Format: int32 */
+            estacionId?: number;
+            estacionCodigo?: string;
+            estacionNombre?: string;
+            precio?: number;
+            /** Format: date-time */
+            vigenteDesde?: string;
+            origen?: string;
         };
         ResumenDeTrabajador: {
             /** Format: int32 */
@@ -6222,7 +6248,9 @@ export interface operations {
     };
     historial: {
         parameters: {
-            query?: never;
+            query?: {
+                estacionId?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -6238,6 +6266,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PrecioResponse"][];
+                };
+            };
+        };
+    };
+    preciosPorEstacion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrecioPorEstacionResponse"][];
                 };
             };
         };

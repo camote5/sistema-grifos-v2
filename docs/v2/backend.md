@@ -689,6 +689,12 @@ no lanza ni bloquea. Con `GRIFO_PRECIOS_URL` definida, `PUT /productos/{id}/prec
 publica ms-precios». `/api/v1/interno/**` no usa token: lo protege la clave de servicio y nginx lo bloquea hacia
 internet.
 
+**Precio por estación en el panel (solo lectura).** `GET /productos/{id}/precios-por-estacion` (ADMIN, DUENO) devuelve,
+por estación activa, `{estacionId, estacionCodigo, estacionNombre, precio, vigenteDesde, origen}` con `origen` `ESTACION`
+(precio propio, el de ms-precios) o `EMPRESA` (no tiene propio y cobra el de toda la empresa). `GET /productos/{id}/precios`
+acepta `?estacionId=`: sin él es solo el historial de la empresa; con él, el de esa estación (ya no se mezclan). El
+panel lo muestra en «Precio por estación» y no lo edita; el cambio manual con ms-precios activo da 409 con su mensaje.
+
 **Sincronización robusta.** Las filas y la versión de `vigentes` salen de una sola foto de la base
 (`REPEATABLE READ`), y la API solo avanza hasta la mayor versión que recibió. Además reconcilia al arrancar y cada
 10 min (`desdeVersion=0`, el precio actual de cada par), y de inmediato cuando aparece una sede o un combustible que

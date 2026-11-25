@@ -19,6 +19,9 @@ import pe.edu.tecsup.grifo.comun.OperacionBloqueadaException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.correccion.Correcciones;
 import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
+import pe.edu.tecsup.grifo.estacion.Estacion;
+import pe.edu.tecsup.grifo.estacion.EstacionRepository;
+import pe.edu.tecsup.grifo.producto.dto.PrecioPorEstacionResponse;
 import pe.edu.tecsup.grifo.producto.dto.PrecioResponse;
 import pe.edu.tecsup.grifo.producto.dto.ProductoActualizacion;
 import pe.edu.tecsup.grifo.producto.dto.ProductoRequest;
@@ -33,12 +36,14 @@ public class ProductoService {
     private final Correcciones correcciones;
     private final HistorialConfiguracion historial;
     private final ApplicationEventPublisher eventos;
+    private final EstacionRepository estaciones;
     /** Con ms-precios configurado, los precios los publica él: el cambio manual se cierra. */
     private final boolean preciosDeMsPrecios;
 
     public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
-            HistorialConfiguracion historial, ApplicationEventPublisher eventos,
+            HistorialConfiguracion historial, ApplicationEventPublisher eventos, EstacionRepository estaciones,
             @Value("${grifo.precios.url:}") String urlDePrecios) {
+        this.estaciones = estaciones;
         this.preciosDeMsPrecios = urlDePrecios != null && !urlDePrecios.isBlank();
         this.productos = productos;
         this.precios = precios;
@@ -161,10 +166,37 @@ public class ProductoService {
         return ProductoResponse.de(producto, nuevo);
     }
 
+    /** Sin estación, el historial de toda la empresa; con estación, el de ella (ya no se mezclan). */
     @Transactional(readOnly = true)
-    public List<PrecioResponse> historial(Integer id) {
+    public List<PrecioResponse> historial(Integer id, Short estacionId) {
         obtener(id);
-        return precios.findByProductoIdOrderByVigenteDesdeDesc(id).stream().map(PrecioResponse::de).toList();
+        if (estacionId != null && !estaciones.existsById(estacionId)) {
+            throw new RecursoNoEncontradoException("No existe la estación " + estacionId);
+        }
+        List<PrecioProducto> historial = estacionId == null
+                ? precios.findByProductoIdAndEstacionIdIsNullOrderByVigenteDesdeDesc(id)
+                : precios.findByProductoIdAndEstacionIdOrderByVigenteDesdeDesc(id, estacionId);
+        return historial.stream().map(PrecioResponse::de).toList();
+    }
+
+    /** El precio que cobra cada estación: el suyo si lo tiene (ms-precios) o, si no, el de toda la empresa. */
+    @Transactional(readOnly = true)
+    public List<PrecioPorEstacionResponse> preciosPorEstacion(Integer id) {
+        obtener(id);
+        List<PrecioProducto> vigentes = precios.findByProductoIdAndVigenteHastaIsNull(id);
+        PrecioProducto empresa = vigentes.stream().filter(p -> p.getEstacionId() == null).findFirst().orElse(null);
+        Map<Short, PrecioProducto> propios = vigentes.stream().filter(p -> p.getEstacionId() != null)
+                .collect(Collectors.toMap(PrecioProducto::getEstacionId, Function.identity()));
+        return estaciones.findAll().stream().filter(Estacion::estaActiva)
+                .sorted(Comparator.comparing(Estacion::getCodigo))
+                .map(e -> {
+                    PrecioProducto propio = propios.get(e.getId());
+                    PrecioProducto cobra = propio != null ? propio : empresa;
+                    return cobra == null ? null : new PrecioPorEstacionResponse(e.getId(), e.getCodigo(), e.getNombre(),
+                            cobra.getPrecio(), Fechas.enPeru(cobra.getVigenteDesde()),
+                            propio != null ? "ESTACION" : "EMPRESA");
+                })
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     private Producto obtener(Integer id) {

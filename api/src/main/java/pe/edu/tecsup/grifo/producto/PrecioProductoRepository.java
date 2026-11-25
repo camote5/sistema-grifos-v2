@@ -20,6 +20,15 @@ public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, 
 
     List<PrecioProducto> findByProductoIdOrderByVigenteDesdeDesc(Integer productoId);
 
+    /** Historial de toda la empresa (sin estación), del más reciente al más antiguo. */
+    List<PrecioProducto> findByProductoIdAndEstacionIdIsNullOrderByVigenteDesdeDesc(Integer productoId);
+
+    /** Historial de una estación, del más reciente al más antiguo. */
+    List<PrecioProducto> findByProductoIdAndEstacionIdOrderByVigenteDesdeDesc(Integer productoId, Short estacionId);
+
+    /** Todos los vigentes de un producto: el de cada estación que tiene el suyo y el de la empresa. */
+    List<PrecioProducto> findByProductoIdAndVigenteHastaIsNull(Integer productoId);
+
     long countByProductoIdAndVigenteHastaIsNull(Integer productoId);
 
     /** Los precios que rigen en un instante para una estación: el suyo y el de toda la empresa (GRIFO-38). */

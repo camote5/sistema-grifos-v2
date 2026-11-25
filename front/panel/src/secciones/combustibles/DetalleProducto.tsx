@@ -14,6 +14,7 @@ import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useAccionesDeProductos, usePrecios, useProducto } from '../../consultas/useProductos';
 import type { Producto } from '../../consultas/useProductos';
 import { CambiarPrecio } from './CambiarPrecio';
+import { PrecioPorEstacion } from './PrecioPorEstacion';
 import './combustibles.css';
 
 const CODIGO_VALIDO = /^[A-Za-z0-9-]+$/;
@@ -126,10 +127,13 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
         )}
       </div>
 
+      <PrecioPorEstacion productoId={producto.id ?? 0} />
+
       <section aria-labelledby="producto-historial" className="g-tarjeta combustibles-tarjeta">
         <h2 id="producto-historial" className="g-tarjeta__titulo">
           Historial de precios
         </h2>
+        <p className="combustibles-ayuda">Precio general de la empresa; el de cada estación está en «Precio por estación».</p>
         {precios.isError ? (
           <div role="alert" className="panel-error">
             <p>{mensajeDeError(precios.error, 'No se pudo cargar el historial de precios')}</p>

@@ -7,6 +7,7 @@ import { comoDecimalDeApi } from './envio';
 
 export type Producto = components['schemas']['ProductoResponse'];
 export type PrecioHistorico = components['schemas']['PrecioResponse'];
+export type PrecioDeEstacion = components['schemas']['PrecioPorEstacionResponse'];
 
 /** Con el aviso `precio` de otro administrador (o de otro panel) se vuelven a pedir los productos y sus precios. */
 function usarAvisoDePrecio() {
@@ -46,6 +47,18 @@ export function usePrecios(id: number) {
     queryKey: claves.productos.precios(id),
     queryFn: async () => exigir(await clienteApi().GET('/api/v1/productos/{id}/precios', { params: { path: { id } } })),
   });
+}
+
+/** El precio que cobra cada estación (solo lectura): el suyo, o el de toda la empresa si no tiene propio. */
+export function usePreciosPorEstacion(id: number) {
+  const consulta = useQuery({
+    queryKey: claves.productos.preciosPorEstacion(id),
+    queryFn: async () =>
+      exigir(await clienteApi().GET('/api/v1/productos/{id}/precios-por-estacion', { params: { path: { id } } })),
+    retry: (intentos, error) => !(error instanceof ErrorDeApi && error.estado < 500) && intentos < 1,
+  });
+  usarAvisoDePrecio();
+  return consulta;
 }
 
 /**

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.producto.dto.PrecioRequest;
+import pe.edu.tecsup.grifo.producto.dto.PrecioPorEstacionResponse;
 import pe.edu.tecsup.grifo.producto.dto.PrecioResponse;
 import pe.edu.tecsup.grifo.producto.dto.ProductoActualizacion;
 import pe.edu.tecsup.grifo.producto.dto.ProductoRequest;
@@ -74,10 +75,19 @@ public class ProductoController {
         return servicio.cambiarPrecio(id, solicitud.precio(), usuarioId(token));
     }
 
-    /** Historial de precios, del más reciente al más antiguo. */
+    /**
+     * Historial de precios, del más reciente al más antiguo. Sin {@code estacionId}, el de toda la empresa; con él, el
+     * de esa estación.
+     */
     @GetMapping("/{id}/precios")
-    public List<PrecioResponse> historial(@PathVariable Integer id) {
-        return servicio.historial(id);
+    public List<PrecioResponse> historial(@PathVariable Integer id, @RequestParam(required = false) Short estacionId) {
+        return servicio.historial(id, estacionId);
+    }
+
+    /** El precio que cobra cada estación (solo lectura; ADMIN y DUENO). Con ms-precios, cada una tiene el suyo. */
+    @GetMapping("/{id}/precios-por-estacion")
+    public List<PrecioPorEstacionResponse> preciosPorEstacion(@PathVariable Integer id) {
+        return servicio.preciosPorEstacion(id);
     }
 
     /** Id del usuario que hace la petición, tomado del claim "uid" del token. */
