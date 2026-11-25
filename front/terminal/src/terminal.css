@@ -7,10 +7,71 @@
   --t-texto: #0f172a;
   --t-panel-oscuro: #1e293b;
   --t-objetivo: 44px;
+  /* En la terminal todo se toca con el dedo: 44 x 44 siempre, no solo con puntero grueso. */
+  --g-tamano-objetivo: 44px;
 }
 
 body {
   margin: 0;
   background: var(--g-fondo);
   color: var(--g-texto);
+}
+
+/* ---- Activación del equipo ---- */
+.t-activacion {
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.t-activacion__marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+.t-activacion__titulo {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  text-align: center;
+}
+.t-activacion__tarjeta {
+  inline-size: min(100%, 480px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-color: var(--t-borde-tarjeta);
+}
+.t-activacion__texto,
+.t-activacion__solicitud,
+.t-activacion__vence {
+  margin: 0;
+}
+.t-activacion__solicitud {
+  font-size: 20px;
+  font-weight: 700;
+}
+.t-activacion__vence {
+  color: var(--g-texto-suave);
+}
+.t-activacion__campos {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.t-activacion__enviar {
+  min-block-size: 56px;
+  font-size: 17px;
+}
+.t-activacion input {
+  min-block-size: var(--t-objetivo);
 }
