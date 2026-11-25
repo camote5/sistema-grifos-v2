@@ -203,4 +203,95 @@ class EmergenciaControllerTest extends PruebaWeb {
         assertThat(contar("SELECT count(*) FROM precio_emergencia WHERE estado = 'REEMPLAZADO'")).isEqualTo(1);
         assertThat(publicado("E01", "002")).isEqualByComparingTo("24.00");
     }
+
+    // ---------- N2: la reanudación sigue protegida por el revisor ----------
+
+    /** Como {@link #listaNueva} pero con la vigencia de hace {@code minutos}, para ordenar varias listas nuevas. */
+    private Long listaNuevaHace(String numero, int minutos, String factor) {
+        Long id = listaNueva(numero, "0", factor);
+        jdbc.update("UPDATE lista_petroperu SET vigente_desde = now() - make_interval(mins => ?) WHERE id = ?",
+                minutos, id);
+        return id;
+    }
+
+    private Map<String, Object> calculoDe(Long lista) {
+        return jdbc.queryForMap("SELECT c.resultado, c.motivo FROM calculo c JOIN sede s ON s.id = c.sede_id"
+                + " JOIN producto p ON p.id = c.producto_id WHERE c.lista_id = ? AND s.codigo = 'E01'"
+                + " AND p.codigo = '002' ORDER BY c.id DESC LIMIT 1", lista);
+    }
+
+    @Test
+    void n2_al_reanudar_los_topes_de_cambio_se_miden_contra_el_ultimo_automatico_y_no_contra_la_emergencia()
+            throws Exception {
+        emergencia("25.00");
+        Long nueva = listaNueva("COMB-85-2026", "1.3000", "1");   // 17.33 -> 18.63: más del tope de S/ 1.00
+        servicio.calcularLista(nueva);
+        servicio.publicarPendientes();
+        assertThat(calculoDe(nueva)).containsEntry("resultado", "RETENIDO");
+        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
+    }
+
+    @Test
+    void n2_si_la_lista_anterior_no_traia_el_dato_el_salto_se_mide_contra_la_ultima_lista_que_si_lo_traia()
+            throws Exception {
+        emergencia("25.00");
+        Long sinDato = listaNuevaHace("COMB-85-2026", 5, "1");
+        jdbc.update("DELETE FROM valor_lista WHERE lista_id = ?", sinDato);
+        servicio.calcularLista(sinDato);
+        assertThat(calculoDe(sinDato)).containsEntry("resultado", "RETENIDO");
+        Long absurda = listaNuevaHace("COMB-86-2026", 1, "1.4000");   // el costo sube 40 %
+        servicio.calcularLista(absurda);
+        servicio.publicarPendientes();
+        assertThat(calculoDe(absurda)).containsEntry("resultado", "RETENIDO");
+        assertThat((String) calculoDe(absurda).get("motivo")).contains("Salto de la lista");
+        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
+    }
+
+    @Test
+    void n2_sin_precio_automatico_previo_pero_con_un_costo_conocido_se_aplica_el_salto_de_la_lista() throws Exception {
+        emergencia("25.00");
+        jdbc.update("UPDATE precio_publicado SET origen = 'MANUAL' WHERE origen = 'AUTOMATICO'"
+                + " AND sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        Long absurda = listaNueva("COMB-85-2026", "0", "1.4000");
+        servicio.calcularLista(absurda);
+        servicio.publicarPendientes();
+        assertThat(calculoDe(absurda)).containsEntry("resultado", "RETENIDO");
+        assertThat((String) calculoDe(absurda).get("motivo")).contains("Salto de la lista");
+        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    void n2_sin_ninguna_referencia_se_retiene_con_su_motivo_y_la_emergencia_sigue() throws Exception {
+        emergencia("25.00");
+        jdbc.update("UPDATE precio_publicado SET origen = 'MANUAL' WHERE origen = 'AUTOMATICO'"
+                + " AND sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        jdbc.update("UPDATE precio_publicado SET calculo_id = NULL WHERE calculo_id IS NOT NULL");
+        jdbc.update("DELETE FROM calculo WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        Long nueva = listaNueva("COMB-85-2026", "0.1000", "1");
+        servicio.calcularLista(nueva);
+        servicio.publicarPendientes();
+        assertThat(calculoDe(nueva)).containsEntry("resultado", "RETENIDO")
+                .containsEntry("motivo", "Sin referencia para comparar tras una emergencia");
+        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
+    }
+
+    @Test
+    void m4_el_motivo_se_valida_despues_de_recortar_los_espacios() throws Exception {
+        for (String motivo : new String[] {"          x", "   corto    ", "                    "}) {
+            mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
+                    .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", motivo)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(contar("SELECT count(*) FROM precio_emergencia")).isZero();
+        mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", "  " + MOTIVO + "  ")))
+                .andExpect(status().isCreated());
+        assertThat(estadoDeEmergencia()).containsEntry("motivo", MOTIVO);
+    }
 }

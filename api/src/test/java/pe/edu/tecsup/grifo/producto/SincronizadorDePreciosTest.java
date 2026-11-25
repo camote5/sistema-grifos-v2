@@ -46,6 +46,7 @@ import pe.edu.tecsup.grifo.prueba.Escenario;
 @AutoConfigureMockMvc
 @Transactional
 @RecordApplicationEvents
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class SincronizadorDePreciosTest {
 
     static final String URL = "http://precios.prueba:8082";
@@ -350,6 +351,19 @@ class SincronizadorDePreciosTest {
         assertThat(versionGuardada()).isEqualTo(3);
         assertThat(versionDelPar("V-G90")).isEqualTo(3);
         ms.verify();
+    }
+
+    @Test
+    void m10_un_par_desconocido_se_avisa_una_sola_vez_y_no_en_cada_reconciliacion(
+            org.springframework.boot.test.system.CapturedOutput salida) {
+        String desconocido = precio("E99", "V-G90", "17.33", 5);
+        for (int i = 0; i < 3; i++) {
+            ms.reset();
+            ms.expect(requestTo(VIGENTES + "0")).andRespond(withSuccess(respuesta(5, desconocido),
+                    MediaType.APPLICATION_JSON));
+            sincronizador.reconciliar();
+        }
+        assertThat(salida.getAll().split("alguno no existe en la API todavía", -1).length - 1).isEqualTo(1);
     }
 
     // ---------- M8: la cuenta técnica ----------

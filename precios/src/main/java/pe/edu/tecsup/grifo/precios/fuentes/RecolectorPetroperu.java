@@ -81,8 +81,8 @@ public class RecolectorPetroperu {
             log.warn("La página de listas de Petroperú no trae un enlace a PDF válido: ¿cambió el formato?");
             return new ResultadoRevision(Revision.ILEGIBLE, null);
         }
-        Optional<ListaPetroperu> existente = listas.findByUrl(url);
-        if (existente.isPresent() && ListaPetroperu.LEIDA.equals(existente.get().getEstado())) {
+        Optional<ListaPetroperu> porUrl = listas.findByUrl(url);
+        if (porUrl.isPresent() && ListaPetroperu.LEIDA.equals(porUrl.get().getEstado())) {
             return new ResultadoRevision(Revision.SIN_CAMBIOS, null);
         }
         byte[] pdf;
@@ -98,11 +98,16 @@ public class RecolectorPetroperu {
             return new ResultadoRevision(Revision.SIN_CONEXION, null);
         }
         String huella = sha256(pdf);
-        boolean huellaDeOtra = existente.isPresent() ? listas.existsByHuellaAndIdNot(huella, existente.get().getId())
-                : listas.existsByHuella(huella);
-        if (huellaDeOtra) {
+        // Solo una lista LEIDA con la misma huella es «sin cambios». Una fila ILEGIBLE con ese PDF (que apareció con
+        // otra URL) se adopta y se vuelve a intentar leer: puede que el lector ya sepa con ese diseño (m7).
+        Optional<ListaPetroperu> conLaHuella = listas.findByHuella(huella)
+                .filter(o -> porUrl.isEmpty() || !o.getId().equals(porUrl.get().getId()));
+        if (conLaHuella.isPresent() && (ListaPetroperu.LEIDA.equals(conLaHuella.get().getEstado())
+                || porUrl.isPresent())) {
             return new ResultadoRevision(Revision.SIN_CAMBIOS, null);
         }
+        final Optional<ListaPetroperu> existente = conLaHuella.isPresent() ? conLaHuella : porUrl;
+        conLaHuella.ifPresent(adoptada -> adoptada.usarUrl(url));
         ListaLeida leida = null;
         try {
             leida = lector.leer(pdf);

@@ -93,4 +93,26 @@ class SeguridadTest {
         mvc.perform(get("/api/v1/inexistente").header("Authorization", TokensDePrueba.dueno()))
                 .andExpect(status().isForbidden());
     }
+
+    // m8: una fila por cada endpoint de la emergencia y la intervención (solo DUENO)
+
+    @Test
+    void emergencia_liberar_e_intervencion_exigen_token_y_rol_dueno() throws Exception {
+        String cuerpo = "{\"sede\":\"E01\",\"producto\":\"002\",\"precio\":17.50,"
+                + "\"motivo\":\"Petroperú sin lista por el feriado\"}";
+        var peticiones = java.util.List.<java.util.function.Supplier<
+                org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>>of(
+                () -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/precios/emergencia")
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo),
+                () -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/v1/precios/emergencia/E01/002/liberar"),
+                () -> get("/api/v1/intervencion"));
+        for (var peticion : peticiones) {
+            mvc.perform(peticion.get()).andExpect(status().isUnauthorized());
+            mvc.perform(peticion.get().header("X-Grifo-Servicio", CLAVE)).andExpect(status().isForbidden());
+            mvc.perform(peticion.get().header("Authorization", TokensDePrueba.admin())).andExpect(status().isForbidden());
+            mvc.perform(peticion.get().header("Authorization", "Bearer " + TokensDePrueba.token("OPERADOR", 9)))
+                    .andExpect(status().isForbidden());
+        }
+    }
 }

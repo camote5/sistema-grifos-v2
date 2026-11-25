@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * I1: las filas y la versión de {@code vigentes} salen de UNA sola foto de la base. Si una publicación se confirma
@@ -15,11 +16,20 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 class VigentesAtomicosTest extends PruebaWeb {
 
-    @Autowired Consultas consultas;
+    @Autowired PlatformTransactionManager transacciones;
 
-    @AfterEach
-    void quitarElGancho() {
-        consultas.alTerminarLasFilas = () -> { };
+    /** Consultas de prueba: el gancho corre justo después de leer las filas y antes de leer la versión. */
+    private Runnable gancho = () -> { };
+    private Consultas consultas;
+
+    @BeforeEach
+    void consultasConGancho() {
+        consultas = new Consultas(jdbc, transacciones, 60) {
+            @Override
+            void despuesDeLeerLasFilas() {
+                gancho.run();
+            }
+        };
     }
 
     @Test
@@ -29,7 +39,7 @@ class VigentesAtomicosTest extends PruebaWeb {
         long corte = yaLasTiene.get(5);
         // justo después de leer las filas, otra transacción publica y confirma un precio nuevo
         // (en otro hilo: es otra conexión y otra transacción, como la de otra réplica)
-        consultas.alTerminarLasFilas = () -> java.util.concurrent.CompletableFuture.runAsync(() -> jdbc.update(
+        gancho = () -> java.util.concurrent.CompletableFuture.runAsync(() -> jdbc.update(
                 "INSERT INTO precio_publicado (sede_id, producto_id, precio, version, vigente_desde, origen)"
                 + " SELECT s.id, p.id, 2.10, nextval('version_precios'), now() - interval '1 minute', 'MANUAL'"
                 + " FROM sede s, producto p WHERE s.codigo = 'E01' AND p.codigo = '004'")).join();
@@ -38,7 +48,7 @@ class VigentesAtomicosTest extends PruebaWeb {
 
         long mayorDeLasFilas = respuesta.precios().stream().mapToLong(PrecioVigente::version).max().orElse(corte);
         assertThat(respuesta.version()).isEqualTo(mayorDeLasFilas).isEqualTo(antes);
-        consultas.alTerminarLasFilas = () -> { };
+        gancho = () -> { };
         // y lo publicado a mitad de camino se entrega en la siguiente consulta
         PreciosVigentes siguiente = consultas.vigentes(respuesta.version(), null);
         assertThat(siguiente.precios()).extracting(PrecioVigente::producto).containsExactly("004");

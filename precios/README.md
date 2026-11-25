@@ -60,13 +60,36 @@ cuando todo lo demás falla.
   con origen `MANUAL_EMERGENCIA` y queda auditado (`precio_emergencia`: quién, cuándo, motivo, precio anterior, cómo
   terminó). Los topes de cambio del revisor no lo bloquean; si se aleja más del máximo del último publicado, la respuesta
   trae una `advertencia`.
-- **Se queda en vigor** hasta que llegue una lista NUEVA que pase el revisor (el costo, el margen y el salto de la lista;
-  sin los topes de cambio frente al precio del dueño): entonces **el modo automático vuelve solo** y el evento y la
-  auditoría lo dicen («Reanuda el modo automático…»). Recalcular la misma lista (por ejemplo al cambiar un parámetro) no
-  lo pisa.
+- **Se queda en vigor** hasta que llegue una lista NUEVA que pase el revisor: entonces **el modo automático vuelve
+  solo** y el evento y la auditoría lo dicen («Reanuda el modo automático…»). Recalcular la misma lista (por ejemplo al
+  cambiar un parámetro) no lo pisa.
+- **Reglas del revisor al reanudar** (el precio del dueño no sirve de referencia, pero la lista nueva no pasa sin
+  control):
+  - Los topes «Cambio por publicación» y «Cambio en el día» se miden contra el **último precio automático publicado**
+    (origen `AUTOMATICO` o `FORZADO`) de esa sede y combustible, no contra el de emergencia; los cambios del día cuentan
+    desde cero.
+  - El «Salto de la lista» se mide contra el costo de la **última lista anterior que traía el dato**, aunque la lista
+    inmediata anterior no lo trajera (el caso típico que lleva a la emergencia: Petroperú cambió el diseño).
+  - Si no hay precio automático previo, solo rige ese salto de lista; y si no existe **ninguna referencia** (ni precio
+    automático ni costo conocido) el cálculo queda `RETENIDO` con el motivo «Sin referencia para comparar tras una
+    emergencia»: aparece en `/intervencion` y el precio de emergencia sigue en vigor hasta que el dueño lo libere o lo
+    fuerce.
 - `POST /api/v1/precios/emergencia/{sede}/{producto}/liberar` (DUENO): lo libera; el automático recalcula con la lista que
   rige y el revisor decide (la respuesta trae el cálculo: publicado o retenido con su motivo). Un precio manual (GNV) o una
   segunda emergencia también lo terminan.
+
+## Límites conocidos
+
+- **Columnas fundidas sin palabra común (m1).** Si dos encabezados de la lista de Petroperú quedan a menos de 6 pt sin
+  una palabra común (p. ej. `GASOHOL REGULAR` y `GLP`) y una de las dos columnas está vacía en TODA la tabla, la
+  columna fundida contiene las palabras de ambos combustibles y el buscador da a los dos el mismo valor. Es raro y el
+  salto de la lista y los topes lo frenan cuando hay un precio vigente (no en el primer precio). Posible defensa futura:
+  rechazar una columna cuyo nombre contenga dos `fuente_producto` distintos.
+- **Reconciliación «con autoridad» y relojes desfasados (m2).** Con dos réplicas de ms-precios y relojes desfasados, una
+  réplica atrasada puede informar una `version` menor que el cursor de la API; la reconciliación con autoridad contra
+  ella revierte el precio unos 30 s (con un error en el registro) hasta que la siguiente consulta lo corrige. `Consultas`
+  filtra con el reloj de la aplicación (`vigente_desde <= ahora`); la defensa sería usar la hora de la base o exigir dos
+  observaciones seguidas antes de actuar. Con una sola réplica y NTP no ocurre.
 
 ## Despliegue en dos hosts (red, relojes, accesos)
 
@@ -80,7 +103,8 @@ Cuando `ms-precios` corre en otra máquina que la API:
 - **Los relojes de los dos hosts deben estar sincronizados (NTP):** la hora de publicación (00:00 de Lima) la decide el
   reloj de ms-precios, y la validez de los tokens JWT depende de ambos.
 - Toda llamada saliente tiene tiempos de espera (fuentes 5 s/20 s; aviso a la API 2 s/5 s; descarga del JWKS 2 s/5 s,
-  con las llaves ya conocidas guardadas: una caída corta de la API no rechaza tokens válidos).
+  con las llaves ya conocidas guardadas: una caída corta de la API no rechaza tokens válidos; la caché de llaves se
+  refresca cada 10 min y ante un `kid` desconocido, de modo que una llave retirada deja de valer en minutos).
 - Si `GRIFO_API_URL` está definida y `GRIFO_PRECIOS_CLAVE_SERVICIO` vacía, el arranque registra un error: sin la clave la
   API rechaza todo.
 

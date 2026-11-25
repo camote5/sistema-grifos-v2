@@ -193,9 +193,14 @@ public class SincronizadorDePrecios {
             String clave = p.sede() + "|" + p.producto();
             if (estacion.isEmpty() || producto.isEmpty()) {
                 // no se pierde: queda anotado y se reconcilia cuando aparezca (y cada 10 min, y al arrancar)
-                log.warn("Precio de ms-precios para la sede {} y el producto {}: alguno no existe en la API todavía; "
-                        + "se aplicará cuando aparezca", p.sede(), p.producto());
-                desconocidos.add(clave);
+                // se avisa una sola vez por par: la reconciliación (cada 10 min) no llena el registro de lo mismo
+                if (desconocidos.add(clave)) {
+                    log.warn("Precio de ms-precios para la sede {} y el producto {}: alguno no existe en la API todavía; "
+                            + "se aplicará cuando aparezca", p.sede(), p.producto());
+                } else {
+                    log.debug("Sigue sin existir la sede {} o el producto {} (precio de ms-precios pendiente)", p.sede(),
+                            p.producto());
+                }
                 continue;
             }
             desconocidos.remove(clave);

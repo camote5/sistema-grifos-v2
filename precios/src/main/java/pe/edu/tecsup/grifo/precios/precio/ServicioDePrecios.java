@@ -12,7 +12,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.precios.calculo.Calculadora;
 import pe.edu.tecsup.grifo.precios.calculo.EntradaRevision;
 import pe.edu.tecsup.grifo.precios.calculo.Parametro;
@@ -53,12 +56,14 @@ public class ServicioDePrecios {
     private final PrecioEmergenciaRepository emergencias;
     private final Revisor revisor;
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaccion;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ServicioDePrecios(SedeRepository sedes, ProductoRepository productos, FuenteProductoRepository fuentes,
             ParametroPrecioRepository parametros, ListaPetroperuRepository listas, ValorListaRepository valoresLista,
             CalculoRepository calculos, PrecioPublicadoRepository publicados, EventoSalidaRepository eventos,
-            PrecioEmergenciaRepository emergencias, Revisor revisor, JdbcTemplate jdbc) {
+            PrecioEmergenciaRepository emergencias, Revisor revisor, JdbcTemplate jdbc,
+            PlatformTransactionManager tx) {
         this.sedes = sedes;
         this.productos = productos;
         this.fuentes = fuentes;
@@ -71,6 +76,7 @@ public class ServicioDePrecios {
         this.emergencias = emergencias;
         this.revisor = revisor;
         this.jdbc = jdbc;
+        this.transaccion = new TransactionTemplate(tx);
     }
 
     // ---------- calcular ----------
@@ -115,9 +121,7 @@ public class ServicioDePrecios {
      */
     @Transactional
     public void calcularUltimaLista() {
-        OffsetDateTime desde = listas
-                .findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(ListaPetroperu.LEIDA,
-                        Fechas.ahora())
+        OffsetDateTime desde = listaQueRige(Fechas.ahora())
                 .map(ListaPetroperu::getVigenteDesde).orElse(OffsetDateTime.parse("1970-01-01T00:00:00Z"));
         listas.findByEstadoAndVigenteDesdeGreaterThanEqualOrderByVigenteDesdeAscIdAsc(ListaPetroperu.LEIDA, desde)
                 .forEach(l -> calcularLista(l.getId()));
@@ -139,8 +143,7 @@ public class ServicioDePrecios {
             return;   // el manual no tiene cálculo
         }
         OffsetDateTime ahora = Fechas.ahora();
-        Optional<ListaPetroperu> vigente = listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
-                ListaPetroperu.LEIDA, ahora);
+        Optional<ListaPetroperu> vigente = listaQueRige(ahora);
         if (vigente.isEmpty()) {
             log.warn("Sin lista vigente: no se recalcula {} de {}", codigoProducto, codigoSede);
             return;
@@ -178,8 +181,7 @@ public class ServicioDePrecios {
         parametros.save(parametro);
         recalcular(codigoSede, codigoProducto);
         publicarPendientes();
-        return listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
-                ListaPetroperu.LEIDA, Fechas.ahora())
+        return listaQueRige(Fechas.ahora())
                 .flatMap(l -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(l.getId(), sede.getId(),
                         producto.getId()));
     }
@@ -212,15 +214,29 @@ public class ServicioDePrecios {
             return;
         }
         if (emergencia.isPresent()) {
-            // lista nueva tras una emergencia: se revisa su costo y su margen, pero sin los topes de cambio frente a un
-            // precio que el dueño fijó a mano (el automático debe poder volver solo)
-            BigDecimal sinTope = BigDecimal.valueOf(1_000_000);
-            Revision revisionNueva = revisor.revisar(new EntradaRevision(costo, precio, emergencia.get().getPrecio(),
-                    BigDecimal.ZERO, costoAnterior(lista, sede.getId(), producto.getId()),
-                    new Parametro(p.flete(), p.margen(), p.margenMinimo(), p.redondeo(), sinTope, sinTope,
-                            p.maxSaltoLista())));
-            calculo.resultado(costo, precio, revisionNueva.aprobado() ? Calculo.PENDIENTE : Calculo.RETENIDO,
-                    revisionNueva.motivo(), vigenteDesde);
+            // Lista nueva tras una emergencia (N2): los topes se miden contra el ÚLTIMO PRECIO AUTOMÁTICO publicado, no
+            // contra el que fijó el dueño; y el salto de la lista, contra la última lista que traía el dato.
+            if (costo != null && precio != null) {
+                BigDecimal referencia = publicados
+                        .findFirstBySedeIdAndProductoIdAndOrigenInOrderByVersionDesc(sede.getId(), producto.getId(),
+                                List.of("AUTOMATICO", "FORZADO"))
+                        .map(PrecioPublicado::getPrecio).orElse(null);
+                BigDecimal costoConocido = ultimoCostoConocido(lista, sede.getId(), producto.getId());
+                if (referencia == null && costoConocido == null) {
+                    calculo.resultado(costo, precio, Calculo.RETENIDO,
+                            "Sin referencia para comparar tras una emergencia", vigenteDesde);
+                    return;
+                }
+                // sin precio automático previo solo rige el salto de la lista: se compara el precio consigo mismo
+                BigDecimal vigenteDeReferencia = referencia == null ? precio : referencia;
+                Revision revisionNueva = revisor.revisar(new EntradaRevision(costo, precio, vigenteDeReferencia,
+                        BigDecimal.ZERO, costoConocido, p));
+                calculo.resultado(costo, precio, revisionNueva.aprobado() ? Calculo.PENDIENTE : Calculo.RETENIDO,
+                        revisionNueva.motivo(), vigenteDesde);
+            } else {
+                Revision sinDato = revisor.revisar(new EntradaRevision(costo, precio, null, BigDecimal.ZERO, null, p));
+                calculo.resultado(costo, precio, Calculo.RETENIDO, sinDato.motivo(), vigenteDesde);
+            }
             return;
         }
         // el vigente es el que regirá cuando entre este precio (o el de ahora si su hora ya pasó)
@@ -238,13 +254,22 @@ public class ServicioDePrecios {
 
     /** El costo del cálculo de la lista leída inmediatamente anterior, para la regla «Salto de la lista». */
     private BigDecimal costoAnterior(ListaPetroperu lista, Long sedeId, Long productoId) {
-        return listas
-                .findFirstByEstadoAndIdNotAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
-                        ListaPetroperu.LEIDA, lista.getId(), lista.getVigenteDesde())
+        return listas.findByEstadoAndVigenteDesdeLessThanEqual(ListaPetroperu.LEIDA, lista.getVigenteDesde()).stream()
+                .filter(o -> !o.getId().equals(lista.getId()) && !esPosterior(o, lista)).max(ORDEN)
                 .flatMap(anterior -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(anterior.getId(), sedeId,
                         productoId))
                 .map(Calculo::getCosto)
                 .orElse(null);
+    }
+
+    /** El costo del último cálculo, de una lista leída anterior a esta, que sí traía el dato (null si no hay ninguno). */
+    private BigDecimal ultimoCostoConocido(ListaPetroperu lista, Long sedeId, Long productoId) {
+        return listas.findByEstadoAndVigenteDesdeLessThanEqual(ListaPetroperu.LEIDA, lista.getVigenteDesde()).stream()
+                .filter(o -> !o.getId().equals(lista.getId()) && !esPosterior(o, lista))
+                .sorted(ORDEN.reversed())
+                .map(o -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(o.getId(), sedeId, productoId)
+                        .map(Calculo::getCosto).orElse(null))
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
     /** Suma de |cambio| de lo publicado en el día de Lima de {@code momento}. */
@@ -273,46 +298,67 @@ public class ServicioDePrecios {
      * Publica los PENDIENTE cuya vigencia ya llegó. Devuelve cuántos. Antes de publicar cada uno vuelve a revisarlo
      * con los parámetros, el precio vigente y los cambios del día de ESTE momento (no los del cálculo): si ya no pasa,
      * queda RETENIDO con su motivo. Una lista reemplazada por otra más nueva que ya rige tampoco se publica.
+     * Cada cálculo va en su propia transacción: si uno falla se registra y se sigue con los demás (m6). Si quien llama
+     * ya tiene una transacción abierta (cambiar parámetros, liberar), todo va en ella y un fallo la deshace.
      */
-    @Transactional
     public int publicarPendientes(OffsetDateTime ahora) {
-        sedes.todasBloqueadas();   // los bloqueos primero; recién después se mira qué está pendiente
+        boolean propia = !TransactionSynchronizationManager.isActualTransactionActive();
         BigDecimal kgPorGalon = kgPorGalon();
         Map<Long, List<ValorLista>> valoresPorLista = new java.util.HashMap<>();
         int publicados = 0;
-        for (Calculo c : calculos.pendientesHasta(ahora)) {
-            ListaPetroperu lista = listas.findById(c.getListaId()).orElseThrow();
-            Optional<ListaPetroperu> reemplazo = reemplazadaPor(lista, ahora);
-            if (reemplazo.isPresent()) {
-                c.resultado(c.getCosto(), c.getPrecio(), Calculo.RETENIDO, "Lista anterior a la vigente: "
-                        + lista.getNumero() + " fue reemplazada por " + reemplazo.get().getNumero(), c.getVigenteDesde());
-                continue;
+        for (Long id : calculos.pendientesHasta(ahora).stream().map(Calculo::getId).toList()) {
+            try {
+                Boolean salio = transaccion.execute(s -> publicarUno(id, ahora, kgPorGalon, valoresPorLista));
+                if (Boolean.TRUE.equals(salio)) {
+                    publicados++;
+                }
+            } catch (RuntimeException e) {
+                if (!propia) {
+                    throw e;
+                }
+                log.error("No se pudo publicar el cálculo {}: se sigue con los demás y se reintenta en la próxima pasada",
+                        id, e);
             }
-            Sede sede = sedes.findById(c.getSedeId()).orElseThrow();
-            Producto producto = productos.findById(c.getProductoId()).orElseThrow();
-            List<ValorLista> valores = valoresPorLista.computeIfAbsent(lista.getId(), id -> valoresDe(lista));
-            evaluar(c, sede, producto, lista, valores, kgPorGalon, c.getVigenteDesde(), ahora);
-            if (!Calculo.PENDIENTE.equals(c.getResultado())) {
-                log.warn("{} {}: retenido al publicar: {}", sede.getCodigo(), producto.getCodigo(), c.getMotivo());
-                continue;
-            }
-            Optional<PrecioEmergencia> emergencia = emergencias.findBySedeIdAndProductoIdAndEstado(c.getSedeId(),
-                    c.getProductoId(), PrecioEmergencia.VIGENTE);
-            String motivoDeReanudacion = emergencia.map(e -> "Reanuda el modo automático: la lista " + lista.getNumero()
-                    + " pasó la revisión (emergencia de S/ " + e.getPrecio().toPlainString() + " del "
-                    + Fechas.enLima(e.getCreadoEn()).toLocalDate() + ": " + e.getMotivo() + ")").orElse(null);
-            PrecioPublicado publicado = publicar(c.getSedeId(), c.getProductoId(), c.getPrecio(), c.getVigenteDesde(),
-                    "AUTOMATICO", c.getId(), null, motivoDeReanudacion);
-            emergencia.ifPresent(e -> e.terminar(PrecioEmergencia.REANUDADO, ahora, null, motivoDeReanudacion,
-                    publicado.getVersion()));
-            c.marcar(Calculo.PUBLICADO);
-            publicados++;
         }
         return publicados;
     }
 
+    private boolean publicarUno(Long calculoId, OffsetDateTime ahora, BigDecimal kgPorGalon,
+            Map<Long, List<ValorLista>> valoresPorLista) {
+        sedes.todasBloqueadas();   // los bloqueos primero; recién después se mira el estado del cálculo
+        Calculo c = calculos.findById(calculoId).orElse(null);
+        if (c == null || !Calculo.PENDIENTE.equals(c.getResultado())) {
+            return false;   // otra réplica ya lo publicó o lo retuvo
+        }
+        ListaPetroperu lista = listas.findById(c.getListaId()).orElseThrow();
+        Optional<ListaPetroperu> reemplazo = reemplazadaPor(lista, ahora);
+        if (reemplazo.isPresent()) {
+            c.resultado(c.getCosto(), c.getPrecio(), Calculo.RETENIDO, "Lista anterior a la vigente: "
+                    + lista.getNumero() + " fue reemplazada por " + reemplazo.get().getNumero(), c.getVigenteDesde());
+            return false;
+        }
+        Sede sede = sedes.findById(c.getSedeId()).orElseThrow();
+        Producto producto = productos.findById(c.getProductoId()).orElseThrow();
+        List<ValorLista> valores = valoresPorLista.computeIfAbsent(lista.getId(), id -> valoresDe(lista));
+        evaluar(c, sede, producto, lista, valores, kgPorGalon, c.getVigenteDesde(), ahora);
+        if (!Calculo.PENDIENTE.equals(c.getResultado())) {
+            log.warn("{} {}: retenido al publicar: {}", sede.getCodigo(), producto.getCodigo(), c.getMotivo());
+            return false;
+        }
+        Optional<PrecioEmergencia> emergencia = emergencias.findBySedeIdAndProductoIdAndEstado(c.getSedeId(),
+                c.getProductoId(), PrecioEmergencia.VIGENTE);
+        String motivoDeReanudacion = emergencia.map(e -> "Reanuda el modo automático: la lista " + lista.getNumero()
+                + " pasó la revisión (emergencia de S/ " + e.getPrecio().toPlainString() + " del "
+                + Fechas.enLima(e.getCreadoEn()).toLocalDate() + ": " + e.getMotivo() + ")").orElse(null);
+        PrecioPublicado publicado = publicar(c.getSedeId(), c.getProductoId(), c.getPrecio(), c.getVigenteDesde(),
+                "AUTOMATICO", c.getId(), null, motivoDeReanudacion);
+        emergencia.ifPresent(e -> e.terminar(PrecioEmergencia.REANUDADO, ahora, null, motivoDeReanudacion,
+                publicado.getVersion()));
+        c.marcar(Calculo.PUBLICADO);
+        return true;
+    }
+
     /** Lo mismo, con la hora actual. */
-    @Transactional
     public int publicarPendientes() {
         return publicarPendientes(Fechas.ahora());
     }
@@ -433,8 +479,7 @@ public class ServicioDePrecios {
                 .findFirstBySedeIdAndProductoIdAndVigenteDesdeLessThanEqualOrderByVersionDesc(sede.getId(),
                         producto.getId(), ahora)
                 .map(PrecioPublicado::getPrecio).orElse(null);
-        Long listaBase = listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
-                ListaPetroperu.LEIDA, ahora).map(ListaPetroperu::getId).orElse(null);
+        Long listaBase = listaQueRige(ahora).map(ListaPetroperu::getId).orElse(null);
         BigDecimal nuevo = precio.setScale(2, RoundingMode.HALF_UP);
         PrecioPublicado publicado = publicar(sede.getId(), producto.getId(), nuevo, ahora, "MANUAL_EMERGENCIA", null,
                 usuarioId, motivo);
@@ -477,8 +522,7 @@ public class ServicioDePrecios {
         emergencias.saveAndFlush(emergencia);
         recalcular(codigoSede, codigoProducto);
         publicarPendientes();
-        return listas.findFirstByEstadoAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDescIdDesc(
-                ListaPetroperu.LEIDA, Fechas.ahora())
+        return listaQueRige(Fechas.ahora())
                 .flatMap(l -> calculos.findFirstByListaIdAndSedeIdAndProductoIdOrderByIdDesc(l.getId(), sede.getId(),
                         producto.getId()));
     }
@@ -526,8 +570,17 @@ public class ServicioDePrecios {
     private Optional<ListaPetroperu> reemplazadaPor(ListaPetroperu lista, OffsetDateTime ahora) {
         return listas.findByEstadoAndVigenteDesdeBetween(ListaPetroperu.LEIDA, lista.getVigenteDesde(), ahora).stream()
                 .filter(o -> !o.getId().equals(lista.getId()) && esPosterior(o, lista))
-                .max(java.util.Comparator.comparing(ListaPetroperu::getVigenteDesde)
-                        .thenComparingLong(o -> clave(o.getNumero())).thenComparing(ListaPetroperu::getId));
+                .max(ORDEN);
+    }
+
+    /** El mismo orden en todas partes: vigencia, luego número COMB, luego id (m5). */
+    private static final java.util.Comparator<ListaPetroperu> ORDEN = java.util.Comparator
+            .comparing(ListaPetroperu::getVigenteDesde).thenComparingLong(o -> clave(o.getNumero()))
+            .thenComparing(ListaPetroperu::getId);
+
+    /** La lista leída que rige en {@code ahora}: la mayor según {@link #ORDEN} entre las ya vigentes. */
+    private Optional<ListaPetroperu> listaQueRige(OffsetDateTime ahora) {
+        return listas.findByEstadoAndVigenteDesdeLessThanEqual(ListaPetroperu.LEIDA, ahora).stream().max(ORDEN);
     }
 
     private static boolean esPosterior(ListaPetroperu a, ListaPetroperu b) {

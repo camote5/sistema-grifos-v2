@@ -64,6 +64,11 @@ public class ListaPetroperu {
         this.ilegibleDesde = null;
     }
 
+    /** El mismo PDF (misma huella) ahora se encontró en otra dirección: la fila ilegible pasa a esa dirección. */
+    public void usarUrl(String url) {
+        this.url = url;
+    }
+
     /** Se volvió a intentar y sigue ilegible. */
     public void sigueIlegible(String huella, OffsetDateTime leidaEn) {
         this.huella = huella;

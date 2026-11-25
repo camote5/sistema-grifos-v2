@@ -26,9 +26,6 @@ class Consultas {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate foto;
 
-    /** Solo para pruebas: corre justo después de leer las filas de {@code vigentes} y antes de leer la versión. */
-    Runnable alTerminarLasFilas = () -> { };
-
     private final long ilegibleMinutos;
 
     Consultas(JdbcTemplate jdbc, PlatformTransactionManager tx,
@@ -75,10 +72,14 @@ class Consultas {
                 rs.getString("producto"), rs.getBigDecimal("precio"), rs.getLong("version"),
                 Fechas.enLima(rs.getObject("vigente_desde", OffsetDateTime.class)), rs.getString("origen")),
                 args.toArray());
-        alTerminarLasFilas.run();
+        despuesDeLeerLasFilas();
         long actual = jdbc.queryForObject("SELECT coalesce(max(version), 0) FROM precio_publicado"
                 + " WHERE vigente_desde <= ?", Long.class, ahora);
         return new PreciosVigentes(actual, precios);
+    }
+
+    /** Punto de enganche para las pruebas (se sobrescribe en una subclase de prueba): en producción no hace nada. */
+    void despuesDeLeerLasFilas() {
     }
 
     PrecioVigente aPrecio(PrecioPublicado p) {

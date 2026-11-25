@@ -17,4 +17,9 @@ public record EmergenciaPeticion(
         @Digits(integer = 3, fraction = 2, message = "admite hasta 2 decimales") BigDecimal precio,
         @NotBlank(message = "es obligatorio") @Size(min = 10, max = 200, message = "debe tener entre 10 y 200 caracteres")
         String motivo) {
+
+    /** El motivo se recorta ANTES de validarse: diez espacios y una letra no son un motivo. */
+    public EmergenciaPeticion {
+        motivo = motivo == null ? null : motivo.trim();
+    }
 }

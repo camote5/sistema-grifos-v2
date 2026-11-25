@@ -26,11 +26,16 @@ public final class DecodificadorDeTokens {
     }
 
     public static JwtDecoder crear(String jwksUrl, Duration conexion, Duration lectura) {
+        return crear(jwksUrl, conexion, lectura, Duration.ofMinutes(10));
+    }
+
+    /** {@code caducidad}: cada cuánto se vuelven a pedir las llaves aunque todo vaya bien (una retirada deja de valer). */
+    public static JwtDecoder crear(String jwksUrl, Duration conexion, Duration lectura, Duration caducidad) {
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(conexion);
         fabrica.setReadTimeout(lectura);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUrl).jwsAlgorithm(SignatureAlgorithm.RS256)
-                .restOperations(new RestTemplate(fabrica)).cache(new ConcurrentMapCache("jwks")).build();
+                .restOperations(new RestTemplate(fabrica)).cache(new CacheConCaducidad("jwks", caducidad)).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(SeguridadConfig.EMISOR)));
         return decoder;

@@ -399,4 +399,19 @@ class ServicioDePreciosTest {
             hilos.shutdownNow();
         }
     }
+
+    @Test
+    void m5_con_la_misma_vigencia_la_que_rige_es_la_de_mayor_numero_aunque_la_vieja_llegue_despues() {
+        servicio.calcularLista(listaId);
+        servicio.publicarPendientes(VIGENCIA);
+        listaAnterior("COMB-83-2026", "2026-11-25T00:00:00-05:00", "h83");   // misma vigencia, llega después
+        jdbc.update("UPDATE parametro SET margen = 1.80 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+        servicio.recalcular("E01", "002");
+        servicio.publicarPendientes();
+        assertThat(jdbc.queryForObject("SELECT c.resultado || ' ' || c.lista_id FROM calculo c JOIN producto p"
+                + " ON p.id = c.producto_id JOIN sede s ON s.id = c.sede_id WHERE p.codigo = '002' AND s.codigo = 'E01'"
+                + " ORDER BY c.id DESC LIMIT 1", String.class)).isEqualTo("PUBLICADO " + listaId);
+        assertThat(precioDe("precio_publicado", "E01", "002")).isEqualByComparingTo("17.63");
+    }
 }

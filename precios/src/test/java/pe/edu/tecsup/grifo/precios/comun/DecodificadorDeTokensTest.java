@@ -106,4 +106,40 @@ class DecodificadorDeTokensTest {
         assertThatThrownBy(() -> decoder.decode(token("grifo-api", llave))).isInstanceOf(JwtException.class);
         assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofMillis(2500));
     }
+
+    // ---------- m3: la caché del JWKS caduca y se refresca ----------
+
+    @Test
+    void m3_una_llave_retirada_deja_de_valer_cuando_caduca_la_cache() throws Exception {
+        JwtDecoder decoder = DecodificadorDeTokens.crear(url(), Duration.ofSeconds(2), Duration.ofSeconds(5),
+                Duration.ofMillis(300));
+        RSAKey vieja = llave;
+        String conLaVieja = token("grifo-api", vieja);
+        decoder.decode(conLaVieja);
+        // la API retira la llave (p. ej. por compromiso) y publica otra con el MISMO kid
+        llave = new RSAKeyGenerator(2048).keyID("k1").generate();
+        Thread.sleep(400);
+        assertThatThrownBy(() -> decoder.decode(conLaVieja)).isInstanceOf(JwtException.class);
+        assertThat(decoder.decode(token("grifo-api", llave)).getClaimAsString("rol")).isEqualTo("DUENO");
+    }
+
+    @Test
+    void m3_un_kid_desconocido_refresca_las_llaves_sin_esperar_a_que_caduque() throws Exception {
+        JwtDecoder decoder = DecodificadorDeTokens.crear(url(), Duration.ofSeconds(2), Duration.ofSeconds(5),
+                Duration.ofMinutes(10));
+        decoder.decode(token("grifo-api", llave));
+        llave = new RSAKeyGenerator(2048).keyID("k2").generate();   // rotación: llave nueva con otro kid
+        assertThat(decoder.decode(token("grifo-api", llave)).getClaimAsString("rol")).isEqualTo("DUENO");
+    }
+
+    @Test
+    void m3_con_la_api_caida_y_la_cache_caducada_se_conservan_las_llaves_conocidas() throws Exception {
+        JwtDecoder decoder = DecodificadorDeTokens.crear(url(), Duration.ofMillis(300), Duration.ofMillis(500),
+                Duration.ofMillis(200));
+        String token = token("grifo-api", llave);
+        decoder.decode(token);
+        Thread.sleep(300);
+        servidor.stop(0);
+        assertThat(decoder.decode(token).getClaimAsString("rol")).isEqualTo("DUENO");
+    }
 }

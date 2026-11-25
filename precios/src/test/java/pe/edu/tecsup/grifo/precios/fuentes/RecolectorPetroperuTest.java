@@ -228,4 +228,18 @@ class RecolectorPetroperuTest {
                 lista, "P".repeat(200), "C".repeat(300));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_lista", Integer.class)).isEqualTo(1);
     }
+
+    @Test
+    void m7_el_mismo_pdf_con_otra_url_se_lee_aunque_una_fila_ilegible_tenga_su_huella() throws Exception {
+        String huella = java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(pdf84));
+        jdbc.update("INSERT INTO lista_petroperu (numero, url, vigente_desde, huella, estado, leida_en, ilegible_desde)"
+                + " VALUES (NULL, 'https://x/vieja.pdf', NULL, ?, 'ILEGIBLE', now(), now())", huella);
+        paginaYPdf(pdf84);   // la página ahora apunta a otra URL con el mismo PDF
+        var r = revisar();
+        assertThat(r.revision()).isEqualTo(Revision.NUEVA);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isEqualTo(1);
+        assertThat(listas.findById(r.listaId()).orElseThrow().getEstado()).isEqualTo("LEIDA");
+        assertThat(listas.findById(r.listaId()).orElseThrow().getUrl()).isEqualTo(PDF_1750);
+    }
 }

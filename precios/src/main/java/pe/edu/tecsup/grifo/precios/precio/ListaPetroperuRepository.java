@@ -19,7 +19,11 @@ public interface ListaPetroperuRepository extends JpaRepository<ListaPetroperu, 
     java.util.List<ListaPetroperu> findByEstadoAndVigenteDesdeGreaterThanEqualOrderByVigenteDesdeAscIdAsc(
             String estado, java.time.OffsetDateTime desde);
 
-    boolean existsByHuella(String huella);
+    Optional<ListaPetroperu> findByHuella(String huella);
+
+    /** Las leídas cuya vigencia ya llegó (para elegir la que rige con un criterio único). */
+    java.util.List<ListaPetroperu> findByEstadoAndVigenteDesdeLessThanEqual(String estado,
+            java.time.OffsetDateTime ahora);
 
     /** La lista leída más reciente por vigencia (y por orden de llegada si coinciden). */
     Optional<ListaPetroperu> findFirstByEstadoOrderByVigenteDesdeDescIdDesc(String estado);
