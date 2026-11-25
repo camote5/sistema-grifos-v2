@@ -4,6 +4,7 @@ import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
+import pe.edu.tecsup.grifo.comun.CanalDeAcceso;
 
 /**
  * Cookies del navegador (docs/v2/backend.md 4.2): siempre HttpOnly y SameSite=Strict; Secure según
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Component;
 public class CookiesDeSesion {
 
     public static final String RENOVACION = "grifo_renovacion";
+    /** La del enlace de terminales: panel y terminal comparten dominio y no deben pisarse la sesión. */
+    public static final String RENOVACION_TERMINAL = "grifo_renovacion_terminal";
     public static final String ACTIVACION = "grifo_activacion";
     public static final String TERMINAL = "grifo_terminal";
     public static final String RUTA_ACTIVACION = "/api/v1/activacion";
@@ -27,14 +30,19 @@ public class CookiesDeSesion {
         this.seguras = seguras;
     }
 
-    /** La cookie de renovación con su valor; maxAge es lo que le queda a su familia. */
-    public ResponseCookie renovacion(String valor, Duration maxAge) {
-        return armar(RENOVACION, valor, RUTA_AUTH, maxAge);
+    /** El nombre de la cookie de renovación del canal: terminal tiene la suya; admin o sin canal, la de siempre. */
+    public static String nombreDeRenovacion(String canal) {
+        return CanalDeAcceso.TERMINAL.equals(canal) ? RENOVACION_TERMINAL : RENOVACION;
     }
 
-    /** Borra la cookie de renovación (al salir). */
-    public ResponseCookie borrarRenovacion() {
-        return borrar(RENOVACION, RUTA_AUTH);
+    /** La cookie de renovación del canal con su valor; maxAge es lo que le queda a su familia. */
+    public ResponseCookie renovacion(String canal, String valor, Duration maxAge) {
+        return armar(nombreDeRenovacion(canal), valor, RUTA_AUTH, maxAge);
+    }
+
+    /** Borra la cookie de renovación del canal (al salir). */
+    public ResponseCookie borrarRenovacion(String canal) {
+        return borrar(nombreDeRenovacion(canal), RUTA_AUTH);
     }
 
     /** El secreto de la solicitud de activación; vence con ella (maxAge = lo que le queda). */

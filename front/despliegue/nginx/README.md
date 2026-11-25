@@ -21,7 +21,7 @@ Todos escuchan solo en `127.0.0.1`; delante va Tailscale Funnel.
 | Enlace | Puerto | Hace |
 |---|---|---|
 | Administrador (443 en Funnel) | 8088 (el de la demo) | `X-Grifo-Canal: admin`; `/` panel compilado, `/api/` API, `/api/v1/asistente/` IA, `/api/v1/eventos` SSE, `/analitica/` Django, `/version.json` |
-| Terminales | **8089 (por confirmar con el servidor)** | `X-Grifo-Canal: terminal`; `/api/`, `/api/v1/asistente/`, `/api/v1/eventos`; `/` responde 404 hasta el trabajo 3 |
+| Terminales | **8089 (por confirmar con el servidor)** | `X-Grifo-Canal: terminal`; `/` terminal compilada (`front/terminal/dist`), `/api/`, `/api/v1/asistente/`, `/api/v1/eventos`, `/version.json`; sin `/analitica/` |
 
 Upstreams: API `127.0.0.1:8081`, IA (FastAPI) `127.0.0.1:8099`, analítica (Django) `127.0.0.1:8090`.
 
@@ -42,17 +42,18 @@ Puntos que importan:
   cliente no puede falsear su IP escribiendo la cabecera aunque Funnel la agregue en vez de reemplazarla.
   La clave es `$binary_remote_addr`. Hacia la API se envía `X-Forwarded-For` con esa IP real.
   **Los valores son conservadores y se pusieron sin ver los del servidor: compararlos con los que corren hoy.**
-- Rutas que debe poner el servidor: panel compilado en `/srv/grifo/front/panel/dist` y el archivo de versión
+- Rutas que debe poner el servidor: panel compilado en `/srv/grifo/front/panel/dist`, terminal compilada en
+  `/srv/grifo/front/terminal/dist` y el archivo de versión
   en `/srv/grifo/version.json` (ambas están al principio de `grifo.conf`; ajustarlas si el servidor usa otras).
 - Los nombres `$canal_grifo`, `$proto_cliente` y la zona `grifo` no deben chocar con los de la configuración actual.
 
 ## Probar
 
-En CI corre en el job `nginx` de `.github/workflows/front.yml`. Requiere Docker (colima sirve) y Node 26.13.1 con pnpm 12.21.0 si hay que compilar el panel.
+En CI corre en el job `nginx` de `.github/workflows/front.yml`. Requiere Docker (colima sirve) y Node 26.13.1 con pnpm 12.21.0 si hay que compilar el panel y la terminal.
 
 ```bash
-bash front/despliegue/nginx/probar.sh              # compila el panel y prueba
-bash front/despliegue/nginx/probar.sh ruta/al/dist  # usa un dist ya compilado
+bash front/despliegue/nginx/probar.sh                          # compila el panel y la terminal y prueba
+bash front/despliegue/nginx/probar.sh dist-panel dist-terminal  # usa los dist ya compilados
 ```
 
 Termina con `TODO EN VERDE` (código 0) o con la lista de comprobaciones que fallaron. El contenedor se borra solo.
@@ -65,7 +66,8 @@ Termina con `TODO EN VERDE` (código 0) o con la lista de comprobaciones que fal
 3. Confirmar que la API (8081), la IA (8099) y la analítica (8090) escuchan **solo en 127.0.0.1** en la VM; si
    no, alguien podría saltarse el gateway y el canal.
 4. El servicio que publica `develop` ahora también debe correr, con Node 26.13.1 y pnpm 12.21.0:
-   `pnpm install --frozen-lockfile && pnpm --filter @grifo/panel build` dentro de `front/`.
+   `pnpm install --frozen-lockfile && pnpm --filter @grifo/panel build && pnpm --filter @grifo/terminal build`
+   dentro de `front/`, dejando la terminal en `/srv/grifo/front/terminal/dist`.
    Sin ese paso `/` da 404 porque `dist` no existe. Compilar a una carpeta temporal y cambiarla de golpe
    (`mv` o enlace simbólico), no compilar en sitio: durante la compilación los usuarios verían archivos a medias.
 5. La VM necesita JDK 25 (la API pasó a Java 25; ya está instalado).
@@ -76,5 +78,6 @@ Termina con `TODO EN VERDE` (código 0) o con la lista de comprobaciones que fal
 ## Presupuesto de tamaño
 
 `front/panel/.size-limit.json` mide el JavaScript inicial del panel (`index-*.js` y el fragmento `ui-*.js` que
-`index.html` precarga) en gzip, con tope de 250 KB; `pnpm tamano` (desde `front/`) falla si se pasa. Si Vite
+`index.html` precarga) en gzip, con tope de 250 KB, y `front/terminal/.size-limit.json` el de la terminal, con tope
+de 150 KB; `pnpm tamano` (desde `front/`) corre los dos y falla si alguno se pasa. Si Vite
 agrega otro fragmento precargado en `index.html`, hay que sumarlo a esa lista.

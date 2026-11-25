@@ -146,8 +146,8 @@ class CanalDeAccesoTest {
     void renovarConElCanalEquivocadoNoGastaLaCookie() throws Exception {
         MvcResult ingreso = login("canal.admin", null, "navegador", "admin").andReturn();
         String cookie = valorDe(ingreso);
-        renovar(cookie, "terminal").andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.detail").value(MSG_ADMIN));
+        // Cada canal lee su propia cookie: por el de terminales la del panel ni se mira (401, no se gasta).
+        renovar(cookie, "terminal").andExpect(status().isUnauthorized());
         MvcResult renovada = renovar(cookie, "admin").andExpect(status().isOk()).andReturn();
         assertThat(decodificador.decode(token(renovada)).getClaimAsString("can")).isEqualTo("admin");
     }

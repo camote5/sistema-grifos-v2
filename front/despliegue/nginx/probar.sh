@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prueba el gateway nginx de GRIFO v2 en un contenedor desechable.
-# Uso: bash front/despliegue/nginx/probar.sh [ruta/al/dist]   (sin argumento compila el panel)
+# Uso: bash front/despliegue/nginx/probar.sh [ruta/al/dist-del-panel [ruta/al/dist-de-la-terminal]]
+# (sin argumentos compila el panel y la terminal)
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="$(cd "$AQUI/../../.." && pwd)"
@@ -20,10 +21,19 @@ if [ -z "$DIST" ]; then
 fi
 DIST="$(cd "$DIST" && pwd)"
 ARCHIVO_JS="$(cd "$DIST/assets" && ls index-*.js | head -n 1)"
+DIST_T="${2:-}"
+if [ -z "$DIST_T" ]; then
+  echo "Compilando la terminal..."
+  npx -y pnpm@12.21.0 --dir "$RAIZ/front" --filter @grifo/terminal build >/dev/null || { echo "No compiló la terminal"; exit 1; }
+  DIST_T="$RAIZ/front/terminal/dist"
+fi
+DIST_T="$(cd "$DIST_T" && pwd)"
+ARCHIVO_JS_T="$(cd "$DIST_T/assets" && ls index-*.js | head -n 1)"
 
 # El dist va donde lo espera grifo.conf; default.conf (puerto 80) se anula con un archivo vacío.
 docker run -d --name "$NOMBRE" \
   -v "$DIST:/srv/grifo/front/panel/dist:ro" \
+  -v "$DIST_T:/srv/grifo/front/terminal/dist:ro" \
   -v "$AQUI/grifo.conf:/etc/nginx/conf.d/grifo.conf:ro" \
   -v "$AQUI/prueba-upstream.conf:/etc/nginx/conf.d/prueba-upstream.conf:ro" \
   -v "$AQUI/seguridad.conf:/etc/nginx/grifo/seguridad.conf:ro" \
@@ -63,8 +73,7 @@ contiene "8088 /api/v1/eventos con canal terminal llega como admin" "$(c -H 'X-G
 contiene "8089 /api con canal admin del cliente llega como terminal" "$(c -H 'X-Grifo-Canal: admin' $T/api/v1/x)" "nombre=api canal=terminal"
 contiene "8089 /api/v1/asistente/ llega a la IA con canal terminal" "$(c -H 'X-Grifo-Canal: admin' $T/api/v1/asistente/x)" "nombre=ia canal=terminal"
 contiene "8089 /api/v1/eventos con canal admin llega como terminal" "$(c -H 'X-Grifo-Canal: admin' $T/api/v1/eventos)" "nombre=api canal=terminal"
-igual "8089 / es 404 hasta el trabajo 3" "$(codigo $T/)" "404"
-igual "8089 /analitica/ es 404" "$(codigo $T/analitica/x)" "404"
+if c $T/analitica/x | grep -q "nombre=analitica"; then mal "8089 /analitica/ no debe llegar a la analítica" "$(c $T/analitica/x)"; else ok "8089 /analitica/ no llega a la analítica (la resuelve el router de la terminal)"; fi
 
 echo "== panel (8088)"
 CSP="Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -83,6 +92,22 @@ if h "$A/assets/no-existe.js" | grep -qi immutable; then mal "el 404 de /assets/
 contiene "el 404 de /assets/ conserva la CSP" "$(h $A/assets/no-existe.js)" "Content-Security-Policy"
 contiene "/version.json sirve el archivo" "$(c $A/version.json)" "prueba"
 contiene "/version.json no-store" "$(h $A/version.json)" "Cache-Control: no-store"
+
+echo "== terminal (8089)"
+for ruta in "/" "/index.html" "/assets/$ARCHIVO_JS_T" "/version.json"; do
+  cab="$(h $T$ruta)"
+  contiene "CSP en 8089 $ruta" "$cab" "$CSP"
+  contiene "nosniff en 8089 $ruta" "$cab" "X-Content-Type-Options: nosniff"
+done
+contiene "8089 / devuelve el index.html de la terminal" "$(c $T/)" '<title>GRIFO — Terminal de playa</title>'
+contiene "8089 /espera (ruta de la app) devuelve el index.html de la terminal" "$(c $T/espera)" '<div id="raiz">'
+contiene "8089 /espera no distingue de /: es la terminal, no el panel" "$(c $T/espera)" 'Terminal de playa'
+contiene "8089 /assets/ es immutable" "$(h $T/assets/$ARCHIVO_JS_T)" "Cache-Control: public, max-age=31536000, immutable"
+contiene "8089 / no se guarda en caché" "$(h $T/)" "Cache-Control: no-cache"
+igual "8089 /assets/ inexistente es 404 (no cae en index.html)" "$(codigo $T/assets/no-existe.js)" "404"
+if h "$T/assets/no-existe.js" | grep -qi immutable; then mal "el 404 de /assets/ del 8089 no debe ser immutable" "$(h $T/assets/no-existe.js)"; else ok "el 404 de /assets/ del 8089 no es immutable"; fi
+contiene "8089 /version.json sirve el archivo" "$(c $T/version.json)" "prueba"
+contiene "8089 /version.json no-store" "$(h $T/version.json)" "Cache-Control: no-store"
 
 echo "== avisos en vivo (SSE)"
 for bloque in "$(docker exec "$NOMBRE" nginx -T 2>/dev/null | awk '/location \/api\/v1\/eventos/{p=1} p{print} p&&/^    }/{p=0}')"; do

@@ -68,6 +68,8 @@ class SesionDeNavegadorTest {
     private static final String PIN = "2580";
     private static final String CLIENTE = "X-Grifo-Cliente";
     private static final String COOKIE = "grifo_renovacion";
+    private static final String COOKIE_TERMINAL = "grifo_renovacion_terminal";
+    private static final String CANAL = "X-Grifo-Canal";
 
     @Autowired
     private MockMvc mvc;
@@ -454,6 +456,82 @@ class SesionDeNavegadorTest {
         }
     }
 
+    // ---------- 6. una cookie por canal ----------
+
+    @Test
+    void elCanalTerminalDejaSuPropiaCookieYNoLaDelPanel() throws Exception {
+        MvcResult ingreso = loginPin(mvc, true, "terminal").andExpect(status().isOk()).andReturn();
+        List<String> cookies = ingreso.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).anyMatch(c -> c.startsWith(COOKIE_TERMINAL + "="));
+        assertThat(cookies).noneMatch(c -> c.startsWith(COOKIE + "="));
+        assertThat(cookies.stream().filter(c -> c.startsWith(COOKIE_TERMINAL + "=")).findFirst().orElseThrow())
+                .contains("Path=/api/v1/auth", "HttpOnly", "SameSite=Strict", "Secure");
+
+        login("nav.admin", null, true, "admin").andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.startsWith(COOKIE + "=")));
+    }
+
+    @Test
+    void renovarPorElCanalTerminalConLaCookieDelPanelResponde401YNoRevocaLaFamiliaDelPanel() throws Exception {
+        String panel = valorDe(login("nav.admin", null, true, "admin").andExpect(status().isOk()).andReturn());
+        mvc.perform(post("/api/v1/auth/renovar-sesion").header(CLIENTE, "navegador").header(CANAL, "terminal")
+                .cookie(new Cookie(COOKIE, panel))).andExpect(status().isUnauthorized());
+        assertThat(sinUsarNiRevocar(admin)).isEqualTo(1);
+        mvc.perform(post("/api/v1/auth/renovar-sesion").header(CLIENTE, "navegador").header(CANAL, "admin")
+                .cookie(new Cookie(COOKIE, panel))).andExpect(status().isOk());
+    }
+
+    @Test
+    void renovarPorElCanalTerminalUsaLaCookieDeLaTerminalYLaReemiteConSuNombre() throws Exception {
+        MvcResult ingreso = loginPin(mvc, true, "terminal").andReturn();
+        String valor = valorDe(ingreso, COOKIE_TERMINAL);
+        MvcResult renovada = mvc.perform(post("/api/v1/auth/renovar-sesion").header(CLIENTE, "navegador")
+                .header(CANAL, "terminal").cookie(new Cookie(COOKIE_TERMINAL, valor)))
+                .andExpect(status().isOk()).andReturn();
+        List<String> cookies = renovada.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).hasSize(1).allMatch(c -> c.startsWith(COOKIE_TERMINAL + "="));
+        assertThat(valorDe(renovada, COOKIE_TERMINAL)).isNotEqualTo(valor);
+    }
+
+    @Test
+    void salirPorUnCanalNoTocaLaCookieNiLaFamiliaDelOtro() throws Exception {
+        String panel = valorDe(login("nav.admin", null, true, "admin").andReturn());
+        String delPanel = JsonPath.read(login("nav.admin", null, true, "admin").andReturn().getResponse()
+                .getContentAsString(), "$.token");
+        String terminal = valorDe(loginPin(mvc, true, "terminal").andReturn(), COOKIE_TERMINAL);
+
+        MvcResult salida = mvc.perform(post("/api/v1/auth/salir").header(CLIENTE, "navegador").header(CANAL, "admin")
+                .header("Authorization", "Bearer " + delPanel).cookie(new Cookie(COOKIE, panel),
+                        new Cookie(COOKIE_TERMINAL, terminal)))
+                .andExpect(status().isNoContent()).andReturn();
+        List<String> cookies = salida.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).hasSize(1).allMatch(c -> c.startsWith(COOKIE + "=;") || c.startsWith(COOKIE + "=\"\""));
+        mvc.perform(post("/api/v1/auth/renovar-sesion").header(CLIENTE, "navegador").header(CANAL, "terminal")
+                .cookie(new Cookie(COOKIE_TERMINAL, terminal))).andExpect(status().isOk());
+    }
+
+    @Test
+    void salirPorElCanalTerminalBorraLaCookieDeLaTerminalYRevocaSuFamilia() throws Exception {
+        MvcResult ingreso = loginPin(mvc, true, "terminal").andReturn();
+        String terminal = valorDe(ingreso, COOKIE_TERMINAL);
+        String token = JsonPath.read(ingreso.getResponse().getContentAsString(), "$.token");
+        MvcResult salida = mvc.perform(post("/api/v1/auth/salir").header(CLIENTE, "navegador")
+                .header(CANAL, "terminal").header("Authorization", "Bearer " + token)
+                .cookie(new Cookie(COOKIE_TERMINAL, terminal))).andExpect(status().isNoContent()).andReturn();
+        List<String> cookies = salida.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).hasSize(1).allMatch(c -> c.startsWith(COOKIE_TERMINAL + "=") && c.contains("Max-Age=0"));
+        mvc.perform(post("/api/v1/auth/renovar-sesion").header(CLIENTE, "navegador").header(CANAL, "terminal")
+                .cookie(new Cookie(COOKIE_TERMINAL, terminal))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sinCanalSeComportaComoHoy() throws Exception {
+        MvcResult ingreso = login("nav.admin", null, true).andReturn();
+        assertThat(ingreso.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).hasSize(1)
+                .allMatch(c -> c.startsWith(COOKIE + "="));
+        renovarSesion(valorDe(ingreso), true).andExpect(status().isOk());
+    }
+
     // ---------- ayudas ----------
 
     private int crearUsuario(String username, String rol) {
@@ -466,11 +544,27 @@ class SesionDeNavegadorTest {
         return login(mvc, username, credencial, navegador);
     }
 
+    private ResultActions login(String username, String credencial, boolean navegador, String canal)
+            throws Exception {
+        String terminal = credencial == null ? "" : ",\"terminal\":\"" + credencial + "\"";
+        var peticion = post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"" + terminal + "}")
+                .header(CANAL, canal);
+        return mvc.perform(navegador ? peticion.header(CLIENTE, "navegador") : peticion);
+    }
+
     private ResultActions login(MockMvc cliente, String username, String credencial, boolean navegador)
             throws Exception {
         String terminal = credencial == null ? "" : ",\"terminal\":\"" + credencial + "\"";
         var peticion = post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"" + username + "\",\"password\":\"" + CLAVE + "\"" + terminal + "}");
+        return cliente.perform(navegador ? peticion.header(CLIENTE, "navegador") : peticion);
+    }
+
+    private ResultActions loginPin(MockMvc cliente, boolean navegador, String canal) throws Exception {
+        var peticion = post("/api/v1/auth/login-pin").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"terminal\":\"" + Acceso.CREDENCIAL + "\",\"usuarioId\":" + operador + ",\"pin\":\"" + PIN
+                        + "\"}").header(CANAL, canal);
         return cliente.perform(navegador ? peticion.header(CLIENTE, "navegador") : peticion);
     }
 
@@ -488,9 +582,14 @@ class SesionDeNavegadorTest {
 
     /** El valor de la cookie de renovación que dejó la respuesta. */
     private static String valorDe(MvcResult respuesta) {
-        String setCookie = respuesta.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).as("Set-Cookie").startsWith(COOKIE + "=");
-        return setCookie.substring(COOKIE.length() + 1, setCookie.indexOf(';'));
+        return valorDe(respuesta, COOKIE);
+    }
+
+    private static String valorDe(MvcResult respuesta, String nombre) {
+        String setCookie = respuesta.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(c -> c.startsWith(nombre + "=")).findFirst().orElse(null);
+        assertThat(setCookie).as("Set-Cookie " + nombre).isNotNull();
+        return setCookie.substring(nombre.length() + 1, setCookie.indexOf(';'));
     }
 
     private static long maxAgeDe(MvcResult respuesta) {

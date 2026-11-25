@@ -869,6 +869,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/terminal/equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["equipoDeTerminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/salir": {
         parameters: {
             query?: never;
@@ -2664,6 +2680,24 @@ export interface components {
             /** Format: int32 */
             usuarioId?: number;
             nombre?: string;
+        };
+        EquipoDeTerminal: {
+            /** Format: int32 */
+            terminalId?: number;
+            codigo?: string;
+            nombre?: string;
+            islaCodigo?: string;
+            estacionCodigo?: string;
+            estacionNombre?: string;
+            mangueras?: number[];
+            turno?: components["schemas"]["TurnoDelMomento"];
+        };
+        TurnoDelMomento: {
+            nombre?: string;
+            /** Format: time-local */
+            horaInicio?: string;
+            /** Format: time-local */
+            horaFin?: string;
         };
         TerminalDeSesion: {
             /** Format: int32 */
@@ -5399,13 +5433,44 @@ export interface operations {
             };
         };
     };
+    equipoDeTerminal: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Grifo-Cliente"?: string;
+            };
+            path?: never;
+            cookie?: {
+                grifo_terminal?: string;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CredencialDeTerminal"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EquipoDeTerminal"];
+                };
+            };
+        };
+    };
     salir: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: {
+                /** @description Cookie de renovación del panel (canal admin o sin canal) */
                 grifo_renovacion?: string;
+                /** @description Cookie de renovación de la terminal (canal terminal) */
+                grifo_renovacion_terminal?: string;
             };
         };
         requestBody?: never;
@@ -5449,7 +5514,10 @@ export interface operations {
             };
             path?: never;
             cookie?: {
+                /** @description Cookie de renovación del panel (canal admin o sin canal) */
                 grifo_renovacion?: string;
+                /** @description Cookie de renovación de la terminal (canal terminal) */
+                grifo_renovacion_terminal?: string;
             };
         };
         requestBody?: never;

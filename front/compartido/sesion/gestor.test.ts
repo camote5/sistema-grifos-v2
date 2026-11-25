@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { crearClienteApi } from '../api/cliente';
 import { ErrorDeApi } from '../api/errores';
 import { servidor } from '../pruebas/preparar';
@@ -47,7 +47,7 @@ describe('gestor de sesion', () => {
     await gestor.iniciar('ana', 'secreta');
     expect(cuerpo).toEqual({ username: 'ana', password: 'secreta' });
     expect(cliente).toBe('navegador');
-    expect(gestor.estado()).toEqual({ tipo: 'activa', usuario: { ...USUARIO } });
+    expect(gestor.estado()).toEqual({ tipo: 'activa', usuario: { ...USUARIO }, terminal: null });
     expect(await gestor.token()).toBe('t0');
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
@@ -147,7 +147,7 @@ describe('gestor de sesion', () => {
     servidor.use(http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaToken('t9')));
     const con = crear().gestor;
     await con.restaurar();
-    expect(con.estado()).toEqual({ tipo: 'activa', usuario: { ...USUARIO } });
+    expect(con.estado()).toEqual({ tipo: 'activa', usuario: { ...USUARIO }, terminal: null });
     expect(await con.token()).toBe('t9');
   });
 
@@ -396,5 +396,292 @@ describe('gestor de sesion', () => {
       expect(gestor.estado()).toEqual({ tipo: 'anonima' });
       expect(await gestor.token()).toBeNull();
     });
+  });
+});
+
+describe('gestor de sesion en la terminal (PIN y espera de aprobacion)', () => {
+  const OPERADOR = { id: 7, username: 'rosa', nombre: 'Rosa Paz', rol: 'OPERADOR', activo: true };
+  const TERMINAL = {
+    id: 3,
+    codigo: 'T-03',
+    nombre: 'Tablet isla 3',
+    estacionId: 1,
+    estacionCodigo: 'E01',
+    estacionNombre: 'Principal',
+    islaId: 3,
+    islaCodigo: 'I-03',
+    sesionId: 55,
+  };
+  const respuestaDeOperador = (token: string, estado: 'ACTIVA' | 'PENDIENTE') =>
+    HttpResponse.json({
+      token,
+      tipo: 'Bearer',
+      expiraEnSegundos: estado === 'PENDIENTE' ? 28_800 : 900,
+      usuario: OPERADOR,
+      terminal: { ...TERMINAL, estado },
+    });
+  const AVISO_TERMINAL = 'Esta terminal es solo para operadores; el administrador entra desde el panel';
+
+  function crearTerminal() {
+    return crear({ rolesPermitidos: ['OPERADOR'], avisoRolNoPermitido: AVISO_TERMINAL });
+  }
+
+  it('un PIN aprobado de entrada deja la sesion activa con los datos de la terminal', async () => {
+    let cuerpo: unknown;
+    let cliente: string | null = null;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login-pin`, async ({ request }) => {
+        cuerpo = await request.json();
+        cliente = request.headers.get('X-Grifo-Cliente');
+        sinAuth(request);
+        return respuestaDeOperador('p0', 'ACTIVA');
+      }),
+    );
+    const { gestor } = crearTerminal();
+    await gestor.iniciarConPin(7, '2580');
+    expect(cuerpo).toEqual({ usuarioId: 7, pin: '2580' });
+    expect(cliente).toBe('navegador');
+    expect(gestor.estado()).toEqual({
+      tipo: 'activa',
+      usuario: OPERADOR,
+      terminal: { ...TERMINAL, estado: 'ACTIVA' },
+    });
+    expect(await gestor.token()).toBe('p0');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('un PIN pendiente deja el estado pendiente y no pide renovar-sesion ni guarda el token', async () => {
+    let renovaciones = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login-pin`, () => respuestaDeOperador('pend', 'PENDIENTE')),
+      http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => {
+        renovaciones++;
+        return respuestaToken('no');
+      }),
+    );
+    const { gestor } = crearTerminal();
+    await gestor.iniciarConPin(7, '2580');
+    expect(gestor.estado()).toEqual({
+      tipo: 'pendiente',
+      usuario: OPERADOR,
+      terminal: { ...TERMINAL, estado: 'PENDIENTE' },
+    });
+    expect(await gestor.token()).toBe('pend');
+    expect(renovaciones).toBe(0);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('un PIN rechazado lanza ErrorDeApi con el mensaje de la API y no cambia el estado', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login-pin`, () =>
+        HttpResponse.json({ title: 'No autorizado', status: 401, detail: 'PIN incorrecto; te quedan 4 intentos' }, { status: 401 }),
+      ),
+    );
+    const { gestor } = crearTerminal();
+    const error = await gestor.iniciarConPin(7, '0000').catch((e: unknown) => e);
+    expect(error).toMatchObject({ estado: 401, detalle: 'PIN incorrecto; te quedan 4 intentos' });
+    expect(gestor.estado()).toEqual({ tipo: 'cargando' });
+  });
+
+  it('iniciar con desdeTerminal manda la marca; sin opciones el cuerpo no cambia', async () => {
+    const cuerpos: unknown[] = [];
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, async ({ request }) => {
+        cuerpos.push(await request.json());
+        return respuestaDeOperador('c0', 'PENDIENTE');
+      }),
+    );
+    const { gestor } = crearTerminal();
+    await gestor.iniciar('rosa', 'clave', { desdeTerminal: true });
+    expect(cuerpos).toEqual([{ username: 'rosa', password: 'clave', desdeTerminal: true }]);
+    expect(gestor.estado().tipo).toBe('pendiente');
+  });
+
+  it('un administrador que entra por la terminal se cierra con el aviso de la terminal', async () => {
+    let salidas = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0', 'ADMIN')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => {
+        salidas++;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { gestor } = crearTerminal();
+    await gestor.iniciar('ana', 'x', { desdeTerminal: true });
+    expect(salidas).toBe(1);
+    expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: AVISO_TERMINAL });
+  });
+
+  describe('confirmarAprobacion', () => {
+    async function pendiente() {
+      servidor.use(http.post(`${BASE}/api/v1/auth/login-pin`, () => respuestaDeOperador('pend', 'PENDIENTE')));
+      const creado = crearTerminal();
+      await creado.gestor.iniciarConPin(7, '2580');
+      return creado;
+    }
+
+    it('200 pasa a activa con el token de trabajo y la terminal', async () => {
+      let autorizacion: string | null = null;
+      let cliente: string | null = null;
+      const { gestor } = await pendiente();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, ({ request }) => {
+          autorizacion = request.headers.get('Authorization');
+          cliente = request.headers.get('X-Grifo-Cliente');
+          return respuestaDeOperador('trabajo', 'ACTIVA');
+        }),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('aprobada');
+      expect(autorizacion).toBe('Bearer pend');
+      expect(cliente).toBe('navegador');
+      expect(gestor.estado()).toEqual({ tipo: 'activa', usuario: OPERADOR, terminal: { ...TERMINAL, estado: 'ACTIVA' } });
+      expect(await gestor.token()).toBe('trabajo');
+    });
+
+    it('422 sigue esperando y conserva el token pendiente', async () => {
+      const { gestor } = await pendiente();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () =>
+          HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Tu ingreso aún espera la aprobación del administrador' }, { status: 422 }),
+        ),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('esperando');
+      expect(gestor.estado().tipo).toBe('pendiente');
+      expect(await gestor.token()).toBe('pend');
+    });
+
+    it('403 sale con el token pendiente y deja anonima con el motivo de la API', async () => {
+      const { gestor } = await pendiente();
+      let salio: string | null = null;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () =>
+          HttpResponse.json({ title: 'Acceso denegado', status: 403, detail: 'El administrador rechazó tu ingreso: no estás programado' }, { status: 403 }),
+        ),
+        http.post(`${BASE}/api/v1/auth/salir`, ({ request }) => {
+          salio = request.headers.get('Authorization');
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(salio).toBe('Bearer pend');
+      expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'El administrador rechazó tu ingreso: no estás programado' });
+      expect(await gestor.token()).toBeNull();
+    });
+
+    it('409 sale y deja anonima con el aviso de que ya se confirmó en otra pantalla', async () => {
+      const { gestor } = await pendiente();
+      let salidas = 0;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () => HttpResponse.json({ title: 'Conflicto', status: 409 }, { status: 409 })),
+        http.post(`${BASE}/api/v1/auth/salir`, () => {
+          salidas++;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(salidas).toBe(1);
+      expect(gestor.estado()).toEqual({
+        tipo: 'anonima',
+        aviso: 'Tu ingreso ya se confirmó en otra pantalla; vuelve a ingresar con tu PIN',
+      });
+    });
+
+    it('M4: un aviso que llega con una consulta en vuelo provoca una consulta más y no hereda la respuesta vieja', async () => {
+      const { gestor } = await pendiente();
+      let consultas = 0;
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((listo) => {
+        soltar = listo;
+      });
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, async () => {
+          consultas += 1;
+          if (consultas === 1) {
+            // La consulta del respaldo salió antes de la aprobación: responde «esperando» tarde.
+            await puerta;
+            return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Aún espera' }, { status: 422 });
+          }
+          return respuestaDeOperador('trabajo', 'ACTIVA');
+        }),
+      );
+      const primera = gestor.confirmarAprobacion();
+      await vi.waitFor(() => expect(consultas).toBe(1));
+      const delAviso = gestor.confirmarAprobacion(); // llega «aprobada» mientras la primera vuela
+      soltar();
+      expect(await primera).toBe('aprobada');
+      expect(await delAviso).toBe('aprobada');
+      expect(consultas).toBe(2);
+      expect(gestor.estado().tipo).toBe('activa');
+    });
+
+    it('dos avisos juntos con una aprobación de entrada hacen una sola consulta (la segunda daría 409)', async () => {
+      const { gestor } = await pendiente();
+      let consultas = 0;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () => {
+          consultas += 1;
+          return respuestaDeOperador('trabajo', 'ACTIVA');
+        }),
+      );
+      const resultados = await Promise.all([gestor.confirmarAprobacion(), gestor.confirmarAprobacion()]);
+      expect(resultados).toEqual(['aprobada', 'aprobada']);
+      expect(consultas).toBe(1);
+    });
+
+    it('M5: un 401 usa el motivo de la API; sin motivo, «Tu sesión venció»', async () => {
+      const { gestor } = await pendiente();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar`, () =>
+          HttpResponse.json({ title: 'No autenticado', status: 401, detail: 'Tu cuenta está desactivada; pide ayuda al administrador' }, { status: 401 }),
+        ),
+      );
+      expect(await gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu cuenta está desactivada; pide ayuda al administrador' });
+
+      const otra = await pendiente();
+      servidor.use(http.post(`${BASE}/api/v1/auth/renovar`, () => new HttpResponse(null, { status: 401 })));
+      expect(await otra.gestor.confirmarAprobacion()).toBe('rechazada');
+      expect(otra.gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Tu sesión venció; vuelve a iniciar sesión' });
+    });
+
+    it('un fallo de red sigue esperando', async () => {
+      const { gestor } = await pendiente();
+      servidor.use(http.post(`${BASE}/api/v1/auth/renovar`, () => HttpResponse.error()));
+      expect(await gestor.confirmarAprobacion()).toBe('esperando');
+      expect(gestor.estado().tipo).toBe('pendiente');
+    });
+
+    it('sin sesion pendiente no pide nada y responde rechazada', async () => {
+      const { gestor } = crearTerminal();
+      expect(await gestor.confirmarAprobacion()).toBe('rechazada');
+    });
+  });
+
+  it('salir desde pendiente envia el token pendiente a /auth/salir y queda anonima', async () => {
+    let autorizacion: string | null = null;
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login-pin`, () => respuestaDeOperador('pend', 'PENDIENTE')),
+      http.post(`${BASE}/api/v1/auth/salir`, ({ request }) => {
+        autorizacion = request.headers.get('Authorization');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { gestor } = crearTerminal();
+    await gestor.iniciarConPin(7, '2580');
+    await gestor.salir();
+    expect(autorizacion).toBe('Bearer pend');
+    expect(gestor.estado()).toEqual({ tipo: 'anonima' });
+  });
+
+  it('el aviso de rol no permitido del panel sigue siendo el de siempre', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/auth/login`, () => respuestaToken('t0', 'OPERADOR')),
+      http.post(`${BASE}/api/v1/auth/salir`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { gestor } = crear();
+    await gestor.iniciar('pepe', 'x');
+    expect(gestor.estado()).toEqual({ tipo: 'anonima', aviso: 'Los operadores entran desde una terminal de playa' });
   });
 });

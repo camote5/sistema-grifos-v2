@@ -1,15 +1,23 @@
 import { use, useSyncExternalStore } from 'react';
 import { ContextoDeSesion } from './SesionProvider';
-import type { EstadoDeSesion } from './gestor';
+import type { GestorDeSesion, EstadoDeSesion } from './gestor';
 
-/** Estado de la sesión y sus dos acciones; el snapshot solo cambia cuando cambia la sesión. */
+/** Estado de la sesión y sus acciones; el snapshot solo cambia cuando cambia la sesión. */
 export function useSesion(): {
   estado: EstadoDeSesion;
-  iniciar: (usuario: string, clave: string) => Promise<void>;
-  salir: (aviso?: string) => Promise<void>;
+  iniciar: GestorDeSesion['iniciar'];
+  iniciarConPin: GestorDeSesion['iniciarConPin'];
+  confirmarAprobacion: GestorDeSesion['confirmarAprobacion'];
+  salir: GestorDeSesion['salir'];
 } {
   const gestor = use(ContextoDeSesion);
   if (!gestor) throw new Error('useSesion debe usarse dentro de <SesionProvider>');
   const estado = useSyncExternalStore(gestor.suscribir, gestor.estado, gestor.estado);
-  return { estado, iniciar: gestor.iniciar, salir: gestor.salir };
+  return {
+    estado,
+    iniciar: gestor.iniciar,
+    iniciarConPin: gestor.iniciarConPin,
+    confirmarAprobacion: gestor.confirmarAprobacion,
+    salir: gestor.salir,
+  };
 }

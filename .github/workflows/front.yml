@@ -27,10 +27,10 @@ jobs:
       - name: Pruebas
         working-directory: front
         run: pnpm test
-      - name: Compilar el panel
+      - name: Compilar el panel y la terminal
         working-directory: front
-        run: pnpm --filter @grifo/panel build
-      # JS inicial del panel <= 250 KB gzip (docs/v2/frontend.md 9); falla si se pasa.
+        run: pnpm --filter @grifo/panel --filter @grifo/terminal build
+      # JS inicial del panel <= 250 KB y de la terminal <= 150 KB gzip (docs/v2/frontend.md 9); falla si se pasa.
       - name: Presupuesto de tamaño
         working-directory: front
         run: pnpm tamano

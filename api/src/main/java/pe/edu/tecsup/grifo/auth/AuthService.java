@@ -259,7 +259,7 @@ public class AuthService {
                 accesoNavegador.toSeconds(), UsuarioResponse.de(usuario), terminal), renovacion);
     }
 
-    private Terminal terminalActiva(String credencial) {
+    Terminal terminalActiva(String credencial) {
         return terminales.porCredencial(credencial.trim())
                 .orElseThrow(() -> new AccesoDenegadoException(
                         "Este equipo no es una terminal activa; pide al administrador que lo active"));

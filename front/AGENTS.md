@@ -4,9 +4,9 @@ Resumen de [`docs/v2/frontend.md`](../docs/v2/frontend.md), que manda ante cualq
 
 ## Estructura
 
-Monorepo pnpm (`pnpm-workspace.yaml`): `panel/` (`@grifo/panel`, Vite + React) y `compartido/`
-(`@grifo/compartido`, TypeScript sin compilar, se importa por ruta: `@grifo/compartido/api`).
-Más adelante: `terminal/`. En `compartido/` ya existen `api/`, `sesion/`, `en-vivo/` y `ui/`.
+Monorepo pnpm (`pnpm-workspace.yaml`): `panel/` (`@grifo/panel`, Vite + React), `terminal/` (`@grifo/terminal`,
+la terminal de playa) y `compartido/` (`@grifo/compartido`, TypeScript sin compilar, se importa por ruta:
+`@grifo/compartido/api`). En `compartido/` ya existen `api/`, `sesion/`, `en-vivo/` y `ui/`.
 Una pantalla o sección no importa nada de otra; lo que dos usan va a `compartido/`.
 `compartido/api/esquema.d.ts` es generado: no se edita a mano, se regenera con `pnpm tipos`.
 
@@ -41,7 +41,9 @@ pnpm typecheck                     # tsc --noEmit en cada paquete
 pnpm test                          # vitest run en cada paquete
 pnpm --filter @grifo/panel dev     # panel en http://localhost:5173 (reenvía /api a :8081)
 pnpm --filter @grifo/panel build
-pnpm tamano                        # presupuesto de JavaScript del panel (size-limit)
+pnpm --filter @grifo/terminal dev  # terminal en http://localhost:5174 (reenvía /api a :8081 con canal terminal)
+pnpm --filter @grifo/terminal e2e  # Playwright (Chromium real, en local); necesita una API propia en 8092, ver terminal/e2e/README.md
+pnpm tamano                        # presupuesto de JavaScript del panel (250 KB) y la terminal (150 KB)
 pnpm tipos                         # regenera los tipos; la API local debe correr con GRIFO_OPENAPI_PUBLICO=true
 ```
 

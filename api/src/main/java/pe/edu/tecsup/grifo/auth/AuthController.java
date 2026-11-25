@@ -1,5 +1,8 @@
 package pe.edu.tecsup.grifo.auth;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.auth.dto.CredencialDeTerminal;
+import pe.edu.tecsup.grifo.auth.dto.EquipoDeTerminal;
 import pe.edu.tecsup.grifo.auth.dto.LoginPinRequest;
 import pe.edu.tecsup.grifo.auth.dto.LoginRequest;
 import pe.edu.tecsup.grifo.auth.dto.OperadorDeTerminal;
@@ -46,9 +50,11 @@ public class AuthController {
     private final TerminalService terminales;
     private final UsuarioService usuarios;
     private final CookiesDeSesion cookies;
+    private final EquiposDeTerminal equipos;
 
     public AuthController(AuthService servicio, TerminalService terminales, UsuarioService usuarios,
-            CookiesDeSesion cookies) {
+            CookiesDeSesion cookies, EquiposDeTerminal equipos) {
+        this.equipos = equipos;
         this.servicio = servicio;
         this.terminales = terminales;
         this.usuarios = usuarios;
@@ -71,8 +77,9 @@ public class AuthController {
         }
         LoginRequest efectiva = deLaCookie ? new LoginRequest(solicitud.username(), solicitud.password(),
                 credencial, solicitud.desdeTerminal()) : solicitud;
-        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)),
-                deLaCookie ? credencial : null);
+        String canal = CanalDeAcceso.de(peticion);
+        return responder(servicio.iniciarSesion(efectiva, esNavegador(cliente), canal),
+                deLaCookie ? credencial : null, canal);
     }
 
     /**
@@ -89,6 +96,21 @@ public class AuthController {
         return conCookieDeTerminal(ResponseEntity.ok(), cliente, cookie, credencial).body(operadores);
     }
 
+    /**
+     * Público, con la misma credencial y los mismos errores que /terminal/operadores. Describe el equipo (código,
+     * isla, estación, mangueras y turno del momento) para la pantalla de ingreso; también sirve a la terminal
+     * para saber si ya está activada.
+     */
+    @PostMapping("/terminal/equipo")
+    public ResponseEntity<EquipoDeTerminal> equipoDeTerminal(
+            @Valid @RequestBody(required = false) CredencialDeTerminal solicitud,
+            @RequestHeader(name = CLIENTE, required = false) String cliente,
+            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+        String credencial = credencialDe(solicitud == null ? null : solicitud.terminal(), cliente, cookie);
+        EquipoDeTerminal equipo = equipos.de(credencial);
+        return conCookieDeTerminal(ResponseEntity.ok(), cliente, cookie, credencial).body(equipo);
+    }
+
     /** Público. Ingreso del operador con su PIN desde una terminal activada. */
     @PostMapping("/login-pin")
     public ResponseEntity<TokenResponse> loginConPin(@Valid @RequestBody LoginPinRequest solicitud,
@@ -97,8 +119,9 @@ public class AuthController {
             HttpServletRequest peticion) {
         String credencial = credencialDe(solicitud.terminal(), cliente, cookie);
         LoginPinRequest efectiva = new LoginPinRequest(credencial, solicitud.usuarioId(), solicitud.pin());
-        return responder(servicio.iniciarSesionConPin(efectiva, esNavegador(cliente), CanalDeAcceso.de(peticion)),
-                esNavegador(cliente) && cookie != null && cookie.equals(credencial) ? credencial : null);
+        String canal = CanalDeAcceso.de(peticion);
+        return responder(servicio.iniciarSesionConPin(efectiva, esNavegador(cliente), canal),
+                esNavegador(cliente) && cookie != null && cookie.equals(credencial) ? credencial : null, canal);
     }
 
     /**
@@ -109,10 +132,10 @@ public class AuthController {
     @PostMapping("/renovar")
     public ResponseEntity<TokenResponse> renovar(@AuthenticationPrincipal Jwt token,
             @RequestHeader(name = CLIENTE, required = false) String cliente, HttpServletRequest peticion) {
+        String canal = esNavegador(cliente) ? CanalDeAcceso.de(peticion) : null;
         return responder(servicio.renovar(Sesion.de(token), esNavegador(cliente),
                 Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_NAVEGADOR)),
-                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE)),
-                esNavegador(cliente) ? CanalDeAcceso.de(peticion) : null));
+                Boolean.TRUE.equals(token.getClaimAsBoolean(Sesion.CLAIM_PENDIENTE)), canal), null, canal);
     }
 
     /**
@@ -120,14 +143,19 @@ public class AuthController {
      * sin ella: otro sitio no puede ponerla) y una cookie vigente (401). Responde un acceso nuevo y la
      * cookie siguiente; una cookie ya usada revoca toda su familia.
      */
+    @Operation(parameters = {
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION, required = false,
+                    description = "Cookie de renovación del panel (canal admin o sin canal)"),
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION_TERMINAL, required = false,
+                    description = "Cookie de renovación de la terminal (canal terminal)")})
     @PostMapping("/renovar-sesion")
     public ResponseEntity<TokenResponse> renovarSesion(
-            @CookieValue(name = CookiesDeSesion.RENOVACION, required = false) String cookie,
             @RequestHeader(name = CLIENTE, required = false) String cliente, HttpServletRequest peticion) {
         if (!esNavegador(cliente)) {
             throw new AccesoDenegadoException("La sesión se renueva solo desde el navegador");
         }
-        return responder(servicio.renovarSesion(cookie, CanalDeAcceso.de(peticion)));
+        String canal = CanalDeAcceso.de(peticion);
+        return responder(servicio.renovarSesion(cookieDeRenovacion(peticion, canal), canal), null, canal);
     }
 
     /** Solo ADMIN. Crea un usuario con su rol; es lo mismo que POST /api/v1/usuarios. */
@@ -147,15 +175,21 @@ public class AuthController {
 
     /**
      * Cierra la sesión de terminal del token (v2): queda registrada la hora de salida y el token
-     * ya no sirve para vender. El cliente descarta el token. Si llega la cookie de renovación, revoca su
-     * familia; responde siempre con la cookie borrada (Max-Age=0), llegue o no.
+     * ya no sirve para vender. El cliente descarta el token. Si llega la cookie de renovación de su canal,
+     * revoca su familia; responde siempre con esa cookie borrada (Max-Age=0), llegue o no. La del otro canal
+     * no se toca.
      */
+    @Operation(parameters = {
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION, required = false,
+                    description = "Cookie de renovación del panel (canal admin o sin canal)"),
+            @Parameter(in = ParameterIn.COOKIE, name = CookiesDeSesion.RENOVACION_TERMINAL, required = false,
+                    description = "Cookie de renovación de la terminal (canal terminal)")})
     @PostMapping("/salir")
-    public ResponseEntity<Void> salir(@AuthenticationPrincipal Jwt token,
-            @CookieValue(name = CookiesDeSesion.RENOVACION, required = false) String cookie) {
-        servicio.salir(Sesion.de(token), cookie);
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.borrarRenovacion().toString())
-                .build();
+    public ResponseEntity<Void> salir(@AuthenticationPrincipal Jwt token, HttpServletRequest peticion) {
+        String canal = CanalDeAcceso.de(peticion);
+        servicio.salir(Sesion.de(token), cookieDeRenovacion(peticion, canal));
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookies.borrarRenovacion(canal).toString()).build();
     }
 
     /** Cualquier usuario con sesión. Devuelve quién es según su token. */
@@ -182,12 +216,23 @@ public class AuthController {
         return respuesta;
     }
 
-    private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso) {
-        return responder(ingreso, null);
+    /** La cookie de renovación del canal de la petición (la del panel si no hay canal). */
+    private static String cookieDeRenovacion(HttpServletRequest peticion, String canal) {
+        if (peticion.getCookies() == null) {
+            return null;
+        }
+        String nombre = CookiesDeSesion.nombreDeRenovacion(canal);
+        for (jakarta.servlet.http.Cookie cookie : peticion.getCookies()) {
+            if (nombre.equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 
     /** credencialDeCookie: si el ingreso usó la cookie de la terminal, se reemite con su plazo completo. */
-    private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso, String credencialDeCookie) {
+    private ResponseEntity<TokenResponse> responder(AuthService.Ingreso ingreso, String credencialDeCookie,
+            String canal) {
         ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
         if (credencialDeCookie != null) {
             respuesta.header(HttpHeaders.SET_COOKIE, cookies.terminal(credencialDeCookie).toString());
@@ -195,7 +240,7 @@ public class AuthController {
         if (ingreso.renovacion() != null) {
             // Max-Age: lo que le queda a la familia, que no se alarga al renovar.
             Duration resta = Duration.between(Fechas.ahora(), ingreso.renovacion().venceEn());
-            respuesta.header(HttpHeaders.SET_COOKIE, cookies.renovacion(ingreso.renovacion().valor(),
+            respuesta.header(HttpHeaders.SET_COOKIE, cookies.renovacion(canal, ingreso.renovacion().valor(),
                     resta.isNegative() ? Duration.ZERO : resta).toString());
         }
         return respuesta.body(ingreso.respuesta());

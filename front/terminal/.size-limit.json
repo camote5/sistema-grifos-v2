@@ -1,0 +1,8 @@
+[
+  {
+    "name": "JS inicial de la terminal (gzip)",
+    "path": ["dist/assets/index-*.js", "dist/assets/ui-*.js"],
+    "gzip": true,
+    "limit": "150 KB"
+  }
+]

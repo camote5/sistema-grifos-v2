@@ -177,6 +177,11 @@ class PermisosPorRolTest {
     @Test
     void lasRutasPublicasNoPidenToken() throws Exception {
         mvc.perform(get("/api/salud")).andExpect(status().isOk());
+        // Los datos del equipo se piden antes de ingresar: con credencial inválida 403 (no 401), sin ella 400.
+        mvc.perform(post("/api/v1/auth/terminal/equipo").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/auth/terminal/equipo").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"terminal\":\"inventada\"}")).andExpect(status().isForbidden());
     }
 
     // ---------- formato de los errores (RFC 9457) ----------
