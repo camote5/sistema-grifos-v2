@@ -20,6 +20,8 @@ import pe.edu.tecsup.grifo.comun.Cursor;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.facturacion.ConfiguracionFacturacion;
 import pe.edu.tecsup.grifo.facturacion.EmisorComprobantes;
+import pe.edu.tecsup.grifo.venta.dto.VentaDtos.Cotizacion;
+import pe.edu.tecsup.grifo.venta.dto.VentaDtos.CotizacionRequest;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.VentaRequest;
 import pe.edu.tecsup.grifo.venta.dto.VentaDtos.VentaResponse;
 
@@ -57,6 +59,12 @@ public class VentaController {
         }
         return ResponseEntity.status(registro.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(servicio.buscar(registro.ventaId(), sesion));
+    }
+
+    /** Cuánto costaría vender esto ahora, con las mismas reglas de la venta. No guarda nada. */
+    @PostMapping("/cotizacion")
+    public Cotizacion cotizar(@Valid @RequestBody CotizacionRequest solicitud, @AuthenticationPrincipal Jwt token) {
+        return servicio.cotizar(solicitud, Sesion.de(token));
     }
 
     /**

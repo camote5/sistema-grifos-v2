@@ -276,6 +276,12 @@ a 2 decimales (tasa configurable).
 **Medios de pago:** efectivo, tarjeta, billetera digital (Yape, Plin) y crédito. Pueden
 combinarse; deben sumar exactamente el total y no repetir medio.
 
+**Cotizar.** `POST /ventas/cotizacion` (ADMIN y OPERADOR, con sesión de terminal) recibe los mismos `items` de la venta
+y responde `{items: [{mangueraId, productoId, producto, unidad, precio, galones, importe}], total}` con el precio
+vigente ahora, las mismas reglas y mensajes (manguera operativa y de la isla de la terminal, «galones o importe, no
+ambos», redondeo a cero) y el mismo cálculo (galones a 3 decimales, importe a 2, `HALF_UP`). No guarda nada: ni
+despacho, ni stock, ni caja. La terminal lo usa para mostrar el total y para el monto del pago, sin calcular dinero.
+
 **Listar por partes.** `GET /ventas?limite=1..200&antesDe=<cursor>`: con `limite` responde esa cantidad (las más
 nuevas primero) y, si quedan más, la cabecera `X-Siguiente` trae el cursor para enviar como `antesDe`; la última
 parte no la trae. El cuerpo sigue siendo una lista y, sin `limite`, devuelve todas las del día como siempre.
@@ -661,7 +667,7 @@ hasta que la IA y React lean de la analítica.
 |---|---|---|---|---|
 | Consultas de configuración e inventario | ✔ | ✔ | ✔ | — |
 | Cambios de configuración, inventario, usuarios, estaciones, terminales | ✔ | — | — | — |
-| `POST /cajas` (abrir la propia), `POST /ventas`, lecturas | ✔* | ✔ | — | — |
+| `POST /cajas` (abrir la propia), `POST /ventas`, `POST /ventas/cotizacion`, lecturas | ✔* | ✔ | — | — |
 | Cerrar cajas, notas de crédito, reintentar envíos | ✔ | — | — | — |
 | Consultar ventas, cajas y comprobantes | ✔ | ✔ (las suyas) | ✔ | — |
 | `/reportes/**` | ✔ | — | ✔ | ✔ |
@@ -694,7 +700,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
-| Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/{id}` |
+| Ventas | `POST /ventas`, `POST /ventas/cotizacion`, `GET /ventas`, `GET /ventas/{id}` |
 | Comprobantes | `GET /comprobantes` (también por partes: `limite` y `antesDe`, igual que ventas; `numero` no pagina), `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
 | Clientes | `GET/POST /clientes` (el `GET` por partes con `limite` y `antesDe`, por razón social; `q` filtra en la base), `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
