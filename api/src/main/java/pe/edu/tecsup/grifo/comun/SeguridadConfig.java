@@ -82,6 +82,9 @@ public class SeguridadConfig {
                         .permitAll()
                         // Avisos en vivo: el ticket de un solo uso reemplaza al token (4.2).
                         .requestMatchers(HttpMethod.GET, "/api/v1/eventos").permitAll()
+                        // Aviso de ms-precios: la clave de servicio (X-Grifo-Servicio) reemplaza al token; la
+                        // exige el propio endpoint. nginx bloquea /api/v1/interno/ hacia internet.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/interno/precios/aviso").permitAll()
                         // Documento OpenAPI para generar los tipos del front: solo el administrador,
                         // salvo que GRIFO_OPENAPI_PUBLICO=true (por defecto no).
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml",

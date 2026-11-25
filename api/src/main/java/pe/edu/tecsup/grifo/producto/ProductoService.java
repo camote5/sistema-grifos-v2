@@ -8,12 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
+import pe.edu.tecsup.grifo.comun.OperacionBloqueadaException;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.correccion.Correcciones;
 import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
@@ -31,9 +33,13 @@ public class ProductoService {
     private final Correcciones correcciones;
     private final HistorialConfiguracion historial;
     private final ApplicationEventPublisher eventos;
+    /** Con ms-precios configurado, los precios los publica él: el cambio manual se cierra. */
+    private final boolean preciosDeMsPrecios;
 
     public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
-            HistorialConfiguracion historial, ApplicationEventPublisher eventos) {
+            HistorialConfiguracion historial, ApplicationEventPublisher eventos,
+            @Value("${grifo.precios.url:}") String urlDePrecios) {
+        this.preciosDeMsPrecios = urlDePrecios != null && !urlDePrecios.isBlank();
         this.productos = productos;
         this.precios = precios;
         this.correcciones = correcciones;
@@ -137,6 +143,9 @@ public class ProductoService {
      */
     @Transactional
     public ProductoResponse cambiarPrecio(Integer id, BigDecimal nuevoPrecio, Integer usuarioId) {
+        if (preciosDeMsPrecios) {
+            throw new OperacionBloqueadaException("Los precios los publica ms-precios");
+        }
         Producto producto = obtener(id);
         OffsetDateTime momento = Fechas.ahora();
 
@@ -148,7 +157,7 @@ public class ProductoService {
             precios.saveAndFlush(anterior);
         }
         PrecioProducto nuevo = precios.save(new PrecioProducto(producto, nuevoPrecio, momento, usuarioId));
-        eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(producto.getId(), nuevoPrecio));
+        eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(producto.getId(), nuevoPrecio, null));
         return ProductoResponse.de(producto, nuevo);
     }
 

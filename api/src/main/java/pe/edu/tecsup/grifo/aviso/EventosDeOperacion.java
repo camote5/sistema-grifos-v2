@@ -28,8 +28,8 @@ public final class EventosDeOperacion {
     public record CajaCambiada(Integer cajaId, Short estacionId, Integer operadorId, String estado) {
     }
 
-    /** El precio vigente de un producto cambió (vale para todas las estaciones). */
-    public record PrecioCambiado(Integer productoId, BigDecimal precio) {
+    /** El precio vigente de un producto cambió; estacionId null = vale para todas las estaciones. */
+    public record PrecioCambiado(Integer productoId, BigDecimal precio, Short estacionId) {
     }
 
     /** Una estación se bloqueó o se desbloqueó. */

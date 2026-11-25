@@ -50,6 +50,11 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.NOT_FOUND, "No encontrado", e.getMessage());
     }
 
+    @ExceptionHandler(OperacionBloqueadaException.class)
+    ProblemDetail bloqueada(OperacionBloqueadaException e) {
+        return problema(HttpStatus.CONFLICT, "Operación bloqueada", e.getMessage());
+    }
+
     @ExceptionHandler(DatoDuplicadoException.class)
     ProblemDetail duplicado(DatoDuplicadoException e) {
         return problema(HttpStatus.CONFLICT, "Dato duplicado", e.getMessage());

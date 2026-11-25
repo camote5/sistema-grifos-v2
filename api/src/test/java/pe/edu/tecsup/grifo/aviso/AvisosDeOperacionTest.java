@@ -286,6 +286,24 @@ class AvisosDeOperacionTest {
     }
 
     @Test
+    void el_aviso_en_vivo_llega_solo_a_las_terminales_de_esa_estacion() throws Exception {
+        MockHttpServletResponse panel = suscribir(admin);
+        MockHttpServletResponse terminal = suscribir(operador);
+        MockHttpServletResponse ajena = suscribir(operadorOtra);
+
+        eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(e.producto, new BigDecimal("18.40"), e.estacion));
+
+        for (MockHttpServletResponse quien : List.of(panel, terminal)) {
+            String dato = esperar(quien, "precio");
+            assertThat(JsonPath.<Integer>read(dato, "$.productoId")).isEqualTo(e.producto);
+            assertThat(JsonPath.<Integer>read(dato, "$.estacionId")).isEqualTo((int) e.estacion);
+            assertThat(new BigDecimal(JsonPath.<Number>read(dato, "$.precio").toString()))
+                    .isEqualByComparingTo("18.40");
+        }
+        callar(ajena, "event:precio");
+    }
+
+    @Test
     void elBloqueoLlegaAlAdministradorYALasTerminalesDeEsaEstacion() throws Exception {
         MockHttpServletResponse panel = suscribir(admin);
         MockHttpServletResponse terminal = suscribir(operador);
@@ -328,7 +346,7 @@ class AvisosDeOperacionTest {
             tx.executeWithoutResult(estado -> {
                 eventos.publishEvent(new EventosDeOperacion.VentaRegistrada(1L, e.estacion, e.isla, 1,
                         new BigDecimal("10.00"), "EFECTIVO"));
-                eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(e.producto, new BigDecimal("1.00")));
+                eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(e.producto, new BigDecimal("1.00"), null));
                 throw new IllegalStateException("se deshace");
             });
         } catch (IllegalStateException esperado) {

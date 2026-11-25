@@ -184,11 +184,20 @@ public class AvisosEnVivo {
                 .map(Map.Entry::getKey).toList(), "caja", evento);
     }
 
-    /** El precio vale para todas las estaciones: llega a todos. */
+    /**
+     * El administrador ve todo precio. Sin estación, el precio vale para todas y llega a todas las terminales; con
+     * estación, solo a las terminales de esa estación.
+     */
     @TransactionalEventListener(fallbackExecution = true)
     public void alCambiarPrecio(EventosDeOperacion.PrecioCambiado evento) {
         enviarATodos(administradores, "precio", evento);
-        enviarATodos(terminales.keySet(), "precio", evento);
+        if (evento.estacionId() == null) {
+            enviarATodos(terminales.keySet(), "precio", evento);
+        } else {
+            enviarATodos(terminales.entrySet().stream()
+                    .filter(t -> evento.estacionId().equals(t.getValue().estacionId()))
+                    .map(Map.Entry::getKey).toList(), "precio", evento);
+        }
     }
 
     /** El administrador ve toda estación; la terminal, solo la suya. */
