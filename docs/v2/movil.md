@@ -35,6 +35,9 @@ mensaje y deja de ofrecer el cambio a mano.
   propio rótulo, avisa y ofrece «Reintentar». Sin ventas: «Sin ventas en este período», sin gráficos.
 - **Inicio:** tarjeta «Ventas de la semana» (7 días de la sede elegida o de todas, hoy resaltado, «Ver más» lleva a
   Ventas). Se pide una vez al entrar y al deslizar; si falla o no hay ventas, no se dibuja.
+- La app no suma dinero: «Mejor día» y «Ventas de la semana» usan `GET /reportes/serie/dias`; el volumen se compara por
+  unidad (`comparacion.variacionPorUnidad` y `volumenesAnterior`), nunca gal con m³. Los selectores forman un solo
+  nodo estable en la lista de Ventas mientras llegan los datos.
 - No entra «Precio y volumen» del prototipo (cruza precios y ventas): se evalúa en la M4.
 
 ## Partes siguientes (no están en la app)

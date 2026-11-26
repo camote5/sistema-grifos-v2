@@ -11,6 +11,8 @@ import com.tecsup.grifo.movil.datos.ResumenCompartido
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,8 +114,16 @@ class InicioViewModel(
         val trabajo = viewModelScope.launch {
             val dia = hoyDeLima()
             // Si falla se conservan las filas anteriores (como los precios); sin ninguna, no hay tarjeta.
-            val filas = (reportes.serie(dia.minusDays(6), dia, null) as? Resultado.Exito)?.dato
-            _estado.update { it.copy(serieDeLaSemana = filas ?: it.serieDeLaSemana, hoy = dia) }
+            val (serie, dias) = coroutineScope {
+                val s = async { reportes.serie(dia.minusDays(6), dia, null) }
+                val d = async { reportes.totalesPorDia(dia.minusDays(6), dia, null) }
+                s.await() to d.await()
+            }
+            if (serie is Resultado.Exito && dias is Resultado.Exito) {
+                _estado.update { it.copy(serieDeLaSemana = serie.dato, diasDeLaSemana = dias.dato, hoy = dia) }
+            } else {
+                _estado.update { it.copy(hoy = dia) }
+            }
         }
         cargaDeLaSemana = trabajo
         return trabajo

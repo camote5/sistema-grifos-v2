@@ -6,6 +6,8 @@ import com.tecsup.grifo.movil.datos.PeriodoDeVentas
 import com.tecsup.grifo.movil.datos.RotuloDePeriodo
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VariacionDeVolumenDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.time.Instant
 import java.time.LocalDate
@@ -33,6 +35,8 @@ data class DatosDePeriodo(
     val sedeId: Int?,
     val reporte: ReporteDto,
     val serie: List<PuntoDeSerieDto>,
+    /** El total por día entre las sedes elegidas, como lo da la API (vacío en un día suelto). */
+    val dias: List<TotalDeDiaDto>,
     val cargadoEn: Instant,
 )
 
@@ -46,12 +50,12 @@ data class TotalesVista(
     val variacion: BigDecimal?,
     val volumenes: List<VolumenDto>,
     val galones: BigDecimal,
-    /** Solo con una unidad y con el período terminado: galones y m³ no se suman, así que con varias no hay una variación honesta. */
-    val variacionVolumen: BigDecimal?,
+    /** Por unidad (gal y m³ nunca se mezclan), solo con el período terminado. */
+    val variacionesPorUnidad: List<VariacionDeVolumenDto>,
+    /** En un período en curso: el volumen del anterior completo, por unidad. */
+    val volumenesAnteriorCompleto: List<VolumenDto>,
     /** En un período en curso: lo vendido en el anterior completo (cifra de la API) en lugar de una flecha engañosa. */
     val anteriorCompleto: BigDecimal?,
-    /** Igual para el volumen, solo con una unidad. */
-    val volumenAnteriorCompleto: VolumenDto?,
     val comprobantes: Long,
     val anuladas: Long,
     val ticketPromedio: BigDecimal?,
@@ -134,10 +138,9 @@ data class VentasUiState(
                 periodo = d.periodo, total = r.ventas.total,
                 volumenes = r.combustible.volumenes, galones = r.combustible.galones,
                 variacion = if (enCurso) null else r.comparacion.variacionTotal,
-                variacionVolumen = if (!enCurso && r.combustible.volumenes.size <= 1) r.comparacion.variacionGalones else null,
+                variacionesPorUnidad = if (enCurso) emptyList() else r.comparacion.variacionPorUnidad.orEmpty(),
                 anteriorCompleto = if (enCurso && r.comparacion.ventasAnterior > 0) r.comparacion.totalAnterior else null,
-                volumenAnteriorCompleto = if (enCurso && r.comparacion.ventasAnterior > 0 && r.combustible.volumenes.size == 1)
-                    VolumenDto(r.combustible.volumenes.single().unidad, r.comparacion.galonesAnterior) else null,
+                volumenesAnteriorCompleto = if (enCurso) r.comparacion.volumenesAnterior.orEmpty() else emptyList(),
                 comprobantes = r.ventas.cantidad, anuladas = r.ventas.anuladas, ticketPromedio = r.ventas.ticketPromedio,
                 enCurso = enCurso,
             )
@@ -169,15 +172,12 @@ data class VentasUiState(
             return LineasVista(dias, series, maximo, ultimoEnCurso = dias.last() == hoy)
         }
 
-    /**
-     * El día con más ventas de la serie. Suma, para cada día, las filas de sus sedes tal como las entrega la API: la
-     * API no trae el total por día de todas las sedes juntas.
-     */
+    /** El día con más ventas: el mayor de los totales por día que da la API (la app no suma). */
     val mejorDia: MejorDia?
         get() {
             val d = fuente ?: return null
             if (d.periodo.desde() == d.periodo.hasta()) return null
-            return totalesPorDia(d.serie).maxByOrNull { it.total }?.takeIf { it.total.signum() > 0 }
+            return d.dias.maxByOrNull { it.total }?.takeIf { it.total.signum() > 0 }?.let { MejorDia(LocalDate.parse(it.fecha), it.total) }
         }
 
     /** Un día suelto: sus barras por sede, con el monto de cada una tal como lo entrega la API. */
@@ -197,7 +197,8 @@ data class VentasUiState(
             return productos.map { FilaDeCombustible(it.nombre, it.importe, it.galones, it.unidad, proporcionDe(it.importe, mayor)) }
         }
 
-    val comprobantes: List<MedioDePagoVista> get() = reparto(fuente?.reporte?.ventas?.porComprobante.orEmpty(), ORDEN_DE_COMPROBANTES)
+    val comprobantes: List<MedioDePagoVista>
+        get() = fuente?.reporte?.ventas?.let { reparto(it.porComprobante, ORDEN_DE_COMPROBANTES, it.total) }.orEmpty()
 
     /** El ticket promedio de hoy, del reporte del día (el resumen en vivo no lo trae). */
     val ticketDeHoy: BigDecimal? get() = datosDelPeriodo?.reporte?.ventas?.ticketPromedio
@@ -226,9 +227,9 @@ data class VentasUiState(
 
     val mediosDePago: List<MedioDePagoVista>
         get() {
-            if (!enVivo) return medios(fuente?.reporte?.ventas?.porMedioDePago.orEmpty())
+            if (!enVivo) return fuente?.reporte?.ventas?.let { medios(it.porMedioDePago, it.total) }.orEmpty()
             val montos = sede?.hoy?.porMedioDePago ?: resumen?.porMedioDePago ?: return emptyList()
-            return medios(montos)
+            return medios(montos, sede?.hoy?.total ?: resumen?.total ?: BigDecimal.ZERO)
         }
 
     /** Las últimas ventas de la sede elegida, o de todas, la más reciente primero. */
@@ -261,16 +262,16 @@ private val COLORES_DE_SEDE = listOf(Accion, Color(0xFFC2410C), Color(0xFF334155
 private const val ESTILOS_DE_TRAZO = 4
 
 /** Los medios con ventas, en un orden fijo; cada porcentaje y proporción es respecto a lo pagado entre todos ellos. */
-fun medios(montos: Map<String, BigDecimal>): List<MedioDePagoVista> = reparto(montos, ORDEN_DE_MEDIOS)
+fun medios(montos: Map<String, BigDecimal>, total: BigDecimal): List<MedioDePagoVista> = reparto(montos, ORDEN_DE_MEDIOS, total)
 
 /**
  * El reparto de un total entre sus partes (medios de pago, tipos de comprobante), en el orden dado, solo las que
- * tienen monto. Los porcentajes y proporciones son de lectura y dibujo: los montos son los de la API.
+ * tienen monto. total es el de la API: cada porcentaje y proporción es una razón de lectura y dibujo (sin sumar montos).
  */
-fun reparto(montos: Map<String, BigDecimal>, orden: List<String>): List<MedioDePagoVista> {
+fun reparto(montos: Map<String, BigDecimal>, orden: List<String>, total: BigDecimal): List<MedioDePagoVista> {
     val conVentas = montos.filterValues { it.signum() > 0 }
-    val pagado = conVentas.values.fold(BigDecimal.ZERO, BigDecimal::add)
-    if (pagado.signum() <= 0) return emptyList()
+    val pagado = total
+    if (pagado.signum() <= 0 || conVentas.isEmpty()) return emptyList()
     return conVentas.entries
         .sortedBy { orden.indexOf(it.key).let { i -> if (i < 0) orden.size else i } }
         .map { (medio, monto) ->
@@ -278,12 +279,3 @@ fun reparto(montos: Map<String, BigDecimal>, orden: List<String>): List<MedioDeP
             MedioDePagoVista(medio, monto, parte.movePointRight(2).setScale(0, RoundingMode.HALF_UP).toInt(), parte.toFloat())
         }
 }
-
-/**
- * Lo vendido cada día entre todas las sedes: suma las filas que entrega la API (una por día y sede). Solo los días con
- * ventas aparecen, en orden de fecha.
- */
-fun totalesPorDia(serie: List<PuntoDeSerieDto>): List<MejorDia> =
-    serie.groupBy { it.fecha }.toSortedMap().map { (fecha, filas) ->
-        MejorDia(LocalDate.parse(fecha), filas.fold(BigDecimal.ZERO) { suma, fila -> suma + fila.total })
-    }

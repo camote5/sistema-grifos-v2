@@ -5,12 +5,12 @@ import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import com.tecsup.grifo.movil.ui.componentes.IndicadoresDeHoy
 import com.tecsup.grifo.movil.ui.componentes.SedeOpcion
 import com.tecsup.grifo.movil.ui.componentes.indicadoresDe
 import com.tecsup.grifo.movil.ui.ventas.proporcionDe
-import com.tecsup.grifo.movil.ui.ventas.totalesPorDia
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -41,6 +41,8 @@ data class InicioUiState(
     val preciosActualizadoEn: java.time.Instant? = null,
     /** Las filas de la serie de los últimos 7 días de todas las sedes; null si no se pidió o falló. */
     val serieDeLaSemana: List<PuntoDeSerieDto>? = null,
+    /** El total de cada día entre todas las sedes, como lo da la API (para «Todas»). */
+    val diasDeLaSemana: List<TotalDeDiaDto> = emptyList(),
     val hoy: LocalDate = LocalDate.now(java.time.ZoneId.of("America/Lima")),
 ) {
 
@@ -51,9 +53,9 @@ data class InicioUiState(
     val ventasDeLaSemana: List<DiaDeLaSemana>?
         get() {
             val filas = serieDeLaSemana ?: return null
-            val delAmbito = if (todasLasSedes) filas else filas.filter { it.estacionId == sedeId }
-            if (delAmbito.isEmpty()) return null
-            val porDia = totalesPorDia(delAmbito).associate { it.fecha to it.total }
+            // Con «Todas», el total del día lo da la API; con una sede, su propia fila de la serie. Nada se suma aquí.
+            val porDia: Map<LocalDate, BigDecimal> = if (todasLasSedes) diasDeLaSemana.associate { LocalDate.parse(it.fecha) to it.total }
+            else filas.filter { it.estacionId == sedeId }.associate { LocalDate.parse(it.fecha) to it.total }
             val dias = (6 downTo 0).map { hoy.minusDays(it.toLong()) }
             // Hoy se toma del indicador en vivo de arriba (también de la API) para que ambos montos coincidan siempre.
             val montos = dias.map { if (it == hoy) indicadores?.total ?: porDia[it] ?: BigDecimal.ZERO else porDia[it] ?: BigDecimal.ZERO }

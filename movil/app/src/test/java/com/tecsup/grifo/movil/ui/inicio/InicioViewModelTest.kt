@@ -195,6 +195,8 @@ class InicioViewModelTest {
         assertTrue(productos.consultasDePrecios > antes)
     }
 
+    private val consultasDeSerie get() = reportes.consultas.filter { it.startsWith("serie|") }
+
     // ---- Ventas de la semana ----
 
     // hoy en Lima es el 25 de nov de 2026 (ahora = 20:00 UTC): los últimos 7 días van del 19 al 25.
@@ -209,7 +211,7 @@ class InicioViewModelTest {
     fun pideLosUltimosSieteDiasDeTodasLasSedesUnaSolaVezAlEntrar() {
         reportes.serie = { _, _, _ -> semana }
         viewModel.estado.value
-        assertEquals(listOf("serie|2026-11-19|2026-11-25|null"), reportes.consultas)
+        assertEquals(listOf("serie|2026-11-19|2026-11-25|null"), consultasDeSerie)
     }
 
     @Test
@@ -232,20 +234,20 @@ class InicioViewModelTest {
         val dias = viewModel.estado.value.ventasDeLaSemana!!
         assertEquals(listOf("50.00", "0", "0", "0", "0", "120.00", "4000.00").map(::BigDecimal), dias.map { it.total })
         assertEquals(1f, dias[6].proporcion, 0.0001f)
-        assertEquals(1, reportes.consultas.size)
+        assertEquals(1, consultasDeSerie.size)
     }
 
     @Test
-    fun siLaSedeElegidaNoVendioEnLaSemanaNoHayTarjeta() {
+    fun siLaSedeElegidaNoVendioEnLaSemanaSoloDibujaLaBarraDeHoy() {
         reportes.serie = { _, _, _ -> semana.filter { it.estacionId == 1 } }
         viewModel.estado.value
         viewModel.elegirSede(2)
-        assertNull(viewModel.estado.value.ventasDeLaSemana)
+        assertTrue(viewModel.estado.value.ventasDeLaSemana!!.dropLast(1).all { it.total.signum() == 0 })
     }
 
     @Test
-    fun sinFilasNoHayTarjeta() {
-        reportes.serie = { _, _, _ -> emptyList() }
+    fun sinPedidoExitosoNoHayTarjeta() {
+        reportes.serie = { _, _, _ -> throw IOException() }
         assertNull(viewModel.estado.value.ventasDeLaSemana)
     }
 
@@ -272,9 +274,9 @@ class InicioViewModelTest {
         viewModel.estado.value
         ahora = ahora.plusSeconds(30)
         viewModel.refrescar()
-        assertEquals(1, reportes.consultas.size)
+        assertEquals(1, consultasDeSerie.size)
         viewModel.actualizar()
-        assertEquals(2, reportes.consultas.size)
+        assertEquals(2, consultasDeSerie.size)
     }
 
     @Test
@@ -294,7 +296,7 @@ class InicioViewModelTest {
         ahora = java.time.Instant.parse("2026-12-03T03:00:00Z") // 2 de dic, 22:00 en Lima
         reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-30", 1, "E01", 1, "10.00")) }
         val dias = viewModel.estado.value.ventasDeLaSemana!!
-        assertEquals("serie|2026-11-26|2026-12-02|null", reportes.consultas.single())
+        assertEquals("serie|2026-11-26|2026-12-02|null", consultasDeSerie.single())
         assertEquals(LocalDate.of(2026, 11, 26), dias.first().fecha)
         assertEquals(LocalDate.of(2026, 12, 2), dias.last().fecha)
         assertTrue(dias.last().esHoy)
@@ -309,10 +311,10 @@ class InicioViewModelTest {
         viewModel.estado.value
         ahora = ahora.plusSeconds(30)
         viewModel.refrescar()
-        assertEquals(1, reportes.consultas.size)
+        assertEquals(1, consultasDeSerie.size)
         ahora = ahora.plusSeconds(31)
         viewModel.refrescar()
-        assertEquals(2, reportes.consultas.size)
+        assertEquals(2, consultasDeSerie.size)
     }
 
     @Test
@@ -323,7 +325,7 @@ class InicioViewModelTest {
         viewModel.estado.value
         ahora = ahora.plusSeconds(120)
         viewModel.refrescar()
-        assertEquals(1, reportes.consultas.size)
+        assertEquals(1, consultasDeSerie.size)
         compuerta.complete(Unit)
         assertNotNull(viewModel.estado.value.ventasDeLaSemana)
     }
@@ -335,7 +337,7 @@ class InicioViewModelTest {
         ahora = java.time.Instant.parse("2026-11-26T20:00:00Z")
         viewModel.refrescar()
         assertEquals(LocalDate.of(2026, 11, 26), viewModel.estado.value.hoy)
-        assertEquals("serie|2026-11-20|2026-11-26|null", reportes.consultas.last())
+        assertEquals("serie|2026-11-20|2026-11-26|null", consultasDeSerie.last())
     }
 
     @Test
@@ -352,6 +354,28 @@ class InicioViewModelTest {
         reportes.serie = { _, _, _ -> semana }
         val estado = viewModel.estado.value
         assertEquals(estado.indicadores!!.total, estado.ventasDeLaSemana!!.last().total)
+        viewModel.elegirSede(2)
+        assertEquals(BigDecimal("4000.00"), viewModel.estado.value.ventasDeLaSemana!!.last().total)
+    }
+
+    // ---- Segunda ola ----
+
+    @Test
+    fun conTodasCadaDiaEsElTotalQueDaLaApiPorDiaSinSumarFilas() {
+        reportes.serie = { _, _, _ -> semana }
+        reportes.dias = { _, _, _ -> listOf(com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto("2026-11-24", 2, BigDecimal("555.00"), emptyList())) }
+        val dias = viewModel.estado.value.ventasDeLaSemana!!
+        assertEquals(BigDecimal("555.00"), dias[5].total)
+        assertEquals(listOf("dias|2026-11-19|2026-11-25|null"), reportes.consultas.filter { it.startsWith("dias|") })
+    }
+
+    @Test
+    fun sinFilasPeroConVentasHoyEnElIndicadorSeDibujaLaTarjetaConLaBarraDeHoy() {
+        reportes.serie = { _, _, _ -> emptyList() }
+        val dias = viewModel.estado.value.ventasDeLaSemana!!
+        assertEquals(BigDecimal("13000.00"), dias.last().total)
+        assertTrue(dias.dropLast(1).all { it.total.signum() == 0 })
+        assertEquals(1f, dias.last().proporcion, 0.0001f)
         viewModel.elegirSede(2)
         assertEquals(BigDecimal("4000.00"), viewModel.estado.value.ventasDeLaSemana!!.last().total)
     }

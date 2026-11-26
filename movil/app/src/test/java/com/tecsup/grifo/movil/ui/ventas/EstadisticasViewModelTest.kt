@@ -90,11 +90,11 @@ class EstadisticasViewModelTest {
         assertEquals(BigDecimal("5320.50"), totales.total)
         assertNull(totales.variacion)
         assertEquals(BigDecimal("248.00"), totales.anteriorCompleto)
-        assertEquals(VolumenDto("GAL", BigDecimal("15.000")), totales.volumenAnteriorCompleto)
+        assertEquals(listOf(VolumenDto("GAL", BigDecimal("15.000"))), totales.volumenesAnteriorCompleto)
         assertEquals(120L, totales.comprobantes)
         assertEquals(2L, totales.anuladas)
         assertEquals(BigDecimal("44.34"), totales.ticketPromedio)
-        assertNull(totales.variacionVolumen)
+        assertTrue(totales.variacionesPorUnidad.isEmpty())
     }
 
     @Test
@@ -104,7 +104,7 @@ class EstadisticasViewModelTest {
         viewModel.anterior()
         val totales = estado().totales!!
         assertEquals(BigDecimal("6.2"), totales.variacion)
-        assertEquals(BigDecimal("3.1"), totales.variacionVolumen)
+        assertEquals(listOf("GAL" to BigDecimal("3.1")), totales.variacionesPorUnidad.map { it.unidad to it.variacion })
         assertNull(totales.anteriorCompleto)
     }
 
@@ -164,13 +164,52 @@ class EstadisticasViewModelTest {
     }
 
     @Test
-    fun conGalonesYMetrosCubicosNoHayVariacionDeVolumenQueMezcleUnidades() {
+    fun conGalonesYMetrosCubicosEnCursoSeMuestraElAnteriorCompletoDeCadaUnidad() {
         reportes.reporte = { t, c, e ->
-            reporteDePrueba(t, c, e, volumenes = listOf(VolumenDto("GAL", BigDecimal("16.000")), VolumenDto("M3", BigDecimal("5.000"))))
+            reporteDePrueba(t, c, e, volumenes = listOf(VolumenDto("GAL", BigDecimal("16.000")), VolumenDto("M3", BigDecimal("5.000"))),
+                volumenesAnterior = listOf(VolumenDto("GAL", BigDecimal("15.000")), VolumenDto("M3", BigDecimal("4.000"))))
         }
         viewModel.elegirTipo(TipoDePeriodo.MES)
-        assertEquals(2, estado().totales!!.volumenes.size)
-        assertNull(estado().totales!!.variacionVolumen)
+        val totales = estado().totales!!
+        assertEquals(2, totales.volumenes.size)
+        assertEquals(listOf(VolumenDto("GAL", BigDecimal("15.000")), VolumenDto("M3", BigDecimal("4.000"))), totales.volumenesAnteriorCompleto)
+        assertTrue(totales.variacionesPorUnidad.isEmpty())
+    }
+
+    @Test
+    fun conGalonesYMetrosCubicosTerminadoCadaUnidadTieneSuPropiaVariacion() {
+        reportes.reporte = { t, c, e ->
+            reporteDePrueba(t, c, e, volumenes = listOf(VolumenDto("GAL", BigDecimal("16.000")), VolumenDto("M3", BigDecimal("5.000"))),
+                variacionPorUnidad = listOf(com.tecsup.grifo.movil.datos.remoto.dto.VariacionDeVolumenDto("GAL", BigDecimal("3.1")),
+                    com.tecsup.grifo.movil.datos.remoto.dto.VariacionDeVolumenDto("M3", BigDecimal("-2.0"))))
+        }
+        viewModel.elegirTipo(TipoDePeriodo.MES)
+        viewModel.anterior()
+        val totales = estado().totales!!
+        assertEquals(listOf("GAL" to BigDecimal("3.1"), "M3" to BigDecimal("-2.0")), totales.variacionesPorUnidad.map { it.unidad to it.variacion })
+        assertTrue(totales.volumenesAnteriorCompleto.isEmpty())
+    }
+
+    @Test
+    fun elMejorDiaEsElTotalQueDaLaApiPorDiaSinSumarFilas() {
+        reportes.serie = { _, _, _ -> semanaActual }
+        reportes.dias = { _, _, _ -> listOf(
+            com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto("2026-11-24", 1, BigDecimal("777.00"), emptyList()),
+            com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto("2026-11-25", 1, BigDecimal("999.50"), emptyList())) }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertTrue("dias|2026-11-23|2026-11-29|null" in reportes.consultas)
+        assertEquals(MejorDia(LocalDate.of(2026, 11, 25), BigDecimal("999.50")), estado().mejorDia)
+    }
+
+    @Test
+    fun conUnaSedePideLosTotalesPorDiaDeEsaSedeYUnDiaSueltoNoLosPide() {
+        viewModel.elegirSede(2)
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertTrue("dias|2026-11-23|2026-11-29|2" in reportes.consultas)
+        reportes.consultas.clear()
+        viewModel.elegirTipo(TipoDePeriodo.HOY)
+        viewModel.anterior()
+        assertTrue(reportes.consultas.none { it.startsWith("dias|") })
     }
 
     // ---- Serie por día y sede ----
@@ -554,6 +593,6 @@ class EstadisticasViewModelTest {
         reportes.reporte = { t, c, e -> reporteDePrueba(t, c, e, variacion = "-86.0") }
         viewModel.elegirTipo(TipoDePeriodo.SEMANA)
         assertNull(estado().totales!!.variacion)
-        assertNull(estado().totales!!.variacionVolumen)
+        assertTrue(estado().totales!!.variacionesPorUnidad.isEmpty())
     }
 }

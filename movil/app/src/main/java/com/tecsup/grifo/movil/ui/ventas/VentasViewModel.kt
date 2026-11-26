@@ -126,18 +126,24 @@ class VentasViewModel(
         ultimoIntento = ahora()
         val nuevo = viewModelScope.launch {
             _estado.update { it.copy(cargandoPeriodo = true, errorPeriodo = null) }
-            val (reporte, serie) = coroutineScope {
+            val (reporte, serie, dias) = coroutineScope {
                 val r = async { reportes.reporte(periodo, sede) }
                 val s = async { reportes.serie(periodo.desde(), periodo.hasta(), sede) }
-                r.await() to s.await()
+                // El total por día lo da la API; un día suelto no lo necesita (sus barras salen de la serie).
+                val d = async {
+                    if (periodo.desde() == periodo.hasta()) Resultado.Exito(emptyList())
+                    else reportes.totalesPorDia(periodo.desde(), periodo.hasta(), sede)
+                }
+                Triple(r.await(), s.await(), d.await())
             }
             val elegido = _estado.value
             if (elegido.periodo != periodo || elegido.sedeId != sede) return@launch
             when {
                 reporte is Resultado.Fallo -> _estado.update { it.copy(cargandoPeriodo = false, errorPeriodo = reporte.error) }
                 serie is Resultado.Fallo -> _estado.update { it.copy(cargandoPeriodo = false, errorPeriodo = serie.error) }
-                reporte is Resultado.Exito && serie is Resultado.Exito -> _estado.update {
-                    it.copy(datos = DatosDePeriodo(periodo, sede, reporte.dato, serie.dato, ahora()), cargandoPeriodo = false, errorPeriodo = null)
+                dias is Resultado.Fallo -> _estado.update { it.copy(cargandoPeriodo = false, errorPeriodo = dias.error) }
+                reporte is Resultado.Exito && serie is Resultado.Exito && dias is Resultado.Exito -> _estado.update {
+                    it.copy(datos = DatosDePeriodo(periodo, sede, reporte.dato, serie.dato, dias.dato, ahora()), cargandoPeriodo = false, errorPeriodo = null)
                 }
             }
         }

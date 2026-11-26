@@ -7,6 +7,8 @@ import com.tecsup.grifo.movil.datos.remoto.dto.PeriodoInfoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDelReporteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VariacionDeVolumenDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VentasDelReporteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
@@ -23,6 +25,20 @@ class ReportesApiFalsa : ReportesApi {
     override suspend fun diario(fecha: String, estacionId: Int?): ReporteDto = consultar("diario", fecha, estacionId)
     override suspend fun semanal(semana: String, estacionId: Int?): ReporteDto = consultar("semanal", semana, estacionId)
     override suspend fun mensual(mes: String, estacionId: Int?): ReporteDto = consultar("mensual", mes, estacionId)
+
+    /** Como la API: una fila por día con las ventas de todas las estaciones (aquí se suma en la prueba, no en la app). */
+    var dias: (String, String, Int?) -> List<TotalDeDiaDto> = { d, h, e ->
+        serie.invoke(d, h, e).groupBy { it.fecha }.toSortedMap().map { (fecha, filas) ->
+            TotalDeDiaDto(fecha, filas.sumOf { it.ventas }, filas.fold(BigDecimal.ZERO) { a, f -> a + f.total }, emptyList())
+        }
+    }
+
+    override suspend fun serieDeDias(desde: String, hasta: String, estacionId: Int?): List<TotalDeDiaDto> {
+        val consulta = "dias|$desde|$hasta|$estacionId"
+        consultas += consulta
+        compuertas[consulta]?.await()
+        return dias.invoke(desde, hasta, estacionId)
+    }
 
     override suspend fun serie(desde: String, hasta: String, estacionId: Int?): List<PuntoDeSerieDto> {
         val consulta = "serie|$desde|$hasta|$estacionId"
@@ -45,13 +61,15 @@ fun reporteDePrueba(
     cantidad: Long = 3, total: String = "264.00", variacion: String? = "6.2", anuladas: Long = 0,
     ticket: String? = "88.00", volumenes: List<VolumenDto> = listOf(VolumenDto("GAL", BigDecimal("16.000"))),
     variacionGalones: String? = "3.1",
+    volumenesAnterior: List<VolumenDto> = listOf(VolumenDto("GAL", BigDecimal("15.000"))),
+    variacionPorUnidad: List<VariacionDeVolumenDto> = listOf(VariacionDeVolumenDto("GAL", BigDecimal("3.1"))),
 ) = ReporteDto(
     periodo = PeriodoInfoDto(tipo.uppercase(), clave, "2026-11-23", "2026-11-29", estacionId, null),
     ventas = VentasDelReporteDto(cantidad, anuladas, BigDecimal(total),
         mapOf("EFECTIVO" to BigDecimal("231.00"), "TARJETA" to BigDecimal("33.00"), "BILLETERA" to BigDecimal.ZERO, "CREDITO" to BigDecimal.ZERO),
         mapOf("BOLETA" to BigDecimal("198.00"), "FACTURA" to BigDecimal("66.00")), ticket?.let { BigDecimal(it) }),
     comparacion = ComparacionDto("2026-W47", 5, BigDecimal("248.00"), BigDecimal("15.000"), variacion?.let { BigDecimal(it) },
-        variacionGalones?.let { BigDecimal(it) }),
+        variacionGalones?.let { BigDecimal(it) }, volumenesAnterior, variacionPorUnidad),
     combustible = CombustibleDelReporteDto(BigDecimal("16.000"),
         listOf(ProductoDelReporteDto("G90", "Gasohol 90", BigDecimal("16.000"), BigDecimal("264.00"), "GAL")), volumenes),
 )

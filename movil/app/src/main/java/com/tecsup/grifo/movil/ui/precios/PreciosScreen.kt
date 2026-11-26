@@ -104,12 +104,17 @@ fun PreciosContenido(
         Column(Modifier.fillMaxSize()) {
             CabeceraOscura(titulo = stringResource(R.string.precios_titulo), acciones = { perfil() })
             // El selector de sede se desplaza con el contenido: en horizontal una cabecera alta no deja pantalla.
-            val selector: @Composable () -> Unit = {
-                if (sedes.isNotEmpty()) PanelDeSelectores {
-                    SelectorSegmentado(sedes.map { it.codigo }, sedes.indexOfFirst { it.id == estado.sedeActiva }.coerceAtLeast(0),
-                        { alElegirSede(sedes[it].id) })
+            val selector: (@Composable () -> Unit)? = if (sedes.isEmpty()) null else {
+                {
+                    PanelDeSelectores {
+                        SelectorSegmentado(sedes.map { it.codigo }, sedes.indexOfFirst { it.id == estado.sedeActiva }.coerceAtLeast(0),
+                            { alElegirSede(sedes[it].id) })
+                    }
                 }
             }
+            // Mientras carga, falla o no hay precios (sin lista que desplazar) el selector de sede sigue disponible arriba.
+            val sinLista = estado.cargando || estado.error != null || estado.productos.isEmpty() || sedes.isEmpty()
+            if (sinLista && selector != null) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { selector() }
             EstadoDeCarga(
                 cargando = estado.cargando,
                 error = estado.error?.let { textoDeError(it) },
@@ -130,11 +135,11 @@ fun PreciosContenido(
 private fun Cuerpo(
     estado: PreciosUiState, alElegirProducto: (Int) -> Unit, alReintentarHistorial: () -> Unit, alAbrirDialogo: (Int) -> Unit,
     alReintentar: () -> Unit,
-    selector: @Composable () -> Unit,
+    selector: (@Composable () -> Unit)?,
 ) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { selector() }
+        if (selector != null) item(key = "selector") { selector() }
         item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }
         val cambios = estado.movimientos?.cambios.orEmpty().asReversed().take(8)

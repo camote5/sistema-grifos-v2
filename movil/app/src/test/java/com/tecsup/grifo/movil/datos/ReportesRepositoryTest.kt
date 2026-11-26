@@ -51,6 +51,14 @@ class ReportesRepositoryTest {
     }
 
     @Test
+    fun losTotalesPorDiaLleganDeLaApiConSuRangoYEstacion() = runTest {
+        api.dias = { _, _, _ -> listOf(com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto("2026-11-24", 3, BigDecimal("420.00"), emptyList())) }
+        val filas = (repositorio.totalesPorDia(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29), 2) as Resultado.Exito).dato
+        assertEquals(listOf("dias|2026-11-23|2026-11-29|2"), api.consultas)
+        assertEquals(BigDecimal("420.00"), filas.single().total)
+    }
+
+    @Test
     fun sinRedEsSinConexion() = runTest {
         api.reporte = { _, _, _ -> throw IOException() }
         val fallo = repositorio.reporte(PeriodoDeVentas.Mes(2026, 11), null) as Resultado.Fallo

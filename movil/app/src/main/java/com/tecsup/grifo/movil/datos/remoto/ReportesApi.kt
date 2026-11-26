@@ -2,6 +2,7 @@ package com.tecsup.grifo.movil.datos.remoto
 
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto
 import retrofit2.http.GET
 import retrofit2.http.Query
 
@@ -19,6 +20,14 @@ interface ReportesApi {
     /** mes: 2026-11. */
     @GET("api/v1/reportes/mensual")
     suspend fun mensual(@Query("mes") mes: String, @Query("estacionId") estacionId: Int?): ReporteDto
+
+    /** Una fila por día con ventas, sumando las estaciones (o la elegida): la API da el total, la app no suma. */
+    @GET("api/v1/reportes/serie/dias")
+    suspend fun serieDeDias(
+        @Query("desde") desde: String,
+        @Query("hasta") hasta: String,
+        @Query("estacionId") estacionId: Int?,
+    ): List<TotalDeDiaDto>
 
     /** Una fila por día y estación con ventas; hasta 92 días. */
     @GET("api/v1/reportes/serie")

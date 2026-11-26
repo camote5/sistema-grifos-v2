@@ -45,7 +45,8 @@ di/
   `BigDecimal` de la API con el formateador de `ui/componentes/Formato.kt`; la app no calcula montos.
 - Ventas: «Hoy» sale del resumen en vivo; Semana, Mes y días pasados, de `ReportesRepository` (`/reportes/*` y
   `/reportes/serie`). Un solo pedido a la vez (el último gana); sin conexión se conservan las cifras anteriores con su
-  propio rótulo. La suma por día de las filas de la serie (mejor día, «Ventas de la semana») es lo único que se suma.
+  propio rótulo. La app no suma dinero: el total por día lo da `/reportes/serie/dias` y la variación y el volumen
+  anterior por unidad vienen de `comparacion` (solo se dibujan razones y proporciones).
 - Inicio, Ventas, Emergencia, Estaciones y Auditoría comparten un solo resumen en memoria (`ResumenCompartido`).
 - Un 401 en cualquier pantalla vuelve al ingreso una sola vez (`ControlDeSesion`).
 - v2: la app es del **dueño** (roles DUENO y ADMIN). Solo consulta y hace dos cambios remotos:

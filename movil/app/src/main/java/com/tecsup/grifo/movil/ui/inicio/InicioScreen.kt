@@ -125,8 +125,8 @@ fun InicioContenido(
             },
         )
         // El selector de sede se desplaza con el contenido: una cabecera alta no deja pantalla en horizontal.
-        val selector: @Composable () -> Unit = {
-            if (sedes.isNotEmpty()) PanelDeSelectores { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) }
+        val selector: (@Composable () -> Unit)? = if (sedes.isEmpty()) null else {
+            { PanelDeSelectores { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) } }
         }
         val sinDatos = estado.resumen == null
         EstadoDeCarga(
@@ -151,12 +151,13 @@ private fun Cuerpo(
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
     alAbrirVentas: () -> Unit,
-    selector: @Composable () -> Unit,
+    selector: (@Composable () -> Unit)?,
 ) {
     val indicadores = estado.indicadores ?: return
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { selector() }
+        // Sin sedes no hay selector: nada de un elemento vacío que deje un hueco en la lista.
+        if (selector != null) item(key = "selector") { selector() }
         if (estado.datosDesactualizados) {
             item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         }

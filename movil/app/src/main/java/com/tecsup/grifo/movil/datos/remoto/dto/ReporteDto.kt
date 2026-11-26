@@ -40,7 +40,13 @@ data class ComparacionDto(
     val galonesAnterior: BigDecimal,
     val variacionTotal: BigDecimal?,
     val variacionGalones: BigDecimal?,
+    /** El volumen del período anterior por unidad (como combustible.volumenes). Null si la API es anterior a este campo. */
+    val volumenesAnterior: List<VolumenDto>? = null,
+    /** Cambio porcentual por unidad, solo de las unidades que también vendió el período anterior. */
+    val variacionPorUnidad: List<VariacionDeVolumenDto>? = null,
 )
+
+data class VariacionDeVolumenDto(val unidad: String, val variacion: BigDecimal)
 
 data class CombustibleDelReporteDto(
     val galones: BigDecimal,
@@ -56,6 +62,9 @@ data class ProductoDelReporteDto(
     val importe: BigDecimal,
     val unidad: String,
 )
+
+/** Lo vendido un día entre todas las estaciones elegidas (solo días con ventas): el total lo calcula la API. */
+data class TotalDeDiaDto(val fecha: String, val ventas: Long, val total: BigDecimal, val volumenes: List<VolumenDto>)
 
 /** Una fila de la serie: lo vendido un día en una estación (solo días con ventas). fecha es AAAA-MM-DD. */
 data class PuntoDeSerieDto(

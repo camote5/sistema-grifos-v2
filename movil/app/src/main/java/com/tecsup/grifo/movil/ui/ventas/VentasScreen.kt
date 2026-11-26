@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import android.content.res.Resources
+import com.tecsup.grifo.movil.ui.componentes.CargandoEnLista
+import com.tecsup.grifo.movil.ui.componentes.MensajeDeEstado
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -110,25 +114,32 @@ fun VentasScreen(viewModel: VentasViewModel, perfil: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @Composable () -> Unit) {
-    // Solo el título queda fijo: los selectores se desplazan con el contenido (en horizontal no sobraría pantalla).
-    val selectores: @Composable () -> Unit = { Selectores(estado, acciones) }
+    val recursos = LocalContext.current.resources
     Column(Modifier.fillMaxSize()) {
+        // Solo el título queda fijo: los selectores se desplazan con el contenido (en horizontal no sobraría pantalla).
         CabeceraOscura(titulo = stringResource(R.string.ventas_titulo), acciones = { perfil() })
         // En vivo manda el resumen; en los demás períodos, el reporte de lo elegido. Sin datos se ve cargando o el error.
         val sinDatos = if (estado.enVivo) estado.resumen == null else estado.totales == null
         val errorSinDatos = if (estado.enVivo) estado.error else estado.errorSinDatos
         val cargando = sinDatos && errorSinDatos == null && (if (estado.enVivo) estado.cargando else estado.cargandoPeriodo || estado.totales == null)
         val vacio = estado.enVivo && estado.mostrarVacio
-        // Sin cuerpo que desplazar (cargando, error o vacío) los selectores quedan arriba para poder cambiar de período o sede.
-        if (sinDatos || vacio) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { selectores() }
-        EstadoDeCarga(
-            cargando = cargando,
-            error = if (sinDatos && errorSinDatos != null) textoDeError(errorSinDatos) else null,
-            vacio = if (vacio) R.string.ventas_vacio else null,
-            alReintentar = acciones.actualizar,
-        ) {
-            PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = acciones.actualizar, modifier = Modifier.fillMaxSize()) {
-                if (estado.enVivo) CuerpoEnVivo(estado, acciones.actualizar, selectores) else CuerpoDePeriodo(estado, acciones.actualizar, selectores)
+        val sede = estado.nombreDeSedeElegida ?: stringResource(R.string.ventas_sede_todas)
+        val rotuloDeDatos = Formato.rotulo(recursos, estado.rotuloDeDatos)
+        // Una sola lista para todos los estados: el nodo de los selectores (con su clave) es el mismo mientras llegan
+        // los datos, así que no se recrea y se conservan el foco y la posición de TalkBack.
+        PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = acciones.actualizar, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "selectores") { Selectores(estado, acciones) }
+                when {
+                    cargando -> item(key = "estado") { CargandoEnLista() }
+                    sinDatos && errorSinDatos != null -> item(key = "estado") {
+                        MensajeDeEstado(stringResource(textoDeError(errorSinDatos)), Modifier.fillMaxWidth(),
+                            stringResource(R.string.reintentar), acciones.actualizar)
+                    }
+                    vacio -> item(key = "estado") { MensajeDeEstado(stringResource(R.string.ventas_vacio), Modifier.fillMaxWidth()) }
+                    estado.enVivo -> itemsEnVivo(estado, acciones.actualizar, recursos)
+                    else -> itemsDePeriodo(estado, acciones.actualizar, recursos, rotuloDeDatos, sede)
+                }
             }
         }
     }
@@ -184,12 +195,9 @@ private fun CuadriculaDeDatos(datos: List<Triple<String, String, @Composable (()
 }
 
 /** Hoy: lo que ya había (cifras y barras por sede en vivo, medios de pago, últimas ventas) y, si llegó, lo del reporte del día. */
-@Composable
-private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit, selectores: @Composable () -> Unit) {
+private fun LazyListScope.itemsEnVivo(estado: VentasUiState, alReintentar: () -> Unit, recursos: Resources) {
     val indicadores = estado.indicadores ?: return
-    val recursos = LocalContext.current.resources
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { selectores() }
+    run {
         if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {
@@ -232,14 +240,9 @@ private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit, select
 }
 
 /** Semana, mes o un día pasado: totales, ventas por día y sede, combustible, medio de pago y comprobante. */
-@Composable
-private fun CuerpoDePeriodo(estado: VentasUiState, alReintentar: () -> Unit, selectores: @Composable () -> Unit) {
+private fun LazyListScope.itemsDePeriodo(estado: VentasUiState, alReintentar: () -> Unit, recursos: Resources, rotuloDeDatos: String, sede: String) {
     val totales = estado.totales ?: return
-    val recursos = LocalContext.current.resources
-    val rotuloDeDatos = Formato.rotulo(recursos, estado.rotuloDeDatos)
-    val sede = estado.nombreDeSedeElegida ?: stringResource(R.string.ventas_sede_todas)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { selectores() }
+    run {
         if (estado.datosDesactualizados) item {
             TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = PeligroSobreSuave) {
                 Text(stringResource(R.string.ventas_periodo_datos_viejos, rotuloDeDatos, sede), color = PeligroSobreSuave,
@@ -260,7 +263,7 @@ private fun CuerpoDePeriodo(estado: VentasUiState, alReintentar: () -> Unit, sel
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            return@LazyColumn
+            return@run
         }
         item { TotalesDelPeriodo(totales, rotuloDeDatos, sede) }
         item { VentasPorDiaCard(estado) }
@@ -291,9 +294,10 @@ private fun TotalesDelPeriodo(totales: TotalesVista, rotulo: String, sede: Strin
         }
         CuadriculaDeDatos(listOf(
             Triple(stringResource(R.string.indicador_volumen), Formato.volumenes(totales.volumenes, totales.galones), {
-                if (totales.variacionVolumen != null) Variacion(totales.variacionVolumen, sufijo)
-                totales.volumenAnteriorCompleto?.let {
-                    Text(stringResource(R.string.ventas_volumen_anterior_completo, Formato.volumenes(listOf(it), null)),
+                // Cada unidad con lo suyo: gal y m³ nunca se mezclan.
+                totales.variacionesPorUnidad.forEach { Variacion(it.variacion, "${Formato.unidad(it.unidad)} $sufijo") }
+                if (totales.volumenesAnteriorCompleto.isNotEmpty()) {
+                    Text(stringResource(R.string.ventas_volumen_anterior_completo, Formato.volumenes(totales.volumenesAnteriorCompleto, null)),
                         color = TextoSecundario, style = MaterialTheme.typography.labelSmall)
                 }
             }),
@@ -441,7 +445,7 @@ private fun ejemploDeSemana(): VentasUiState {
                 com.tecsup.grifo.movil.datos.remoto.dto.ProductoDelReporteDto("DB5", "Diésel B5", BigDecimal("1600.000"), BigDecimal("29780.00"), "GAL")),
             listOf(VolumenDto("GAL", BigDecimal("3600.00")))))
     return ejemplo().copy(hoy = hoy, periodo = periodo,
-        datos = DatosDePeriodo(periodo, null, reporte, serie, java.time.Instant.parse("2026-11-26T21:00:00Z")))
+        datos = DatosDePeriodo(periodo, null, reporte, serie, emptyList(), java.time.Instant.parse("2026-11-26T21:00:00Z")))
 }
 
 @Preview(showBackground = true, heightDp = 1700)
