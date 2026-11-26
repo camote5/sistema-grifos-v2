@@ -7,7 +7,8 @@ Instrucciones para asistentes de IA. El estándar completo, con el porqué de ca
 ## Proyecto
 
 Monorepo de un sistema para administrar un grifo (estación de servicio). Un **solo modelo de datos**
-y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v2/backend.md 4.16):
+y una **sola API que escribe** (Spring) en cada instalación; la analítica y la IA solo leen (docs/v2/backend.md
+4.16). Desde el 26/11/26 la API puede correr como **celda de una sede** (una instalación por sede, 4.19):
 
 | Carpeta | Qué es | Dueño |
 |---|---|---|
@@ -26,7 +27,8 @@ y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v
    modelo es una migración nueva `V<n>__descripcion.sql`; nunca edites una migración existente.
 2. **La lógica del negocio va solo en `api/`**, que es lo único que escribe en la base. `analitica/`
    solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). `ms-precios` escribe solo en
-   su base `grifo_precios`, nunca en la de la API. El panel web se rehará en
+   su base `grifo_precios`, nunca en la de la API. **Cada servicio escribe solo en su propia base**: una
+   celda nunca toca la base de otra celda ni la del centro. El panel web se rehará en
    React; el Django anterior está en la etiqueta `v2-panel-django`. Diseño y convenciones del
    frontend: [`docs/v2/frontend.md`](docs/v2/frontend.md).
 3. **Trabaja solo en la carpeta de la tarea.** Si necesitas cambiar otra carpeta, detente y avisa.

@@ -1,7 +1,8 @@
 # Sistema de Gestión de Grifos
 
 Monorepo del proyecto GRIFO. Un solo modelo de datos y una sola API que escribe (Spring); la analítica
-solo lee. El frontend web se rehará en React ([`docs/v2/frontend.md`](docs/v2/frontend.md)).
+solo lee. La API puede desplegarse como **celda de una sede** (una instalación por sede,
+[`docs/v2/backend.md`](docs/v2/backend.md) 4.19). El frontend web se rehará en React ([`docs/v2/frontend.md`](docs/v2/frontend.md)).
 
 | Carpeta | Contenido | Responsable |
 |---|---|---|

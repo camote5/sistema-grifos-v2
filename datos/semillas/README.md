@@ -43,8 +43,43 @@ python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario
 python3 datos/semillas/banco_de_pruebas.py --api http://127.0.0.1:8088 --usuario <administrador> --ventas 6
 ```
 
-`precios_iniciales.py` ya usa las claves del catálogo en las rutas de `ms-precios`. `banco_completo.py` vive en la rama `datos/v2-banco-completo-y-sede-2`: quien la fusione debe aplicarle el mismo cambio (`DIESEL` pasa a la clave `DIESEL_B5_S50` y `TODOS` e `ISLAS` usan claves).
+`precios_iniciales.py` ya usa las claves del catálogo en las rutas de `ms-precios`.
+
+Las ventas se cotizan contra la API (`POST /ventas/cotizacion`), con el precio de la sede de la terminal. Con
+`ms-precios` activo, un combustible recién habilitado recibe su precio unos segundos después y el GNV solo cuando el
+dueño lo publica: el script espera hasta 30 s y deja fuera de las ventas lo que siga sin precio (y lo avisa).
 
 Solo usa la biblioteca estándar de Python 3.10 o superior. Con `--ventas 0` carga todo menos
 las ventas. Si la API tiene `GRIFO_APROBAR_INGRESOS=false`, los ingresos entran aprobados y no
 quedan solicitudes rechazadas ni pendientes.
+
+# Banco de datos de una celda
+
+`banco_de_celda.py` amplía el banco anterior con la operación normal de **una sede** (una celda: su propia API y su
+propia base, docs/v2/backend.md 4.19). Se corre **después** de `banco_de_pruebas.py --estacion <sede>`. Reemplaza al
+`banco_completo.py` de la rama `datos/v2-banco-completo-y-sede-2`, que creaba la segunda sede dentro de la misma API.
+
+**La última isla queda para pruebas** (la `I-06`, terminal 12, de `banco_de_pruebas.py`): tiene una manguera de cada
+combustible, pero el personal de este banco no vende en ella.
+
+| Dato | Detalle |
+|---|---|
+| Combustibles | Habilita `DIESEL_B5_S50` además de los cuatro del banco de pruebas |
+| Tanques | Uno por combustible, llenado al 80 % (recepción) y con su medición inicial |
+| Islas | Las mangueras del plan de la sede (tabla `ISLAS`, por clave del catálogo), cada una en un ramal libre de su tanque |
+| Personal | El de la sede (tabla `PERSONAL`: 8 operadores en E01, 6 en E02), todos con PIN, programados hasta el domingo de la semana siguiente |
+| Clientes de crédito | 10, con RUC ficticio válido y 13 vehículos (tope de S/ 600 por carga y S/ 1 500 por día); uno sin vehículos |
+| Ventas | Los operadores se reparten entre las islas con terminal. El primero de cada isla cierra caja y turno (en una isla, con faltante de S/ 2.00); el segundo deja su caja abierta. Crédito con placa y kilometraje |
+
+El plan y el personal salen del código de la estación (o de `--sede`); una sede sin plan propio usa el de E01.
+
+**Nunca expulsa un equipo:** en cada isla activa la primera terminal libre; si las dos ya están activadas, esa isla
+queda sin ventas. Las credenciales de las que activa quedan en `--estado` (`estado-banco-de-celda.json`, permiso 600) y
+al volver a correrlo se reutilizan. Volver a ejecutarlo es seguro: solo agrega ventas y turnos.
+
+```bash
+python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario admin --estacion E02
+python3 datos/semillas/banco_de_celda.py   --api http://localhost:8081 --usuario admin
+```
+
+Las claves y PIN quedan en `--salida` (`credenciales-banco-de-celda.txt`, permiso 600). **No subas ese archivo ni el de estado.**
