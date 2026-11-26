@@ -65,7 +65,43 @@ public class Sede {
     @Column(name = "numero_serie_informado")
     private Short numeroSerieInformado;
 
+    @Column(name = "creada_en", insertable = false, updatable = false)
+    private OffsetDateTime creadaEn;
+
+    @Column(name = "ultimo_lote")
+    private Long ultimoLote;
+
+    @Column(name = "ultimo_lote_en")
+    private OffsetDateTime ultimoLoteEn;
+
+    @Column(name = "filas_recibidas", nullable = false)
+    private long filasRecibidas;
+
     protected Sede() {
+    }
+
+    /** Llegó un lote de eventos de la celda. */
+    public void sincronizo(Long lote, OffsetDateTime ahora, int filas) {
+        this.ultimoLote = lote;
+        this.ultimoLoteEn = ahora;
+        this.filasRecibidas += filas;
+    }
+
+    /** null en una sede recién registrada, hasta que se vuelve a leer de la base. */
+    public OffsetDateTime getCreadaEn() {
+        return creadaEn;
+    }
+
+    public Long getUltimoLote() {
+        return ultimoLote;
+    }
+
+    public OffsetDateTime getUltimoLoteEn() {
+        return ultimoLoteEn;
+    }
+
+    public long getFilasRecibidas() {
+        return filasRecibidas;
     }
 
     public Sede(String codigo, String nombre, short numeroSerie, String claveHash) {

@@ -36,6 +36,9 @@ public class ServicioDeSedes {
     public static final String SIN_CONEXION = "SIN_CONEXION";
     public static final String SERIE_DISTINTA = "SERIE_DISTINTA";
     public static final String BLOQUEO_SIN_APLICAR = "BLOQUEO_SIN_APLICAR";
+    public static final String SINCRONIZACION_ATRASADA = "SINCRONIZACION_ATRASADA";
+    /** Con envíos pendientes y sin recibir un lote en este tiempo, la sincronización se considera atrasada. */
+    static final Duration ATRASO_TOLERADO = Duration.ofMinutes(10);
 
     private final SedeRepository sedes;
     private final OrdenRepository ordenes;
@@ -173,6 +176,12 @@ public class ServicioDeSedes {
         }
         if (enLinea && s.getBloqueadaInformada() != null && s.getBloqueadaInformada() != s.isBloqueada()) {
             alertas.add(BLOQUEO_SIN_APLICAR);
+        }
+        // desde el último lote o, si nunca envió ninguno, desde que se registró la sede
+        OffsetDateTime ultimaVez = s.getUltimoLoteEn() != null ? s.getUltimoLoteEn() : s.getCreadaEn();
+        if (s.getPendientesDeEnvio() != null && s.getPendientesDeEnvio() > 0 && ultimaVez != null
+                && ultimaVez.isBefore(ahora.minus(ATRASO_TOLERADO))) {
+            alertas.add(SINCRONIZACION_ATRASADA);
         }
         return new SedeDto(s.getCodigo(), s.getNombre(), s.getDireccion(), s.getAnexo(), s.getNumeroSerie(),
                 series(s.getNumeroSerie()), s.getUrlPublica(), s.isActiva(), s.isBloqueada(), s.getBloqueoMotivo(), enLinea,

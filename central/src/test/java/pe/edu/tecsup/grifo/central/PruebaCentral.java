@@ -22,6 +22,9 @@ public abstract class PruebaCentral {
     protected static final JsonMapper JSON = JsonMapper.builder().build();
     protected static final String CELDA = "X-Grifo-Celda";
     protected static final String CLAVE = "X-Grifo-Celda-Clave";
+    private static final String[] CONSOLIDADO = {"estacion", "usuario", "operador", "terminal", "turno", "turno_caja",
+            "venta", "venta_detalle", "pago_venta", "producto", "despacho", "manguera", "surtidor", "isla",
+            "serie_comprobante", "comprobante", "tanque"};
 
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
@@ -29,6 +32,9 @@ public abstract class PruebaCentral {
 
     @BeforeEach
     void baseLimpia() {
+        for (String tabla : CONSOLIDADO) {
+            jdbc.execute("DELETE FROM consolidado." + tabla);
+        }
         jdbc.execute("DELETE FROM orden");
         jdbc.execute("DELETE FROM sede");
         jdbc.execute("DELETE FROM dueno");
