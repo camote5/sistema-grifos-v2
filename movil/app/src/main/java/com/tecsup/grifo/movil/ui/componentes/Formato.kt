@@ -61,6 +61,20 @@ object Formato {
     /** "25 nov", para los extremos de un gráfico. */
     fun diaYMes(fecha: java.time.OffsetDateTime): String = "${fecha.dayOfMonth} ${MESES[fecha.monthValue - 1]}"
 
+    /** "23 nov", para los extremos del eje de un gráfico por día. */
+    fun diaMesCorto(fecha: java.time.LocalDate): String = "${fecha.dayOfMonth} ${MESES[fecha.monthValue - 1]}"
+
+    private val DIAS = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+    /** "sábado 23": el día de la semana y el del mes. */
+    fun diaDeSemana(fecha: java.time.LocalDate): String = "${DIAS[fecha.dayOfWeek.value - 1]} ${fecha.dayOfMonth}"
+
+    fun comprobante(tipo: String?): String = when (tipo) {
+        "BOLETA" -> "Boleta"
+        "FACTURA" -> "Factura"
+        else -> tipo.orEmpty()
+    }
+
     /** Un instante en hora de Lima: "14:05". */
     fun horaMinuto(instante: java.time.Instant): String =
         java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(instante.atZone(java.time.ZoneId.of("America/Lima")))

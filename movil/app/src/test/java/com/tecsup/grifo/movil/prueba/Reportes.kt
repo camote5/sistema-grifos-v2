@@ -17,22 +17,24 @@ class ReportesApiFalsa : ReportesApi {
     val consultas = mutableListOf<String>()
     var reporte: (String, String, Int?) -> ReporteDto = { tipo, clave, estacion -> reporteDePrueba(tipo, clave, estacion) }
     var serie: (String, String, Int?) -> List<PuntoDeSerieDto> = { _, _, _ -> emptyList() }
-    /** Si una prueba la pone, cada consulta espera a que se complete. */
-    var compuerta: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    /** Si una prueba pone una compuerta para una consulta (con el texto de [consultas]), esa consulta espera a que se complete. */
+    val compuertas = mutableMapOf<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
 
     override suspend fun diario(fecha: String, estacionId: Int?): ReporteDto = consultar("diario", fecha, estacionId)
     override suspend fun semanal(semana: String, estacionId: Int?): ReporteDto = consultar("semanal", semana, estacionId)
     override suspend fun mensual(mes: String, estacionId: Int?): ReporteDto = consultar("mensual", mes, estacionId)
 
     override suspend fun serie(desde: String, hasta: String, estacionId: Int?): List<PuntoDeSerieDto> {
-        consultas += "serie|$desde|$hasta|$estacionId"
-        compuerta?.await()
+        val consulta = "serie|$desde|$hasta|$estacionId"
+        consultas += consulta
+        compuertas[consulta]?.await()
         return serie.invoke(desde, hasta, estacionId)
     }
 
     private suspend fun consultar(tipo: String, clave: String, estacionId: Int?): ReporteDto {
-        consultas += "$tipo|$clave|$estacionId"
-        compuerta?.await()
+        val consulta = "$tipo|$clave|$estacionId"
+        consultas += consulta
+        compuertas[consulta]?.await()
         return reporte.invoke(tipo, clave, estacionId)
     }
 }

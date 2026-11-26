@@ -115,7 +115,7 @@ fun GrifoNavHost(
                 composable<RutaVentas> { pantalla ->
                     val panel = resumenDelPanel(nav, pantalla)
                     VentasScreen(
-                        viewModel = viewModel(factory = fabricaConEstado { _, guardado -> VentasViewModel(panel.resumen, guardado) }),
+                        viewModel = viewModel(factory = fabricaConEstado { contenedor, guardado -> VentasViewModel(panel.resumen, contenedor.reportesRepository, guardado) }),
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }
