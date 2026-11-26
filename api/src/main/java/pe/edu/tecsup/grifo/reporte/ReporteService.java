@@ -79,6 +79,7 @@ public class ReporteService {
     @Transactional(readOnly = true)
     public List<SerieDeVentas.PuntoDeSerie> serie(LocalDate desde, LocalDate hasta, Short estacionId) {
         em.flush();
+        validarEstacion(estacionId);
         record Clave(LocalDate fecha, short estacionId, String estacionCodigo, long ventas, BigDecimal total) {
         }
         Map<Clave, List<Volumen>> filas = new LinkedHashMap<>();
@@ -116,6 +117,56 @@ public class ReporteService {
         return filas.entrySet().stream()
                 .map(f -> new SerieDeVentas.PuntoDeSerie(f.getKey().fecha(), f.getKey().estacionId(),
                         f.getKey().estacionCodigo(), f.getKey().ventas(), f.getKey().total(),
+                        Volumen.sumar(f.getValue().stream())))
+                .toList();
+    }
+
+    /** Igual que generar(): una estación que no existe da 404 y una inactiva, 422. */
+    private void validarEstacion(Short estacionId) {
+        if (estacionId != null) {
+            estaciones.activa(estacionId);
+        }
+    }
+
+    /**
+     * Ventas vigentes por día de Lima entre todas las estaciones (o la elegida): así la app no suma dinero. Una
+     * consulta agrupada; los volúmenes salen del detalle agrupado por unidad.
+     */
+    @Transactional(readOnly = true)
+    public List<SerieDeVentas.TotalDeDia> totalesPorDia(LocalDate desde, LocalDate hasta, Short estacionId) {
+        em.flush();
+        validarEstacion(estacionId);
+        record Clave(LocalDate fecha, long ventas, BigDecimal total) {
+        }
+        Map<Clave, List<Volumen>> filas = new LinkedHashMap<>();
+        OffsetDateTime inicio = desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+        OffsetDateTime fin = hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime();
+        jdbc.query("""
+                WITH dia AS (
+                    SELECT (v.fecha_hora AT TIME ZONE 'America/Lima')::date AS fecha, count(*) AS ventas, sum(v.total) AS total
+                    FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id
+                    WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND v.fecha_hora < ?
+                      AND (?::smallint IS NULL OR c.estacion_id = ?)
+                    GROUP BY 1),
+                unidad AS (
+                    SELECT (v.fecha_hora AT TIME ZONE 'America/Lima')::date AS fecha, p.unidad, sum(d.cantidad) AS cantidad
+                    FROM venta_detalle d JOIN venta v ON v.id = d.venta_id
+                    JOIN turno_caja c ON c.id = v.turno_caja_id JOIN producto p ON p.id = d.producto_id
+                    WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND v.fecha_hora < ?
+                      AND (?::smallint IS NULL OR c.estacion_id = ?)
+                    GROUP BY 1, 2)
+                SELECT dia.fecha, dia.ventas, dia.total, unidad.unidad, unidad.cantidad
+                FROM dia LEFT JOIN unidad ON unidad.fecha = dia.fecha
+                ORDER BY dia.fecha""",
+                rs -> {
+                    Clave clave = new Clave(rs.getObject("fecha", LocalDate.class), rs.getLong("ventas"), rs.getBigDecimal("total"));
+                    List<Volumen> volumenes = filas.computeIfAbsent(clave, k -> new ArrayList<>());
+                    if (rs.getString("unidad") != null) {
+                        volumenes.add(new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")));
+                    }
+                }, inicio, fin, estacionId, estacionId, inicio, fin, estacionId, estacionId);
+        return filas.entrySet().stream()
+                .map(f -> new SerieDeVentas.TotalDeDia(f.getKey().fecha(), f.getKey().ventas(), f.getKey().total(),
                         Volumen.sumar(f.getValue().stream())))
                 .toList();
     }
@@ -165,8 +216,22 @@ public class ReporteService {
                 estacionId);
         BigDecimal total = (BigDecimal) fila.get("total");
         BigDecimal galones = (BigDecimal) fila.get("galones");
+        List<Volumen> anteriores = jdbc.query("""
+                SELECT p.unidad, sum(d.cantidad) AS cantidad
+                FROM venta_detalle d JOIN venta v ON v.id = d.venta_id JOIN turno_caja c ON c.id = v.turno_caja_id
+                JOIN producto p ON p.id = d.producto_id
+                WHERE v.estado = 'EMITIDA' AND""" + FILTRO_VENTA + " GROUP BY p.unidad",
+                (rs, i) -> new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")),
+                anterior.desde(), anterior.hasta(), estacionId, estacionId);
+        List<Volumen> volumenesAnterior = Volumen.sumar(anteriores.stream());
+        // Por unidad: gal y m³ no se comparan entre sí. Solo hay variación si antes hubo de esa unidad.
+        List<Reporte.VariacionDeVolumen> porUnidad = combustible.volumenes().stream()
+                .flatMap(actual -> volumenesAnterior.stream().filter(v -> v.unidad().equals(actual.unidad())).findFirst()
+                        .map(antes -> variacion(actual.cantidad(), antes.cantidad()))
+                        .map(cambio -> new Reporte.VariacionDeVolumen(actual.unidad(), cambio)).stream())
+                .toList();
         return new Reporte.Comparacion(anterior.clave(), numero(fila, "cantidad"), total, galones,
-                variacion(ventas.total(), total), variacion(combustible.galones(), galones));
+                variacion(ventas.total(), total), variacion(combustible.galones(), galones), volumenesAnterior, porUnidad);
     }
 
     /** Cambio porcentual a 1 decimal; null si no hay base para comparar. */

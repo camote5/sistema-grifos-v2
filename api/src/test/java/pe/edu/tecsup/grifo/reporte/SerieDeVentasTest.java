@@ -167,6 +167,104 @@ class SerieDeVentasTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void unaEstacionInexistenteDaElMismoErrorQueLosDemasReportes() throws Exception {
+        mvc.perform(get("/api/v1/reportes/semanal").param("estacionId", "9999").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/reportes/serie").param("desde", "2026-03-09").param("hasta", "2026-03-13")
+                        .param("estacionId", "9999").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/reportes/serie/dias").param("desde", "2026-03-09").param("hasta", "2026-03-13")
+                        .param("estacionId", "9999").header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unaEstacionInactivaDaElMismoErrorQueLosDemasReportes() throws Exception {
+        jdbc.update("UPDATE estacion SET activo = false WHERE id = ?", otraEstacion);
+        mvc.perform(get("/api/v1/reportes/semanal").param("estacionId", String.valueOf(otraEstacion))
+                        .header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/v1/reportes/serie").param("desde", "2026-03-09").param("hasta", "2026-03-13")
+                        .param("estacionId", String.valueOf(otraEstacion)).header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void fechasExtremasDan422ConMensajeYNuncaUn500() throws Exception {
+        for (String[] rango : new String[][] {{"0001-01-01", "0001-01-10"}, {"2026-03-09", "9999-12-31"},
+                {"+999999999-01-01", "+999999999-12-31"}, {"2026-03-09", "2200-01-01"}}) {
+            serie(rango[0], rango[1]).andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
+            mvc.perform(get("/api/v1/reportes/serie/dias").param("desde", rango[0]).param("hasta", rango[1])
+                            .header("Authorization", "Bearer " + dueno))
+                    .andExpect(status().isUnprocessableContent());
+        }
+    }
+
+    @Test
+    void losTotalesPorDiaSumanTodasLasEstacionesYSusUnidades() throws Exception {
+        dias("2026-03-09", "2026-03-13", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].fecha").value("2026-03-10"))
+                .andExpect(jsonPath("$[0].ventas").value(3))
+                .andExpect(jsonPath("$[0].total").value(297.00))
+                .andExpect(jsonPath("$[0].volumenes.length()").value(1))
+                .andExpect(jsonPath("$[0].volumenes[0].unidad").value("GAL"))
+                .andExpect(jsonPath("$[0].volumenes[0].cantidad").value(18.000))
+                .andExpect(jsonPath("$[1].fecha").value("2026-03-12"))
+                .andExpect(jsonPath("$[1].ventas").value(2))
+                .andExpect(jsonPath("$[1].total").value(76.00))
+                .andExpect(jsonPath("$[1].volumenes[1].unidad").value("M3"))
+                .andExpect(jsonPath("$[1].volumenes[1].cantidad").value(5.000));
+    }
+
+    @Test
+    void losTotalesPorDiaRespetanLaEstacionYNoCuentanAnuladas() throws Exception {
+        dias("2026-03-09", "2026-03-13", otraEstacion)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].total").value(99.00))
+                .andExpect(jsonPath("$[0].ventas").value(1));
+        dias("2026-03-11", "2026-03-11", null).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void losTotalesPorDiaPidenRangoValidoYSoloLoLeeElDueno() throws Exception {
+        mvc.perform(get("/api/v1/reportes/serie/dias").param("desde", "2026-01-01").param("hasta", "2026-04-03")
+                        .header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/v1/reportes/serie/dias").param("desde", "2026-03-09").param("hasta", "2026-03-13")
+                        .header("Authorization", "Bearer " + operador))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void laComparacionTraeElVolumenAnteriorPorUnidadYSuVariacion() throws Exception {
+        mover(vender(VentaJson.boleta().galones(e.manguera, "11").pago("EFECTIVO", "181.50")), "2026-04-05T10:00:00-05:00", null);
+        mvc.perform(get("/api/v1/reportes/mensual").param("mes", "2026-04").param("estacionId", String.valueOf(e.estacion))
+                        .header("Authorization", "Bearer " + dueno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.comparacion.volumenesAnterior.length()").value(2))
+                .andExpect(jsonPath("$.comparacion.volumenesAnterior[0].unidad").value("GAL"))
+                .andExpect(jsonPath("$.comparacion.volumenesAnterior[0].cantidad").value(16.000))
+                .andExpect(jsonPath("$.comparacion.volumenesAnterior[1].unidad").value("M3"))
+                .andExpect(jsonPath("$.comparacion.volumenesAnterior[1].cantidad").value(5.000))
+                .andExpect(jsonPath("$.comparacion.variacionPorUnidad.length()").value(1))
+                .andExpect(jsonPath("$.comparacion.variacionPorUnidad[0].unidad").value("GAL"))
+                .andExpect(jsonPath("$.comparacion.variacionPorUnidad[0].variacion").value(-31.3))
+                .andExpect(jsonPath("$.comparacion.galonesAnterior").value(21.000));
+    }
+
+    private ResultActions dias(String desde, String hasta, Short estacion) throws Exception {
+        var peticion = get("/api/v1/reportes/serie/dias").param("desde", desde).param("hasta", hasta)
+                .header("Authorization", "Bearer " + dueno);
+        if (estacion != null) {
+            peticion.param("estacionId", String.valueOf(estacion));
+        }
+        return mvc.perform(peticion);
+    }
+
     private ResultActions serie(String desde, String hasta) throws Exception {
         return mvc.perform(get("/api/v1/reportes/serie").param("desde", desde).param("hasta", hasta)
                 .header("Authorization", "Bearer " + dueno));
@@ -188,4 +286,5 @@ class SerieDeVentasTest {
         }
         return id;
     }
+
 }

@@ -17,7 +17,12 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacio
 
     /** Contra el periodo anterior del mismo tipo. Variaciones en porcentaje; null si antes no hubo ventas. */
     public record Comparacion(String periodoAnterior, long ventasAnterior, BigDecimal totalAnterior,
-            BigDecimal galonesAnterior, BigDecimal variacionTotal, BigDecimal variacionGalones) {
+            BigDecimal galonesAnterior, BigDecimal variacionTotal, BigDecimal variacionGalones,
+            List<Volumen> volumenesAnterior, List<VariacionDeVolumen> variacionPorUnidad) {
+    }
+
+    /** Cambio porcentual del volumen de una unidad (gal, L, m³) contra el periodo anterior; solo si antes hubo de esa unidad. */
+    public record VariacionDeVolumen(String unidad, BigDecimal variacion) {
     }
 
     public record PeriodoInfo(String tipo, String clave, LocalDate desde, LocalDate hasta, Short estacionId,

@@ -21,6 +21,8 @@ import pe.edu.tecsup.grifo.reporte.dto.SerieDeVentas;
 public class ReporteController {
 
     private static final int DIAS_MAXIMOS_DE_SERIE = 92;
+    private static final int ANIO_MINIMO = 2000;
+    private static final int ANIO_MAXIMO = 2100;
 
     private final ReporteService servicio;
 
@@ -56,6 +58,19 @@ public class ReporteController {
     @GetMapping("/serie")
     public List<SerieDeVentas.PuntoDeSerie> serie(@RequestParam(required = false) String desde,
             @RequestParam(required = false) String hasta, @RequestParam(required = false) Short estacionId) {
+        LocalDate[] rango = rango(desde, hasta);
+        return servicio.serie(rango[0], rango[1], estacionId);
+    }
+
+    /** Lo vendido por día entre todas las estaciones (o la elegida), con el mismo rango y validación que /serie. */
+    @GetMapping("/serie/dias")
+    public List<SerieDeVentas.TotalDeDia> serieDeDias(@RequestParam(required = false) String desde,
+            @RequestParam(required = false) String hasta, @RequestParam(required = false) Short estacionId) {
+        LocalDate[] rango = rango(desde, hasta);
+        return servicio.totalesPorDia(rango[0], rango[1], estacionId);
+    }
+
+    private static LocalDate[] rango(String desde, String hasta) {
         LocalDate primero = fecha("desde", desde);
         LocalDate ultimo = fecha("hasta", hasta);
         if (primero.isAfter(ultimo)) {
@@ -64,17 +79,22 @@ public class ReporteController {
         if (ChronoUnit.DAYS.between(primero, ultimo) + 1 > DIAS_MAXIMOS_DE_SERIE) {
             throw new ReglaDeNegocioException("El rango no puede pasar de " + DIAS_MAXIMOS_DE_SERIE + " días");
         }
-        return servicio.serie(primero, ultimo, estacionId);
+        return new LocalDate[] {primero, ultimo};
     }
 
     private static LocalDate fecha(String nombre, String valor) {
         if (valor == null || valor.isBlank()) {
             throw new ReglaDeNegocioException("«" + nombre + "» es obligatorio");
         }
+        LocalDate fecha;
         try {
-            return LocalDate.parse(valor.trim());
+            fecha = LocalDate.parse(valor.trim());
         } catch (DateTimeParseException e) {
             throw new ReglaDeNegocioException("«" + nombre + "» debe tener el formato 2026-10-20");
         }
+        if (fecha.getYear() < ANIO_MINIMO || fecha.getYear() > ANIO_MAXIMO) {
+            throw new ReglaDeNegocioException("«" + nombre + "» debe estar entre los años " + ANIO_MINIMO + " y " + ANIO_MAXIMO);
+        }
+        return fecha;
     }
 }
