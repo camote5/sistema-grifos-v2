@@ -7,6 +7,7 @@ merma) no está: es un cálculo del negocio y lo sigue haciendo Spring.
 from collections import OrderedDict
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.conf import settings
 from django.db import connection
 
 from nucleo.errores import NoEncontrado, ReglaDeNegocio
@@ -47,7 +48,8 @@ def estacion(estacion_id: int | None) -> str | None:
     filas = _filas("SELECT codigo, activo FROM analitica.estacion WHERE id = %s", [estacion_id])
     if not filas:
         raise NoEncontrado(f"No existe la estación {estacion_id}")
-    if not filas[0]["activo"]:
+    # En el centro la estación es la sede, y una sede dada de baja conserva su historia: el dueño la puede consultar.
+    if not filas[0]["activo"] and settings.GRIFO_JWT_EMISOR != settings.EMISOR_DEL_CENTRO:
         raise ReglaDeNegocio(f"La estación {filas[0]['codigo']} está inactiva")
     return filas[0]["codigo"]
 

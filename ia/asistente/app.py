@@ -41,7 +41,8 @@ def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
         return None, None
     codigo = (cuerpo.sede or "").strip().upper()
     if codigo not in config.SEDES:
-        raise HTTPException(422, "Elige la sede sobre la que preguntas: " + ", ".join(sorted(config.SEDES)))
+        # sin listar los códigos: esta respuesta sale antes de comprobar el token
+        raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
     return codigo, config.SEDES[codigo]
 
 
@@ -58,6 +59,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     cliente = ClienteGrifo(authorization.removeprefix("Bearer "), api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
+        if sede and yo.get("rol") != "DUENO":
+            raise HTTPException(403, "El asistente del centro es para el dueño")
         if yo.get("rol") not in ROLES:
             raise HTTPException(403, "El asistente es para el dueño y el administrador")
         rol = yo["rol"]

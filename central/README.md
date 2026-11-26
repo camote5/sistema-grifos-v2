@@ -65,8 +65,8 @@ deja lo mismo. Detalle: sección 4.21 del backend.
 
 Las mismas vistas que el esquema `analitica` de una sede, sobre el consolidado: la analítica (Django) del centro usa
 las mismas consultas. Cada id es único en la empresa (`sede × 10¹² + id`); `estacion` es la sede. El usuario de la
-analítica hereda el rol `grifo_analitica`, que **crea el despliegue** (ms-central no puede crear roles) y que solo
-lee estas vistas. Detalle: sección 4.22 del backend.
+analítica hereda el rol `grifo_analitica_centro`, que **crea el despliegue** (ms-central no puede crear roles; los
+comandos están en 4.22) y que solo lee estas vistas. `consolidado.estacion` no se usa en ellas: la estación es la sede. Detalle: sección 4.22 del backend.
 
 ## Ejecutar y probar
 

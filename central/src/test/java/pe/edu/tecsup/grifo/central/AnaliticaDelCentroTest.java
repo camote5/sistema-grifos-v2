@@ -115,6 +115,26 @@ class AnaliticaDelCentroTest extends PruebaCentral {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void elRolDeLaAnaliticaLeeLasVistasYNingunaTabla() {
+        // el rol lo crea el despliegue; aquí, lo mismo que hace él (la base de pruebas sí puede crear roles)
+        jdbc.execute("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grifo_analitica_centro') THEN"
+                + " CREATE ROLE grifo_analitica_centro NOLOGIN; END IF; END $$");
+        jdbc.execute("GRANT USAGE ON SCHEMA analitica TO grifo_analitica_centro");
+        jdbc.execute("GRANT SELECT ON ALL TABLES IN SCHEMA analitica TO grifo_analitica_centro");
+        jdbc.execute("SET LOCAL ROLE grifo_analitica_centro");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.venta", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.estacion", Integer.class)).isEqualTo(2);
+        for (String tabla : new String[] {"public.dueno", "public.sede", "public.orden", "consolidado.venta"}) {
+            jdbc.execute("SAVEPOINT antes");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM " + tabla,
+                    Integer.class)).as(tabla).rootCause().hasMessageContaining("permission denied");
+            jdbc.execute("ROLLBACK TO SAVEPOINT antes");
+        }
+    }
+
+    @Test
     void elDuenoRecibeElIdDeCadaSedeParaPedirSusReportes() throws Exception {
         mvc.perform(get("/api/v1/sedes").header("Authorization", dueno())).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value((int) e01)).andExpect(jsonPath("$[1].id").value((int) e02));

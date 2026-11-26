@@ -109,8 +109,12 @@ class EnElCentroTests(unittest.TestCase):
         for cuerpo in ({"pregunta": "¿cuánto se vendió hoy?"}, {"pregunta": "¿cuánto se vendió hoy?", "sede": "E09"}):
             r = self.preguntar(cuerpo)
             self.assertEqual(r.status_code, 422)
-            self.assertIn("E01, E02", r.json()["detail"])
+            self.assertNotIn("E01", r.json()["detail"])   # antes de validar el token no se listan las sedes
         self.assertEqual(self.bases, [])
+
+    def test_el_asistente_del_centro_es_solo_del_dueno(self):
+        with patch.object(ClienteGrifo, "get", return_value={"rol": "ADMIN"}):
+            self.assertEqual(self.preguntar({"pregunta": "¿cuánto se vendió hoy?", "sede": "E01"}).status_code, 403)
 
     def test_en_una_sede_el_campo_sede_no_cambia_a_donde_se_pregunta(self):
         with patch.object(servicio.config, "SEDES", {}):

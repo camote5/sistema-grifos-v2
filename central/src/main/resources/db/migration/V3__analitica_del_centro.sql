@@ -70,16 +70,24 @@ CREATE INDEX pago_venta_venta_global ON consolidado.pago_venta (analitica.id_glo
 CREATE INDEX comprobante_venta_global ON consolidado.comprobante (analitica.id_global(sede_id, venta_id));
 CREATE INDEX turno_caja_id_global ON consolidado.turno_caja (analitica.id_global(sede_id, id));
 CREATE INDEX despacho_id_global ON consolidado.despacho (analitica.id_global(sede_id, id));
+-- Todos los reportes filtran por un rango de fechas, con o sin sede: sin estos, cada reporte recorrería la tabla.
+CREATE INDEX venta_fecha ON consolidado.venta (fecha_hora);
+CREATE INDEX comprobante_fecha ON consolidado.comprobante (fecha_emision);
+CREATE INDEX turno_caja_cierre ON consolidado.turno_caja (cerrado_en);
 
 -- El usuario de la analítica solo lee estas vistas (que corren con los permisos de su dueño): no toca ninguna tabla.
--- El rol grifo_analitica lo crea el despliegue (ms-central no tiene permiso para crear roles); si ya existe, recibe
--- aquí sus permisos, y si no, el despliegue se los da al crearlo.
+-- Su rol es grifo_analitica_centro, DISTINTO del grifo_analitica de una sede: los roles son de todo el servidor de
+-- PostgreSQL, y si el centro compartiera servidor con una sede, el usuario de analítica de esa sede no debe poder
+-- leer aquí las ventas de toda la empresa.
+-- ms-central no tiene permiso para crear roles: lo crea el despliegue. Si ya existe, recibe aquí sus permisos; si se
+-- crea después (o una migración posterior agrega vistas), el despliegue los da con estas mismas tres sentencias.
 REVOKE ALL ON SCHEMA analitica FROM PUBLIC;
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'grifo_analitica') THEN
-        GRANT USAGE ON SCHEMA analitica TO grifo_analitica;
-        GRANT SELECT ON ALL TABLES IN SCHEMA analitica TO grifo_analitica;
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'grifo_analitica_centro') THEN
+        GRANT USAGE ON SCHEMA analitica TO grifo_analitica_centro;
+        GRANT SELECT ON ALL TABLES IN SCHEMA analitica TO grifo_analitica_centro;
+        GRANT EXECUTE ON FUNCTION analitica.id_global(SMALLINT, BIGINT) TO grifo_analitica_centro;
     END IF;
 END
 $$;
