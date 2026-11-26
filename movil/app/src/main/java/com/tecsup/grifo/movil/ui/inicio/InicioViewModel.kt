@@ -33,6 +33,7 @@ class InicioViewModel(
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
 
     private var cargaDePrecios: Job? = null
+    private var ultimoIntentoDePrecios: java.time.Instant? = null
 
     init {
         viewModelScope.launch {
@@ -59,8 +60,11 @@ class InicioViewModel(
     fun refrescar() {
         viewModelScope.launch {
             resumen.refrescar()
-            val cargados = _estado.value.preciosActualizadoEn
-            if (cargados == null || Duration.between(cargados, ahora()) > VIGENCIA_DE_PRECIOS) cargarPrecios()
+            // No se interrumpe una carga en curso (en una red lenta nunca terminaría) y, si la última falló, se
+            // reintenta al minuto y no en cada refresco de 10 s.
+            val intento = ultimoIntentoDePrecios
+            val vencidos = intento == null || Duration.between(intento, ahora()) > VIGENCIA_DE_PRECIOS
+            if (vencidos && cargaDePrecios?.isActive != true) cargarPrecios()
         }
     }
 
@@ -77,6 +81,7 @@ class InicioViewModel(
     /** Una sola carga de precios a la vez: pedir otra cancela la anterior. Si falla, se conservan los anteriores. */
     private fun cargarPrecios(): Job {
         cargaDePrecios?.cancel()
+        ultimoIntentoDePrecios = ahora()
         val trabajo = viewModelScope.launch {
             _estado.update { it.copy(preciosCargando = true) }
             val combustibles = when (val r = precios.productos()) {

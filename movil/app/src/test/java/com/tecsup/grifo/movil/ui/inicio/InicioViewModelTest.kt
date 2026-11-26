@@ -174,4 +174,19 @@ class InicioViewModelTest {
         assertEquals(2, estado.preciosDeHoy.size)
         assertEquals(antes, estado.preciosActualizadoEn)
     }
+
+    @Test
+    fun siLosPreciosFallanNoSeVuelvenAPedirCadaDiezSegundosSinoAlMinuto() {
+        productos.porEstacion = { throw IOException() }
+        viewModel.estado.value
+        val antes = productos.consultasDePrecios
+        repeat(3) {
+            ahora = ahora.plusSeconds(10)
+            viewModel.refrescar()
+        }
+        assertEquals(antes, productos.consultasDePrecios)
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertTrue(productos.consultasDePrecios > antes)
+    }
 }

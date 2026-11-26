@@ -254,7 +254,7 @@ private fun Estadisticas(m: MovimientosDePrecio) {
         Dato(stringResource(R.string.precios_variacion), Modifier.weight(1f)) {
             if (variacion == null) Text("—") else Text(
                 (if (variacion.signum() > 0) "▲ " else if (variacion.signum() < 0) "▼ " else "") + Formato.precio(variacion.abs()) +
-                    (m.variacionPorcentaje?.let { " · ${Formato.precio(it.abs())} %" } ?: ""),
+                    (m.variacionPorcentaje?.let { " · ${it.abs().setScale(1, java.math.RoundingMode.HALF_UP).toPlainString()} %" } ?: ""),
                 color = if (sube) Tono.EXITO.texto else if (variacion.signum() < 0) Tono.BAJA.texto else TextoSecundario,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
         }
