@@ -41,15 +41,25 @@ Todos bajo `/api/v1`. Errores en RFC 9457.
 | Dueño | `POST /sedes/{codigo}/clave` | Renueva la clave de la celda |
 | Dueño | `POST /sedes/{codigo}/bloqueo` `{bloquear, motivo}` | Deja la orden; bloquear exige motivo |
 | Dueño | `GET /sedes/{codigo}/ordenes` | Las últimas 50 órdenes y su estado |
+| Dueño | `GET /sedes/{codigo}/sincronizacion` | Último lote recibido y cuántas filas de la sede tiene el centro |
 | Celda | `POST /celdas/latido` (cabeceras `X-Grifo-Celda`, `X-Grifo-Celda-Clave`) | Informa y recibe órdenes |
+| Celda | `POST /celdas/eventos` `{version, lote, filas:[{tabla, id, borrada?, datos}]}` | Envía lo que pasó en su sede; responde `{recibidas, ignoradas}` |
 
 **Alertas de una sede:** `SIN_CONEXION` (sin latido en 90 s), `SERIE_DISTINTA` (la celda usa otro número de serie que el
-asignado) y `BLOQUEO_SIN_APLICAR` (la sede no está como el dueño la dejó).
+asignado), `BLOQUEO_SIN_APLICAR` (la sede no está como el dueño la dejó) y `SINCRONIZACION_ATRASADA` (tiene envíos
+pendientes y el centro no recibe un lote suyo hace más de 10 minutos).
 
-**Contrato del latido (versión 1).** Envía `{version, versionApi, ultimaVentaEn, pendientesDeEnvio` (lo llena la
-fase 4)`, bloqueada,
+**Contrato del latido (versión 1).** Envía `{version, versionApi, ultimaVentaEn, pendientesDeEnvio, bloqueada,
 numeroSerie, confirmaciones:[{orden, resultado}]}` y recibe `{version, sede:{codigo, numeroSerie, bloqueada},
 ordenes:[{id, tipo, motivo, creadaPor}]}`. Solo crece: los campos desconocidos se ignoran en los dos lados.
+
+## Modelo consolidado
+
+El esquema `consolidado` es una **copia de solo lectura** de cada sede (ventas, cajas, comprobantes, catálogo de
+playa y stock), con `sede_id` en cada fila y llave `(sede_id, id)`. Tiene las mismas columnas que las vistas del
+esquema `analitica` de una sede. No hay claves foráneas entre sus tablas (las filas llegan en cualquier orden) y todo
+salvo la llave admite nulo (una celda de otra versión puede no enviar una columna). Recibir dos veces la misma fila
+deja lo mismo. Detalle: sección 4.21 del backend.
 
 ## Ejecutar y probar
 

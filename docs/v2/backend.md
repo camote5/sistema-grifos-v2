@@ -910,8 +910,8 @@ nombre de la cuenta espejo de quien la dio) y las **confirma en el acto** con un
 que la versión instalada no conoce se confirma como `NO_SOPORTADA: <tipo>` para que no se repita. Una orden que
 **falla al ejecutarse** (por ejemplo, la base ocupada) no se confirma: se reintenta en cada latido y solo al quinto
 fallo se confirma como `ERROR: <motivo>`, para que un bloqueo de emergencia no se pierda por un tropiezo. Si la confirmación
-se pierde, el centro vuelve a entregar la orden y la celda solo la confirma (no la ejecuta dos veces mientras no se
-reinicie; tras un reinicio se repetiría, y repetir un bloqueo deja la sede igual). El dueño tarda **hasta 30 s** en
+se pierde, el centro vuelve a entregar la orden y la celda solo la confirma: las órdenes ya ejecutadas se guardan en
+la base de la sede (4.21) y no se repiten, tampoco tras un reinicio. El dueño tarda **hasta 30 s** en
 ver aplicado un bloqueo dado desde el centro; con el token del centro también puede bloquear directo en la celda, al
 instante, si la celda está a su alcance.
 
@@ -925,9 +925,57 @@ aplicar: muestra la alerta `BLOQUEO_SIN_APLICAR` y el dueño decide.
 Quien conozca el usuario podría usar eso para impedirle entrar; por eso la entrada pública del centro limita los
 intentos por IP (5 por minuto) y los tokens ya emitidos siguen sirviendo durante la espera.
 
-**Lo que todavía no cambia.** La celda aún no envía sus ventas al centro (fase 4), así que el centro sabe **cómo está**
-cada sede pero no **cuánto vendió**. La clave de servicio ante `ms-precios` sigue siendo una para todas las celdas. La
+**Lo que todavía no cambia.** Lo que vende cada sede llega al centro desde la fase 4 (sección 4.21). La clave de servicio ante `ms-precios` sigue siendo una para todas las celdas. La
 app móvil aún ingresa contra una sede (fase 6).
+
+### 4.21 Sincronización: lo que pasa en cada sede llega al centro (fase 4)
+**Qué es (26/11/26).** Cada celda envía al centro una **copia** de sus ventas, cajas, comprobantes, catálogo de playa
+y stock de tanques. La verdad sigue estando en la base de la sede; el centro guarda la copia en su esquema
+`consolidado`, con la sede en cada fila, para que el dueño vea todas sus sedes juntas (analítica: fase 5).
+
+**Bandeja de salida (V31).** Un disparador en cada tabla de origen anota en `evento_salida` **qué fila cambió**
+(tabla e id), **en la misma transacción** que el cambio: si la venta se guarda, su anotación también; si se deshace,
+también. No depende de que el código se acuerde de avisar. Vender no espera a ningún envío.
+
+| Se envía | Cuándo se anota |
+|---|---|
+| `estacion`, `usuario`, `operador`, `terminal`, `turno`, `producto`, `isla`, `surtidor`, `manguera`, `serie_comprobante` | Al crear, borrar o cambiar una columna que se envía (un ingreso no anota al usuario) |
+| `turno_caja`, `comprobante` | Al crear y en cada cambio de estado |
+| `venta` (entera: con `detalles`, `pagos` y `despachos`) | Al crear o cambiar la venta, un detalle o un pago |
+| `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
+
+**Qué sale de la sede.** Al enviar, la API lee el **estado actual** de la fila de las vistas del esquema `analitica`
+(V24): exactamente lo que la analítica ya podía leer. No salen contraseñas, PIN, credenciales de terminal, DNI, XML
+ni CDR, ni datos de clientes.
+
+**Envío (`EnvioAlCentro`).** Con `GRIFO_CENTRAL_URL` y `GRIFO_CELDA_CLAVE`, cada 5 s manda lo pendiente a
+`POST /api/v1/celdas/eventos`, los más viejos primero, en lotes de hasta 300 eventos; varios cambios de una misma
+fila viajan como una sola. Si el centro lo recibe, se marcan enviados (se borran a los 3 días). Si no responde, lo
+pendiente **se queda en la bandeja** y se reintenta con espera creciente (10 s, 20 s, 40 s… hasta 5 min): al volver
+la conexión la sede se pone al día sola, sin intervención.
+
+**Por qué repetir no rompe nada.** Se envía el estado de la fila, no «lo que cambió»: recibir dos veces lo mismo deja
+lo mismo, y un lote reenviado tras un corte no duplica ventas. El centro pone o reemplaza la fila por `(sede, id)`; una
+venta reemplaza también sus detalles y pagos; una fila borrada se borra. **La sede de cada fila es la de la clave**
+con que la celda se identificó, diga lo que diga el contenido.
+
+**Carga inicial.** La primera vez que una celda tiene centro, anota todo lo que ya existía y lo envía por lotes. Una
+instalación **sin** centro tiene los disparadores apagados (`sincronizacion_central.activa`) y no acumula nada.
+
+**Versiones distintas.** El contrato lleva versión y solo crece. El centro ignora las tablas y columnas que no conoce
+(responde cuántas ignoró) y deja en nulo las que falten: una celda más nueva o más vieja que el centro sigue
+sincronizando.
+
+**Qué ve el dueño.** `GET /api/v1/sedes/{codigo}/sincronizacion` en `ms-central`: último lote, cuándo llegó y cuántas
+filas de cada tabla tiene el centro. El latido informa `pendientesDeEnvio`; con pendientes y sin lotes en 10 minutos,
+la sede muestra la alerta `SINCRONIZACION_ATRASADA`.
+
+**Órdenes ejecutadas.** La celda guarda en `orden_del_centro` las órdenes que ya ejecutó: si la confirmación se pierde
+y el centro la entrega otra vez, no se repite, tampoco tras reiniciar la API.
+
+**Límites conocidos.** El centro va **unos segundos por detrás** de la sede (hasta 5 s más lo que dure un corte). No se
+envían todavía recepciones, mediciones ni saldos de crédito: el stock llega ya calculado. Los datos anteriores a la
+activación llegan con la carga inicial.
 
 ## 5. Permisos
 

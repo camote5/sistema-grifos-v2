@@ -187,6 +187,41 @@ class LatidoDeCeldaTest {
     }
 
     @Test
+    void una_orden_ya_ejecutada_no_se_repite_aunque_la_celda_se_reinicie_antes_de_confirmarla() {
+        String orden = conOrdenes("{\"id\":46,\"tipo\":\"BLOQUEAR\",\"motivo\":\"Inspección\",\"creadaPor\":\"ana\"}");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withServerError());   // se pierde la confirmación
+        latido.latir();
+        // el administrador levanta el bloqueo y la API se reinicia: lo que estaba en memoria se pierde
+        Short id = jdbc.queryForObject("SELECT id FROM estacion WHERE codigo = 'E01'", Short.class);
+        servicio.cambiarBloqueo(id, false, null, null);
+        RestClient.Builder constructor = RestClient.builder();
+        MockRestServiceServer despues = MockRestServiceServer.bindTo(constructor).build();
+        despues.expect(requestTo(URL + "/api/v1/celdas/latido"))
+                .andExpect(jsonPath("$.confirmaciones[0].orden").value(46))
+                .andExpect(jsonPath("$.confirmaciones[0].resultado").value("OK"))
+                .andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+
+        new LatidoDeCelda(new ClienteCentral(constructor, URL, "clave-de-la-celda", "E01"), celda, estaciones, servicio,
+                duenos, jdbc, "abc1234").latir();
+
+        despues.verify();
+        assertThat(bloqueada()).isFalse();
+    }
+
+    @Test
+    void el_latido_dice_cuanto_le_falta_enviar_al_centro() {
+        jdbc.update("INSERT INTO evento_salida (tabla, fila_id) VALUES ('venta', 1), ('venta', 2), ('producto', 1)");
+        jdbc.update("INSERT INTO evento_salida (tabla, fila_id, enviado_en) VALUES ('venta', 3, now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.pendientesDeEnvio").value(3))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+    }
+
+    @Test
     void con_el_centro_caido_el_latido_no_rompe_nada() {
         centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withServerError());
 

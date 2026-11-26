@@ -2,7 +2,6 @@ package pe.edu.tecsup.grifo.central;
 
 import java.time.OffsetDateTime;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,12 +45,6 @@ public class LatidoDeCelda {
     private final DuenoDelCentro duenos;
     private final JdbcTemplate jdbc;
     private final String version;
-    /**
-     * Las órdenes ya ejecutadas cuya confirmación todavía no le llegó al centro. Si el centro las vuelve a entregar no
-     * se ejecutan otra vez. Vive en memoria: tras un reinicio una orden sin confirmar se repetiría, y repetir un
-     * bloqueo o un desbloqueo deja la sede igual.
-     */
-    private final Map<Long, Confirmacion> porConfirmar = new LinkedHashMap<>();
     /** Cuántas veces falló cada orden al ejecutarse: se reintenta en cada latido y al quinto fallo se confirma el error. */
     private final Map<Long, Integer> fallos = new HashMap<>();
     private boolean centroCaido;
@@ -97,24 +90,31 @@ public class LatidoDeCelda {
         if (estacion == null) {
             return false;
         }
-        List<Confirmacion> confirmaciones = List.copyOf(porConfirmar.values());
+        // Lo ejecutado y aún sin confirmar está en la base (orden_del_centro): sobrevive a un reinicio.
+        List<Confirmacion> confirmaciones = jdbc.query("SELECT id, resultado FROM orden_del_centro"
+                + " WHERE confirmada_en IS NULL ORDER BY id",
+                (rs, n) -> new Confirmacion(rs.getLong("id"), rs.getString("resultado")));
         Integer serie = celda.serie().isPresent() ? celda.serie().getAsInt() : null;
         Respuesta respuesta = cliente.latir(new Latido(ClienteCentral.VERSION, version,
-                jdbc.queryForObject("SELECT max(fecha_hora) FROM venta", OffsetDateTime.class), null,
+                jdbc.queryForObject("SELECT max(fecha_hora) FROM venta", OffsetDateTime.class),
+                jdbc.queryForObject("SELECT count(*) FROM evento_salida WHERE enviado_en IS NULL", Integer.class),
                 estacion.estaBloqueada(), serie, confirmaciones));
-        confirmaciones.forEach(c -> porConfirmar.remove(c.orden()));
+        for (Confirmacion confirmada : confirmaciones) {
+            jdbc.update("UPDATE orden_del_centro SET confirmada_en = now() WHERE id = ?", confirmada.orden());
+        }
         if (respuesta == null) {
             return false;
         }
         avisarSiLaSerieNoCoincide(serie, respuesta);
         boolean ejecuto = false;
         for (Orden orden : respuesta.ordenes()) {
-            if (porConfirmar.containsKey(orden.id()) || confirmaciones.stream().anyMatch(c -> c.orden() == orden.id())) {
-                continue;
+            if (jdbc.queryForObject("SELECT count(*) FROM orden_del_centro WHERE id = ?", Integer.class, orden.id()) > 0) {
+                continue;   // ya se ejecutó: no se repite, aunque el centro la entregue otra vez
             }
             String resultado = ejecutar(estacion.getId(), orden);
             if (resultado != null) {
-                porConfirmar.put(orden.id(), new Confirmacion(orden.id(), resultado));
+                jdbc.update("INSERT INTO orden_del_centro (id, tipo, resultado) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                        orden.id(), orden.tipo() == null ? "" : recortar(orden.tipo(), 30), resultado);
                 fallos.remove(orden.id());
                 ejecuto = true;
             }
@@ -132,7 +132,7 @@ public class LatidoDeCelda {
                 servicio.cambiarBloqueo(estacionId, false, null, duenos.usuarioDe(orden.creadaPor()).getId());
             } else {
                 log.warn("El centro envió una orden que esta versión no conoce: {} (orden {})", orden.tipo(), orden.id());
-                return "NO_SOPORTADA: " + orden.tipo();
+                return recortar("NO_SOPORTADA: " + orden.tipo(), LARGO_DEL_RESULTADO);
             }
             log.info("Orden {} del centro ejecutada: {} (de {})", orden.id(), orden.tipo(), orden.creadaPor());
             return "OK";
@@ -143,9 +143,12 @@ public class LatidoDeCelda {
             if (veces < INTENTOS) {
                 return null;   // sin confirmar: el centro la vuelve a entregar en el siguiente latido
             }
-            String texto = "ERROR: " + e.getMessage();
-            return texto.length() > LARGO_DEL_RESULTADO ? texto.substring(0, LARGO_DEL_RESULTADO) : texto;
+            return recortar("ERROR: " + e.getMessage(), LARGO_DEL_RESULTADO);
         }
+    }
+
+    private static String recortar(String texto, int maximo) {
+        return texto.length() > maximo ? texto.substring(0, maximo) : texto;
     }
 
     /** El centro es quien reparte los números de serie: si esta celda usa otro, alguien configuró mal una de las dos. */

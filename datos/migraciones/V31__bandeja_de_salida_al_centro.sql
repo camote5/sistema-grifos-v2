@@ -103,3 +103,14 @@ CREATE TRIGGER al_centro AFTER INSERT OR DELETE
 CREATE VIEW analitica.tanque AS
     SELECT id, estacion_id, codigo, producto_id, capacidad_gal, nivel_minimo_gal, nivel_critico_gal, activo FROM tanque;
 GRANT SELECT ON analitica.tanque TO grifo_analitica;
+
+-- Las órdenes del centro que esta sede ya ejecutó. Si la confirmación se pierde, el centro vuelve a entregar la
+-- orden: con esta tabla no se ejecuta dos veces, tampoco después de reiniciar la API (un bloqueo que el
+-- administrador ya levantó no se vuelve a aplicar solo).
+CREATE TABLE orden_del_centro (
+    id            bigint       PRIMARY KEY,
+    tipo          varchar(30)  NOT NULL,
+    resultado     varchar(200) NOT NULL,
+    ejecutada_en  timestamptz  NOT NULL DEFAULT now(),
+    confirmada_en timestamptz
+);
