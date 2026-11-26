@@ -32,4 +32,11 @@ class FormatoTest {
         assertEquals("", Formato.fechaHora(null))
         assertEquals("", Formato.fechaHora("2026-10-20"))
     }
+
+    @Test
+    fun elPrecioSinSimboloLlevaDosDecimalesYSeparadorDeMiles() {
+        assertEquals("17.30", Formato.precio(BigDecimal("17.3")))
+        assertEquals("1,017.30", Formato.precio(BigDecimal("1017.3")))
+        assertEquals("0.00", Formato.precio(null))
+    }
 }

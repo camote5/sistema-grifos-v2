@@ -18,7 +18,15 @@ class MonitoreoApiFalsa : MonitoreoApi {
     var consultasDeResumen = 0
 
     override suspend fun resumen(): ResumenEjecutivoDto { consultasDeResumen++; return resumen.invoke() }
-    override suspend fun estacion(id: Int) = estacion.invoke(id)
+    /** Si una prueba la pone, la consulta de estación espera a que se complete. */
+    var compuerta: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var consultasDeEstacion = 0
+
+    override suspend fun estacion(id: Int): EstacionEnVivoDto {
+        consultasDeEstacion++
+        compuerta?.await()
+        return estacion.invoke(id)
+    }
 }
 
 fun estacionDePrueba(id: Int = 1, bloqueada: Boolean = false) = EstacionEnVivoDto(

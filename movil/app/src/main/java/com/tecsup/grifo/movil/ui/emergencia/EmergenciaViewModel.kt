@@ -50,7 +50,7 @@ class EmergenciaViewModel(
     /** Abre el diálogo de la sede: bloquearla si está operando, desbloquearla si está bloqueada. */
     fun abrirDialogo(estacionId: Int) {
         val sede = _estado.value.sedes.firstOrNull { it.id == estacionId } ?: return
-        _estado.update { it.copy(dialogo = DialogoBloqueo(sede.id, sede.codigo, bloquear = !sede.bloqueada)) }
+        _estado.update { it.copy(dialogo = DialogoBloqueo(sede.id, sede.codigo, sede.nombre, bloquear = !sede.bloqueada)) }
     }
 
     fun cerrarDialogo() = _estado.update { if (it.dialogo?.enviando == true) it else it.copy(dialogo = null) }

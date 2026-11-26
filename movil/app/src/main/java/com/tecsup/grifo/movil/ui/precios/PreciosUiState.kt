@@ -98,6 +98,15 @@ data class PreciosUiState(
     /** La API dijo que los precios los publica ms-precios: no se vuelve a ofrecer cambiarlos a mano. */
     val cambioBloqueado: Boolean = false,
     @StringRes val mensaje: Int? = null,
+    val actualizando: Boolean = false,
+    /** Cuándo se cargaron los precios que se ven; null si aún no hay. */
+    val actualizadoEn: Instant? = null,
+    /** La última recarga falló: los precios que se ven son los anteriores y la pantalla lo dice. */
+    val errorDeActualizacion: ErrorCarga? = null,
+    /** El historial es el de la empresa, porque la sede elegida cobra el precio de la empresa. */
+    val historialDeEmpresa: Boolean = false,
+    /** dd/mm desde cuando la sede cobra su propio precio, si la API no da el precio anterior para mostrar el cambio. */
+    val precioPropioDesde: String? = null,
 ) {
     val sedes: List<SedeOpcion>
         get() = porEstacion.values.flatten().distinctBy { it.estacionId }.map { SedeOpcion(it.estacionId, it.estacionCodigo) }
@@ -112,4 +121,17 @@ data class PreciosUiState(
         }
 
     val productoDelGrafico: ProductoDto? get() = productos.firstOrNull { it.id == productoGraficoId } ?: productos.firstOrNull()
+}
+
+/**
+ * El historial propio de una sede más, si la API lo da, el precio de la empresa que regía justo antes de que la sede
+ * tuviera precio propio: así el primer precio propio se ve como un cambio y no como «sin cambios». No inventa datos:
+ * si la empresa no tenía precio anterior, devuelve el historial propio tal cual.
+ */
+fun conPrecioAnterior(propio: List<PrecioHistorialDto>, empresa: List<PrecioHistorialDto>): List<PrecioHistorialDto> {
+    val primero = propio.minByOrNull { OffsetDateTime.parse(it.vigenteDesde) } ?: return propio
+    val inicio = OffsetDateTime.parse(primero.vigenteDesde)
+    val anterior = empresa.filter { OffsetDateTime.parse(it.vigenteDesde).isBefore(inicio) }
+        .maxByOrNull { OffsetDateTime.parse(it.vigenteDesde) } ?: return propio
+    return propio + PrecioHistorialDto(anterior.precio, anterior.vigenteDesde, primero.vigenteDesde, false, null)
 }

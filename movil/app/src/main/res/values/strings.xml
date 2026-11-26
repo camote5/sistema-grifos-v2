@@ -29,7 +29,6 @@
     <string name="seccion_ventas">Ventas</string>
     <string name="seccion_precios">Precios</string>
     <string name="seccion_emergencia">Emergencia</string>
-    <string name="seccion_estaciones">Estaciones</string>
     <string name="seccion_asistente">Asistente</string>
     <string name="asistente_subtitulo">IA local: responde con los números reales del sistema.</string>
     <string name="asistente_bienvenida">Hola. Puedo decirte cuánto se vendió, cómo están los tanques y si la merma de combustible es tolerable, una anomalía operativa o una posible fuga.</string>
@@ -56,10 +55,8 @@
     <string name="inicio_saludo_tardes">Buenas tardes, %1$s</string>
     <string name="inicio_saludo_noches">Buenas noches, %1$s</string>
     <string name="inicio_titulo">Tu negocio hoy</string>
-    <string name="inicio_sede">Sede</string>
     <string name="inicio_sede_todas">Todas</string>
     <string name="inicio_avisos">Avisos: %1$d</string>
-    <string name="inicio_indicadores">Indicadores de hoy</string>
     <string name="indicador_ventas">Ventas</string>
     <string name="indicador_volumen">Volumen</string>
     <string name="indicador_comprobantes">Comprobantes</string>
@@ -106,7 +103,6 @@
 
     <!-- Precios -->
     <string name="precios_titulo">Precios</string>
-    <string name="precios_subtitulo">Lo que cobra cada sede hoy.</string>
     <string name="precios_vigentes">Precios vigentes · %1$s</string>
     <string name="precios_vigente_desde">Vigente desde %1$s</string>
     <string name="precios_origen_estacion">De la sede</string>
@@ -114,13 +110,15 @@
     <string name="precios_cambiar">Cambiar precio</string>
     <string name="precios_cambiar_de">Cambiar precio de %1$s</string>
     <string name="precios_movimientos">Subidas y bajadas · 30 días</string>
-    <string name="precios_combustible">Combustible</string>
     <string name="precios_sin_cambios">Sin cambios en 30 días</string>
     <string name="precios_variacion">Variación</string>
     <string name="precios_min_max">Mín · máx</string>
     <string name="precios_cambios">Cambios</string>
     <string name="precios_cambios_cifra">%1$d ▲ · %2$d ▼</string>
     <string name="precios_ultimos_cambios">Últimos cambios</string>
+    <string name="precios_historial_sede">Historial del precio propio de %1$s</string>
+    <string name="precios_historial_empresa">%1$s cobra el precio de la empresa: historial de la empresa</string>
+    <string name="precios_propio_desde">Precio propio desde %1$s</string>
     <string name="precios_historial_error">No se pudo cargar el historial.</string>
     <string name="precios_grafico_descripcion">Precio de %1$s en %2$s en los últimos 30 días: %3$s.</string>
     <string name="precios_grafico_inicio">empieza en %1$s</string>
@@ -131,6 +129,8 @@
     <string name="precios_dialogo_ayuda">Nuevo precio por unidad. Rige desde ahora para toda la empresa.</string>
     <string name="precios_dialogo_campo">Precio nuevo (S/)</string>
     <string name="precios_guardar">Guardar</string>
+    <string name="precios_actualizado">Actualizado %1$s</string>
+    <string name="precios_no_actualizado">No se pudo actualizar · datos de %1$s</string>
     <string name="precios_vacio">Aún no hay precios cargados.</string>
     <string name="precios_entendido">Entendido</string>
     <string name="precios_cancelar">Cancelar</string>
@@ -152,7 +152,7 @@
     <string name="emergencia_dialogo_bloquear">Bloquear %1$s</string>
     <string name="emergencia_dialogo_desbloquear">Desbloquear %1$s</string>
     <string name="emergencia_consecuencia_bloquear">Mientras dure, no se vende ni se abren cajas en esta sede. Las terminales lo verán al instante.</string>
-    <string name="emergencia_consecuencia_desbloquear">Las ventas y la apertura de cajas se reanudan en esta sede.</string>
+    <string name="emergencia_consecuencia_desbloquear">Las ventas se reanudan en %1$s.</string>
     <string name="emergencia_motivo">Motivo (obligatorio)</string>
     <string name="emergencia_motivo_ayuda">Hasta 200 letras. Queda guardado con tu usuario.</string>
     <string name="emergencia_motivo_obligatorio">Indica el motivo del bloqueo.</string>
@@ -170,7 +170,7 @@
     <string name="emergencia_paso_3_titulo">Confirma.</string>
     <string name="emergencia_paso_3">La sede deja de vender y de abrir cajas, y las terminales lo ven al instante.</string>
     <string name="emergencia_paso_4_titulo">Reabre cuando pase.</string>
-    <string name="emergencia_paso_4">Toca «Desbloquear» y las ventas se reanudan.</string>
+    <string name="emergencia_paso_4">Toca «Desbloquear» y confirma: no pide motivo y las ventas se reanudan.</string>
     <string name="emergencia_vacio">No hay sedes para mostrar.</string>
 
     <!-- Monitor de estación -->

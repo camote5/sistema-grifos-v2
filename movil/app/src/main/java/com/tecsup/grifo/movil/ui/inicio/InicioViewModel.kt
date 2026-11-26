@@ -7,6 +7,9 @@ import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.Resultado
 import com.tecsup.grifo.movil.datos.ResumenCompartido
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,10 +26,13 @@ class InicioViewModel(
     private val precios: PreciosRepository,
     auth: AuthRepository,
     private val guardado: SavedStateHandle = SavedStateHandle(),
+    private val ahora: () -> Instant = Instant::now,
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow(InicioUiState(sedeId = guardado.get<Int>(SEDE)))
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
+
+    private var cargaDePrecios: Job? = null
 
     init {
         viewModelScope.launch {
@@ -46,9 +52,16 @@ class InicioViewModel(
         _estado.update { it.copy(sedeId = id) }
     }
 
-    /** Lo llama la pantalla al entrar y cada 10 s mientras se ve: no repite una consulta hecha hace pocos segundos. */
+    /**
+     * Lo llama la pantalla al entrar y cada 10 s mientras se ve: no repite una consulta del resumen hecha hace pocos
+     * segundos, y los precios (que cambian poco) se vuelven a pedir si tienen más de un minuto.
+     */
     fun refrescar() {
-        viewModelScope.launch { resumen.refrescar() }
+        viewModelScope.launch {
+            resumen.refrescar()
+            val cargados = _estado.value.preciosActualizadoEn
+            if (cargados == null || Duration.between(cargados, ahora()) > VIGENCIA_DE_PRECIOS) cargarPrecios()
+        }
     }
 
     /** Deslizar para actualizar o Reintentar: vuelve a pedir el resumen y los precios. */
@@ -56,34 +69,35 @@ class InicioViewModel(
         viewModelScope.launch {
             _estado.update { it.copy(actualizando = true) }
             resumen.refrescar(forzar = true)
-            cargarPrecios()
+            cargarPrecios().join()
             _estado.update { it.copy(actualizando = false) }
         }
     }
 
-    private suspend fun cargarPrecios() {
-        _estado.update { it.copy(preciosCargando = true) }
-        val combustibles = when (val r = precios.productos()) {
-            is Resultado.Exito -> r.dato
-            is Resultado.Fallo -> {
-                _estado.update { it.copy(preciosCargando = false, preciosError = r.error) }
-                return
+    /** Una sola carga de precios a la vez: pedir otra cancela la anterior. Si falla, se conservan los anteriores. */
+    private fun cargarPrecios(): Job {
+        cargaDePrecios?.cancel()
+        val trabajo = viewModelScope.launch {
+            _estado.update { it.copy(preciosCargando = true) }
+            val combustibles = when (val r = precios.productos()) {
+                is Resultado.Exito -> r.dato
+                is Resultado.Fallo -> return@launch _estado.update { it.copy(preciosCargando = false, preciosError = r.error) }
             }
-        }
-        val porSede = linkedMapOf<Int, MutableList<FilaDePrecio>>()
-        for (combustible in combustibles) {
-            when (val r = precios.preciosPorEstacion(combustible.id)) {
-                is Resultado.Exito -> r.dato.forEach { porSede.getOrPut(it.estacionId) { mutableListOf() } += FilaDePrecio(combustible.nombre, it.precio) }
-                is Resultado.Fallo -> {
-                    _estado.update { it.copy(preciosCargando = false, preciosError = r.error) }
-                    return
+            val porSede = linkedMapOf<Int, MutableList<FilaDePrecio>>()
+            for (combustible in combustibles) {
+                when (val r = precios.preciosPorEstacion(combustible.id)) {
+                    is Resultado.Exito -> r.dato.forEach { porSede.getOrPut(it.estacionId) { mutableListOf() } += FilaDePrecio(combustible.nombre, it.precio) }
+                    is Resultado.Fallo -> return@launch _estado.update { it.copy(preciosCargando = false, preciosError = r.error) }
                 }
             }
+            _estado.update { it.copy(precios = porSede, preciosCargando = false, preciosError = null, preciosActualizadoEn = ahora()) }
         }
-        _estado.update { it.copy(precios = porSede, preciosCargando = false, preciosError = null) }
+        cargaDePrecios = trabajo
+        return trabajo
     }
 
     private companion object {
         const val SEDE = "sede"
+        val VIGENCIA_DE_PRECIOS: Duration = Duration.ofSeconds(60)
     }
 }

@@ -254,18 +254,29 @@ private fun PreciosDeHoy(estado: InicioUiState, alVerTodos: () -> Unit, alReinte
                 Text(stringResource(R.string.inicio_ver_todos), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
         }
+        val filas = estado.preciosDeHoy
         when {
-            estado.preciosError != null -> {
+            filas.isEmpty() && estado.preciosError != null -> {
                 Text(stringResource(R.string.inicio_precios_error), color = TextoSecundario)
                 TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reintentar)) }
             }
-            estado.preciosDeHoy.isEmpty() && !estado.preciosCargando -> Text(stringResource(R.string.inicio_precios_vacio), color = TextoSecundario)
-            else -> estado.preciosDeHoy.forEachIndexed { indice, fila ->
-                if (indice > 0) HorizontalDivider(color = Divisor)
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(fila.producto, style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                        modifier = Modifier.weight(1f))
-                    Text(Formato.soles(fila.precio), style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+            filas.isEmpty() && !estado.preciosCargando -> Text(stringResource(R.string.inicio_precios_vacio), color = TextoSecundario)
+            else -> {
+                filas.forEachIndexed { indice, fila ->
+                    if (indice > 0) HorizontalDivider(color = Divisor)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(fila.producto, style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f))
+                        Text(Formato.soles(fila.precio), style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+                    }
+                }
+                val hora = estado.preciosActualizadoEn?.let { Formato.horaMinuto(it) }
+                if (estado.preciosError != null && hora != null) {
+                    Text(stringResource(R.string.precios_no_actualizado, hora), color = com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave,
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reintentar)) }
+                } else if (hora != null) {
+                    Text(stringResource(R.string.precios_actualizado, hora), color = TextoTenue, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

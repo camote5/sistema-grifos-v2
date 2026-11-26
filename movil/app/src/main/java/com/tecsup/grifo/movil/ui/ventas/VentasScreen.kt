@@ -83,7 +83,7 @@ fun VentasContenido(estado: VentasUiState, alElegirSede: (Int?) -> Unit, alActua
         EstadoDeCarga(
             cargando = sinDatos && estado.cargando,
             error = if (sinDatos && estado.error != null) textoDeError(estado.error) else null,
-            vacio = if (estado.sinVentas) R.string.ventas_vacio else null,
+            vacio = if (estado.mostrarVacio) R.string.ventas_vacio else null,
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
@@ -115,8 +115,8 @@ private fun Cuerpo(estado: VentasUiState, alReintentar: () -> Unit) {
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ventas_por_sede), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-                val filas = estado.barrasPorSede.mapIndexed { i, b ->
-                    FilaDeBarra(b.nombre, Formato.soles(b.total), b.proporcion, if (i == 0) Accion else TextoSecundario)
+                val filas = estado.barrasPorSede.map { b ->
+                    FilaDeBarra(b.nombre, Formato.soles(b.total), b.proporcion, Accion)
                 }
                 GraficoDeBarras(filas, stringResource(R.string.ventas_por_sede_descripcion,
                     estado.barrasPorSede.joinToString("; ") { "${it.nombre} ${Formato.soles(it.total)}" }))

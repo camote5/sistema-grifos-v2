@@ -33,6 +33,7 @@ import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.TanqueEnVivoDto
+import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
 import com.tecsup.grifo.movil.ui.componentes.AvisoDeDatosViejos
 import com.tecsup.grifo.movil.ui.componentes.BarraDeNivel
 import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
@@ -60,7 +61,8 @@ import java.math.BigDecimal
 @Composable
 fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alAbrirEmergencia: () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    EstacionContenido(estado, alVolver, alAbrirEmergencia, viewModel::reintentar)
+    ActualizarCada10Segundos(viewModel::refrescar)
+    EstacionContenido(estado, alVolver, alAbrirEmergencia, viewModel::refrescar)
 }
 
 @Composable

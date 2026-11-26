@@ -53,7 +53,7 @@ hacia el servicio); M4 alertas y predicción del asistente (árbol de conocimien
 2. Sesión vencida (401) en cualquier pantalla → vuelve al ingreso una sola vez, sin bucles. Tarea 2.
 3. «Cambiar precio» cuando la API responde 409 «Los precios los publica ms-precios» → se muestra ese mensaje tal
    cual y no se reintenta. Tarea 5.
-4. Bloquear o desbloquear una estación sin motivo → mensaje y no se envía; doble toque → una sola petición. Tarea 6.
+4. Bloquear una estación sin motivo → mensaje y no se envía; desbloquear no pide motivo (la API lo ignora) y solo pide confirmación; doble toque en cualquiera → una sola petición. Tarea 6.
 5. Giro de pantalla o volver de segundo plano → la pestaña, la sede elegida y lo escrito se conservan. Tareas 2–6.
 
 ---
@@ -167,12 +167,12 @@ Test `PreciosViewModelTest.kt`.
 **Interfaces:** Consumes `POST /api/v1/estaciones/{id}/bloqueo {bloquear, motivo}` (ya existía) y el resumen.
 
 - [ ] Emergencia: lista de sedes con su estado («Operando» / «Bloqueada: motivo»); «Bloquear estación» y
-  «Desbloquear» con diálogo, motivo obligatorio y el texto de la consecuencia; el protocolo de bloqueo en pasos.
+  «Desbloquear» con diálogo (bloquear: motivo obligatorio; desbloquear: confirmación simple «Las ventas se reanudan en {sede}») y el texto de la consecuencia; el protocolo de bloqueo en pasos.
   (El precio de emergencia llega en la M3: no se dibuja.)
 - [ ] Asistente con las burbujas del prototipo (lo que ya responde hoy; sin alertas ni predicción, que son de la M4).
 - [ ] Monitor de estación, Estaciones, Auditoría, Cuenta e Ingreso con el tema y los componentes nuevos; cada una con
   ViewModel, UiState y `@Preview`.
-- [ ] Prueba que falla: bloquear sin motivo no envía; doble toque → una petición; error de la API → su mensaje.
+- [ ] Prueba que falla: bloquear sin motivo no envía; desbloquear se envía sin motivo; doble toque → una petición; error de la API → su mensaje.
 - [ ] Commit `V2: emergencia y resto de pantallas de la app con el aspecto nuevo`.
 
 ## Cobertura

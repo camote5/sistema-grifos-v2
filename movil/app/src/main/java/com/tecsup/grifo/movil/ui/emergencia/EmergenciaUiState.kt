@@ -14,6 +14,7 @@ data class SedeEmergencia(val id: Int, val codigo: String, val nombre: String, v
 data class DialogoBloqueo(
     val estacionId: Int,
     val codigo: String,
+    val nombre: String,
     val bloquear: Boolean,
     @StringRes val error: Int? = null,
     val mensajeApi: String? = null,
@@ -32,4 +33,7 @@ data class EmergenciaUiState(
         get() = resumen?.detalle.orEmpty().map { SedeEmergencia(it.estacionId, it.codigo, it.nombre, it.bloqueada, it.bloqueoMotivo) }
 
     val datosDesactualizados: Boolean get() = resumen != null && error != null
+
+    /** El vacío solo se muestra con datos al día: con la red caída se muestra el aviso de datos viejos. */
+    val mostrarVacio: Boolean get() = resumen != null && sedes.isEmpty() && !datosDesactualizados
 }

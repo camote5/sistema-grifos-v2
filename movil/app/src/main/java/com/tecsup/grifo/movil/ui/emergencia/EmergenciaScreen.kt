@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +101,7 @@ fun EmergenciaContenido(
             EstadoDeCarga(
                 cargando = sinDatos && estado.cargando,
                 error = if (sinDatos && estado.error != null) textoDeError(estado.error) else null,
-                vacio = if (!sinDatos && estado.sedes.isEmpty()) R.string.emergencia_vacio else null,
+                vacio = if (estado.mostrarVacio) R.string.emergencia_vacio else null,
                 alReintentar = alActualizar,
             ) {
                 PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
@@ -134,11 +136,15 @@ private fun TarjetaDeEmergencia(sede: SedeEmergencia, alTocar: () -> Unit) {
         if (sede.bloqueada) {
             Text(sede.motivo?.let { stringResource(R.string.emergencia_bloqueada_motivo, it) } ?: stringResource(R.string.emergencia_bloqueada_sin_motivo),
                 color = PeligroSobreSuave, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-            OutlinedButton(onClick = alTocar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp)) {
+            val etiqueta = stringResource(R.string.emergencia_desbloquear_de, sede.codigo)
+            OutlinedButton(onClick = alTocar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp)
+                .semantics { contentDescription = etiqueta }) {
                 Text(stringResource(R.string.emergencia_desbloquear), color = com.tecsup.grifo.movil.ui.theme.Tinta, fontWeight = FontWeight.Bold)
             }
         } else {
-            Button(onClick = alTocar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp),
+            val etiqueta = stringResource(R.string.emergencia_bloquear_de, sede.codigo)
+            Button(onClick = alTocar, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 10.dp)
+                .semantics { contentDescription = etiqueta },
                 colors = ButtonDefaults.buttonColors(containerColor = Peligro)) {
                 Text(stringResource(R.string.emergencia_bloquear), fontWeight = FontWeight.Bold)
             }
@@ -181,7 +187,8 @@ private fun DialogoDeBloqueo(dialogo: DialogoBloqueo, alCerrar: () -> Unit, alCo
         },
         text = {
             Column {
-                Text(stringResource(if (dialogo.bloquear) R.string.emergencia_consecuencia_bloquear else R.string.emergencia_consecuencia_desbloquear),
+                Text(if (dialogo.bloquear) stringResource(R.string.emergencia_consecuencia_bloquear)
+                    else stringResource(R.string.emergencia_consecuencia_desbloquear, dialogo.nombre),
                     color = TextoSecundario, style = MaterialTheme.typography.bodyMedium)
                 if (dialogo.bloquear) {
                     OutlinedTextField(motivo, { motivo = it }, label = { Text(stringResource(R.string.emergencia_motivo)) },
@@ -228,7 +235,7 @@ private fun EmergenciaPreview() {
 @Composable
 private fun EmergenciaDialogoPreview() {
     GrifoTheme {
-        EmergenciaContenido(ejemplo().copy(dialogo = DialogoBloqueo(1, "E01", bloquear = true, error = R.string.emergencia_motivo_obligatorio)),
+        EmergenciaContenido(ejemplo().copy(dialogo = DialogoBloqueo(1, "E01", "E01 Principal", bloquear = true, error = R.string.emergencia_motivo_obligatorio)),
             {}, {}, {}, {}, {}, {})
     }
 }

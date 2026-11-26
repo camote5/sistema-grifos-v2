@@ -39,7 +39,7 @@ class PreciosViewModelTest {
     }
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE))
     private val guardado = SavedStateHandle()
-    private val ahora = Instant.parse("2026-11-25T20:00:00Z")
+    private var ahora = Instant.parse("2026-11-25T20:00:00Z")
     private val viewModel by lazy { PreciosViewModel(PreciosRepository(api, almacen), guardado) { ahora } }
 
     @Test
@@ -58,7 +58,8 @@ class PreciosViewModelTest {
         viewModel.estado.value
         viewModel.elegirSede(2)
         viewModel.elegirProducto(2)
-        assertEquals(listOf(1 to 1, 1 to 2, 2 to 2), api.historiales)
+        // E01 cobra su propio precio (se pide el suyo y el de la empresa para el valor anterior); E02 cobra el de la empresa.
+        assertEquals(listOf(1 to 1, 1 to null, 1 to null, 2 to null), api.historiales)
     }
 
     @Test
@@ -123,6 +124,126 @@ class PreciosViewModelTest {
             assertEquals(R.string.precios_invalido, viewModel.estado.value.dialogo?.error)
         }
         assertTrue(api.precios.isEmpty())
+    }
+
+    @Test
+    fun unPrecioEnNotacionCientificaOConFormaRaraNoSeEnvia() {
+        viewModel.abrirDialogo(1)
+        for (texto in listOf("1e1", "1E2", "+5", "5.", ".5", "1,2,3", "１２")) {
+            viewModel.cambiarPrecio(texto)
+            assertEquals(texto, R.string.precios_invalido, viewModel.estado.value.dialogo?.error)
+        }
+        assertTrue(api.precios.isEmpty())
+    }
+
+    @Test
+    fun unPrecioConUnDecimalOEnteroSeEnvia() {
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("13")
+        assertEquals(BigDecimal("13.00"), api.precios.single().second.precio)
+    }
+
+    @Test
+    fun unaSedeQueCobraElPrecioDeLaEmpresaMuestraElHistorialDeLaEmpresa() {
+        api.deHistorial = { _, estacion ->
+            if (estacion == null) listOf(precioHistorico("17.33", "2026-11-19T06:10:00-05:00", true), precioHistorico("16.89", "2026-09-01T06:10:00-05:00"))
+            else emptyList()
+        }
+        viewModel.elegirSede(2)
+        val estado = viewModel.estado.value
+        assertTrue(estado.historialDeEmpresa)
+        assertFalse(estado.movimientos!!.sinCambios)
+        assertEquals(listOf("0.44"), estado.movimientos!!.cambios.map { it.diferencia.toPlainString() })
+        assertEquals(1 to null, api.historiales.last())
+    }
+
+    @Test
+    fun unPrecioPropioRecienEstrenadoMuestraElCambioContraElPrecioDeLaEmpresaAnterior() {
+        // E01 tiene precio propio desde el 25/11; antes cobraba el de la empresa (7.00).
+        api.deHistorial = { _, estacion ->
+            if (estacion == 1) listOf(precioHistorico("7.50", "2026-11-25T06:10:00-05:00", true))
+            else listOf(precioHistorico("7.00", "2026-10-01T06:10:00-05:00", true))
+        }
+        val estado = viewModel.estado.value
+        assertFalse(estado.historialDeEmpresa)
+        assertEquals(listOf("0.50"), estado.movimientos!!.cambios.map { it.diferencia.toPlainString() })
+        assertNull(estado.precioPropioDesde)
+    }
+
+    @Test
+    fun siLaApiNoDaElPrecioAnteriorDiceDesdeCuandoEsPropio() {
+        api.deHistorial = { _, estacion ->
+            if (estacion == 1) listOf(precioHistorico("7.50", "2026-11-25T06:10:00-05:00", true)) else emptyList()
+        }
+        val estado = viewModel.estado.value
+        assertTrue(estado.movimientos!!.sinCambios)
+        assertEquals("25/11", estado.precioPropioDesde)
+    }
+
+    @Test
+    fun unPrecioPropioAntiguoSigueDiciendoSinCambios() {
+        api.deHistorial = { _, estacion ->
+            if (estacion == 1) listOf(precioHistorico("7.50", "2026-08-01T06:10:00-05:00", true)) else emptyList()
+        }
+        assertNull(viewModel.estado.value.precioPropioDesde)
+    }
+
+    @Test
+    fun alCambiarDeEleccionNoSeVeElGraficoAnteriorSiElHistorialFalla() {
+        api.deHistorial = { _, _ -> listOf(precioHistorico("17.33", "2026-11-19T06:10:00-05:00", true), precioHistorico("16.89", "2026-11-01T06:10:00-05:00")) }
+        assertNotNull(viewModel.estado.value.movimientos)
+        api.deHistorial = { _, _ -> throw IOException() }
+        viewModel.elegirProducto(2)
+        assertNull(viewModel.estado.value.movimientos)
+        assertEquals(ErrorCarga.SIN_CONEXION, viewModel.estado.value.historialError)
+    }
+
+    @Test
+    fun losPreciosSeMarcanConLaHoraDeLaCarga() {
+        assertEquals(Instant.parse("2026-11-25T20:00:00Z"), viewModel.estado.value.actualizadoEn)
+    }
+
+    @Test
+    fun alVolverALaPestanaDespuesDeUnMinutoRecargaYAntesNo() {
+        viewModel.estado.value
+        val consultas = { api.consultasDePrecios }
+        val antes = consultas()
+        ahora = ahora.plusSeconds(30)
+        viewModel.refrescarSiViejo()
+        assertEquals(antes, consultas())
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescarSiViejo()
+        assertTrue(consultas() > antes)
+        assertEquals(ahora, viewModel.estado.value.actualizadoEn)
+    }
+
+    @Test
+    fun siFallaLaActualizacionConservaLosPreciosYLosMarca() {
+        viewModel.estado.value
+        val antes = viewModel.estado.value.actualizadoEn
+        ahora = ahora.plusSeconds(120)
+        api.porEstacion = { throw IOException() }
+        viewModel.actualizar()
+        val estado = viewModel.estado.value
+        assertNull(estado.error)
+        assertEquals(ErrorCarga.SIN_CONEXION, estado.errorDeActualizacion)
+        assertEquals(2, estado.vigentes.size)
+        assertEquals(antes, estado.actualizadoEn)
+        assertFalse(estado.actualizando)
+
+        api.porEstacion = { listOf(precioDeEstacion(1, "E01")) }
+        viewModel.actualizar()
+        assertNull(viewModel.estado.value.errorDeActualizacion)
+    }
+
+    @Test
+    fun un409QueNoEsDeMsPreciosNoCierraElCambio() {
+        api.precio = { _, _ -> throw errorHttp(409, "El dato cambió. Actualiza y vuelve a intentarlo") }
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("17.10")
+        assertFalse(viewModel.estado.value.cambioBloqueado)
+        viewModel.cambiarPrecio("17.10")
+        assertEquals(2, api.precios.size)
     }
 
     @Test

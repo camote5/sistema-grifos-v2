@@ -107,29 +107,29 @@ fun GrifoNavHost(
                         }),
                         alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
                         alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
-                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA, yaElegida = false) },
-                        alAbrirPrecios = { irA(nav, Seccion.PRECIOS, yaElegida = false) },
-                        perfil = { Perfil(nav) },
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
+                        alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
                 composable<RutaVentas> { pantalla ->
                     val panel = resumenDelPanel(nav, pantalla)
                     VentasScreen(
                         viewModel = viewModel(factory = fabricaConEstado { _, guardado -> VentasViewModel(panel.resumen, guardado) }),
-                        perfil = { Perfil(nav) },
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
-                composable<RutaPrecios> {
+                composable<RutaPrecios> { pantalla ->
                     PreciosScreen(
                         viewModel = viewModel(factory = fabricaConEstado { c, guardado -> PreciosViewModel(c.preciosRepository, guardado) }),
-                        perfil = { Perfil(nav) },
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
                 composable<RutaEmergencia> { pantalla ->
                     val panel = resumenDelPanel(nav, pantalla)
                     EmergenciaScreen(
                         viewModel = viewModel(factory = fabrica { EmergenciaViewModel(panel.resumen, it.monitoreoRepository) }),
-                        perfil = { Perfil(nav) },
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
                 composable<RutaEstaciones> { pantalla ->
@@ -140,12 +140,12 @@ fun GrifoNavHost(
                         alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
                     )
                 }
-                composable<RutaAsistente> {
+                composable<RutaAsistente> { pantalla ->
                     val sinConexion = stringResource(R.string.asistente_sin_conexion)
                     val fallo = stringResource(R.string.asistente_fallo)
                     AsistenteScreen(
                         viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, sinConexion, fallo) }),
-                        perfil = { Perfil(nav) },
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
                 composable<RutaAuditoria> { pantalla ->
@@ -164,7 +164,7 @@ fun GrifoNavHost(
                     EstacionScreen(
                         viewModel = viewModel(key = "estacion-$id", factory = fabrica { EstacionViewModel(it.monitoreoRepository, id) }),
                         alVolver = { nav.popBackStack() },
-                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA, yaElegida = false) },
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                     )
                 }
             }
@@ -172,17 +172,23 @@ fun GrifoNavHost(
     }
 }
 
-/** El menú de perfil de la cabecera: nombre, Auditoría, Cuenta y Cerrar sesión. Comparte el estado del grafo. */
+/**
+ * El menú de perfil de la cabecera: nombre, Auditoría, Cuenta y Cerrar sesión. Comparte el estado del grafo. Al cerrar
+ * sesión espera a que se borre la sesión guardada antes de ir al ingreso.
+ */
 @Composable
-internal fun Perfil(nav: NavHostController) {
-    val grafo = remember(nav.currentBackStackEntry) { nav.getBackStackEntry(RutaPanel) }
+internal fun Perfil(nav: NavHostController, pantalla: NavBackStackEntry) {
+    val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
     val cuenta: CuentaViewModel = viewModel(viewModelStoreOwner = grafo, factory = fabrica { CuentaViewModel(it.authRepository) })
     val estado by cuenta.estado.collectAsStateWithLifecycle()
+    LaunchedEffect(estado.sesionCerrada) {
+        if (estado.sesionCerrada) nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } }
+    }
     PerfilMenu(
         nombre = estado.nombre, rol = estado.rol,
         alAbrirAuditoria = { nav.navigate(RutaAuditoria) },
         alAbrirCuenta = { nav.navigate(RutaAjustes) },
-        alCerrarSesion = { cuenta.cerrarSesion(); nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } },
+        alCerrarSesion = cuenta::cerrarSesion,
     )
 }
 
@@ -208,7 +214,7 @@ private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination) {
             Seccion.entries.forEach { seccion ->
                 NavigationBarItem(
                     selected = seccion == elegida,
-                    onClick = { irA(nav, seccion, yaElegida = seccion == elegida) },
+                    onClick = { irA(nav, seccion) },
                     icon = { Icon(seccion.icono, contentDescription = null) },
                     label = { Text(stringResource(seccion.titulo)) },
                     alwaysShowLabel = true,
@@ -223,11 +229,17 @@ private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination) {
 }
 
 /**
- * Cambia de sección guardando la pila de la que se deja y restaurando la de la que se abre. Tocar la sección
- * ya elegida vuelve a su primera pantalla. Atrás desde cualquiera vuelve a Inicio.
+ * Cambia de sección guardando la pila de la que se deja y restaurando la de la que se abre. Tocar la sección ya
+ * elegida vuelve a su primera pantalla. Auditoría y Cuenta se cierran antes, para que nunca se guarden ni se
+ * restauren. Atrás desde cualquiera vuelve a Inicio.
  */
-private fun irA(nav: NavHostController, seccion: Seccion, yaElegida: Boolean) {
-    if (yaElegida) {
+private fun irA(nav: NavHostController, seccion: Seccion) {
+    val pila = nav.currentBackStack.value.mapNotNull { entrada ->
+        RUTAS_DE_SECCION.plus(listOf(RutaAuditoria::class, RutaAjustes::class)).firstOrNull { entrada.destination.hasRoute(it) }
+    }
+    val plan = planDeBarra(pila, seccion)
+    if (plan.sacarDetalle) nav.popBackStack()
+    if (plan.alRaiz) {
         nav.popBackStack(seccion.ruta, inclusive = false)
         return
     }

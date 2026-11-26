@@ -125,4 +125,30 @@ class EmergenciaViewModelTest {
         viewModel.abrirDialogo(99)
         assertNull(viewModel.estado.value.dialogo)
     }
+
+    @Test
+    fun desbloquearEsUnaConfirmacionConElNombreDeLaSedeYNoEnviaMotivo() {
+        viewModel.abrirDialogo(2)
+        assertEquals("Sede E02", viewModel.estado.value.dialogo!!.nombre)
+        viewModel.confirmar("un motivo cualquiera")
+        assertNull(estaciones.bloqueos.single().second.motivo)
+    }
+
+    @Test
+    fun unDobleToqueAlDesbloquearEnviaUnaSolaPeticion() {
+        estaciones.compuerta = CompletableDeferred()
+        viewModel.abrirDialogo(2)
+        viewModel.confirmar("")
+        viewModel.confirmar("")
+        assertEquals(1, estaciones.bloqueos.size)
+    }
+
+    @Test
+    fun elVacioNoOcultaQueLosDatosEstanDesactualizados() {
+        viewModel.estado.value
+        monitoreo.resumen = { throw IOException() }
+        viewModel.actualizar()
+        assertTrue(viewModel.estado.value.datosDesactualizados)
+        assertFalse(viewModel.estado.value.mostrarVacio)
+    }
 }

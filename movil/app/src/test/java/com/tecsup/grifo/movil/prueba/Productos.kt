@@ -19,9 +19,13 @@ class ProductosApiFalsa : ProductosApi {
     var precio: (Int, PrecioRequest) -> ProductoDto = { id, s -> ProductoDto(id, "G90", "Gasohol 90", s.precio) }
     val precios = mutableListOf<Pair<Int, PrecioRequest>>()
     val historiales = mutableListOf<Pair<Int, Int?>>()
+    var consultasDePrecios = 0
 
     override suspend fun combustibles(tipo: String, soloActivos: Boolean) = productos()
-    override suspend fun preciosPorEstacion(productoId: Int) = porEstacion(productoId)
+    override suspend fun preciosPorEstacion(productoId: Int): List<PrecioPorEstacionDto> {
+        consultasDePrecios++
+        return porEstacion(productoId)
+    }
     override suspend fun historial(productoId: Int, estacionId: Int?): List<PrecioHistorialDto> {
         historiales += productoId to estacionId
         return deHistorial(productoId, estacionId)

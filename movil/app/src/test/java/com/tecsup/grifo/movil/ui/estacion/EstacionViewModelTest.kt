@@ -42,7 +42,7 @@ class EstacionViewModelTest {
         assertNull(viewModel.estado.value.datos)
 
         api.estacion = { estacionDePrueba(it) }
-        viewModel.reintentar()
+        viewModel.refrescar()
         assertNull(viewModel.estado.value.error)
         assertNotNull(viewModel.estado.value.datos)
     }
@@ -51,9 +51,21 @@ class EstacionViewModelTest {
     fun siSeCaeLaRedDespuesConservaLosDatosPeroLosMarcaDesactualizados() {
         viewModel.estado.value
         api.estacion = { throw IOException() }
-        viewModel.reintentar()
+        viewModel.refrescar()
         val estado = viewModel.estado.value
         assertNotNull(estado.datos)
         assertTrue(estado.datosDesactualizados)
+    }
+
+    @Test
+    fun noPideALaVezSiYaHayUnaConsultaEnCurso() {
+        api.compuerta = kotlinx.coroutines.CompletableDeferred()
+        viewModel.estado.value
+        viewModel.refrescar()
+        viewModel.refrescar()
+        assertEquals(1, api.consultasDeEstacion)
+        api.compuerta!!.complete(Unit)
+        viewModel.refrescar()
+        assertEquals(2, api.consultasDeEstacion)
     }
 }

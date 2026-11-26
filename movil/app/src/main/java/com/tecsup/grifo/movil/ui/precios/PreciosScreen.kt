@@ -20,6 +20,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +41,7 @@ import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
+import com.tecsup.grifo.movil.ui.componentes.AlEntrar
 import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
 import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
 import com.tecsup.grifo.movil.ui.componentes.Formato
@@ -62,8 +65,9 @@ import java.time.Instant
 @Composable
 fun PreciosScreen(viewModel: PreciosViewModel, perfil: @Composable () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    AlEntrar(viewModel::refrescarSiViejo)
     PreciosContenido(
-        estado, perfil,
+        estado, perfil, alActualizar = viewModel::actualizar,
         alElegirSede = viewModel::elegirSede, alElegirProducto = viewModel::elegirProducto,
         alReintentar = viewModel::reintentar, alReintentarHistorial = viewModel::reintentarHistorial,
         alAbrirDialogo = viewModel::abrirDialogo, alCerrarDialogo = viewModel::cerrarDialogo,
@@ -71,10 +75,12 @@ fun PreciosScreen(viewModel: PreciosViewModel, perfil: @Composable () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreciosContenido(
     estado: PreciosUiState,
     perfil: @Composable () -> Unit,
+    alActualizar: () -> Unit,
     alElegirSede: (Int) -> Unit,
     alElegirProducto: (Int) -> Unit,
     alReintentar: () -> Unit,
@@ -109,7 +115,9 @@ fun PreciosContenido(
                 vacio = if (estado.productos.isEmpty() || sedes.isEmpty()) R.string.precios_vacio else null,
                 alReintentar = alReintentar,
             ) {
-                Cuerpo(estado, alElegirProducto, alReintentarHistorial, alAbrirDialogo)
+                PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
+                    Cuerpo(estado, alElegirProducto, alReintentarHistorial, alAbrirDialogo, alReintentar)
+                }
             }
         }
         SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter))
@@ -118,10 +126,13 @@ fun PreciosContenido(
 }
 
 @Composable
-private fun Cuerpo(estado: PreciosUiState, alElegirProducto: (Int) -> Unit, alReintentarHistorial: () -> Unit, alAbrirDialogo: (Int) -> Unit) {
+private fun Cuerpo(
+    estado: PreciosUiState, alElegirProducto: (Int) -> Unit, alReintentarHistorial: () -> Unit, alAbrirDialogo: (Int) -> Unit,
+    alReintentar: () -> Unit,
+) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Vigentes(estado, codigoSede, alAbrirDialogo) }
+        item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }
         val cambios = estado.movimientos?.cambios.orEmpty().asReversed().take(8)
         if (cambios.isNotEmpty()) item { UltimosCambios(estado.productoDelGrafico?.nombre.orEmpty(), cambios) }
@@ -129,7 +140,7 @@ private fun Cuerpo(estado: PreciosUiState, alElegirProducto: (Int) -> Unit, alRe
 }
 
 @Composable
-private fun Vigentes(estado: PreciosUiState, codigoSede: String, alAbrirDialogo: (Int) -> Unit) {
+private fun Vigentes(estado: PreciosUiState, codigoSede: String, alAbrirDialogo: (Int) -> Unit, alReintentar: () -> Unit) {
     TarjetaGrifo(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.precios_vigentes, codigoSede), style = MaterialTheme.typography.titleMedium)
         estado.vigentes.forEachIndexed { i, fila ->
@@ -156,6 +167,17 @@ private fun Vigentes(estado: PreciosUiState, codigoSede: String, alAbrirDialogo:
                 }
             }
         }
+        val hora = estado.actualizadoEn?.let { Formato.horaMinuto(it) }
+        if (hora != null) {
+            if (estado.errorDeActualizacion != null) {
+                Text(stringResource(R.string.precios_no_actualizado, hora), color = com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave,
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reintentar)) }
+            } else {
+                Text(stringResource(R.string.precios_actualizado, hora), color = TextoTenue, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+        }
         if (estado.cambioBloqueado) {
             Text(stringResource(R.string.precios_publica_ms), color = TextoSecundario, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp))
@@ -168,6 +190,8 @@ private fun Movimientos(estado: PreciosUiState, codigoSede: String, alElegirProd
     val producto = estado.productoDelGrafico
     TarjetaGrifo(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.precios_movimientos), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (estado.historialDeEmpresa) R.string.precios_historial_empresa else R.string.precios_historial_sede, codigoSede),
+            color = TextoTenue, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             estado.productos.forEach { p ->
                 FilterChip(selected = p.id == producto?.id, onClick = { alElegirProducto(p.id) }, label = { Text(p.nombre) },
@@ -182,7 +206,9 @@ private fun Movimientos(estado: PreciosUiState, codigoSede: String, alElegirProd
                 TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reintentar)) }
             }
             m == null -> Unit
-            m.sinCambios -> Text(stringResource(R.string.precios_sin_cambios), color = TextoSecundario,
+            m.sinCambios -> Text(
+                if (estado.precioPropioDesde != null) stringResource(R.string.precios_propio_desde, estado.precioPropioDesde)
+                else stringResource(R.string.precios_sin_cambios), color = TextoSecundario,
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
             else -> {
                 Grafico(m, producto?.nombre.orEmpty(), codigoSede)
@@ -202,7 +228,7 @@ private fun Grafico(m: MovimientosDePrecio, producto: String, sede: String) {
     }
     val marcas = m.cambios.map {
         MarcaDeEscalon(it.instante.toInstant().toEpochMilli(), it.nuevo.toFloat(),
-            (if (it.sube) "▲ " else "▼ ") + it.diferencia.abs().toPlainString(), it.sube)
+            (if (it.sube) "▲ " else "▼ ") + Formato.precio(it.diferencia.abs()), it.sube)
     }
     val descripcionCambios = listOf(recursos.getString(R.string.precios_grafico_inicio, Formato.soles(m.precioInicial))) +
         m.cambios.map {
@@ -213,7 +239,7 @@ private fun Grafico(m: MovimientosDePrecio, producto: String, sede: String) {
     GraficoDeEscalones(
         puntos = puntos, marcas = marcas, desdeMs = desde, hastaMs = m.hasta.toInstant().toEpochMilli(),
         minimo = m.minimo!!.toFloat(), maximo = m.maximo!!.toFloat(),
-        etiquetaMinimo = m.minimo.toPlainString(), etiquetaMaximo = m.maximo.toPlainString(),
+        etiquetaMinimo = Formato.precio(m.minimo), etiquetaMaximo = Formato.precio(m.maximo),
         etiquetaDesde = Formato.diaYMes(m.desde), etiquetaHasta = Formato.diaYMes(m.hasta),
         descripcion = stringResource(R.string.precios_grafico_descripcion, producto, sede, descripcionCambios.joinToString(", ")),
         modifier = Modifier.padding(top = 8.dp),
@@ -227,13 +253,13 @@ private fun Estadisticas(m: MovimientosDePrecio) {
         val sube = variacion != null && variacion.signum() > 0
         Dato(stringResource(R.string.precios_variacion), Modifier.weight(1f)) {
             if (variacion == null) Text("—") else Text(
-                (if (variacion.signum() > 0) "▲ " else if (variacion.signum() < 0) "▼ " else "") + variacion.abs().toPlainString() +
-                    (m.variacionPorcentaje?.let { " · ${it.abs().toPlainString()} %" } ?: ""),
+                (if (variacion.signum() > 0) "▲ " else if (variacion.signum() < 0) "▼ " else "") + Formato.precio(variacion.abs()) +
+                    (m.variacionPorcentaje?.let { " · ${Formato.precio(it.abs())} %" } ?: ""),
                 color = if (sube) Tono.EXITO.texto else if (variacion.signum() < 0) Tono.BAJA.texto else TextoSecundario,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
         }
         Dato(stringResource(R.string.precios_min_max), Modifier.weight(1f)) {
-            Text("${m.minimo?.toPlainString()} · ${m.maximo?.toPlainString()}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
+            Text("${Formato.precio(m.minimo)} · ${Formato.precio(m.maximo)}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
         }
         Dato(stringResource(R.string.precios_cambios), Modifier.weight(1f)) {
             Text(stringResource(R.string.precios_cambios_cifra, m.subidas, m.bajadas),
@@ -258,7 +284,7 @@ private fun UltimosCambios(producto: String, cambios: List<CambioDePrecio>) {
             if (i > 0) HorizontalDivider(color = Divisor)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${Formato.diaMes(c.instante.toString())} · $producto", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text((if (c.sube) "▲ " else "▼ ") + c.diferencia.abs().toPlainString() + " · " + c.porcentaje.abs().toPlainString() + " %",
+                Text((if (c.sube) "▲ " else "▼ ") + Formato.precio(c.diferencia.abs()) + " · " + c.porcentaje.abs().toPlainString() + " %",
                     color = if (c.sube) Tono.EXITO.texto else Tono.BAJA.texto,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
             }
@@ -287,18 +313,18 @@ private fun ejemplo(): PreciosUiState {
 @Preview(showBackground = true, heightDp = 1200)
 @Composable
 private fun PreciosPreview() {
-    GrifoTheme { PreciosContenido(ejemplo(), {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { PreciosContenido(ejemplo(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun PreciosSinCambiosPreview() {
     GrifoTheme { PreciosContenido(ejemplo().copy(historial = emptyList(), movimientos = movimientosDe(emptyList(), Instant.parse("2026-11-25T20:00:00Z"))),
-        {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreciosErrorPreview() {
-    GrifoTheme { PreciosContenido(PreciosUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { PreciosContenido(PreciosUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 }

@@ -117,4 +117,14 @@ class VentasViewModelTest {
         val nuevo = VentasViewModel(ResumenCompartido(MonitoreoRepository(api, EstacionesApiFalsa(), almacen)), guardado)
         assertEquals(2, nuevo.estado.value.sedeId)
     }
+
+    @Test
+    fun elVacioNoOcultaQueLosDatosEstanDesactualizados() {
+        api.resumen = { resumenConDosSedes(estacionConVentas(1, "E01", "0.00", 0), estacionConVentas(2, "E02", "0.00", 0)).copy(ventas = 0, total = BigDecimal.ZERO) }
+        assertTrue(viewModel.estado.value.mostrarVacio)
+        api.resumen = { throw IOException() }
+        viewModel.actualizar()
+        assertTrue(viewModel.estado.value.datosDesactualizados)
+        assertFalse(viewModel.estado.value.mostrarVacio)
+    }
 }

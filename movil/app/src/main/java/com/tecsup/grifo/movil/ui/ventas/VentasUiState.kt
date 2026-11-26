@@ -53,6 +53,9 @@ data class VentasUiState(
 
     val sinVentas: Boolean get() = (indicadores?.comprobantes ?: 0L) == 0L && resumen != null
 
+    /** El vacío solo se muestra con datos al día: con la red caída se muestra el aviso de datos viejos. */
+    val mostrarVacio: Boolean get() = sinVentas && !datosDesactualizados
+
     /** Hay datos, pero la última consulta falló: son cifras viejas y la pantalla lo dice. */
     val datosDesactualizados: Boolean get() = resumen != null && error != null
 }

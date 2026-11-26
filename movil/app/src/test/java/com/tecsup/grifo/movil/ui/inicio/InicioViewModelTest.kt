@@ -44,9 +44,10 @@ class InicioViewModelTest {
     }
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria.vargas", "DUENO", Long.MAX_VALUE, "María Vargas"))
     private var guardado = SavedStateHandle()
+    private var ahora = java.time.Instant.parse("2026-11-25T20:00:00Z")
     private val compartido by lazy { ResumenCompartido(MonitoreoRepository(monitoreo, EstacionesApiFalsa(), almacen)) }
     private val viewModel by lazy {
-        InicioViewModel(compartido, PreciosRepository(productos, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado)
+        InicioViewModel(compartido, PreciosRepository(productos, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado) { ahora }
     }
 
     @Test
@@ -146,5 +147,31 @@ class InicioViewModelTest {
         assertEquals(com.tecsup.grifo.movil.R.string.inicio_saludo_dias, saludoDe(8))
         assertEquals(com.tecsup.grifo.movil.R.string.inicio_saludo_tardes, saludoDe(15))
         assertEquals(com.tecsup.grifo.movil.R.string.inicio_saludo_noches, saludoDe(21))
+    }
+
+    @Test
+    fun losPreciosSeRecarganJuntoConElResumenSiTienenMasDeUnMinuto() {
+        viewModel.estado.value
+        val antes = productos.consultasDePrecios
+        ahora = ahora.plusSeconds(30)
+        viewModel.refrescar()
+        assertEquals(antes, productos.consultasDePrecios)
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertTrue(productos.consultasDePrecios > antes)
+        assertEquals(ahora, viewModel.estado.value.preciosActualizadoEn)
+    }
+
+    @Test
+    fun siFallaLaRecargaDePreciosConservaLosAnterioresYLosMarca() {
+        viewModel.estado.value
+        val antes = viewModel.estado.value.preciosActualizadoEn
+        ahora = ahora.plusSeconds(120)
+        productos.porEstacion = { throw IOException() }
+        viewModel.actualizar()
+        val estado = viewModel.estado.value
+        assertEquals(ErrorCarga.SIN_CONEXION, estado.preciosError)
+        assertEquals(2, estado.preciosDeHoy.size)
+        assertEquals(antes, estado.preciosActualizadoEn)
     }
 }

@@ -30,6 +30,8 @@ data class InicioUiState(
     val precios: Map<Int, List<FilaDePrecio>> = emptyMap(),
     val preciosCargando: Boolean = true,
     val preciosError: ErrorCarga? = null,
+    /** Cuándo se cargaron los precios que se ven; null si aún no hay. */
+    val preciosActualizadoEn: java.time.Instant? = null,
 ) {
     val sedes: List<SedeOpcion> get() = resumen?.detalle.orEmpty().map { SedeOpcion(it.estacionId, it.codigo) }
 
