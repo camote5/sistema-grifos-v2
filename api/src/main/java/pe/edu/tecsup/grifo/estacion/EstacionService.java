@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
+import pe.edu.tecsup.grifo.comun.OperacionBloqueadaException;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
@@ -26,9 +27,11 @@ public class EstacionService {
     private final EmpresaRepository empresas;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher eventos;
+    private final ModoCelda celda;
 
     public EstacionService(EstacionRepository estaciones, EmpresaRepository empresas, JdbcTemplate jdbc,
-            ApplicationEventPublisher eventos) {
+            ApplicationEventPublisher eventos, ModoCelda celda) {
+        this.celda = celda;
         this.estaciones = estaciones;
         this.empresas = empresas;
         this.jdbc = jdbc;
@@ -51,6 +54,10 @@ public class EstacionService {
 
     @Transactional
     public EstacionResponse crear(EstacionRequest solicitud) {
+        if (celda.activo()) {
+            throw new OperacionBloqueadaException("Esta instalación es de una sola sede (" + celda.codigo()
+                    + "): no admite más estaciones");
+        }
         String codigo = solicitud.codigo().trim().toUpperCase();
         if (estaciones.existsByCodigo(codigo)) {
             throw new DatoDuplicadoException("Ya existe una estación con el código " + codigo);
