@@ -22,13 +22,14 @@ public class AuthController {
     public record Credenciales(@NotBlank String username, @NotBlank String password) {
     }
 
-    public record Usuario(Integer id, String username, String nombre, String rol) {
+    public record Usuario(Integer id, String username, String nombre, String rol, boolean activo) {
         static Usuario de(Dueno dueno) {
-            return new Usuario(dueno.getId(), dueno.getUsername(), dueno.getNombre(), SeguridadConfig.DUENO);
+            return new Usuario(dueno.getId(), dueno.getUsername(), dueno.getNombre(), SeguridadConfig.DUENO, dueno.isActivo());
         }
     }
 
-    public record SesionAbierta(String token, long expiraEn, Usuario usuario) {
+    /** tipo y expiraEnSegundos: los nombres que usa el ingreso de una sede, que es lo que la app ya lee. */
+    public record SesionAbierta(String token, String tipo, long expiraEn, long expiraEnSegundos, Usuario usuario) {
     }
 
     public record CambioDeClave(@NotBlank String actual,
@@ -74,6 +75,6 @@ public class AuthController {
     }
 
     private SesionAbierta abrir(Dueno dueno) {
-        return new SesionAbierta(tokens.emitir(dueno), tokens.segundos(), Usuario.de(dueno));
+        return new SesionAbierta(tokens.emitir(dueno), "Bearer", tokens.segundos(), tokens.segundos(), Usuario.de(dueno));
     }
 }

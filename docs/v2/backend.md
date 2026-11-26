@@ -1030,13 +1030,49 @@ pedir el reporte.
 
 **El asistente en el centro.** `ia/` con `IA_SEDES=E01=<URL de su API>,E02=…`: la petición lleva `sede` y el
 asistente consulta **la API de esa sede** con el token del dueño (que cada celda acepta, 4.20); solo entra el dueño.
-Sin `sede`, o con una que no existe, responde 422. Si las sedes no están en la misma red privada, sus URL en
+La sede también se puede nombrar en la propia pregunta («¿cuánto se vendió hoy en E02?»); si no se nombra ninguna, o
+se nombran dos, el asistente responde pidiendo una, sin consultar nada. Una `sede` que no existe responde 422. Si las sedes no están en la misma red privada, sus URL en
 `IA_SEDES` deben ser `https://`: por ahí viaja el token del dueño. El asistente no lee ninguna base ni el consolidado: ve lo que el dueño
 puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. En una sede (`IA_SEDES` vacío) no cambia.
 
 **Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
 ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
 tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez.
+
+### 4.23 La puerta del dueño: su app contra el centro (fase 6)
+**Qué es (26/11/26).** La app del dueño hablaba con la API de **una** sede. Ahora apunta al **centro**, que le ofrece
+**las mismas rutas con la misma forma**, pero para todas las sedes: en la app solo cambia la dirección
+(`api.base.url`). En el centro «la estación» es la sede y su `estacionId` es el id de la sede.
+
+| Ruta que usa la app | Quién responde en el centro | De dónde sale |
+|---|---|---|
+| `POST /api/v1/auth/login` | `ms-central` | La cuenta del dueño (responde también `tipo` y `expiraEnSegundos`, como una sede) |
+| `GET /api/v1/monitoreo/resumen` | `ms-central` | Le pide su resumen **en vivo a cada sede**, con el token del dueño, y los reúne |
+| `GET /api/v1/monitoreo/estaciones/{id}` | `ms-central` | La sede `id`, en vivo |
+| `POST /api/v1/estaciones/{id}/bloqueo` | `ms-central` | Deja la orden (4.20) **y además** lo intenta en el acto en la sede |
+| `GET /api/v1/reportes/diario`, `semanal`, `mensual` | La analítica del centro (4.22) | El modelo consolidado |
+| `GET /api/v1/reportes/serie`, `serie/dias` | `ms-central` | El modelo consolidado (hasta 92 días; el día es el de Lima) |
+| `GET /api/v1/productos` | `ms-central` | Los combustibles del catálogo que alguna sede vende; su `id` es el número de su código (`002` → 2) |
+| `GET /api/v1/productos/{id}/precios-por-estacion` | `ms-central` | El precio vigente en cada sede, pedido a cada una |
+| `PUT /api/v1/productos/{id}/precio` | `ms-central` | 409: los precios los publica `ms-precios` |
+| `POST /api/v1/asistente/preguntar` | El asistente del centro (4.22) | La sede se nombra en la pregunta («…en E02») o va en `sede` |
+
+**Si una sede no responde** (sin internet, apagada), el resumen no falla: esa sede aparece con **lo último que
+sincronizó** —sus ventas de hoy y el stock de sus tanques, del consolidado— y la alerta «Sin conexión con la sede
+desde las HH:MM: se muestra lo último que sincronizó». Sus islas, cajas abiertas y últimas ventas van vacías: eso solo
+lo sabe la sede. Sus precios no aparecen hasta que vuelva.
+
+**Esta es la única parte del centro que llama a una sede**, y solo cuando el dueño pide ver o hacer algo, con **su**
+token: la sede decide qué le deja ver (4.20). El funcionamiento de una sede nunca depende de estas llamadas. Tiempos
+cortos (1 s para conectar, 4 s para leer); las sedes se consultan una tras otra. La dirección de cada sede sale de
+`GRIFO_CENTRAL_CELDAS` (`E01=http://…,E02=…`, la interna) o, si no está, de su URL pública del registro.
+
+**Lo que la sede envíe y el centro no conozca pasa tal cual** a la app (las respuestas se tratan como árboles JSON):
+una sede más nueva que el centro no pierde campos.
+
+**Límites.** El historial de precios (`GET /productos/{id}/precios`) responde vacío en el centro. La comparación «ayer
+a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez. El panel web sigue
+siendo solo del administrador de cada sede.
 
 ## 5. Permisos
 

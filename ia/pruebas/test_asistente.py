@@ -105,11 +105,26 @@ class EnElCentroTests(unittest.TestCase):
         self.assertEqual(self.bases, ["http://api-e02:8081"])
         self.assertEqual(r.json()["sede"], "E02")
 
-    def test_sin_sede_o_con_una_que_no_existe_pide_elegir_una(self):
-        for cuerpo in ({"pregunta": "¿cuánto se vendió hoy?"}, {"pregunta": "¿cuánto se vendió hoy?", "sede": "E09"}):
-            r = self.preguntar(cuerpo)
-            self.assertEqual(r.status_code, 422)
-            self.assertNotIn("E01", r.json()["detail"])   # antes de validar el token no se listan las sedes
+    def test_una_sede_que_no_existe_se_rechaza(self):
+        r = self.preguntar({"pregunta": "¿cuánto se vendió hoy?", "sede": "E09"})
+        self.assertEqual(r.status_code, 422)
+        self.assertNotIn("E01", r.json()["detail"])   # antes de validar el token no se listan las sedes
+        self.assertEqual(self.bases, [])
+
+    def test_la_sede_tambien_se_puede_decir_dentro_de_la_pregunta(self):
+        # la app del dueño no tiene (todavía) un selector de sede: basta con nombrarla
+        r = self.preguntar({"pregunta": "¿cuánto se vendió hoy en e02?"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.bases, ["http://api-e02:8081"])
+        self.assertEqual(r.json()["sede"], "E02")
+
+    def test_sin_decir_la_sede_o_nombrando_dos_responde_pidiendo_una_sin_consultar_nada(self):
+        for pregunta in ("¿cuánto se vendió hoy?", "compara E01 con E02", "¿y en la sede E010?"):
+            r = self.preguntar({"pregunta": pregunta})
+            self.assertEqual(r.status_code, 200, pregunta)
+            self.assertEqual((r.json()["origen"], r.json()["datos"]), ("plantilla", None))
+            self.assertIn("sede", r.json()["respuesta"])
+            self.assertNotIn("E02", r.json()["respuesta"].replace(pregunta, ""))
         self.assertEqual(self.bases, [])
 
     def test_el_asistente_del_centro_es_solo_del_dueno(self):
