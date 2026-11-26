@@ -187,6 +187,71 @@ class LatidoDeCeldaTest {
     }
 
     @Test
+    void una_orden_ya_ejecutada_no_se_repite_aunque_la_celda_se_reinicie_antes_de_confirmarla() {
+        String orden = conOrdenes("{\"id\":46,\"tipo\":\"BLOQUEAR\",\"motivo\":\"Inspección\",\"creadaPor\":\"ana\"}");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withServerError());   // se pierde la confirmación
+        latido.latir();
+        // el administrador levanta el bloqueo y la API se reinicia: lo que estaba en memoria se pierde
+        Short id = jdbc.queryForObject("SELECT id FROM estacion WHERE codigo = 'E01'", Short.class);
+        servicio.cambiarBloqueo(id, false, null, null);
+        RestClient.Builder constructor = RestClient.builder();
+        MockRestServiceServer despues = MockRestServiceServer.bindTo(constructor).build();
+        despues.expect(requestTo(URL + "/api/v1/celdas/latido"))
+                .andExpect(jsonPath("$.confirmaciones[0].orden").value(46))
+                .andExpect(jsonPath("$.confirmaciones[0].resultado").value("OK"))
+                .andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+
+        new LatidoDeCelda(new ClienteCentral(constructor, URL, "clave-de-la-celda", "E01"), celda, estaciones, servicio,
+                duenos, jdbc, "abc1234").latir();
+
+        despues.verify();
+        assertThat(bloqueada()).isFalse();
+    }
+
+    @Test
+    void una_orden_ya_confirmada_que_el_centro_vuelve_a_entregar_se_confirma_otra_vez_sin_ejecutarla() {
+        jdbc.update("INSERT INTO orden_del_centro (id, tipo, resultado, confirmada_en) VALUES (47, 'BLOQUEAR', 'OK', now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones").isEmpty())
+                .andRespond(withSuccess(conOrdenes("{\"id\":47,\"tipo\":\"BLOQUEAR\",\"motivo\":\"x\",\"creadaPor\":\"ana\"}"),
+                        MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones[0].orden").value(47))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+        assertThat(bloqueada()).isFalse();
+    }
+
+    @Test
+    void una_orden_con_un_id_conocido_pero_de_otro_tipo_es_una_orden_nueva_y_se_ejecuta() {
+        // el centro se restauró y volvió a usar el número: no es la orden que esta sede recuerda
+        jdbc.update("INSERT INTO orden_del_centro (id, tipo, resultado, confirmada_en) VALUES (48, 'DESBLOQUEAR', 'OK', now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withSuccess(
+                conOrdenes("{\"id\":48,\"tipo\":\"BLOQUEAR\",\"motivo\":\"Fuga\",\"creadaPor\":\"ana\"}"), MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones[0].orden").value(48))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+        assertThat(bloqueada()).isTrue();
+    }
+
+    @Test
+    void el_latido_dice_cuanto_le_falta_enviar_al_centro() {
+        jdbc.update("INSERT INTO evento_salida (tabla, fila_id) VALUES ('venta', 1), ('venta', 2), ('producto', 1)");
+        jdbc.update("INSERT INTO evento_salida (tabla, fila_id, enviado_en) VALUES ('venta', 3, now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.pendientesDeEnvio").value(3))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+    }
+
+    @Test
     void con_el_centro_caido_el_latido_no_rompe_nada() {
         centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withServerError());
 

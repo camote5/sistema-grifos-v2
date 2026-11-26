@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.central.consolidado.Consolidado;
+import pe.edu.tecsup.grifo.central.consolidado.Lote;
 import pe.edu.tecsup.grifo.central.sede.Dtos.Bloqueo;
 import pe.edu.tecsup.grifo.central.sede.Dtos.OrdenDto;
 import pe.edu.tecsup.grifo.central.sede.Dtos.SedeCambio;
@@ -25,8 +27,17 @@ public class SedesController {
 
     private final ServicioDeSedes servicio;
 
-    public SedesController(ServicioDeSedes servicio) {
+    private final Consolidado consolidado;
+
+    public SedesController(ServicioDeSedes servicio, Consolidado consolidado) {
         this.servicio = servicio;
+        this.consolidado = consolidado;
+    }
+
+    /** Hasta dónde sincronizó la sede y cuántas filas suyas tiene el centro. */
+    @GetMapping("/api/v1/sedes/{codigo}/sincronizacion")
+    public Lote.Sincronizacion sincronizacion(@PathVariable String codigo) {
+        return consolidado.estado(codigo);
     }
 
     @GetMapping("/api/v1/sedes")

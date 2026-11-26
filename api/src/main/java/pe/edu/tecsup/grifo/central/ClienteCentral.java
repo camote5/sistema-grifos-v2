@@ -14,7 +14,7 @@ import pe.edu.tecsup.grifo.estacion.ModoCelda;
 
 /**
  * Cliente de ms-central (docs/v2/backend.md 4.20). La celda siempre empieza la conversación: el centro nunca la llama.
- * Tiempos cortos (2 s para conectar, 5 s para leer). Lanza RestClientException ante cualquier falla.
+ * Tiempos acotados (2 s para conectar, 30 s para leer). Lanza RestClientException ante cualquier falla.
  */
 @Component
 public class ClienteCentral {
@@ -44,6 +44,14 @@ public class ClienteCentral {
         }
     }
 
+    /** Un lote de la bandeja de salida (contrato de eventos versión 1): el estado actual de cada fila que cambió. */
+    public record Lote(int version, long lote, List<BandejaDeSalida.Fila> filas) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Recibido(Integer recibidas, Integer ignoradas) {
+    }
+
     private final RestClient cliente;
     private final String url;
     private final String clave;
@@ -66,7 +74,9 @@ public class ClienteCentral {
     private static SimpleClientHttpRequestFactory conTiempos() {
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(Duration.ofSeconds(2));
-        fabrica.setReadTimeout(Duration.ofSeconds(5));
+        // 30 s: un lote de la carga inicial puede tardar; si se cortara antes, el centro lo guardaría igual y la celda
+        // lo reenviaría una y otra vez sin avanzar. Corre en segundo plano: nadie espera esta respuesta para vender.
+        fabrica.setReadTimeout(Duration.ofSeconds(30));
         return fabrica;
     }
 
@@ -78,6 +88,12 @@ public class ClienteCentral {
     /** La dirección de ms-central, sin barra final; vacía si no hay. */
     public String url() {
         return url;
+    }
+
+    public Recibido enviar(Lote lote) {
+        return cliente.post().uri(url + "/api/v1/celdas/eventos").header("X-Grifo-Celda", sede)
+                .header("X-Grifo-Celda-Clave", clave).contentType(MediaType.APPLICATION_JSON).body(lote)
+                .retrieve().body(Recibido.class);
     }
 
     public Respuesta latir(Latido latido) {

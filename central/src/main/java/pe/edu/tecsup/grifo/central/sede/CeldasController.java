@@ -5,6 +5,8 @@ import java.security.Principal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.tecsup.grifo.central.consolidado.Consolidado;
+import pe.edu.tecsup.grifo.central.consolidado.Lote;
 import pe.edu.tecsup.grifo.central.sede.Dtos.Latido;
 import pe.edu.tecsup.grifo.central.sede.Dtos.RespuestaAlLatido;
 
@@ -14,8 +16,17 @@ public class CeldasController {
 
     private final ServicioDeSedes servicio;
 
-    public CeldasController(ServicioDeSedes servicio) {
+    private final Consolidado consolidado;
+
+    public CeldasController(ServicioDeSedes servicio, Consolidado consolidado) {
         this.servicio = servicio;
+        this.consolidado = consolidado;
+    }
+
+    /** La celda envía lo que pasó en su sede. Recibir dos veces el mismo lote deja lo mismo. */
+    @PostMapping("/api/v1/celdas/eventos")
+    public Lote.Recibido eventos(Principal celda, @Valid @RequestBody Lote lote) {
+        return consolidado.recibir(celda.getName(), lote);
     }
 
     /** La celda informa cómo está y recibe las órdenes que tiene pendientes. La sede es la de su clave. */
