@@ -1,0 +1,47 @@
+# App del dueño (`movil/`) — estado
+
+App Android (Kotlin + Jetpack Compose) del **dueño** y del administrador. Solo consulta y hace tres cambios remotos:
+el precio de un combustible, el bloqueo de emergencia de una estación y las preguntas al asistente. No vende ni
+guarda datos sin conexión. Diseño de referencia: [`prototipo/movil/`](prototipo/movil/) (HTML, pantallas de teléfono).
+
+## Rediseño M1 (hecho)
+
+| Sección | Qué muestra | Datos de la API |
+|---|---|---|
+| Inicio | Saludo, selector de sede, aviso si hay estación bloqueada o alertas, cuatro indicadores de hoy, precios de la sede, tarjeta de cada estación | `GET /api/v1/monitoreo/resumen`, `GET /api/v1/productos/{id}/precios-por-estacion` |
+| Ventas | Estadísticas por período (M2, abajo) | `GET /api/v1/monitoreo/resumen`, `GET /api/v1/reportes/{diario|semanal|mensual}`, `GET /api/v1/reportes/serie` |
+| Precios | Precios vigentes por sede con su origen, subidas y bajadas de 30 días, últimos cambios, «Cambiar precio» | `GET /api/v1/productos/{id}/precios?estacionId=`, `PUT /api/v1/productos/{id}/precio` |
+| Emergencia | Estado de cada sede, bloquear (con motivo) y desbloquear, protocolo de bloqueo | `POST /api/v1/estaciones/{id}/bloqueo` |
+| Asistente | Chat con la IA local | `POST /api/v1/asistente/preguntar` |
+
+Estaciones y su monitor se abren desde Inicio; Auditoría y Cuenta, desde el menú de perfil de la cabecera.
+
+Con ms-precios activo la API responde 409 «Los precios los publica ms-precios» a `PUT …/precio`: la app muestra ese
+mensaje y deja de ofrecer el cambio a mano.
+
+## Rediseño M2 (hecho): estadísticas de ventas por período
+
+- **Ventas:** selector Hoy | Semana | Mes con ‹ › (no pasa del período en curso) y selector de sede. «Hoy» conserva lo
+  de M1 en vivo (resumen cada 10 s) y suma ticket promedio, combustible y comprobante del reporte diario. Semana y Mes
+  (y un día pasado con ‹) salen de los reportes: total con ▲ ▼ frente al período anterior, volumen por unidad,
+  comprobantes (y anuladas), ticket promedio, «Ventas por día» con una línea por sede (continua y punteada) y el mejor
+  día, «Por combustible» (importe y volumen), «Por medio de pago» y «Por comprobante».
+- Semana de lunes a domingo y fechas de Lima, como la API. En la semana o el mes en curso no se dibuja ▲ ▼ (la API
+  compara contra el período anterior **completo**): se muestra «Período anterior completo: S/ …». Con el período
+  terminado sí va la flecha. Las cifras de una sede nunca se ven bajo otra: al cambiar de sede se ve cargando o el error.
+- Cabeceras: solo el título queda fijo; los selectores (período, sede) se desplazan con el contenido, para que en
+  horizontal quede pantalla (Inicio, Ventas y Precios).
+- Solo se pide el último período elegido (se cancela el anterior); sin conexión conserva las cifras anteriores con su
+  propio rótulo, avisa y ofrece «Reintentar». Sin ventas: «Sin ventas en este período», sin gráficos.
+- **Inicio:** tarjeta «Ventas de la semana» (7 días de la sede elegida o de todas, hoy resaltado, «Ver más» lleva a
+  Ventas). Se pide una vez al entrar y al deslizar; si falla o no hay ventas, no se dibuja.
+- La app no suma dinero: «Mejor día» y «Ventas de la semana» usan `GET /reportes/serie/dias`; el volumen se compara por
+  unidad (`comparacion.variacionPorUnidad` y `volumenesAnterior`), nunca gal con m³. Los selectores forman un solo
+  nodo estable en la lista de Ventas mientras llegan los datos.
+- No entra «Precio y volumen» del prototipo (cruza precios y ventas): se evalúa en la M4.
+
+## Partes siguientes (no están en la app)
+
+- **M3:** precio de emergencia, «requieren intervención», fuentes y desglose planta/flete/margen de `ms-precios`
+  (necesita una ruta del gateway hacia el servicio).
+- **M4:** alertas y predicción del asistente (árbol de conocimiento).

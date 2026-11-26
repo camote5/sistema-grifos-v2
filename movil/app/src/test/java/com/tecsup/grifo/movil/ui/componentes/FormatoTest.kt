@@ -1,6 +1,6 @@
 package com.tecsup.grifo.movil.ui.componentes
 
-import com.tecsup.grifo.movil.datos.remoto.VolumenDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,5 +31,12 @@ class FormatoTest {
     fun sinFechaNoMuestraNada() {
         assertEquals("", Formato.fechaHora(null))
         assertEquals("", Formato.fechaHora("2026-10-20"))
+    }
+
+    @Test
+    fun elPrecioSinSimboloLlevaDosDecimalesYSeparadorDeMiles() {
+        assertEquals("17.30", Formato.precio(BigDecimal("17.3")))
+        assertEquals("1,017.30", Formato.precio(BigDecimal("1017.3")))
+        assertEquals("0.00", Formato.precio(null))
     }
 }

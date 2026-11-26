@@ -1,9 +1,17 @@
 package com.tecsup.grifo.movil.navegacion
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -11,11 +19,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,25 +41,42 @@ import androidx.navigation.toRoute
 import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.ui.acceso.LoginScreen
 import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
+import com.tecsup.grifo.movil.ui.asistente.AsistenteScreen
+import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.auditoria.AuditoriaScreen
+import com.tecsup.grifo.movil.ui.auditoria.AuditoriaViewModel
 import com.tecsup.grifo.movil.ui.cuenta.CuentaScreen
 import com.tecsup.grifo.movil.ui.cuenta.CuentaViewModel
 import com.tecsup.grifo.movil.ui.estacion.EstacionScreen
 import com.tecsup.grifo.movil.ui.estacion.EstacionViewModel
-import com.tecsup.grifo.movil.ui.resumen.EstacionesScreen
-import com.tecsup.grifo.movil.ui.resumen.ResumenScreen
-import com.tecsup.grifo.movil.ui.resumen.ResumenViewModel
-import com.tecsup.grifo.movil.ui.asistente.AsistenteScreen
-import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
-import com.tecsup.grifo.movil.ui.theme.AzulSuave
+import com.tecsup.grifo.movil.ui.emergencia.EmergenciaScreen
+import com.tecsup.grifo.movil.ui.emergencia.EmergenciaViewModel
+import com.tecsup.grifo.movil.ui.estaciones.EstacionesScreen
+import com.tecsup.grifo.movil.ui.estaciones.EstacionesViewModel
+import com.tecsup.grifo.movil.ui.perfil.PerfilMenu
+import com.tecsup.grifo.movil.ui.precios.PreciosScreen
+import com.tecsup.grifo.movil.ui.precios.PreciosViewModel
+import com.tecsup.grifo.movil.ui.ventas.VentasScreen
+import com.tecsup.grifo.movil.ui.ventas.VentasViewModel
+import com.tecsup.grifo.movil.ui.inicio.InicioScreen
+import com.tecsup.grifo.movil.ui.inicio.InicioViewModel
+import com.tecsup.grifo.movil.ui.theme.AccionSuave
+import com.tecsup.grifo.movil.ui.theme.BordeTarjeta
+import com.tecsup.grifo.movil.ui.theme.Fondo
+import com.tecsup.grifo.movil.ui.theme.Tarjeta
+import com.tecsup.grifo.movil.ui.theme.Accion
+import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 
 /**
- * Navegación de la app del dueño. Sin sesión: el acceso. Con sesión: cinco pestañas con barra
- * inferior que comparten un solo resumen (se actualiza cada 10 s) y el monitor de cada estación.
- * Al cerrar sesión o vencer el token se vacía la pila: Atrás no vuelve a ninguna pantalla.
+ * Navegación de la app del dueño. Sin sesión: el acceso. Con sesión: cinco secciones con barra inferior (Inicio,
+ * Ventas, Precios, Emergencia, Asistente); Estaciones y el monitor de una estación se abren desde Inicio, y
+ * Auditoría y Cuenta desde el menú de perfil. Cada sección conserva su pila y su estado al cambiar y al girar.
+ * Una sesión vencida (401) vacía la pila y lleva al ingreso una sola vez: Atrás no vuelve a ninguna pantalla.
  */
 @Composable
-fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { ArranqueViewModel(it.authRepository) })) {
+fun GrifoNavHost(
+    arranque: ArranqueViewModel = viewModel(factory = fabrica { ArranqueViewModel(it.authRepository, it.controlDeSesion) }),
+) {
     val destino by arranque.destino.collectAsStateWithLifecycle()
     val inicial = destino
     if (inicial == null) {
@@ -62,9 +87,13 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
     val entrada by nav.currentBackStackEntryAsState()
     val actual = entrada?.destination
     val alSalir = { nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } }
+    LaunchedEffect(Unit) { arranque.sesionVencida.collect { alSalir() } }
     Scaffold(
-        bottomBar = { if (actual != null && esSeccion(actual)) BarraDeSecciones(nav, actual) },
-        containerColor = Color.White,
+        bottomBar = { if (actual != null && esDelPanel(actual)) BarraDeSecciones(nav, actual) },
+        containerColor = Fondo,
+        // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella. A los lados
+        // sí se deja el margen del sistema: en horizontal la barra de navegación y la cámara van al costado.
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { margen ->
         NavHost(navController = nav, startDestination = inicial, modifier = Modifier.padding(margen)) {
             composable<RutaLogin> {
@@ -73,32 +102,74 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
                     alIniciarSesion = { nav.navigate(RutaPanel) { popUpTo(RutaLogin) { inclusive = true } } },
                 )
             }
-            navigation<RutaPanel>(startDestination = RutaResumen) {
-                composable<RutaResumen> { pantalla ->
-                    ResumenScreen(resumenCompartido(nav, pantalla), { nav.navigate(RutaEstacion(it)) }, alSalir)
+            navigation<RutaPanel>(startDestination = RutaInicio) {
+                composable<RutaInicio> { pantalla ->
+                    val panel = resumenDelPanel(nav, pantalla)
+                    InicioScreen(
+                        viewModel = viewModel(factory = fabricaConEstado { c, guardado ->
+                            InicioViewModel(panel.resumen, c.preciosRepository, c.reportesRepository, c.authRepository, guardado)
+                        }),
+                        alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
+                        alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
+                        alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
+                        alAbrirVentas = { irA(nav, Seccion.VENTAS) },
+                        perfil = { Perfil(nav, pantalla) },
+                    )
+                }
+                composable<RutaVentas> { pantalla ->
+                    val panel = resumenDelPanel(nav, pantalla)
+                    VentasScreen(
+                        viewModel = viewModel(factory = fabricaConEstado { contenedor, guardado -> VentasViewModel(panel.resumen, contenedor.reportesRepository, guardado) }),
+                        perfil = { Perfil(nav, pantalla) },
+                    )
+                }
+                composable<RutaPrecios> { pantalla ->
+                    PreciosScreen(
+                        viewModel = viewModel(factory = fabricaConEstado { c, guardado -> PreciosViewModel(c.preciosRepository, guardado) }),
+                        perfil = { Perfil(nav, pantalla) },
+                    )
+                }
+                composable<RutaEmergencia> { pantalla ->
+                    val panel = resumenDelPanel(nav, pantalla)
+                    EmergenciaScreen(
+                        viewModel = viewModel(factory = fabrica { EmergenciaViewModel(panel.resumen, it.monitoreoRepository) }),
+                        perfil = { Perfil(nav, pantalla) },
+                    )
                 }
                 composable<RutaEstaciones> { pantalla ->
-                    EstacionesScreen(resumenCompartido(nav, pantalla)) { nav.navigate(RutaEstacion(it)) }
+                    val panel = resumenDelPanel(nav, pantalla)
+                    EstacionesScreen(
+                        viewModel = viewModel(factory = fabrica { EstacionesViewModel(panel.resumen) }),
+                        alVolver = { nav.popBackStack() },
+                        alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
+                    )
                 }
-                composable<RutaAsistente> {
+                composable<RutaAsistente> { pantalla ->
                     val sinConexion = stringResource(R.string.asistente_sin_conexion)
                     val fallo = stringResource(R.string.asistente_fallo)
                     AsistenteScreen(
                         viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, sinConexion, fallo) }),
-                        alVencerSesion = alSalir,
+                        perfil = { Perfil(nav, pantalla) },
                     )
                 }
-                composable<RutaAuditoria> { pantalla -> AuditoriaScreen(resumenCompartido(nav, pantalla)) }
+                composable<RutaAuditoria> { pantalla ->
+                    val panel = resumenDelPanel(nav, pantalla)
+                    AuditoriaScreen(
+                        viewModel = viewModel(factory = fabrica { AuditoriaViewModel(panel.resumen) }),
+                        alVolver = { nav.popBackStack() },
+                    )
+                }
                 composable<RutaAjustes> {
                     CuentaScreen(viewModel = viewModel(factory = fabrica { CuentaViewModel(it.authRepository) }),
-                        alCerrarSesion = alSalir)
+                        alVolver = { nav.popBackStack() }, alCerrarSesion = alSalir)
                 }
                 composable<RutaEstacion> { pantalla ->
                     val id = pantalla.toRoute<RutaEstacion>().id
                     EstacionScreen(
                         viewModel = viewModel(key = "estacion-$id", factory = fabrica { EstacionViewModel(it.monitoreoRepository, id) }),
                         alVolver = { nav.popBackStack() },
-                        alVencerSesion = alSalir,
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                     )
                 }
             }
@@ -106,36 +177,79 @@ fun GrifoNavHost(arranque: ArranqueViewModel = viewModel(factory = fabrica { Arr
     }
 }
 
-/** El resumen vive en el grafo de las pestañas: una sola consulta cada 10 s para todas. */
+/**
+ * El menú de perfil de la cabecera: nombre, Auditoría, Cuenta y Cerrar sesión. Comparte el estado del grafo. Al cerrar
+ * sesión espera a que se borre la sesión guardada antes de ir al ingreso.
+ */
 @Composable
-private fun resumenCompartido(nav: NavHostController, pantalla: NavBackStackEntry): ResumenViewModel {
+internal fun Perfil(nav: NavHostController, pantalla: NavBackStackEntry) {
     val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
-    return viewModel(viewModelStoreOwner = grafo,
-        factory = fabrica { ResumenViewModel(it.monitoreoRepository, it.authRepository) })
+    val cuenta: CuentaViewModel = viewModel(viewModelStoreOwner = grafo, factory = fabrica { CuentaViewModel(it.authRepository) })
+    val estado by cuenta.estado.collectAsStateWithLifecycle()
+    LaunchedEffect(estado.sesionCerrada) {
+        if (estado.sesionCerrada) nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } }
+    }
+    PerfilMenu(
+        nombre = estado.nombre, rol = estado.rol,
+        alAbrirAuditoria = { nav.navigate(RutaAuditoria) },
+        alAbrirCuenta = { nav.navigate(RutaAjustes) },
+        alCerrarSesion = cuenta::cerrarSesion,
+    )
 }
 
-private fun esSeccion(destino: NavDestination): Boolean =
-    Seccion.entries.any { seccion -> destino.hierarchy.any { it.hasRoute(seccion.ruta::class) } }
+/** El resumen vive en el grafo de las secciones: una sola consulta en memoria para todas. */
+@Composable
+private fun resumenDelPanel(nav: NavHostController, pantalla: NavBackStackEntry): ResumenDelPanel {
+    val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
+    return viewModel(viewModelStoreOwner = grafo, factory = fabrica { ResumenDelPanel(it.monitoreoRepository) })
+}
+
+private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,
+    RutaPrecios::class, RutaEmergencia::class, RutaAsistente::class)
+
+private fun esDelPanel(destino: NavDestination): Boolean = !destino.hierarchy.any { it.hasRoute(RutaLogin::class) } &&
+    destino.hierarchy.any { it.hasRoute(RutaPanel::class) }
 
 @Composable
 private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination) {
-    NavigationBar(containerColor = Color.White) {
-        Seccion.entries.forEach { seccion ->
-            NavigationBarItem(
-                selected = actual.hierarchy.any { it.hasRoute(seccion.ruta::class) },
-                onClick = { irA(nav, seccion) },
-                icon = { Icon(seccion.icono, contentDescription = null) },
-                label = { Text(stringResource(seccion.titulo)) },
-                colors = NavigationBarItemDefaults.colors(indicatorColor = AzulSuave),
-            )
+    val elegida = RUTAS_DE_SECCION.firstOrNull { actual.hasRoute(it) }?.let { Seccion.de(it) }
+    Column {
+        HorizontalDivider(color = BordeTarjeta)
+        NavigationBar(containerColor = Tarjeta) {
+            Seccion.entries.forEach { seccion ->
+                NavigationBarItem(
+                    selected = seccion == elegida,
+                    onClick = { irA(nav, seccion) },
+                    icon = { Icon(seccion.icono, contentDescription = null) },
+                    label = { Text(stringResource(seccion.titulo)) },
+                    alwaysShowLabel = true,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Accion, selectedTextColor = Accion, indicatorColor = AccionSuave,
+                        unselectedIconColor = TextoSecundario, unselectedTextColor = TextoSecundario,
+                    ),
+                )
+            }
         }
     }
 }
 
-/** Una sola copia de cada pestaña con su estado guardado; Atrás desde cualquiera vuelve a Resumen. */
+/**
+ * Cambia de sección guardando la pila de la que se deja y restaurando la de la que se abre. Tocar la sección ya
+ * elegida vuelve a su primera pantalla. Auditoría y Cuenta se cierran antes, para que nunca se guarden ni se
+ * restauren. Atrás desde cualquiera vuelve a Inicio.
+ */
 private fun irA(nav: NavHostController, seccion: Seccion) {
+    val pila = nav.currentBackStack.value.mapNotNull { entrada ->
+        RUTAS_DE_SECCION.plus(listOf(RutaAuditoria::class, RutaAjustes::class)).firstOrNull { entrada.destination.hasRoute(it) }
+    }
+    val plan = planDeBarra(pila, seccion)
+    if (plan.sacarDetalle) nav.popBackStack()
+    if (plan.alRaiz) {
+        nav.popBackStack(seccion.ruta, inclusive = false)
+        return
+    }
     nav.navigate(seccion.ruta) {
-        popUpTo(RutaResumen) { saveState = true }
+        popUpTo(RutaInicio) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

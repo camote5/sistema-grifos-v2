@@ -363,7 +363,23 @@ El despacho se conserva: el combustible salió del tanque.
 `GET /api/v1/reportes/{diario|semanal|mensual}` con `fecha`, `semana` (2026-W43) o `mes` (2026-10),
 y `estacionId` opcional. Incluyen: ventas por medio de pago y tipo de comprobante, galones por
 producto y manguera, resultados por operador, cierres de caja con diferencias, stock y merma por
-tanque, comprobantes pendientes, rechazados y anulados.
+tanque, comprobantes pendientes, rechazados y anulados. `ventas.ticketPromedio` es el total entre la
+cantidad de ventas, a 2 decimales (`null` si no hubo ventas).
+
+`GET /api/v1/reportes/serie?desde=2026-10-01&hasta=2026-10-31` (y `estacionId` opcional) da, para los
+gráficos de la app del dueño, una fila por día y estación **con ventas**: `fecha`, `estacionId`,
+`estacionCodigo`, `ventas`, `total` y `volumenes` por unidad. Cuenta solo ventas vigentes, con el día en
+hora de Lima, ordenada por fecha y estación, en una sola consulta agrupada; los días sin ventas no vienen.
+`desde` y `hasta` son obligatorios, `desde` no puede ser posterior a `hasta` y el rango llega a 92 días como
+máximo y los años van de 2000 a 2100: si no, responde 422 con el motivo. Un `estacionId` que no existe responde 404 y
+uno inactivo, 422, igual que los reportes diario, semanal y mensual. Los mismos roles que el resto de `/reportes/**`.
+
+`GET /api/v1/reportes/serie/dias` (mismos parámetros y validación) da una fila por día **con ventas** entre todas las
+estaciones (o la elegida): `fecha`, `ventas`, `total` y `volumenes` por unidad. Así la app no suma dinero.
+
+`comparacion` suma `volumenesAnterior` (volumen del periodo anterior por unidad, con la forma de `combustible.volumenes`)
+y `variacionPorUnidad` (`unidad`, `variacion`: solo para las unidades que también vendió el periodo anterior); gal y m³
+nunca se comparan entre sí. `galonesAnterior` y `variacionGalones` siguen igual.
 
 ### 4.8 Monitoreo en vivo y control remoto (app del dueño y panel del administrador)
 `GET /api/v1/monitoreo/estaciones`: por estación, ventas y galones de hoy por medio de pago y
@@ -845,7 +861,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Comprobantes | `GET /comprobantes` (también por partes: `limite` y `antesDe`, igual que ventas; `numero` no pagina), `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
 | Clientes | `GET/POST /clientes` (el `GET` por partes con `limite` y `antesDe`, por razón social; `q` filtra en la base), `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
-| Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional |
+| Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional; `/reportes/serie?desde=&hasta=` (ventas por día y estación, hasta 92 días) y `/reportes/serie/dias` (por día, todas las estaciones) |
 | Monitoreo | `GET /monitoreo/resumen`, `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
 | IA | `POST /analisis-ia` (cuenta REPORTES), `GET /analisis-ia`, `GET /analisis-ia/{id}` |
 

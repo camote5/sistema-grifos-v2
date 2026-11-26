@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dueño · Emergencia de precios</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+h1,h2{text-wrap:balance}
+</style>
+</helmet>
+<div style="width: 390px; height: 1360px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #0f172a; background: #eef1f5; display: flex; flex-direction: column">
+
+<header style="background: #0f172a; color: #ffffff; padding: 20px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 800">Emergencia</h1>
+<p style="margin: 6px 0 0; font-size: 14px; color: #cbd5e1; line-height: 1.4">Los precios se publican solos. Aquí decides tú cuando lo automático no tiene salida.</p>
+</header>
+
+<main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+
+<section aria-labelledby="e-req" style="background: #fffbeb; border: 1px solid #b45309; border-radius: 16px; padding: 16px">
+<h2 id="e-req" style="margin: 0; font-size: 16px; font-weight: 800; color: #713f12">Requiere tu intervención · 1</h2>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; margin-top: 10px">
+<p style="margin: 0; font-size: 16px; font-weight: 800">Premium · E02 Sede Norte</p>
+<p style="margin: 4px 0 0; font-size: 14px; color: #334155; line-height: 1.4"><strong>Retenido:</strong> salto de la lista de 14 % (límite 12 %). Lista COMB-85-2026, desde hoy 06:10.</p>
+<dl style="margin: 12px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums">
+<div style="background: #f1f5f9; border-radius: 10px; padding: 10px"><dt style="font-size: 11px; font-weight: 700; color: #475569">Se cobra ahora</dt><dd style="margin: 2px 0 0; font-size: 20px; font-weight: 800">S/ 18.05</dd></div>
+<div style="background: #f1f5f9; border-radius: 10px; padding: 10px"><dt style="font-size: 11px; font-weight: 700; color: #475569">Calculado</dt><dd style="margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #9a3412">S/ 20.31</dd></div>
+</dl>
+<button type="button" style="width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid #64748b; border-radius: 12px; background: #ffffff; color: #0f172a; font-weight: 700; font-size: 15px; font-family: inherit">Publicar el calculado</button>
+</div>
+</section>
+
+<form aria-labelledby="e-form" style="background: #ffffff; border: 2px solid #b91c1c; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div>
+<h2 id="e-form" style="margin: 0; font-size: 17px; font-weight: 800; color: #7f1d1d">Fijar precio de emergencia</h2>
+<p style="margin: 4px 0 0; font-size: 13px; color: #334155; line-height: 1.4">Última instancia. Rige al instante en las terminales y queda registrado con tu nombre.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Sede
+<select style="min-height: 48px; border: 1px solid #64748b; border-radius: 10px; padding: 0 10px; font-family: inherit; font-size: 15px; background: #ffffff; color: #0f172a"><option>E02 Norte</option><option>E01 Principal</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Combustible
+<select style="min-height: 48px; border: 1px solid #64748b; border-radius: 10px; padding: 0 10px; font-family: inherit; font-size: 15px; background: #ffffff; color: #0f172a"><option>Premium</option><option>Regular</option><option>Diésel B5</option><option>GLP</option><option>GNV</option></select></label>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Precio nuevo (S/)
+<input type="text" inputmode="decimal" value="19.20" aria-describedby="e-ayuda" style="min-height: 60px; border: 1px solid #64748b; border-radius: 12px; padding: 0 14px; font-family: inherit; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f172a">
+<span id="e-ayuda" style="font-size: 13px; font-weight: 600; color: #9a3412; line-height: 1.4">Sube S/ 1.15 (6.4 %) sobre lo que se cobra. Supera el cambio máximo de S/ 1.00 y se publicará igual.</span></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700">Motivo (obligatorio)
+<textarea rows="3" style="border: 1px solid #64748b; border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 15px; color: #0f172a; resize: vertical">Petroperú subió la lista 14 %; fijo un precio intermedio mientras confirmo con el proveedor.</textarea>
+<span style="font-size: 12px; font-weight: 500; color: #475569">De 10 a 200 letras. Queda en el historial.</span></label>
+<p style="margin: 0; background: #f1f5f9; border-radius: 10px; padding: 12px; font-size: 13px; color: #1e293b; line-height: 1.4">Rige hasta que llegue una lista nueva que pase el revisor: entonces lo automático retoma solo. También puedes liberarlo tú.</p>
+<button type="button" style="min-height: 56px; border: 0; border-radius: 14px; background: #b91c1c; color: #ffffff; font-weight: 800; font-size: 16px; font-family: inherit">Fijar precio de emergencia</button>
+</form>
+
+<section aria-labelledby="e-prot" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<h2 id="e-prot" style="margin: 0 0 10px; font-size: 16px; font-weight: 800">Protocolo ante un precio dudoso</h2>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+<li style="display: flex; gap: 12px; align-items: flex-start"><span aria-hidden="true" style="flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #dbeafe; color: #1e3a8a; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center">1</span><p style="margin: 0; font-size: 14px; line-height: 1.4"><strong>El revisor retiene.</strong> Sigue el precio anterior; ninguna venta se detiene.</p></li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span aria-hidden="true" style="flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #dbeafe; color: #1e3a8a; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center">2</span><p style="margin: 0; font-size: 14px; line-height: 1.4"><strong>Reintenta solo.</strong> Vuelve a leer la fuente cada 30 min durante una hora.</p></li>
+<li style="display: flex; gap: 12px; align-items: flex-start; background: #fffbeb; border: 1px solid #b45309; border-radius: 10px; padding: 8px"><span aria-hidden="true" style="flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #b45309; color: #ffffff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center">3</span><p style="margin: 0; font-size: 14px; line-height: 1.4"><strong>Te avisa. Estás aquí.</strong> Notificación, esta pantalla y el asistente, con el motivo.</p></li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span aria-hidden="true" style="flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #fee2e2; color: #7f1d1d; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center">4</span><p style="margin: 0; font-size: 14px; line-height: 1.4"><strong>Decides tú.</strong> Publicas el calculado o fijas un precio de emergencia.</p></li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span aria-hidden="true" style="flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #dbeafe; color: #1e3a8a; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center">5</span><p style="margin: 0; font-size: 14px; line-height: 1.4"><strong>Lo automático retoma solo</strong> con la siguiente lista que pase el revisor.</p></li>
+</ol>
+</section>
+
+<section aria-labelledby="e-hist" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<h2 id="e-hist" style="margin: 0 0 4px; font-size: 16px; font-weight: 800">Historial de intervenciones</h2>
+<ul style="margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums">
+<li style="padding: 10px 0; border-bottom: 1px solid #e2e8f0"><p style="margin: 0; font-size: 14px; font-weight: 700">04/11 · GLP E01 · 7.60 → 7.80</p><p style="margin: 2px 0 0; font-size: 13px; color: #334155">Lo automático retomó solo: COMB-81 pasó el revisor.</p></li>
+<li style="padding: 10px 0"><p style="margin: 0; font-size: 14px; font-weight: 700">02/11 · GLP E01 · 7.80 → 7.60</p><p style="margin: 2px 0 0; font-size: 13px; color: #334155">Emergencia de dueno.demo: lista ilegible por cambio de formato.</p></li>
+</ul>
+</section>
+
+</main>
+
+<nav aria-label="Principal" style="background: #ffffff; border-top: 1px solid #cbd5e1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 4px 10px">
+<a href="Inicio.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"></path><path d="M5 10v10h14V10"></path></svg></span>Inicio</a>
+<a href="Estadisticas.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"></path><path d="M10 20V4"></path><path d="M16 20v-7"></path><path d="M22 20H2"></path></svg></span>Ventas</a>
+<a href="Precios.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg></span>Precios</a>
+<a href="Emergencia.dc.html" aria-current="page" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #1d4ed8; font-size: 11px; font-weight: 800"><span aria-hidden="true" style="width: 44px; height: 26px; border-radius: 13px; background: #dbeafe; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg></span>Emergencia</a>
+<a href="Asistente.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg></span>Asistente</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1360}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

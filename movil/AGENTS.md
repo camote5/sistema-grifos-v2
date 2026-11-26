@@ -19,7 +19,7 @@ paquete `com.tecsup.grifo.movil`
 
 ```
 navegacion/     ui/<pantalla>/XxxScreen.kt · XxxViewModel.kt · XxxUiState.kt
-ui/theme/       ui/componentes/
+ui/theme/       ui/componentes/   (tema, cabecera oscura, tarjetas, gráficos con Canvas)
 datos/remoto/   XxxApi (Retrofit) y DTOs
 datos/local/    sesión en DataStore
 datos/          XxxRepository
@@ -32,11 +32,23 @@ di/
 - Corrutinas en `viewModelScope`. Nunca `GlobalScope`.
 - Textos al usuario en `strings.xml`. Versiones de librerías en `gradle/libs.versions.toml`.
 - La URL de la API sale de `BuildConfig` (`api.base.url` en `local.properties`).
-  En el emulador, la PC es `10.0.2.2`. Con API 37, la red local exige el permiso
+  En el emulador, la PC es `10.0.2.2`. Con un celular por USB: `adb reverse tcp:8081 tcp:8081` y
+  `api.base.url=http://localhost:8081/` (la configuración de red solo permite HTTP a `10.0.2.2` y `localhost`). Con API 37, la red local exige el permiso
   `ACCESS_LOCAL_NETWORK`: solo en `src/debug/`, nunca en el manifiesto principal.
 - **No subas `local.properties`.**
 - **`gradlew` necesita permiso de ejecución.** Desde Windows:
   `git update-index --chmod=+x movil/gradlew`.
+- Barra inferior: Inicio, Ventas, Precios, Emergencia, Asistente. Estaciones y el monitor de una estación se
+  abren desde Inicio; Auditoría y Cuenta, desde el menú de perfil de la cabecera. Diseño de referencia:
+  `docs/v2/prototipo/movil/*.dc.html`; estado de la app: [`docs/v2/movil.md`](../docs/v2/movil.md).
+- Solo se dibuja lo que la API ya entrega: sin cifras inventadas ni pantallas «Próximamente». Los montos son
+  `BigDecimal` de la API con el formateador de `ui/componentes/Formato.kt`; la app no calcula montos.
+- Ventas: «Hoy» sale del resumen en vivo; Semana, Mes y días pasados, de `ReportesRepository` (`/reportes/*` y
+  `/reportes/serie`). Un solo pedido a la vez (el último gana); sin conexión se conservan las cifras anteriores con su
+  propio rótulo. La app no suma dinero: el total por día lo da `/reportes/serie/dias` y la variación y el volumen
+  anterior por unidad vienen de `comparacion` (solo se dibujan razones y proporciones).
+- Inicio, Ventas, Emergencia, Estaciones y Auditoría comparten un solo resumen en memoria (`ResumenCompartido`).
+- Un 401 en cualquier pantalla vuelve al ingreso una sola vez (`ControlDeSesion`).
 - v2: la app es del **dueño** (roles DUENO y ADMIN). Solo consulta y hace dos cambios remotos:
   precio y bloqueo de emergencia. No vende ni guarda datos sin conexión.
 
