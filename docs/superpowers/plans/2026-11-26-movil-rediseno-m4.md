@@ -17,6 +17,25 @@ el panorama en la pestaña Asistente. Ningún componente cambia un precio aquí.
 **Diseño:** `docs/v2/prototipo/movil/Asistente.dc.html`. Spec de ms-precios:
 `docs/superpowers/specs/2026-11-25-ms-precios-design.md`.
 
+## Cambio de alcance (26/11/26, tras la reestructuración en celdas)
+
+Aprobado por el usuario. Desde el PR #45 la app del dueño habla con el **centro** (`central/`, puerta del dueño,
+`docs/v2/backend.md` 4.23), no con la API de una sede. Por eso:
+
+- **En esta rama (`movil/v2-rediseno-m4-app`, desde `develop` `0efa57f`) solo se hace la Tarea 3**, y solo se toca
+  `movil/` y `docs/`. Las Tareas 0, 1 y 2 quedan como referencia del contrato y **las hace el otro equipo** en
+  `precios/`, `central/` e `ia/` (hay un borrador local de la Tarea 0 en la rama `movil/v2-rediseno-m4`, commit
+  `01db4a1`, hecho antes del catálogo de combustibles: su migración sería `V6` y el producto de referencia debe
+  fijarse por clave, `GASOHOL_REGULAR`).
+- **Contrato que consume la app:** `GET /api/v1/precios/panorama` en la misma URL base (el centro, o la API de una
+  sede), rol DUENO, con el cuerpo `PanoramaDePrecios` de la Tarea 1 (`disponible`, `consultadoEn`, `desactualizado`,
+  `generadoEn`, `senales`, `pronostico`, `alertas`). `producto` en una alerta es la clave del catálogo
+  (`GASOHOL_REGULAR`…) y `productoDelRango` el nombre para mostrar.
+- **Mientras la ruta no exista** (404, 501 o cuerpo ilegible) la app se comporta como con `disponible=false`: una
+  línea «Alertas de precios no disponibles», sin tarjetas, sin error en pantalla, y la campana de Inicio queda como hoy.
+  Un 401 sigue cerrando la sesión como en el resto de la app.
+- Campos desconocidos se ignoran y los que falten se toman como nulos o listas vacías.
+
 ## Decisiones del controlador
 
 - **El árbol de conocimiento son reglas fijas en código, no el modelo de IA.** El modelo solo redacta
