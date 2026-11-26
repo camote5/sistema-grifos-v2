@@ -22,6 +22,7 @@ import pe.edu.tecsup.grifo.inventario.StockService;
 import pe.edu.tecsup.grifo.inventario.dto.MermaResponse;
 import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 import pe.edu.tecsup.grifo.reporte.dto.Reporte;
+import pe.edu.tecsup.grifo.reporte.dto.SerieDeVentas;
 
 /**
  * Reportes diario, semanal y mensual (docs/v2/backend.md 4.7). Todo sale de consultas SQL sobre
@@ -71,6 +72,54 @@ public class ReporteService {
                 inventario(periodo, estacionId), comprobantes(filtro));
     }
 
+    /**
+     * Ventas vigentes por día de Lima y estación, en una sola consulta: los totales de cada día salen
+     * de las ventas y los volúmenes, del detalle agrupado por unidad. El rango lo valida el controlador.
+     */
+    @Transactional(readOnly = true)
+    public List<SerieDeVentas.PuntoDeSerie> serie(LocalDate desde, LocalDate hasta, Short estacionId) {
+        em.flush();
+        record Clave(LocalDate fecha, short estacionId, String estacionCodigo, long ventas, BigDecimal total) {
+        }
+        Map<Clave, List<Volumen>> filas = new LinkedHashMap<>();
+        jdbc.query("""
+                WITH dia AS (
+                    SELECT (v.fecha_hora AT TIME ZONE 'America/Lima')::date AS fecha, c.estacion_id,
+                           count(*) AS ventas, sum(v.total) AS total
+                    FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id
+                    WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND v.fecha_hora < ?
+                      AND (?::smallint IS NULL OR c.estacion_id = ?)
+                    GROUP BY 1, 2),
+                unidad AS (
+                    SELECT (v.fecha_hora AT TIME ZONE 'America/Lima')::date AS fecha, c.estacion_id,
+                           p.unidad, sum(d.cantidad) AS cantidad
+                    FROM venta_detalle d JOIN venta v ON v.id = d.venta_id
+                    JOIN turno_caja c ON c.id = v.turno_caja_id JOIN producto p ON p.id = d.producto_id
+                    WHERE v.estado = 'EMITIDA' AND v.fecha_hora >= ? AND v.fecha_hora < ?
+                      AND (?::smallint IS NULL OR c.estacion_id = ?)
+                    GROUP BY 1, 2, 3)
+                SELECT dia.fecha, dia.estacion_id, e.codigo, dia.ventas, dia.total, unidad.unidad, unidad.cantidad
+                FROM dia JOIN estacion e ON e.id = dia.estacion_id
+                LEFT JOIN unidad ON unidad.fecha = dia.fecha AND unidad.estacion_id = dia.estacion_id
+                ORDER BY dia.fecha, dia.estacion_id""",
+                rs -> {
+                    Clave clave = new Clave(rs.getObject("fecha", LocalDate.class), rs.getShort("estacion_id"),
+                            rs.getString("codigo"), rs.getLong("ventas"), rs.getBigDecimal("total"));
+                    List<Volumen> volumenes = filas.computeIfAbsent(clave, k -> new ArrayList<>());
+                    if (rs.getString("unidad") != null) {
+                        volumenes.add(new Volumen(rs.getString("unidad"), rs.getBigDecimal("cantidad")));
+                    }
+                }, desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
+                hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime(), estacionId, estacionId,
+                desde.atStartOfDay(Fechas.ZONA).toOffsetDateTime(),
+                hasta.plusDays(1).atStartOfDay(Fechas.ZONA).toOffsetDateTime(), estacionId, estacionId);
+        return filas.entrySet().stream()
+                .map(f -> new SerieDeVentas.PuntoDeSerie(f.getKey().fecha(), f.getKey().estacionId(),
+                        f.getKey().estacionCodigo(), f.getKey().ventas(), f.getKey().total(),
+                        Volumen.sumar(f.getValue().stream())))
+                .toList();
+    }
+
     private Reporte.Ventas ventas(Object[] filtro) {
         Map<String, Object> fila = jdbc.queryForMap("""
                 SELECT count(*) FILTER (WHERE v.estado = 'EMITIDA') AS cantidad,
@@ -96,8 +145,13 @@ public class ReporteService {
                 rs -> {
                     porComprobante.put(rs.getString("clave"), rs.getBigDecimal("monto"));
                 }, filtro);
-        return new Reporte.Ventas(numero(fila, "cantidad"), numero(fila, "anuladas"), (BigDecimal) fila.get("total"),
-                (BigDecimal) fila.get("gravada"), (BigDecimal) fila.get("igv"), porMedio, porComprobante);
+        long cantidad = numero(fila, "cantidad");
+        BigDecimal total = (BigDecimal) fila.get("total");
+        BigDecimal ticketPromedio = cantidad == 0 ? null
+                : total.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP);
+        return new Reporte.Ventas(cantidad, numero(fila, "anuladas"), total,
+                (BigDecimal) fila.get("gravada"), (BigDecimal) fila.get("igv"), porMedio, porComprobante,
+                ticketPromedio);
     }
 
     private Reporte.Comparacion comparacion(Periodo anterior, Short estacionId, Reporte.Ventas ventas,

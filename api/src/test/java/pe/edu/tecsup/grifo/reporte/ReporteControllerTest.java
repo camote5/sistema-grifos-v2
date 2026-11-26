@@ -85,6 +85,7 @@ class ReporteControllerTest {
                 .andExpect(jsonPath("$.ventas.cantidad").value(3))
                 .andExpect(jsonPath("$.ventas.anuladas").value(1))
                 .andExpect(jsonPath("$.ventas.total").value(264.00))
+                .andExpect(jsonPath("$.ventas.ticketPromedio").value(88.00))
                 .andExpect(jsonPath("$.ventas.porMedioDePago.EFECTIVO").value(231.00))
                 .andExpect(jsonPath("$.ventas.porMedioDePago.TARJETA").value(33.00))
                 .andExpect(jsonPath("$.ventas.porComprobante.BOLETA").value(198.00))
@@ -128,7 +129,8 @@ class ReporteControllerTest {
         mvc.perform(get("/api/v1/reportes/diario").param("fecha", hoy.minusDays(1).toString()).param("estacionId", String.valueOf(e.estacion))
                         .header("Authorization", "Bearer " + dueno))
                 .andExpect(jsonPath("$.ventas.cantidad").value(0))
-                .andExpect(jsonPath("$.ventas.total").value(0));
+                .andExpect(jsonPath("$.ventas.total").value(0))
+                .andExpect(jsonPath("$.ventas.ticketPromedio").isEmpty());
     }
 
     @Test

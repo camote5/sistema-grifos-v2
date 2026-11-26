@@ -24,8 +24,10 @@ public record Reporte(PeriodoInfo periodo, Ventas ventas, Comparacion comparacio
             String estacionCodigo) {
     }
 
+    /** ticketPromedio: total entre cantidad, a 2 decimales; null si no hubo ventas. */
     public record Ventas(long cantidad, long anuladas, BigDecimal total, BigDecimal gravada, BigDecimal igv,
-            Map<String, BigDecimal> porMedioDePago, Map<String, BigDecimal> porComprobante) {
+            Map<String, BigDecimal> porMedioDePago, Map<String, BigDecimal> porComprobante,
+            BigDecimal ticketPromedio) {
     }
 
     /** galones suma todo, como antes; volumenes lo separa por unidad (gal y m³ no se suman). */
