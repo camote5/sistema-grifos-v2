@@ -1,0 +1,58 @@
+package com.tecsup.grifo.movil.prueba
+
+import com.tecsup.grifo.movil.datos.remoto.ReportesApi
+import com.tecsup.grifo.movil.datos.remoto.dto.ComparacionDto
+import com.tecsup.grifo.movil.datos.remoto.dto.CombustibleDelReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.PeriodoInfoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDelReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VentasDelReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
+import java.math.BigDecimal
+
+/** API de reportes simulada: guarda cada consulta (tipo y parámetros) y responde lo que diga cada prueba. */
+class ReportesApiFalsa : ReportesApi {
+    /** Cada consulta como "diario|2026-11-26|null", "semanal|2026-W48|1", "mensual|2026-11|null" o "serie|desde|hasta|estacion". */
+    val consultas = mutableListOf<String>()
+    var reporte: (String, String, Int?) -> ReporteDto = { tipo, clave, estacion -> reporteDePrueba(tipo, clave, estacion) }
+    var serie: (String, String, Int?) -> List<PuntoDeSerieDto> = { _, _, _ -> emptyList() }
+    /** Si una prueba la pone, cada consulta espera a que se complete. */
+    var compuerta: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun diario(fecha: String, estacionId: Int?): ReporteDto = consultar("diario", fecha, estacionId)
+    override suspend fun semanal(semana: String, estacionId: Int?): ReporteDto = consultar("semanal", semana, estacionId)
+    override suspend fun mensual(mes: String, estacionId: Int?): ReporteDto = consultar("mensual", mes, estacionId)
+
+    override suspend fun serie(desde: String, hasta: String, estacionId: Int?): List<PuntoDeSerieDto> {
+        consultas += "serie|$desde|$hasta|$estacionId"
+        compuerta?.await()
+        return serie.invoke(desde, hasta, estacionId)
+    }
+
+    private suspend fun consultar(tipo: String, clave: String, estacionId: Int?): ReporteDto {
+        consultas += "$tipo|$clave|$estacionId"
+        compuerta?.await()
+        return reporte.invoke(tipo, clave, estacionId)
+    }
+}
+
+/** Un reporte con 3 ventas por S/ 264.00; el tipo y la clave llegan como los pidió la app. */
+fun reporteDePrueba(
+    tipo: String = "SEMANAL", clave: String = "2026-W48", estacionId: Int? = null,
+    cantidad: Long = 3, total: String = "264.00", variacion: String? = "6.2", anuladas: Long = 0,
+    ticket: String? = "88.00", volumenes: List<VolumenDto> = listOf(VolumenDto("GAL", BigDecimal("16.000"))),
+    variacionGalones: String? = "3.1",
+) = ReporteDto(
+    periodo = PeriodoInfoDto(tipo.uppercase(), clave, "2026-11-23", "2026-11-29", estacionId, null),
+    ventas = VentasDelReporteDto(cantidad, anuladas, BigDecimal(total),
+        mapOf("EFECTIVO" to BigDecimal("231.00"), "TARJETA" to BigDecimal("33.00"), "BILLETERA" to BigDecimal.ZERO, "CREDITO" to BigDecimal.ZERO),
+        mapOf("BOLETA" to BigDecimal("198.00"), "FACTURA" to BigDecimal("66.00")), ticket?.let { BigDecimal(it) }),
+    comparacion = ComparacionDto("2026-W47", 5, BigDecimal("248.00"), BigDecimal("15.000"), variacion?.let { BigDecimal(it) },
+        variacionGalones?.let { BigDecimal(it) }),
+    combustible = CombustibleDelReporteDto(BigDecimal("16.000"),
+        listOf(ProductoDelReporteDto("G90", "Gasohol 90", BigDecimal("16.000"), BigDecimal("264.00"), "GAL")), volumenes),
+)
+
+fun puntoDeSerie(fecha: String, estacionId: Int, codigo: String, ventas: Long, total: String) =
+    PuntoDeSerieDto(fecha, estacionId, codigo, ventas, BigDecimal(total), listOf(VolumenDto("GAL", BigDecimal("10.000"))))
