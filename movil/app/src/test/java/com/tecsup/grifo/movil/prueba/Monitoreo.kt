@@ -7,6 +7,7 @@ import com.tecsup.grifo.movil.datos.remoto.dto.HoyDto
 import com.tecsup.grifo.movil.datos.remoto.MonitoreoApi
 import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.TanqueEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VentaRecienteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 
@@ -41,9 +42,10 @@ fun resumenDePrueba() = ResumenEjecutivoDto(
 fun estacionConVentas(
     id: Int, codigo: String, total: String, ventas: Long = 10, cajas: Int = 1, bloqueada: Boolean = false,
     motivo: String? = null, variacion: String? = "5.0", alertas: List<String> = emptyList(),
-) = estacionDePrueba(id).copy(
+    ventasRecientes: List<VentaRecienteDto> = emptyList(), medios: Map<String, BigDecimal> = emptyMap(),
+) = estacionDePrueba(id).copy(ultimasVentas = ventasRecientes,
     codigo = codigo, nombre = "Sede $codigo", bloqueada = bloqueada, bloqueoMotivo = motivo, alertas = alertas,
-    hoy = HoyDto(ventas, BigDecimal(total), BigDecimal("100.000"), emptyMap(), null, variacion?.let { BigDecimal(it) },
+    hoy = HoyDto(ventas, BigDecimal(total), BigDecimal("100.000"), medios, null, variacion?.let { BigDecimal(it) },
         "2026-10-20T10:42:08-05:00", listOf(VolumenDto("GAL", BigDecimal("100.00")))),
     cajasAbiertas = List(cajas) { CajaAbiertaDto(it, "Operador $it", "2026-10-20T06:00:00-05:00", null, null, 3, BigDecimal("50.00"), BigDecimal("50.00")) },
 )
@@ -58,3 +60,7 @@ fun resumenConDosSedes(e1: EstacionEnVivoDto = estacionConVentas(1, "E01", "9000
     estacionesBloqueadas = listOf(e1, e2).count { it.bloqueada }.toLong(),
     volumenes = listOf(VolumenDto("GAL", BigDecimal("200.00"))),
 )
+
+fun ventaReciente(id: Long, hora: String, total: String, medio: String = "EFECTIVO", anulada: Boolean = false) = VentaRecienteDto(
+    id, "2026-10-20T$hora-05:00", "I1", "Juan Isla", "Gasohol 90", BigDecimal("5.0"), BigDecimal(total), medio,
+    "B001-$id", "ACEPTADO", if (anulada) "ANULADA" else "COMPLETADA")

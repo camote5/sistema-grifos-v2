@@ -86,4 +86,19 @@
     <string name="sede_venta_hoy">Venta de hoy</string>
     <string name="datos_desactualizados">Sin conexión. Estas cifras son de las %1$s y pueden haber cambiado.</string>
     <string name="actualizado_a_las">Actualizado a las %1$s · cada 10 s</string>
+
+    <!-- Ventas de hoy -->
+    <string name="ventas_titulo">Ventas de hoy</string>
+    <string name="ventas_total_etiqueta">Ventas · hoy</string>
+    <string name="ventas_por_sede">Ventas por sede</string>
+    <string name="ventas_por_sede_descripcion">Ventas de hoy por sede: %1$s.</string>
+    <string name="ventas_por_medio">Por medio de pago</string>
+    <string name="ventas_por_medio_descripcion">Reparto por medio de pago: %1$s.</string>
+    <string name="ventas_medio_leyenda">%1$s · %2$d %%</string>
+    <string name="ventas_ultimas">Últimas ventas</string>
+    <string name="ventas_ultimas_vacio">Aún no hay ventas recientes en esta sede.</string>
+    <string name="venta_generica">Venta</string>
+    <string name="venta_isla">Isla %1$s</string>
+    <string name="venta_anulada">Anulada</string>
+    <string name="venta_en_envio">En envío a SUNAT</string>
 </resources>

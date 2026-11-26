@@ -26,30 +26,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.ui.componentes.AvisoDeDatosViejos
 import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
 import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
 import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.IconosGrifo
 import com.tecsup.grifo.movil.ui.componentes.Indicador
+import com.tecsup.grifo.movil.ui.componentes.IndicadoresDeHoy
+import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
 import com.tecsup.grifo.movil.ui.componentes.SelectorSegmentado
 import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
@@ -70,9 +69,6 @@ import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.ui.theme.Tinta
 import java.math.BigDecimal
 import java.time.LocalTime
-import kotlinx.coroutines.delay
-
-private const val CADA_MILLIS = 10_000L
 
 /** Pestaña Inicio: el negocio de hoy, por sede. Se actualiza al entrar, cada 10 s mientras se ve y al deslizar. */
 @Composable
@@ -85,15 +81,7 @@ fun InicioScreen(
     perfil: @Composable () -> Unit,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    val ciclo = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(ciclo) {
-        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                viewModel.refrescar()
-                delay(CADA_MILLIS)
-            }
-        }
-    }
+    ActualizarCada10Segundos(viewModel::refrescar)
     val hora = remember { LocalTime.now().hour }
     InicioContenido(
         estado = estado, hora = hora,
@@ -203,16 +191,6 @@ private fun Campana(alertas: Long, alTocar: () -> Unit) {
             Text(alertas.toString(), color = Aviso, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).heightIn(min = 16.dp)
                     .clip(CircleShape).background(AvisoSuave).padding(horizontal = 5.dp))
-        }
-    }
-}
-
-@Composable
-private fun AvisoDeDatosViejos(hora: String, alReintentar: () -> Unit) {
-    TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = PeligroSobreSuave) {
-        Text(stringResource(R.string.datos_desactualizados, hora), color = PeligroSobreSuave, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.reintentar), color = PeligroSobreSuave, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }

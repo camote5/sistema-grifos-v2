@@ -163,3 +163,21 @@ private fun GraficosPreview() {
         }
     }
 }
+
+/** Un tramo de la barra apilada: su proporción 0..1 (solo para el ancho) y su color. */
+data class TramoApilado(val proporcion: Float, val color: Color)
+
+/** Barra horizontal dividida en tramos, con un pequeño espacio entre ellos; la leyenda con cifras va aparte. */
+@Composable
+fun GraficoApilado(tramos: List<TramoApilado>, descripcion: String, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(18.dp).semantics { contentDescription = descripcion }) {
+        val hueco = 2.dp.toPx()
+        val libre = size.width - hueco * (tramos.size - 1).coerceAtLeast(0)
+        var x = 0f
+        tramos.forEach { tramo ->
+            val ancho = libre * tramo.proporcion
+            if (ancho > 0f) drawRoundRect(tramo.color, Offset(x, 0f), Size(ancho, size.height), CornerRadius(size.height / 2))
+            x += ancho + hueco
+        }
+    }
+}
