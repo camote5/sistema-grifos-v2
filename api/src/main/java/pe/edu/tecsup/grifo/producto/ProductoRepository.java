@@ -9,5 +9,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
 
     Optional<Producto> findByCodigo(String codigo);
 
+    Optional<Producto> findByCombustibleClave(String clave);
+
     Optional<Producto> findByTipoAndLetraRamal(String tipo, String letraRamal);
 }

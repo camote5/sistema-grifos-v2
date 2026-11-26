@@ -43,6 +43,10 @@ public class Producto {
     @Column(name = "letra_ramal", length = 1)
     private String letraRamal;
 
+    /** Clave del catálogo oficial de combustibles (V30); null en tienda y en combustibles sin enlazar. */
+    @Column(name = "combustible_clave", length = 30)
+    private String combustibleClave;
+
     /** Lo pone la base al insertar; marca el plazo para corregir un error de registro (4.11). */
     @Generated
     @Column(name = "creado_en", insertable = false, updatable = false)
@@ -72,6 +76,16 @@ public class Producto {
 
     public void asignarLetraRamal(String letraRamal) {
         this.letraRamal = letraRamal;
+    }
+
+    public String getCombustibleClave() {
+        return combustibleClave;
+    }
+
+    /** Enlaza el producto al catálogo: guarda la clave y toma el nombre oficial; código y letra no cambian. */
+    public void enlazarCombustible(Combustible combustible) {
+        this.combustibleClave = combustible.getClave();
+        this.nombre = combustible.getNombre();
     }
 
     public Integer getId() {
