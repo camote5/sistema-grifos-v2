@@ -17,3 +17,12 @@ def token(uid: int, username: str, rol: str, *, vence_en: int = 3600, llave=None
 
 def cabecera(uid: int, username: str, rol: str, **opciones) -> dict:
     return {"HTTP_AUTHORIZATION": "Bearer " + token(uid, username, rol, **opciones)}
+
+
+def token_del_centro(did: int, username: str, rol: str = "DUENO", **opciones) -> str:
+    """Como los firma ms-central: emisor grifo-central y el id del dueño en «did» (sin «uid»)."""
+    entorno = base_temporal.ACTUAL
+    ahora = int(time.time())
+    datos = {"iss": "grifo-central", "sub": username, "iat": ahora, "exp": ahora + opciones.get("vence_en", 3600),
+             "did": did, "rol": rol}
+    return jwt.encode(datos, entorno.llave_privada, algorithm="RS256", headers={"kid": entorno.kid})

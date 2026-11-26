@@ -50,9 +50,11 @@ DATABASES = {
     }
 }
 
-# La llave pública con que Spring firma los tokens (RS256).
+# La llave pública de quien firma los tokens (RS256) y su emisor. En una sede: su API (grifo-api). En el centro
+# (docs/v2/backend.md 4.22): ms-central, con GRIFO_JWT_EMISOR=grifo-central; entonces solo entra el dueño.
 GRIFO_JWKS_URL = obligatoria("GRIFO_JWKS_URL")
-GRIFO_JWT_EMISOR = "grifo-api"
+GRIFO_JWT_EMISOR = os.environ.get("GRIFO_JWT_EMISOR", "").strip() or "grifo-api"
+EMISOR_DEL_CENTRO = "grifo-central"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["nucleo.autenticacion.TokenDeSpring"],

@@ -19,7 +19,7 @@ from django.test import SimpleTestCase
 
 from .pruebas import base_temporal
 from .pruebas.escenario import Escenario
-from .pruebas.tokens import cabecera
+from .pruebas.tokens import cabecera, token_del_centro
 
 DIARIO = "/analitica/v1/reportes/diario"
 
@@ -134,3 +134,59 @@ class ConfiguracionTests(SimpleTestCase):
     def test_debug_viene_apagado(self):
         resultado = self.arrancar(**self.COMPLETO)
         self.assertEqual(resultado.stdout.strip(), "False")
+
+
+class EnElCentroTests(SimpleTestCase):
+    """
+    La analítica del centro (docs/v2/backend.md 4.22): la misma aplicación, con GRIFO_JWT_EMISOR=grifo-central.
+    Entra el dueño con el token que firma ms-central, y su cuenta se comprueba en la vista analitica.dueno.
+    """
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.e = Escenario("c").preparar()
+        # en el centro esta vista la crea la migración V3 de ms-central; aquí, una equivalente para la prueba
+        cls.e.conexion.execute("CREATE TABLE IF NOT EXISTS dueno_de_prueba (id int PRIMARY KEY, username text, activo boolean)")
+        cls.e.conexion.execute("DELETE FROM dueno_de_prueba")
+        cls.e.conexion.execute("INSERT INTO dueno_de_prueba VALUES (7, 'ana', true), (8, 'baja', false)")
+        cls.e.conexion.execute("CREATE OR REPLACE VIEW analitica.dueno AS SELECT id, username, activo FROM dueno_de_prueba")
+        cls.e.conexion.execute("GRANT SELECT ON analitica.dueno TO grifo_analitica")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.e.conexion.execute("DROP VIEW IF EXISTS analitica.dueno")
+        cls.e.conexion.execute("DROP TABLE IF EXISTS dueno_de_prueba")
+        cls.e.cerrar()
+        super().tearDownClass()
+
+    def del_centro(self, did=7, username="ana", rol="DUENO", **opciones):
+        return {"HTTP_AUTHORIZATION": "Bearer " + token_del_centro(did, username, rol, **opciones)}
+
+    def test_el_dueno_entra_con_el_token_del_centro(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            self.assertEqual(self.client.get(DIARIO, **self.del_centro()).status_code, 200)
+
+    def test_en_el_centro_no_entra_el_token_de_una_sede(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            self.assertEqual(self.client.get(DIARIO, **cabecera(self.e.dueno, "c.dueno", "DUENO")).status_code, 401)
+
+    def test_en_una_sede_no_entra_el_token_del_centro(self):
+        self.assertEqual(self.client.get(DIARIO, **self.del_centro()).status_code, 401)
+
+    def test_del_centro_solo_entra_el_rol_dueno(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            self.assertEqual(self.client.get(DIARIO, **self.del_centro(rol="ADMIN")).status_code, 403)
+
+    def test_un_dueno_desactivado_o_que_no_existe_no_entra(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            self.assertEqual(self.client.get(DIARIO, **self.del_centro(did=8, username="baja")).status_code, 401)
+            self.assertEqual(self.client.get(DIARIO, **self.del_centro(did=99, username="nadie")).status_code, 401)
+
+    def test_las_estaciones_se_listan_para_elegir_de_cual_pedir_el_reporte(self):
+        respuesta = self.client.get("/analitica/v1/estaciones", **cabecera(self.e.dueno, "c.dueno", "DUENO"))
+        self.assertEqual(respuesta.status_code, 200)
+        codigos = [e["codigo"] for e in respuesta.json()]
+        self.assertIn(self.e.estacion_codigo, codigos)
+        self.assertEqual(sorted(respuesta.json()[0]), ["activo", "codigo", "id", "nombre"])

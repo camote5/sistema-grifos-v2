@@ -988,6 +988,56 @@ más). Una sola instancia de la API por celda: dos enviarían lo mismo en parale
 envían todavía recepciones, mediciones ni saldos de crédito: el stock llega ya calculado. Los datos anteriores a la
 activación llegan con la carga inicial.
 
+### 4.22 Analítica e IA en el centro: las estadísticas de todas las sedes (fase 5)
+**Qué es (26/11/26).** El dueño ve los reportes de **todas sus sedes juntas o de una** desde el centro, con los datos
+del modelo consolidado (4.21). Los administradores siguen usando la analítica y el asistente de su propia sede.
+
+**La analítica es la misma aplicación** (`analitica/`, Django, solo lectura), desplegada también en el centro:
+
+| | En una sede | En el centro |
+|---|---|---|
+| Base | La de la sede, esquema `analitica` (V24) | `grifo_central`, esquema `analitica` (V3 de `ms-central`) |
+| Tokens | Los de la API de la sede (`grifo-api`) | Los de `ms-central`: `GRIFO_JWT_EMISOR=grifo-central` y su JWKS |
+| Quién entra | `ADMIN`, `DUENO`, `REPORTES` | Solo `DUENO` (cuenta activa según `analitica.dueno`) |
+| `estacionId` | La estación de la sede | **El id de la sede** (`id` en `GET /sedes` de `ms-central`); sin él, todas |
+
+**Por qué las mismas consultas sirven.** El esquema `analitica` del centro tiene las mismas vistas y columnas que el
+de una sede, pero sobre el consolidado. Como dos sedes numeran igual (las dos tienen la venta 1), cada id del centro
+es único en la empresa: `sede × 1 000 000 000 000 + id de la sede` (`analitica.id_global`), con índices sobre esa
+expresión, más índices por fecha. La excepción es `estacion`: en el centro es la sede, con su id pequeño. Los
+productos se agrupan por código, nombre y unidad: un combustible suma entre sedes si las dos lo tienen con el mismo
+código (los del catálogo, 001–008; uno que conserve un código antiguo sale en su propia fila).
+
+**Los ids del centro son opacos.** `mangueraId`, `operadorId` o `cajaId` de un reporte del centro no sirven para llamar
+a la API de una sede (sede = id ÷ 10¹²). Con todas las sedes juntas, las listas de operadores y de cierres de caja no
+dicen de qué sede es cada fila: para eso se pide el reporte con `estacionId`. Una sede dada de baja se puede seguir
+consultando.
+
+**El rol de lectura del centro.** El usuario de la analítica del centro hereda `grifo_analitica_centro` (distinto del
+`grifo_analitica` de una sede, porque los roles son de todo el servidor de PostgreSQL). `ms-central` no puede crear
+roles: lo crea el despliegue, **antes o después** de la migración, y le da sus permisos (hay que repetirlos si una
+migración posterior agrega vistas):
+
+```sql
+CREATE ROLE grifo_analitica_centro NOLOGIN;
+GRANT USAGE ON SCHEMA analitica TO grifo_analitica_centro;
+GRANT SELECT ON ALL TABLES IN SCHEMA analitica TO grifo_analitica_centro;
+CREATE ROLE <usuario> LOGIN PASSWORD '…' IN ROLE grifo_analitica_centro;
+```
+
+**`GET /analitica/v1/estaciones`** (nuevo, en los dos lados): `[{id, codigo, nombre, activo}]`, para elegir de cuál
+pedir el reporte.
+
+**El asistente en el centro.** `ia/` con `IA_SEDES=E01=<URL de su API>,E02=…`: la petición lleva `sede` y el
+asistente consulta **la API de esa sede** con el token del dueño (que cada celda acepta, 4.20); solo entra el dueño.
+Sin `sede`, o con una que no existe, responde 422. Si las sedes no están en la misma red privada, sus URL en
+`IA_SEDES` deben ser `https://`: por ahí viaja el token del dueño. El asistente no lee ninguna base ni el consolidado: ve lo que el dueño
+puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. En una sede (`IA_SEDES` vacío) no cambia.
+
+**Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
+ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
+tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

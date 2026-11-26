@@ -183,7 +183,7 @@ public class ServicioDeSedes {
                 && ultimaVez.isBefore(ahora.minus(ATRASO_TOLERADO))) {
             alertas.add(SINCRONIZACION_ATRASADA);
         }
-        return new SedeDto(s.getCodigo(), s.getNombre(), s.getDireccion(), s.getAnexo(), s.getNumeroSerie(),
+        return new SedeDto(s.getId(), s.getCodigo(), s.getNombre(), s.getDireccion(), s.getAnexo(), s.getNumeroSerie(),
                 series(s.getNumeroSerie()), s.getUrlPublica(), s.isActiva(), s.isBloqueada(), s.getBloqueoMotivo(), enLinea,
                 Fechas.enLima(s.getUltimoLatido()), s.getVersionApi(), Fechas.enLima(s.getUltimaVentaEn()),
                 s.getPendientesDeEnvio(), s.getBloqueadaInformada(), pendientes, alertas);

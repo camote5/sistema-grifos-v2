@@ -26,6 +26,16 @@ negocio y todo lo que escribe es de Spring (`api/`). Diseño: `docs/v2/backend.m
 Los reportes dan los mismos números que `GET /api/v1/reportes/*` de Spring, sin la sección `inventario`
 (stock y merma son cálculos del negocio y siguen en Spring).
 
+`GET /analitica/v1/estaciones` lista las estaciones (`id`, `codigo`, `nombre`, `activo`) de las que se puede pedir un
+reporte con `estacionId`.
+
+## En el centro
+
+La misma aplicación sirve al dueño los reportes de **todas las sedes** (docs/v2/backend.md 4.22): se despliega contra
+la base `grifo_central`, cuyo esquema `analitica` tiene las mismas vistas sobre el modelo consolidado, con
+`GRIFO_JWKS_URL` apuntando a la JWKS de `ms-central` y `GRIFO_JWT_EMISOR=grifo-central`. Ahí solo entra el rol
+`DUENO`, `estacionId` es el id de la sede y, sin él, el reporte suma todas.
+
 ## Levantarlo
 
 ```bash
