@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import pe.edu.tecsup.grifo.estacion.ModoCelda;
 
 /**
  * Cliente de ms-precios. Solo lo usa el sincronizador, nunca una venta ni una cotización. Tiempos cortos (2 s para
@@ -30,15 +31,22 @@ public class ClientePrecios {
     private final RestClient cliente;
     private final String url;
     private final String clave;
+    /** En modo celda, el código de la sede: solo se piden sus precios. Vacío: los de todas (una API con varias). */
+    private final String sede;
 
     @Autowired
     public ClientePrecios(@Value("${grifo.precios.url:}") String url,
-            @Value("${grifo.precios.clave-servicio:}") String clave) {
-        this(RestClient.builder().requestFactory(conTiempos()), url, clave);
+            @Value("${grifo.precios.clave-servicio:}") String clave, ModoCelda celda) {
+        this(RestClient.builder().requestFactory(conTiempos()), url, clave, celda.codigo());
     }
 
     /** Para pruebas, con un servidor falso ya enlazado al constructor. */
     public ClientePrecios(RestClient.Builder constructor, String url, String clave) {
+        this(constructor, url, clave, "");
+    }
+
+    public ClientePrecios(RestClient.Builder constructor, String url, String clave, String sede) {
+        this.sede = sede == null ? "" : sede.trim();
         this.cliente = constructor.build();
         this.url = url == null ? "" : url.trim().replaceAll("/+$", "");
         this.clave = clave == null ? "" : clave;
@@ -58,7 +66,8 @@ public class ClientePrecios {
 
     /** Los precios con versión mayor que {@code desdeVersion}, en orden de versión. */
     public RespuestaPrecios vigentes(long desdeVersion) {
-        return cliente.get().uri(url + "/api/v1/precios/vigentes?desdeVersion=" + desdeVersion)
+        return cliente.get().uri(url + "/api/v1/precios/vigentes?desdeVersion=" + desdeVersion
+                        + (sede.isEmpty() ? "" : "&sede=" + sede))
                 .header("X-Grifo-Servicio", clave).retrieve().body(RespuestaPrecios.class);
     }
 }
