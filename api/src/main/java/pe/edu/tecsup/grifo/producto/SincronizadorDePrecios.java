@@ -80,6 +80,14 @@ public class SincronizadorDePrecios {
         CompletableFuture.runAsync(this::sincronizar, SEGUNDO_PLANO);
     }
 
+    /**
+     * Pide la reconciliación completa sin que quien llama espere a ms-precios. En otro hilo no hay transacción ni
+     * conexión enlazada: la llamada HTTP no retiene ninguna conexión de la base.
+     */
+    public void reconciliarEnSegundoPlano() {
+        CompletableFuture.runAsync(() -> reconciliar(false), SEGUNDO_PLANO);
+    }
+
     /** Devuelve cuántos precios aplicó. Una sola sincronización a la vez; no lanza nunca. */
     public synchronized int sincronizar() {
         if (!cliente.activo()) {

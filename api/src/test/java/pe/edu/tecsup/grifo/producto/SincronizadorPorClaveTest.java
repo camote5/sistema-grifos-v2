@@ -45,7 +45,8 @@ import pe.edu.tecsup.grifo.prueba.Escenario;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-// el ClientePrecios simulado crea un contexto más: con un pozo pequeño no agota las conexiones de la base de pruebas
+// el ClientePrecios simulado crea un contexto de pruebas más (cada uno con su pozo): con un pozo pequeño no agota
+// las 100 conexiones de la base de pruebas (sin esto falla FirmaConLlaveConfiguradaTest con «too many clients»)
 @TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=4")
 @org.junit.jupiter.api.extension.ExtendWith(OutputCaptureExtension.class)
 class SincronizadorPorClaveTest {
@@ -214,7 +215,9 @@ class SincronizadorPorClaveTest {
             habilitarGasolinaPremium("99.99", 201);
 
             int id = idDeGasolinaPremium();
-            assertThat(vigenteDeLaEstacion(id)).isEqualByComparingTo("16.50");
+            // la reconciliación corre en segundo plano: se espera su resultado, no un tiempo fijo
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(vigenteDeLaEstacion(id)).isEqualByComparingTo("16.50"));
             assertThat(jdbc.queryForObject("SELECT count(*) FROM precio_producto WHERE producto_id = ?"
                     + " AND estacion_id IS NULL", Integer.class, id)).isZero();
         } finally {
@@ -236,6 +239,8 @@ class SincronizadorPorClaveTest {
 
             assertThat(jdbc.queryForObject("SELECT count(*) FROM producto WHERE combustible_clave = 'GASOLINA_PREMIUM'",
                     Integer.class)).isEqualTo(1);
+            // el intento en segundo plano ocurre y su fallo no se propaga
+            org.mockito.Mockito.verify(clienteDeLaApi, org.mockito.Mockito.timeout(10_000)).vigentes(anyLong());
         } finally {
             restaurar(antes, versionAntes);
         }

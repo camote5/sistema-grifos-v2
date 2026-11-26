@@ -10,13 +10,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.CampoObligatorioException;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
@@ -49,18 +45,15 @@ public class ProductoService {
     /** Con ms-precios activo (el mismo criterio del sincronizador: URL y clave), los precios los publica él. */
     private final ClientePrecios clientePrecios;
     private final SincronizadorDePrecios sincronizador;
-    private final TransactionTemplate transaccionNueva;
 
     public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
             HistorialConfiguracion historial, ApplicationEventPublisher eventos, EstacionRepository estaciones,
             CatalogoDeCombustibles catalogo, ClientePrecios clientePrecios,
-            SincronizadorDePrecios sincronizador, PlatformTransactionManager tx) {
+            SincronizadorDePrecios sincronizador) {
         this.estaciones = estaciones;
         this.catalogo = catalogo;
         this.clientePrecios = clientePrecios;
         this.sincronizador = sincronizador;
-        this.transaccionNueva = new TransactionTemplate(tx, new DefaultTransactionDefinition(
-                TransactionDefinition.PROPAGATION_REQUIRES_NEW));
         this.productos = productos;
         this.precios = precios;
         this.correcciones = correcciones;
@@ -120,15 +113,14 @@ public class ProductoService {
 
     /**
      * Pide a ms-precios el precio del combustible recién habilitado sin esperar al ciclo programado. Corre ya
-     * confirmada la transacción (un ms-precios lento o caído no puede deshacer ni demorar el alta) y cualquier error
-     * solo se registra: el sincronizador periódico lo recuperará.
+     * confirmada la transacción y en segundo plano: un ms-precios lento o caído no demora ni deshace el alta, y la
+     * llamada remota no retiene ninguna conexión. Cualquier error solo se registra; el sincronizador periódico
+     * lo recuperará.
      */
     private void reconciliarDespuesDelCommit() {
-        Runnable reconciliar = () -> {
+        Runnable pedir = () -> {
             try {
-                // en afterCommit la transacción ya terminó pero sigue enlazada al hilo: sin una nueva, lo que escribe el
-                // sincronizador se uniría a ella y no se confirmaría nunca
-                transaccionNueva.executeWithoutResult(t -> sincronizador.reconciliar(false));
+                sincronizador.reconciliarEnSegundoPlano();
             } catch (RuntimeException e) {
                 log.warn("No se pudo pedir a ms-precios el precio del combustible recién habilitado: {}", e.getMessage());
             }
@@ -137,11 +129,11 @@ public class ProductoService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    reconciliar.run();
+                    pedir.run();
                 }
             });
         } else {
-            reconciliar.run();
+            pedir.run();
         }
     }
 
