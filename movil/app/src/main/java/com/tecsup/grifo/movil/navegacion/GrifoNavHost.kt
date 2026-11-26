@@ -47,7 +47,8 @@ import com.tecsup.grifo.movil.ui.estacion.EstacionScreen
 import com.tecsup.grifo.movil.ui.estacion.EstacionViewModel
 import com.tecsup.grifo.movil.ui.estaciones.EstacionesScreen
 import com.tecsup.grifo.movil.ui.perfil.PerfilMenu
-import com.tecsup.grifo.movil.ui.resumen.ResumenScreen
+import com.tecsup.grifo.movil.ui.inicio.InicioScreen
+import com.tecsup.grifo.movil.ui.inicio.InicioViewModel
 import com.tecsup.grifo.movil.ui.resumen.ResumenViewModel
 import com.tecsup.grifo.movil.ui.theme.AccionSuave
 import com.tecsup.grifo.movil.ui.theme.BordeTarjeta
@@ -94,7 +95,17 @@ fun GrifoNavHost(
             }
             navigation<RutaPanel>(startDestination = RutaInicio) {
                 composable<RutaInicio> { pantalla ->
-                    Provisional { ResumenScreen(resumenCompartido(nav, pantalla), { nav.navigate(RutaEstacion(it)) }) }
+                    val panel = resumenDelPanel(nav, pantalla)
+                    InicioScreen(
+                        viewModel = viewModel(factory = fabricaConEstado { c, guardado ->
+                            InicioViewModel(panel.resumen, c.preciosRepository, c.authRepository, guardado)
+                        }),
+                        alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
+                        alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA, yaElegida = false) },
+                        alAbrirPrecios = { irA(nav, Seccion.PRECIOS, yaElegida = false) },
+                        perfil = { Perfil(nav) },
+                    )
                 }
                 composable<RutaVentas> { SeccionEnConstruccion(R.string.seccion_ventas) { Perfil(nav) } }
                 composable<RutaPrecios> { SeccionEnConstruccion(R.string.seccion_precios) { Perfil(nav) } }
@@ -150,12 +161,19 @@ internal fun Perfil(nav: NavHostController) {
     )
 }
 
-/** El resumen vive en el grafo de las secciones: una sola consulta cada 10 s para todas. */
+/** El resumen vive en el grafo de las secciones: una sola consulta en memoria para todas. */
+@Composable
+private fun resumenDelPanel(nav: NavHostController, pantalla: NavBackStackEntry): ResumenDelPanel {
+    val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
+    return viewModel(viewModelStoreOwner = grafo, factory = fabrica { ResumenDelPanel(it.monitoreoRepository) })
+}
+
+/** Lo que usan Estaciones y Auditoría hasta que la Tarea 6 les dé su propio ViewModel. */
 @Composable
 private fun resumenCompartido(nav: NavHostController, pantalla: NavBackStackEntry): ResumenViewModel {
     val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
-    return viewModel(viewModelStoreOwner = grafo,
-        factory = fabrica { ResumenViewModel(it.monitoreoRepository, it.authRepository) })
+    val panel: ResumenDelPanel = viewModel(viewModelStoreOwner = grafo, factory = fabrica { ResumenDelPanel(it.monitoreoRepository) })
+    return viewModel(viewModelStoreOwner = grafo, factory = fabrica { ResumenViewModel(panel.resumen, it.authRepository) })
 }
 
 private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,

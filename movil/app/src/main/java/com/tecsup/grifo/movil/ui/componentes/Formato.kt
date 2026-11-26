@@ -49,6 +49,9 @@ object Formato {
         if (iso != null && iso.length >= 19) "${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)} ${iso.substring(11, 19)}"
         else ""
 
+    /** "2026-10-20T10:42:08-05:00" → "10:42:08". */
+    fun hora(iso: String?): String = if (iso != null && iso.length >= 19) iso.substring(11, 19) else ""
+
     fun medioDePago(medio: String?): String = when (medio) {
         "EFECTIVO" -> "Efectivo"
         "TARJETA" -> "Tarjeta"

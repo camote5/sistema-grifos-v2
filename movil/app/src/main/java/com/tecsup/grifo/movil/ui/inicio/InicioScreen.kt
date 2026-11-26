@@ -1,0 +1,358 @@
+package com.tecsup.grifo.movil.ui.inicio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.ErrorCarga
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
+import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
+import com.tecsup.grifo.movil.ui.componentes.Formato
+import com.tecsup.grifo.movil.ui.componentes.IconosGrifo
+import com.tecsup.grifo.movil.ui.componentes.Indicador
+import com.tecsup.grifo.movil.ui.componentes.Pastilla
+import com.tecsup.grifo.movil.ui.componentes.SelectorSegmentado
+import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
+import com.tecsup.grifo.movil.ui.componentes.Tono
+import com.tecsup.grifo.movil.ui.componentes.Variacion
+import com.tecsup.grifo.movil.ui.componentes.textoDeError
+import com.tecsup.grifo.movil.ui.theme.Accion
+import com.tecsup.grifo.movil.ui.theme.Aviso
+import com.tecsup.grifo.movil.ui.theme.AvisoBorde
+import com.tecsup.grifo.movil.ui.theme.AvisoFondo
+import com.tecsup.grifo.movil.ui.theme.AvisoSuave
+import com.tecsup.grifo.movil.ui.theme.Divisor
+import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave
+import com.tecsup.grifo.movil.ui.theme.PeligroSuave
+import com.tecsup.grifo.movil.ui.theme.TextoSecundario
+import com.tecsup.grifo.movil.ui.theme.TextoTenue
+import com.tecsup.grifo.movil.ui.theme.Tinta
+import java.math.BigDecimal
+import java.time.LocalTime
+import kotlinx.coroutines.delay
+
+private const val CADA_MILLIS = 10_000L
+
+/** Pestaña Inicio: el negocio de hoy, por sede. Se actualiza al entrar, cada 10 s mientras se ve y al deslizar. */
+@Composable
+fun InicioScreen(
+    viewModel: InicioViewModel,
+    alAbrirEstacion: (Int) -> Unit,
+    alAbrirEstaciones: () -> Unit,
+    alAbrirEmergencia: () -> Unit,
+    alAbrirPrecios: () -> Unit,
+    perfil: @Composable () -> Unit,
+) {
+    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ciclo) {
+        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.refrescar()
+                delay(CADA_MILLIS)
+            }
+        }
+    }
+    val hora = remember { LocalTime.now().hour }
+    InicioContenido(
+        estado = estado, hora = hora,
+        alElegirSede = viewModel::elegirSede, alActualizar = viewModel::actualizar,
+        alAbrirEstacion = alAbrirEstacion, alAbrirEstaciones = alAbrirEstaciones,
+        alAbrirEmergencia = alAbrirEmergencia, alAbrirPrecios = alAbrirPrecios, perfil = perfil,
+    )
+}
+
+/** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InicioContenido(
+    estado: InicioUiState,
+    hora: Int,
+    alElegirSede: (Int?) -> Unit,
+    alActualizar: () -> Unit,
+    alAbrirEstacion: (Int) -> Unit,
+    alAbrirEstaciones: () -> Unit,
+    alAbrirEmergencia: () -> Unit,
+    alAbrirPrecios: () -> Unit,
+    perfil: @Composable () -> Unit,
+) {
+    val nombre = estado.nombre.substringBefore(' ')
+    val sedes = estado.sedes
+    val opciones = listOf(stringResource(R.string.inicio_sede_todas)) + sedes.map { it.codigo }
+    val elegida = sedes.indexOfFirst { it.id == estado.sedeId } + 1
+    Column(Modifier.fillMaxSize()) {
+        CabeceraOscura(
+            titulo = stringResource(R.string.inicio_titulo),
+            encima = stringResource(saludoDe(hora), nombre).trimEnd(' ', ','),
+            acciones = {
+                Campana(estado.alertas, alAbrirEstaciones)
+                perfil()
+            },
+            extra = if (sedes.isEmpty()) null else {
+                { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) }
+            },
+        )
+        val sinDatos = estado.resumen == null
+        EstadoDeCarga(
+            cargando = sinDatos && estado.cargando,
+            error = if (sinDatos && estado.error != null) textoDeError(estado.error) else null,
+            vacio = null,
+            alReintentar = alActualizar,
+        ) {
+            PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
+                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Cuerpo(
+    estado: InicioUiState,
+    alReintentar: () -> Unit,
+    alAbrirEstacion: (Int) -> Unit,
+    alAbrirEstaciones: () -> Unit,
+    alAbrirEmergencia: () -> Unit,
+    alAbrirPrecios: () -> Unit,
+) {
+    val indicadores = estado.indicadores ?: return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (estado.datosDesactualizados) {
+            item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
+        }
+        items(estado.avisos.size) { i ->
+            AvisoCard(estado.avisos[i]) { aviso ->
+                when (aviso) {
+                    is AvisoDeInicio.Bloqueo -> alAbrirEmergencia()
+                    is AvisoDeInicio.Alertas -> if (aviso.estacionId != null) alAbrirEstacion(aviso.estacionId) else alAbrirEstaciones()
+                }
+            }
+        }
+        item { Indicadores(indicadores) }
+        item { PreciosDeHoy(estado, alAbrirPrecios, alReintentar) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.inicio_estaciones_titulo), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = alAbrirEstaciones, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.inicio_ver_estaciones), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+            }
+        }
+        items(estado.estaciones.size) { i ->
+            val estacion = estado.estaciones[i]
+            TarjetaDeSede(estacion) { alAbrirEstacion(estacion.estacionId) }
+        }
+        item {
+            Text(stringResource(R.string.actualizado_a_las, Formato.hora(estado.resumen?.actualizadoEn)),
+                color = TextoTenue, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun Campana(alertas: Long, alTocar: () -> Unit) {
+    val descripcion = stringResource(R.string.inicio_avisos, alertas.toInt())
+    Box {
+        IconButton(onClick = alTocar, modifier = Modifier.size(48.dp).semantics { contentDescription = descripcion }) {
+            Icon(IconosGrifo.Campana, contentDescription = null, tint = Color.White)
+        }
+        if (alertas > 0) {
+            Text(alertas.toString(), color = Aviso, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).heightIn(min = 16.dp)
+                    .clip(CircleShape).background(AvisoSuave).padding(horizontal = 5.dp))
+        }
+    }
+}
+
+@Composable
+private fun AvisoDeDatosViejos(hora: String, alReintentar: () -> Unit) {
+    TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = PeligroSobreSuave) {
+        Text(stringResource(R.string.datos_desactualizados, hora), color = PeligroSobreSuave, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.reintentar), color = PeligroSobreSuave, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun AvisoCard(aviso: AvisoDeInicio, alTocar: (AvisoDeInicio) -> Unit) {
+    val (titulo, detalle) = when (aviso) {
+        is AvisoDeInicio.Bloqueo -> stringResource(R.string.aviso_bloqueo_titulo, aviso.codigo) to
+            (aviso.motivo?.let { stringResource(R.string.aviso_bloqueo_detalle, it) } ?: stringResource(R.string.aviso_bloqueo_sin_motivo))
+        is AvisoDeInicio.Alertas -> (if (aviso.cantidad == 1L) stringResource(R.string.aviso_alerta_titulo)
+            else stringResource(R.string.aviso_alertas_titulo, aviso.cantidad.toInt())) to stringResource(R.string.aviso_alertas_detalle)
+    }
+    TarjetaGrifo(Modifier.fillMaxWidth(), fondo = AvisoFondo, borde = AvisoBorde, alTocar = { alTocar(aviso) }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Icon(IconosGrifo.Emergencia, contentDescription = null, tint = Color(0xFF92400E), modifier = Modifier.size(24.dp))
+            Column {
+                Text(titulo, color = Aviso, style = MaterialTheme.typography.titleSmall)
+                Text(detalle, color = Aviso, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.aviso_revisar), color = Aviso, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.bodyMedium, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Indicadores(i: IndicadoresDeHoy) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Indicador(stringResource(R.string.indicador_ventas), Formato.soles(i.total), Modifier.weight(1f)) {
+                if (i.variacion != null) Variacion(i.variacion, stringResource(R.string.indicador_vs_ayer))
+                else Text(stringResource(R.string.indicador_sin_dato_ayer), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
+            }
+            Indicador(stringResource(R.string.indicador_volumen), Formato.volumenes(i.volumenes, i.galones), null, Tono.NEUTRO, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val detalleComprobantes = when {
+                i.comprobantesRechazados > 0 -> stringResource(R.string.indicador_comprobantes_rechazados, i.comprobantesRechazados.toInt()) to Tono.PELIGRO
+                i.comprobantesEnCola > 0 -> stringResource(R.string.indicador_comprobantes_en_cola, i.comprobantesEnCola.toInt()) to Tono.NEUTRO
+                else -> null to Tono.NEUTRO
+            }
+            Indicador(stringResource(R.string.indicador_comprobantes), i.comprobantes.toString(), detalleComprobantes.first,
+                detalleComprobantes.second, Modifier.weight(1f))
+            val recursos = androidx.compose.ui.platform.LocalContext.current.resources
+            val porSede = i.cajasPorSede.filter { it.second > 0 }
+                .joinToString(" · ") { recursos.getString(R.string.indicador_cajas_en_sede, it.second, it.first) }
+            Indicador(stringResource(R.string.indicador_cajas), i.cajasAbiertas.toString(), porSede.ifEmpty { null },
+                Tono.NEUTRO, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PreciosDeHoy(estado: InicioUiState, alVerTodos: () -> Unit, alReintentar: () -> Unit) {
+    TarjetaGrifo(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.inicio_precios_titulo, estado.codigoSedeDePrecios.orEmpty()).trimEnd(' ', '·'),
+                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = alVerTodos, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.inicio_ver_todos), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+        when {
+            estado.preciosError != null -> {
+                Text(stringResource(R.string.inicio_precios_error), color = TextoSecundario)
+                TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.reintentar)) }
+            }
+            estado.preciosDeHoy.isEmpty() && !estado.preciosCargando -> Text(stringResource(R.string.inicio_precios_vacio), color = TextoSecundario)
+            else -> estado.preciosDeHoy.forEachIndexed { indice, fila ->
+                if (indice > 0) HorizontalDivider(color = Divisor)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(fila.producto, style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        modifier = Modifier.weight(1f))
+                    Text(Formato.soles(fila.precio), style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+                }
+            }
+        }
+    }
+}
+
+/** Una sede con su venta de hoy; al tocarla se abre su monitor. */
+@Composable
+fun TarjetaDeSede(estacion: EstacionEnVivoDto, alTocar: () -> Unit) {
+    val activas = estacion.islas.count { it.activa && it.surtidoresOperativos > 0 }
+    TarjetaGrifo(Modifier.fillMaxWidth(), alTocar = alTocar,
+        borde = if (estacion.bloqueada) com.tecsup.grifo.movil.ui.theme.Peligro else com.tecsup.grifo.movil.ui.theme.BordeTarjeta) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(estacion.nombre, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (estacion.bloqueada) Pastilla(stringResource(R.string.sede_bloqueada), Tono.PELIGRO, conPunto = true)
+            else Pastilla(stringResource(R.string.sede_operando), Tono.EXITO, conPunto = true)
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.sede_venta_hoy), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
+                Text(Formato.soles(estacion.hoy.total), style = com.tecsup.grifo.movil.ui.theme.CifraGrande)
+            }
+            Text(stringResource(R.string.sede_islas_activas, activas, estacion.islas.size), color = TextoSecundario,
+                style = MaterialTheme.typography.bodySmall)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextoTenue)
+        }
+    }
+}
+
+// ---- Vistas previas con datos de ejemplo ----
+
+private fun ejemplo(): InicioUiState {
+    val e1 = com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto(
+        1, "E01", "E01 Principal", false, null,
+        com.tecsup.grifo.movil.datos.remoto.dto.HoyDto(180, BigDecimal("9420.00"), BigDecimal("512.4"), emptyMap(), BigDecimal("8990.00"),
+            BigDecimal("4.8"), "2026-11-25T16:40:00-05:00", listOf(com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto("GAL", BigDecimal("512.40")))),
+        emptyList(), emptyList(), 0, emptyList(), emptyList(),
+        com.tecsup.grifo.movil.datos.remoto.dto.ComprobantesEnVivoDto(2, 0), emptyList(), "2026-11-25T16:40:00-05:00")
+    val e2 = e1.copy(estacionId = 2, codigo = "E02", nombre = "E02 Norte", bloqueada = true, bloqueoMotivo = "Fuga en tanque 2",
+        hoy = e1.hoy.copy(total = BigDecimal("6820.00")))
+    val resumen = com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto(
+        "2026-11-25", 2, 1, 7, 8, 287, BigDecimal("16240.00"), BigDecimal("912.0"), emptyMap(), BigDecimal("15500.00"),
+        BigDecimal("4.8"), 0, listOf(e1, e2), "2026-11-25T16:40:00-05:00",
+        listOf(com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto("GAL", BigDecimal("912.00"))))
+    return InicioUiState(
+        cargando = false, nombre = "María Vargas", resumen = resumen, preciosCargando = false,
+        precios = mapOf(1 to listOf(FilaDePrecio("Regular", BigDecimal("17.33")), FilaDePrecio("Premium", BigDecimal("18.05")),
+            FilaDePrecio("Diésel B5", BigDecimal("21.81")))),
+    )
+}
+
+@Preview(showBackground = true, heightDp = 1100)
+@Composable
+private fun InicioPreview() {
+    GrifoTheme { InicioContenido(ejemplo(), 15, {}, {}, {}, {}, {}, {}, {}) }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun InicioErrorPreview() {
+    GrifoTheme { InicioContenido(InicioUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), 9, {}, {}, {}, {}, {}, {}, {}) }
+}
+
+@Preview(showBackground = true, heightDp = 700)
+@Composable
+private fun InicioDatosViejosPreview() {
+    GrifoTheme { InicioContenido(ejemplo().copy(error = ErrorCarga.SIN_CONEXION), 21, {}, {}, {}, {}, {}, {}, {}) }
+}

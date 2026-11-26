@@ -4,8 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
-import com.tecsup.grifo.movil.datos.MonitoreoRepository
-import com.tecsup.grifo.movil.datos.Resultado
+import com.tecsup.grifo.movil.datos.ResumenCompartido
 import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,11 +24,11 @@ data class ResumenUiState(
 )
 
 /**
- * Resumen ejecutivo de todas las estaciones (prototipo "Resumen ejecutivo"). Lo comparten las
- * pestañas Resumen, Estaciones, Tanques y Auditoría, y se actualiza solo cada 10 segundos.
+ * Provisional (se retira en la Tarea 6): da a Estaciones y Auditoría el resumen compartido del panel, que se
+ * actualiza solo cada 10 segundos.
  */
 class ResumenViewModel(
-    private val monitoreo: MonitoreoRepository,
+    private val compartido: ResumenCompartido,
     private val auth: AuthRepository,
     private val intervaloMillis: Long = 10_000,
 ) : ViewModel() {
@@ -43,8 +42,14 @@ class ResumenViewModel(
             _estado.update { it.copy(nombre = sesion?.nombre.orEmpty(), rol = sesion?.rol.orEmpty()) }
         }
         viewModelScope.launch {
+            compartido.estado.collect { r ->
+                _estado.update { it.copy(cargando = r.cargando, resumen = r.resumen, error = r.error,
+                    sesionVencida = r.error == ErrorCarga.SESION_VENCIDA) }
+            }
+        }
+        viewModelScope.launch {
             while (true) {
-                cargar()
+                compartido.refrescar()
                 if (_estado.value.sesionVencida) break
                 delay(intervaloMillis)
             }
@@ -52,16 +57,6 @@ class ResumenViewModel(
     }
 
     fun refrescar() {
-        viewModelScope.launch { cargar() }
-    }
-
-    private suspend fun cargar() {
-        when (val resultado = monitoreo.resumen()) {
-            is Resultado.Exito -> _estado.update { it.copy(cargando = false, resumen = resultado.dato, error = null) }
-            is Resultado.Fallo -> _estado.update {
-                it.copy(cargando = false, error = resultado.error,
-                    sesionVencida = resultado.error == ErrorCarga.SESION_VENCIDA)
-            }
-        }
+        viewModelScope.launch { compartido.refrescar(forzar = true) }
     }
 }

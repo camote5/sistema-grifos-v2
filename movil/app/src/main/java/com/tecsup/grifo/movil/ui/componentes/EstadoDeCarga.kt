@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.ui.theme.GrifoTheme
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 
@@ -62,4 +63,12 @@ private fun ErrorPreview() {
 @Composable
 private fun VacioPreview() {
     GrifoTheme { EstadoDeCarga(false, null, R.string.ventas_vacio, {}) { } }
+}
+
+/** El texto que explica un error de carga. Un REGLA trae su propio mensaje de la API, que se muestra aparte. */
+@StringRes
+fun textoDeError(error: ErrorCarga): Int = when (error) {
+    ErrorCarga.SIN_CONEXION -> R.string.error_sin_conexion
+    ErrorCarga.SESION_VENCIDA -> R.string.error_sesion_vencida
+    ErrorCarga.REGLA, ErrorCarga.DESCONOCIDO -> R.string.error_desconocido
 }

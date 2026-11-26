@@ -3,6 +3,7 @@ package com.tecsup.grifo.movil.ui.resumen
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
+import com.tecsup.grifo.movil.datos.ResumenCompartido
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.AuthApiFalsa
@@ -26,7 +27,8 @@ class ResumenViewModelTest {
     private val api = MonitoreoApiFalsa()
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria.vargas", "DUENO", Long.MAX_VALUE, "María Vargas"))
     private val viewModel by lazy {
-        ResumenViewModel(MonitoreoRepository(api, com.tecsup.grifo.movil.prueba.EstacionesApiFalsa(), almacen), AuthRepository(AuthApiFalsa(), almacen))
+        ResumenViewModel(ResumenCompartido(MonitoreoRepository(api, com.tecsup.grifo.movil.prueba.EstacionesApiFalsa(), almacen)),
+            AuthRepository(AuthApiFalsa(), almacen))
     }
 
     @Test

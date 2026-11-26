@@ -6,6 +6,7 @@
     <string name="cerrar_sesion">Cerrar sesión</string>
     <string name="error_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
     <string name="error_desconocido">Ocurrió un error inesperado. Intenta de nuevo.</string>
+    <string name="error_sesion_vencida">Tu sesión venció. Inicia sesión de nuevo.</string>
     <string name="reintentar">Reintentar</string>
     <string name="variacion_subio">Subió %1$s</string>
     <string name="variacion_bajo">Bajó %1$s</string>
@@ -47,4 +48,42 @@
     <!-- Ajustes -->
     <string name="ajustes_servidor">Servidor</string>
     <string name="ajustes_sincronizacion">Los datos se actualizan cada 10 segundos.</string>
+
+    <!-- Inicio -->
+    <string name="inicio_saludo_dias">Buenos días, %1$s</string>
+    <string name="inicio_saludo_tardes">Buenas tardes, %1$s</string>
+    <string name="inicio_saludo_noches">Buenas noches, %1$s</string>
+    <string name="inicio_titulo">Tu negocio hoy</string>
+    <string name="inicio_sede">Sede</string>
+    <string name="inicio_sede_todas">Todas</string>
+    <string name="inicio_avisos">Avisos: %1$d</string>
+    <string name="inicio_indicadores">Indicadores de hoy</string>
+    <string name="indicador_ventas">Ventas</string>
+    <string name="indicador_volumen">Volumen</string>
+    <string name="indicador_comprobantes">Comprobantes</string>
+    <string name="indicador_cajas">Cajas abiertas</string>
+    <string name="indicador_vs_ayer">vs. ayer a esta hora</string>
+    <string name="indicador_sin_dato_ayer">Sin ventas ayer a esta hora</string>
+    <string name="indicador_comprobantes_en_cola">%1$d en cola de envío</string>
+    <string name="indicador_comprobantes_rechazados">%1$d rechazados hoy</string>
+    <string name="indicador_cajas_en_sede">%1$d en %2$s</string>
+    <string name="aviso_bloqueo_titulo">%1$s está bloqueada</string>
+    <string name="aviso_bloqueo_detalle">Motivo: %1$s. No se puede vender hasta desbloquearla.</string>
+    <string name="aviso_bloqueo_sin_motivo">No se puede vender hasta desbloquearla.</string>
+    <string name="aviso_revisar">Revisar</string>
+    <string name="aviso_alertas_titulo">%1$d alertas en las estaciones</string>
+    <string name="aviso_alerta_titulo">1 alerta en las estaciones</string>
+    <string name="aviso_alertas_detalle">Revisa qué necesita atención.</string>
+    <string name="inicio_precios_titulo">Precios de hoy · %1$s</string>
+    <string name="inicio_ver_todos">Ver todos</string>
+    <string name="inicio_precios_error">No se pudieron cargar los precios.</string>
+    <string name="inicio_precios_vacio">Aún no hay precios para esta sede.</string>
+    <string name="inicio_estaciones_titulo">Estaciones</string>
+    <string name="inicio_ver_estaciones">Ver todas</string>
+    <string name="sede_operando">Operando</string>
+    <string name="sede_bloqueada">Bloqueada</string>
+    <string name="sede_islas_activas">%1$d de %2$d islas activas</string>
+    <string name="sede_venta_hoy">Venta de hoy</string>
+    <string name="datos_desactualizados">Sin conexión. Estas cifras son de las %1$s y pueden haber cambiado.</string>
+    <string name="actualizado_a_las">Actualizado a las %1$s · cada 10 s</string>
 </resources>
