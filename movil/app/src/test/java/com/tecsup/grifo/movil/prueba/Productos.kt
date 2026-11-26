@@ -9,6 +9,7 @@ import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioRequest
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
 import java.math.BigDecimal
+import kotlinx.coroutines.CompletableDeferred
 
 /** API de productos y precios simulada: cada prueba decide qué responde y guarda lo que recibió. */
 class ProductosApiFalsa : ProductosApi {
@@ -25,8 +26,12 @@ class ProductosApiFalsa : ProductosApi {
         historiales += productoId to estacionId
         return deHistorial(productoId, estacionId)
     }
+    /** Si una prueba la pone, la llamada espera a que se complete (para simular una respuesta lenta). */
+    var compuerta: CompletableDeferred<Unit>? = null
+
     override suspend fun cambiarPrecio(productoId: Int, solicitud: PrecioRequest): ProductoDto {
         precios += productoId to solicitud
+        compuerta?.await()
         return precio(productoId, solicitud)
     }
 }
@@ -35,8 +40,12 @@ class ProductosApiFalsa : ProductosApi {
 class EstacionesApiFalsa : EstacionesApi {
     var bloqueo: (Int, BloqueoRequest) -> EstacionDto = { id, s -> EstacionDto(id, "Los Olivos", s.bloquear, s.motivo) }
     val bloqueos = mutableListOf<Pair<Int, BloqueoRequest>>()
+    /** Si una prueba la pone, la llamada espera a que se complete (para simular una respuesta lenta). */
+    var compuerta: CompletableDeferred<Unit>? = null
+
     override suspend fun bloqueo(estacionId: Int, solicitud: BloqueoRequest): EstacionDto {
         bloqueos += estacionId to solicitud
+        compuerta?.await()
         return bloqueo.invoke(estacionId, solicitud)
     }
 }
@@ -44,5 +53,6 @@ class EstacionesApiFalsa : EstacionesApi {
 fun precioDeEstacion(id: Int, codigo: String, precio: String = "16.90", origen: String = "ESTACION") =
     PrecioPorEstacionDto(id, codigo, "Sede $codigo", BigDecimal(precio), "2026-11-19T06:10:00-05:00", origen)
 
+/** Un precio del historial que rige desde la fecha indicada (ISO con hora de Lima). */
 fun precioHistorico(precio: String, desde: String, vigente: Boolean = false) =
     PrecioHistorialDto(BigDecimal(precio), desde, if (vigente) null else desde, vigente, 1)

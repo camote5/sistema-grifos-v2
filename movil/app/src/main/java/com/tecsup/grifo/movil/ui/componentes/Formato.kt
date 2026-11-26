@@ -49,6 +49,15 @@ object Formato {
         if (iso != null && iso.length >= 19) "${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)} ${iso.substring(11, 19)}"
         else ""
 
+    /** "2026-11-19T06:10:00-05:00" → "19/11". */
+    fun diaMes(iso: String?): String =
+        if (iso != null && iso.length >= 10) "${iso.substring(8, 10)}/${iso.substring(5, 7)}" else ""
+
+    private val MESES = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+    /** "25 nov", para los extremos de un gráfico. */
+    fun diaYMes(fecha: java.time.OffsetDateTime): String = "${fecha.dayOfMonth} ${MESES[fecha.monthValue - 1]}"
+
     /** "2026-10-20T10:42:08-05:00" → "10:42:08". */
     fun hora(iso: String?): String = if (iso != null && iso.length >= 19) iso.substring(11, 19) else ""
 

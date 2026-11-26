@@ -47,6 +47,8 @@ import com.tecsup.grifo.movil.ui.estacion.EstacionScreen
 import com.tecsup.grifo.movil.ui.estacion.EstacionViewModel
 import com.tecsup.grifo.movil.ui.estaciones.EstacionesScreen
 import com.tecsup.grifo.movil.ui.perfil.PerfilMenu
+import com.tecsup.grifo.movil.ui.precios.PreciosScreen
+import com.tecsup.grifo.movil.ui.precios.PreciosViewModel
 import com.tecsup.grifo.movil.ui.ventas.VentasScreen
 import com.tecsup.grifo.movil.ui.ventas.VentasViewModel
 import com.tecsup.grifo.movil.ui.inicio.InicioScreen
@@ -116,7 +118,12 @@ fun GrifoNavHost(
                         perfil = { Perfil(nav) },
                     )
                 }
-                composable<RutaPrecios> { SeccionEnConstruccion(R.string.seccion_precios) { Perfil(nav) } }
+                composable<RutaPrecios> {
+                    PreciosScreen(
+                        viewModel = viewModel(factory = fabricaConEstado { c, guardado -> PreciosViewModel(c.preciosRepository, guardado) }),
+                        perfil = { Perfil(nav) },
+                    )
+                }
                 composable<RutaEmergencia> { SeccionEnConstruccion(R.string.seccion_emergencia) { Perfil(nav) } }
                 composable<RutaEstaciones> { pantalla ->
                     Provisional { EstacionesScreen(resumenCompartido(nav, pantalla)) { nav.navigate(RutaEstacion(it)) } }
