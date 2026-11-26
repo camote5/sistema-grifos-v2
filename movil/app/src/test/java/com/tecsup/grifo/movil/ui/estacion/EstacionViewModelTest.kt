@@ -1,51 +1,59 @@
 package com.tecsup.grifo.movil.ui.estacion
 
+import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.EstacionesApiFalsa
 import com.tecsup.grifo.movil.prueba.MonitoreoApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
-import com.tecsup.grifo.movil.prueba.errorHttp
+import com.tecsup.grifo.movil.prueba.estacionDePrueba
+import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * Monitor de estación (control remoto). Criterios: bloquear exige motivo; el mensaje de la API se muestra tal cual.
- */
+/** Monitor de estación: carga en vivo, error con reintento y datos anteriores marcados si se cae la red. */
 class EstacionViewModelTest {
 
     @get:Rule
     val principal = ReglaDispatcherPrincipal()
 
     private val api = MonitoreoApiFalsa()
-    private val estaciones = EstacionesApiFalsa()
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE))
-    private val viewModel by lazy { EstacionViewModel(MonitoreoRepository(api, estaciones, almacen), 1) }
+    private val viewModel by lazy { EstacionViewModel(MonitoreoRepository(api, EstacionesApiFalsa(), almacen), 1) }
 
     @Test
     fun cargaLaEstacion() {
-        assertEquals("Los Olivos", viewModel.estado.value.datos!!.nombre)
+        val estado = viewModel.estado.value
+        assertFalse(estado.cargando)
+        assertEquals("Los Olivos", estado.datos!!.nombre)
+        assertFalse(estado.datosDesactualizados)
     }
 
     @Test
-    fun bloquearExigeMotivoYDesbloquearNo() {
-        viewModel.cambiarBloqueo(true, "  ")
-        assertEquals("Indica el motivo del bloqueo.", viewModel.estado.value.mensaje)
-        assertTrue(estaciones.bloqueos.isEmpty())
+    fun sinRedAlAbrirMuestraErrorYReintentarLaCarga() {
+        api.estacion = { throw IOException() }
+        assertEquals(ErrorCarga.SIN_CONEXION, viewModel.estado.value.error)
+        assertNull(viewModel.estado.value.datos)
 
-        viewModel.cambiarBloqueo(true, "Fuga en el tanque 2")
-        viewModel.cambiarBloqueo(false, "")
-        assertEquals(listOf(true to "Fuga en el tanque 2", false to null),
-            estaciones.bloqueos.map { it.second.bloquear to it.second.motivo })
+        api.estacion = { estacionDePrueba(it) }
+        viewModel.reintentar()
+        assertNull(viewModel.estado.value.error)
+        assertNotNull(viewModel.estado.value.datos)
     }
 
     @Test
-    fun elMensajeDeLaApiSeMuestraTalCual() {
-        estaciones.bloqueo = { _, _ -> throw errorHttp(403, "Tu rol no tiene permiso para esta operación") }
-        viewModel.cambiarBloqueo(true, "Fuga")
-        assertEquals("Tu rol no tiene permiso para esta operación", viewModel.estado.value.mensaje)
+    fun siSeCaeLaRedDespuesConservaLosDatosPeroLosMarcaDesactualizados() {
+        viewModel.estado.value
+        api.estacion = { throw IOException() }
+        viewModel.reintentar()
+        val estado = viewModel.estado.value
+        assertNotNull(estado.datos)
+        assertTrue(estado.datosDesactualizados)
     }
 }

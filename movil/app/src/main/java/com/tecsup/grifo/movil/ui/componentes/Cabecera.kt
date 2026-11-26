@@ -11,7 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.stringResource
+import com.tecsup.grifo.movil.R
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * Cabecera oscura de cada pestaña. Deja sitio a la barra de estado (la app dibuja de borde a borde).
  * encima: saludo sobre el título; subtitulo: línea bajo el título; acciones: a la derecha de la fila superior;
+ * alVolver: si la pantalla se abre desde otra (no es una sección), muestra la flecha de volver.
  * extra: lo que va debajo, como el selector de sede.
  */
 @Composable
@@ -36,6 +44,7 @@ fun CabeceraOscura(
     modifier: Modifier = Modifier,
     subtitulo: String? = null,
     encima: String? = null,
+    alVolver: (() -> Unit)? = null,
     acciones: (@Composable RowScope.() -> Unit)? = null,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -45,6 +54,11 @@ fun CabeceraOscura(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
+            if (alVolver != null) {
+                IconButton(onClick = alVolver, modifier = Modifier.size(48.dp).padding(end = 4.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.volver), tint = Color.White)
+                }
+            }
             Column(Modifier.weight(1f)) {
                 if (encima != null) Text(encima, color = TextoSobreOscuro, style = MaterialTheme.typography.bodyMedium)
                 Text(titulo, color = Color.White, style = MaterialTheme.typography.titleLarge,

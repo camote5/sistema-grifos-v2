@@ -48,16 +48,3 @@ val TextoControlSobreOscuro = Color(0xFFE2E8F0)
 
 /** Un color fijo por combustible, distinguible sin leyenda de color. */
 val ColoresCombustible = listOf(Accion, Color(0xFFC2410C), TextoSecundario, Color(0xFF0F766E), Color(0xFF7E22CE), Color(0xFFCA8A04))
-
-// Nombres anteriores: las pantallas aún sin rediseñar los usan hasta la Tarea 6.
-val Azul = Accion
-val AzulSuave = AccionSuave
-val Texto = Tinta
-val Suave = TextoTenue
-val Gris = SuperficieSuave
-val Borde = BordeTarjeta
-val Verde = Exito
-val VerdeSuave = ExitoSuave
-val Rojo = Peligro
-val RojoSuave = PeligroSuave
-val Ambar = Aviso

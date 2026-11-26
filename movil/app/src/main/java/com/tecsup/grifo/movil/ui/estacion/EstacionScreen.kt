@@ -5,176 +5,139 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.TanqueEnVivoDto
-import com.tecsup.grifo.movil.ui.auditoria.FilaVenta
-import com.tecsup.grifo.movil.ui.componentes.AvisoDeError
+import com.tecsup.grifo.movil.ui.componentes.AvisoDeDatosViejos
 import com.tecsup.grifo.movil.ui.componentes.BarraDeNivel
+import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
+import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
+import com.tecsup.grifo.movil.ui.componentes.FilaDeVenta
 import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
-import com.tecsup.grifo.movil.ui.componentes.Punto
-import com.tecsup.grifo.movil.ui.componentes.Tarjeta
-import com.tecsup.grifo.movil.ui.theme.Azul
-import com.tecsup.grifo.movil.ui.theme.Borde
+import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
+import com.tecsup.grifo.movil.ui.componentes.Tono
+import com.tecsup.grifo.movil.ui.componentes.textoDeError
+import com.tecsup.grifo.movil.ui.theme.BordeTarjeta
+import com.tecsup.grifo.movil.ui.theme.CifraGrande
 import com.tecsup.grifo.movil.ui.theme.ColoresCombustible
-import com.tecsup.grifo.movil.ui.theme.Gris
-import com.tecsup.grifo.movil.ui.theme.Rojo
-import com.tecsup.grifo.movil.ui.theme.RojoSuave
-import com.tecsup.grifo.movil.ui.theme.Suave
+import com.tecsup.grifo.movil.ui.theme.Divisor
+import com.tecsup.grifo.movil.ui.theme.Exito
+import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import com.tecsup.grifo.movil.ui.theme.Peligro
+import com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave
+import com.tecsup.grifo.movil.ui.theme.PeligroSuave
+import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.ui.theme.Tinta
-import com.tecsup.grifo.movil.ui.theme.Verde
-import com.tecsup.grifo.movil.ui.theme.VerdeSuave
+import java.math.BigDecimal
 
-/** Monitor de una estación (prototipo "Monitor de estación y control remoto"). */
+/** Monitor de una estación: niveles, islas y ventas en vivo. Se abre desde Inicio. */
 @Composable
-fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit) {
+fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alAbrirEmergencia: () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    val avisos = remember { SnackbarHostState() }
-    LaunchedEffect(estado.mensaje) {
-        estado.mensaje?.let {
-            avisos.showSnackbar(it)
-            viewModel.mensajeMostrado()
-        }
-    }
-    var pidiendoMotivo by remember { mutableStateOf(false) }
+    EstacionContenido(estado, alVolver, alAbrirEmergencia, viewModel::reintentar)
+}
 
-    // El Scaffold de la app ya deja el margen de la barra de estado: aquí no se repite.
-    Scaffold(snackbarHost = { SnackbarHost(avisos) }, containerColor = Color.White,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)) { margen ->
-        val datos = estado.datos
-        when {
-            datos != null -> Monitor(datos, Modifier.padding(margen), estado.trabajando, alVolver,
-                alCambiarBloqueo = { bloquear -> if (bloquear) pidiendoMotivo = true else viewModel.cambiarBloqueo(false, "") })
-            estado.cargando -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
-            else -> Column(Modifier.padding(margen).padding(18.dp)) {
-                AvisoDeError(EstacionViewModel.mensajeDe(estado.error ?: com.tecsup.grifo.movil.datos.ErrorCarga.DESCONOCIDO), alVolver)
-            }
-        }
-    }
-
-    if (pidiendoMotivo) {
-        DialogoBloqueo(alCerrar = { pidiendoMotivo = false }) { motivo ->
-            viewModel.cambiarBloqueo(true, motivo)
-            pidiendoMotivo = false
+@Composable
+fun EstacionContenido(estado: EstacionUiState, alVolver: () -> Unit, alAbrirEmergencia: () -> Unit, alReintentar: () -> Unit) {
+    val e = estado.datos
+    Column(Modifier.fillMaxSize()) {
+        CabeceraOscura(
+            titulo = e?.nombre ?: stringResource(R.string.estacion_titulo), subtitulo = e?.codigo, alVolver = alVolver,
+            extra = e?.let { { EstadoDeLaSede(it) } },
+        )
+        EstadoDeCarga(
+            cargando = e == null && estado.cargando,
+            error = if (e == null && estado.error != null) textoDeError(estado.error) else null,
+            vacio = null, alReintentar = alReintentar,
+        ) {
+            if (e != null) Monitor(e, estado.datosDesactualizados, alAbrirEmergencia, alReintentar)
         }
     }
 }
 
 @Composable
-private fun Monitor(
-    e: EstacionEnVivoDto,
-    modifier: Modifier,
-    trabajando: Boolean,
-    alVolver: () -> Unit,
-    alCambiarBloqueo: (Boolean) -> Unit,
-) {
+private fun EstadoDeLaSede(e: EstacionEnVivoDto) {
+    val activas = e.islas.count { it.activa && it.surtidoresOperativos > 0 }
+    if (e.bloqueada) Pastilla(stringResource(R.string.sede_bloqueada), Tono.PELIGRO, conPunto = true)
+    else Pastilla(if (activas == e.islas.size) stringResource(R.string.estacion_todas_activas)
+        else stringResource(R.string.sede_islas_activas, activas, e.islas.size), Tono.EXITO, conPunto = true)
+}
+
+@Composable
+private fun Monitor(e: EstacionEnVivoDto, desactualizado: Boolean, alAbrirEmergencia: () -> Unit, alReintentar: () -> Unit) {
     val productos = e.tanques.map { it.producto }.distinct().sorted()
-    val islasActivas = e.islas.count { it.activa && it.surtidoresOperativos > 0 }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = alVolver) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(e.nombre, fontWeight = FontWeight.Bold, fontSize = 26.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(e.codigo, color = Suave, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                    }
-                    if (e.bloqueada) Pastilla("Bloqueada", RojoSuave, Rojo)
-                    else Pastilla(if (islasActivas == e.islas.size) "Todas las islas activas" else "$islasActivas de ${e.islas.size} islas activas",
-                        VerdeSuave, Verde)
-                }
-            }
-        }
-        item {
-            Tarjeta(Modifier.fillMaxWidth(), fondo = RojoSuave, borde = Color(0xFFFECACA)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, null, tint = Rojo)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Bloqueo de emergencia", color = Rojo, fontWeight = FontWeight.SemiBold)
-                        Text(if (e.bloqueada) e.bloqueoMotivo.orEmpty() else "Detiene las ventas de la estación",
-                            color = Rojo.copy(alpha = .8f), fontSize = 12.sp)
-                    }
-                    Text(if (e.bloqueada) "Sí" else "No", color = Suave, fontSize = 13.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Switch(checked = e.bloqueada, onCheckedChange = alCambiarBloqueo, enabled = !trabajando,
-                        colors = SwitchDefaults.colors(checkedTrackColor = Rojo))
+    val activas = e.islas.count { it.activa && it.surtidoresOperativos > 0 }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (desactualizado) item { AvisoDeDatosViejos(Formato.hora(e.actualizadoEn), alReintentar) }
+        if (e.bloqueada) item {
+            TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = Peligro) {
+                Text(stringResource(R.string.estacion_bloqueada_titulo), color = PeligroSobreSuave, style = MaterialTheme.typography.titleSmall)
+                Text(e.bloqueoMotivo?.let { stringResource(R.string.emergencia_bloqueada_motivo, it) } ?: stringResource(R.string.emergencia_bloqueada_sin_motivo),
+                    color = PeligroSobreSuave, style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = alAbrirEmergencia, modifier = Modifier.heightIn(min = 48.dp).padding(top = 8.dp)) {
+                    Text(stringResource(R.string.estacion_ir_a_emergencia), color = Tinta, fontWeight = FontWeight.Bold)
                 }
             }
         }
         item {
             val criticos = e.tanques.count { it.nivel == "CRITICO" }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Niveles de combustible", fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
-                if (criticos > 0) Text("$criticos crítico${if (criticos > 1) "s" else ""}", color = Rojo, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.estacion_niveles), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (criticos > 0) Text(stringResource(R.string.estacion_criticos, criticos), color = Peligro, style = MaterialTheme.typography.labelLarge)
             }
         }
         items(e.tanques.chunked(2)) { fila ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                fila.forEach { tanque ->
-                    NivelDeTanque(tanque, productos.indexOf(tanque.producto), Modifier.weight(1f))
-                }
+                fila.forEach { NivelDeTanque(it, productos.indexOf(it.producto), Modifier.weight(1f)) }
                 if (fila.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Islas y despachadores", fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
-                Text("$islasActivas de ${e.islas.size} activas", color = Azul, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(stringResource(R.string.estacion_islas), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.estacion_islas_activas, activas, e.islas.size), color = com.tecsup.grifo.movil.ui.theme.Accion,
+                    style = MaterialTheme.typography.labelLarge)
             }
         }
         items(e.islas.chunked(2)) { fila ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 fila.forEach { isla ->
-                    Tarjeta(Modifier.weight(1f)) {
-                        Text("Isla ${isla.codigo}" + (isla.operadores.firstOrNull()?.let { " · $it" } ?: ""),
-                            fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                        Text(Formato.soles(isla.total), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    TarjetaGrifo(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.venta_isla, isla.codigo) + (isla.operadores.firstOrNull()?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(Formato.soles(isla.total), style = CifraGrande)
+                        val atendiendo = isla.operadores.isNotEmpty()
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Punto(if (isla.operadores.isNotEmpty()) Verde else Suave, 6)
+                            Spacer(Modifier.size(8.dp).clip(CircleShape).background(if (atendiendo) Exito else TextoTenue))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (isla.operadores.isNotEmpty()) "Atendiendo ahora" else "Sin operador",
-                                color = Suave, fontSize = 12.sp)
+                            Text(stringResource(if (atendiendo) R.string.estacion_atendiendo else R.string.estacion_sin_operador),
+                                color = TextoTenue, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -183,66 +146,73 @@ private fun Monitor(
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ventas en vivo", fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
-                Pastilla("En vivo", VerdeSuave, Verde)
+                Text(stringResource(R.string.estacion_ventas_en_vivo), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Pastilla(stringResource(R.string.estacion_en_vivo), Tono.EXITO, conPunto = true)
             }
         }
         item {
-            Tarjeta(Modifier.fillMaxWidth(), fondo = Color.White) {
-                if (e.ultimasVentas.isEmpty()) Text("Aún no hay ventas.", color = Suave)
+            TarjetaGrifo(Modifier.fillMaxWidth()) {
+                if (e.ultimasVentas.isEmpty()) Text(stringResource(R.string.ventas_vacio), color = TextoTenue)
                 val nombres = e.ultimasVentas.mapNotNull { it.productos }.distinct().sorted()
                 e.ultimasVentas.forEachIndexed { i, venta ->
-                    if (i > 0) HorizontalDivider()
-                    FilaVenta(null, venta, nombres.indexOf(venta.productos))
+                    if (i > 0) HorizontalDivider(color = Divisor)
+                    FilaDeVenta(null, venta, nombres.indexOf(venta.productos))
                 }
             }
-            Text("Última sincronización: ${Formato.fechaHora(e.actualizadoEn)} · cada 10 s", color = Suave,
-                fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text(stringResource(R.string.estacion_sincronizacion, Formato.fechaHora(e.actualizadoEn)), color = TextoTenue,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
 
 @Composable
-private fun NivelDeTanque(
-    tanque: TanqueEnVivoDto,
-    indiceColor: Int,
-    modifier: Modifier,
-) {
+private fun NivelDeTanque(tanque: TanqueEnVivoDto, indiceColor: Int, modifier: Modifier) {
     val color = ColoresCombustible[indiceColor.coerceAtLeast(0) % ColoresCombustible.size]
     val critico = tanque.nivel == "CRITICO"
-    Tarjeta(modifier, fondo = if (critico) Color.White else Gris, borde = if (critico) Rojo else Borde) {
+    TarjetaGrifo(modifier, borde = if (critico) Peligro else BordeTarjeta, anchoBorde = if (critico) 2 else 1) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Punto(color)
+            Spacer(Modifier.size(8.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(6.dp))
-            Text(tanque.producto, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
-            Text(Formato.porcentaje(tanque.porcentaje), color = if (critico) Rojo else Suave, fontSize = 13.sp)
+            Text(tanque.producto, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(Formato.porcentaje(tanque.porcentaje), color = if (critico) Peligro else TextoTenue, style = MaterialTheme.typography.labelLarge)
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(Formato.galonesEnteros(tanque.stockGal), fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            Text(" " + Formato.unidad(tanque.unidad), color = Suave, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
+            Text(Formato.galonesEnteros(tanque.stockGal), style = CifraGrande)
+            Text(" " + Formato.unidad(tanque.unidad), color = TextoTenue, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 3.dp))
         }
-        BarraDeNivel(tanque.porcentaje.toFloat() / 100f, color)
-        Text(if (critico) "Stock crítico · reabastecer"
-            else "Capacidad: ${Formato.galonesEnteros(tanque.capacidadGal)} ${Formato.unidad(tanque.unidad)}",
-            color = if (critico) Rojo else Suave, fontSize = 11.sp)
+        BarraDeNivel(tanque.porcentaje.toFloat() / 100f, color, Modifier.padding(vertical = 6.dp))
+        Text(if (critico) stringResource(R.string.estacion_stock_critico)
+            else stringResource(R.string.estacion_capacidad, Formato.galonesEnteros(tanque.capacidadGal), Formato.unidad(tanque.unidad)),
+            color = if (critico) Peligro else TextoTenue, style = MaterialTheme.typography.bodySmall)
     }
 }
 
+private fun ejemplo(bloqueada: Boolean = false) = EstacionEnVivoDto(
+    1, "E01", "E01 Principal", bloqueada, if (bloqueada) "Fuga en tanque 2" else null,
+    com.tecsup.grifo.movil.datos.remoto.dto.HoyDto(180, BigDecimal("9420.00"), BigDecimal("512.4"), emptyMap(), null, null, null),
+    listOf(com.tecsup.grifo.movil.datos.remoto.dto.IslaEnVivoDto(1, "I1", "Isla 1", true, 4, 4, listOf("Juan Isla"), BigDecimal("3200.00"), BigDecimal("180.0")),
+        com.tecsup.grifo.movil.datos.remoto.dto.IslaEnVivoDto(2, "I2", "Isla 2", true, 4, 3, emptyList(), BigDecimal("1500.00"), BigDecimal("90.0"))),
+    emptyList(), 0,
+    listOf(TanqueEnVivoDto(1, "T1", "Regular", BigDecimal("3600"), BigDecimal("5000"), BigDecimal("72.0"), "NORMAL"),
+        TanqueEnVivoDto(2, "T2", "Diésel B5", BigDecimal("400"), BigDecimal("5000"), BigDecimal("8.0"), "CRITICO")),
+    listOf(com.tecsup.grifo.movil.datos.remoto.dto.VentaRecienteDto(1, "2026-11-25T16:38:10-05:00", "I1", "Juan Isla", "Regular", BigDecimal("8.0"),
+        BigDecimal("138.64"), "EFECTIVO", "B001-1", "ACEPTADO", "COMPLETADA")),
+    com.tecsup.grifo.movil.datos.remoto.dto.ComprobantesEnVivoDto(0, 0), emptyList(), "2026-11-25T16:40:00-05:00")
+
+@Preview(showBackground = true, heightDp = 1000)
 @Composable
-private fun DialogoBloqueo(alCerrar: () -> Unit, alBloquear: (String) -> Unit) {
-    var motivo by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text("Bloquear la estación") },
-        text = {
-            Column {
-                Text("Mientras dure, no se vende ni se abren cajas. Las terminales lo verán al instante.",
-                    color = Suave, fontSize = 13.sp)
-                OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo") }, singleLine = true,
-                    modifier = Modifier.padding(top = 12.dp))
-            }
-        },
-        confirmButton = { TextButton(onClick = { alBloquear(motivo) }) { Text("Bloquear", color = Rojo) } },
-        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar", color = Tinta) } },
-    )
+private fun EstacionPreview() {
+    GrifoTheme { EstacionContenido(EstacionUiState(cargando = false, datos = ejemplo()), {}, {}, {}) }
+}
+
+@Preview(showBackground = true, heightDp = 1000)
+@Composable
+private fun EstacionBloqueadaPreview() {
+    GrifoTheme { EstacionContenido(EstacionUiState(cargando = false, datos = ejemplo(true), error = ErrorCarga.SIN_CONEXION), {}, {}, {}) }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EstacionErrorPreview() {
+    GrifoTheme { EstacionContenido(EstacionUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}, {}) }
 }

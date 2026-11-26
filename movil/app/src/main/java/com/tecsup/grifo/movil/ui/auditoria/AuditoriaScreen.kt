@@ -3,56 +3,70 @@ package com.tecsup.grifo.movil.ui.auditoria
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.ErrorCarga
+import com.tecsup.grifo.movil.datos.remoto.dto.ComprobantesEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.HoyDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VentaRecienteDto
+import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
+import com.tecsup.grifo.movil.ui.componentes.AvisoDeDatosViejos
+import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
+import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
+import com.tecsup.grifo.movil.ui.componentes.FilaDeVenta
 import com.tecsup.grifo.movil.ui.componentes.Formato
-import com.tecsup.grifo.movil.ui.componentes.Pastilla
-import com.tecsup.grifo.movil.ui.componentes.Punto
-import com.tecsup.grifo.movil.ui.componentes.Tarjeta
-import com.tecsup.grifo.movil.ui.resumen.ConResumen
-import com.tecsup.grifo.movil.ui.resumen.ResumenViewModel
-import com.tecsup.grifo.movil.ui.theme.Ambar
-import com.tecsup.grifo.movil.ui.theme.ColoresCombustible
-import com.tecsup.grifo.movil.ui.theme.Rojo
-import com.tecsup.grifo.movil.ui.theme.RojoSuave
-import com.tecsup.grifo.movil.ui.theme.Suave
+import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
+import com.tecsup.grifo.movil.ui.componentes.textoDeError
+import com.tecsup.grifo.movil.ui.theme.Divisor
+import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import java.math.BigDecimal
 
-/** Pestaña Auditoría: las últimas ventas de todas las estaciones, la más reciente primero. */
+/** Auditoría: las últimas ventas de cada estación, en vivo. */
 @Composable
-fun AuditoriaScreen(viewModel: ResumenViewModel) {
+fun AuditoriaScreen(viewModel: AuditoriaViewModel, alVolver: () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    ConResumen(estado, viewModel::refrescar) { resumen ->
-        val ventas = resumen.detalle.flatMap { e -> e.ultimasVentas.map { e.codigo to it } }
-            .sortedByDescending { it.second.fechaHora }
-        val productos = ventas.mapNotNull { it.second.productos }.distinct().sorted()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Text("Auditoría", fontWeight = FontWeight.Bold, fontSize = 26.sp)
-                Text("Últimas ventas de cada estación, en vivo.", color = Suave, fontSize = 13.sp)
-            }
-            item {
-                Tarjeta(Modifier.fillMaxWidth(), fondo = androidx.compose.ui.graphics.Color.White) {
-                    if (ventas.isEmpty()) Text("Aún no hay ventas.", color = Suave)
-                    ventas.forEachIndexed { i, (estacion, venta) ->
-                        if (i > 0) HorizontalDivider()
-                        FilaVenta(estacion, venta, productos.indexOf(venta.productos))
+    ActualizarCada10Segundos(viewModel::refrescar)
+    AuditoriaContenido(estado, alVolver, viewModel::actualizar)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AuditoriaContenido(estado: AuditoriaUiState, alVolver: () -> Unit, alActualizar: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        CabeceraOscura(stringResource(R.string.auditoria_titulo), subtitulo = stringResource(R.string.auditoria_subtitulo), alVolver = alVolver)
+        val sinDatos = estado.resumen == null
+        EstadoDeCarga(
+            cargando = sinDatos && estado.cargando,
+            error = if (sinDatos && estado.error != null) textoDeError(estado.error) else null,
+            vacio = if (!sinDatos && estado.ventas.isEmpty()) R.string.auditoria_vacio else null,
+            alReintentar = alActualizar,
+        ) {
+            PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alActualizar) }
+                    item {
+                        TarjetaGrifo(Modifier.fillMaxWidth()) {
+                            val productos = estado.ventas.mapNotNull { it.second.productos }.distinct().sorted()
+                            estado.ventas.forEachIndexed { i, (estacion, venta) ->
+                                if (i > 0) HorizontalDivider(color = Divisor)
+                                FilaDeVenta(estacion, venta, productos.indexOf(venta.productos))
+                            }
+                        }
                     }
                 }
             }
@@ -60,25 +74,26 @@ fun AuditoriaScreen(viewModel: ResumenViewModel) {
     }
 }
 
+private fun venta(id: Long, hora: String, producto: String, total: String, medio: String, anulada: Boolean = false) = VentaRecienteDto(
+    id, "2026-11-25T$hora-05:00", "I1", "Juan Isla", producto, BigDecimal("8.0"), BigDecimal(total), medio, "B001-$id",
+    "ACEPTADO", if (anulada) "ANULADA" else "COMPLETADA")
+
+@Preview(showBackground = true, heightDp = 700)
 @Composable
-fun FilaVenta(estacion: String?, venta: VentaRecienteDto, indiceColor: Int) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Punto(ColoresCombustible[indiceColor.coerceAtLeast(0) % ColoresCombustible.size])
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(venta.productos ?: "Venta", fontWeight = FontWeight.SemiBold)
-            Text(Formato.fechaHora(venta.fechaHora), color = Suave, fontSize = 12.sp)
-            Text(listOfNotNull(estacion, venta.isla?.let { "Isla $it" }, venta.operador)
-                .joinToString(" · "), color = Suave, fontSize = 12.sp)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(Formato.soles(venta.total), fontWeight = FontWeight.Bold)
-            when {
-                venta.estado == "ANULADA" -> Pastilla("Anulada", RojoSuave, Rojo, conPunto = false)
-                venta.estadoComprobante == "ACEPTADO" || venta.estadoComprobante == "OBSERVADO" ->
-                    Text(Formato.medioDePago(venta.medioPago), color = Suave, fontSize = 12.sp)
-                else -> Text("En envío a SUNAT", color = Ambar, fontSize = 12.sp)
-            }
-        }
+private fun AuditoriaPreview() {
+    val e = EstacionEnVivoDto(1, "E01", "E01 Sede", false, null,
+        HoyDto(3, BigDecimal("500.00"), BigDecimal("30.0"), emptyMap(), null, null, null), emptyList(), emptyList(), 0, emptyList(),
+        listOf(venta(1, "16:38:10", "Regular", "138.64", "EFECTIVO"), venta(2, "16:30:00", "Diésel B5", "261.72", "TARJETA"),
+            venta(3, "16:10:00", "Regular", "90.00", "EFECTIVO", anulada = true)),
+        ComprobantesEnVivoDto(0, 0), emptyList(), "2026-11-25T16:40:00-05:00")
+    GrifoTheme {
+        AuditoriaContenido(AuditoriaUiState(cargando = false, resumen = ResumenEjecutivoDto("2026-11-25", 1, 0, 4, 4, 3,
+            BigDecimal("500.00"), BigDecimal("30.0"), emptyMap(), null, null, 0, listOf(e), "2026-11-25T16:40:00-05:00")), {}, {})
     }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AuditoriaErrorPreview() {
+    GrifoTheme { AuditoriaContenido(AuditoriaUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}) }
 }
