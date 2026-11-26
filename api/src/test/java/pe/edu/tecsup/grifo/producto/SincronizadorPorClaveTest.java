@@ -173,6 +173,42 @@ class SincronizadorPorClaveTest {
         assertThat(vigenteDeLaEstacion(sinClave)).isNull();
     }
 
+    private int tienda(String codigo, String nombre) {
+        return jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad)"
+                + " VALUES (?, ?, 'TIENDA', 'UND') RETURNING id", Integer.class, codigo, nombre);
+    }
+
+    @Test
+    void un_precio_de_GLP_no_cae_en_un_producto_de_tienda_con_ese_codigo(CapturedOutput salida) {
+        int tienda = tienda("GLP", "Balon de gas");
+        msEntrega(respuesta(1, precio(e.estacionCodigo, "GLP", "7.72", 1)));
+
+        assertThat(sincronizador.sincronizar()).isZero();
+
+        assertThat(vigenteDeLaEstacion(tienda)).isNull();
+        assertThat(salida.getAll().lines().filter(l -> l.contains("WARN") && l.contains("GLP"))).isEmpty();
+    }
+
+    @Test
+    void un_precio_de_GNV_no_cae_en_un_combustible_sin_clave_con_ese_codigo() {
+        int antiguo = combustible("GNV", "GNV antiguo", null);
+        msEntrega(respuesta(1, precio(e.estacionCodigo, "GNV", "2.10", 1)));
+
+        assertThat(sincronizador.sincronizar()).isZero();
+
+        assertThat(vigenteDeLaEstacion(antiguo)).isNull();
+    }
+
+    @Test
+    void el_respaldo_por_codigo_no_aplica_a_un_producto_de_tienda() {
+        int tienda = tienda("002", "Agua");
+        msEntrega(respuesta(1, precio(e.estacionCodigo, "002", "3.00", 1)));
+
+        assertThat(sincronizador.sincronizar()).isZero();
+
+        assertThat(vigenteDeLaEstacion(tienda)).isNull();
+    }
+
     // ---------- al habilitar con ms-precios activo ----------
 
     private String habilitarGasolinaPremium(String precioDelCuerpo, int estadoEsperado) throws Exception {
@@ -241,6 +277,37 @@ class SincronizadorPorClaveTest {
                     Integer.class)).isEqualTo(1);
             // el intento en segundo plano ocurre y su fallo no se propaga
             org.mockito.Mockito.verify(clienteDeLaApi, org.mockito.Mockito.timeout(10_000)).vigentes(anyLong());
+        } finally {
+            restaurar(antes, versionAntes);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void al_enlazar_un_combustible_antiguo_llega_su_precio_al_instante() throws Exception {
+        Map<Integer, Map<String, Object>> antes = fotoDeLosProductos();
+        long versionAntes = jdbc.queryForObject("SELECT version FROM sincronizacion_precios WHERE id = 1", Long.class);
+        try {
+            Catalogo.liberar(jdbc);
+            int antiguo = combustible("ANT-1", "Premium antigua", null);
+            jdbc.update("UPDATE producto SET unidad = (SELECT unidad FROM combustible WHERE clave = 'GASOLINA_PREMIUM')"
+                    + " WHERE id = ?", antiguo);
+            when(clienteDeLaApi.activo()).thenReturn(true);
+            when(clienteDeLaApi.vigentes(anyLong())).thenReturn(new ClientePrecios.RespuestaPrecios(1, List.of(
+                    new ClientePrecios.PrecioRemoto(e.estacionCodigo, "GASOLINA_PREMIUM", new BigDecimal("16.50"),
+                            1, null, "AUTOMATICO"))));
+            String unidad = jdbc.queryForObject("SELECT unidad FROM producto WHERE id = ?", String.class, antiguo);
+
+            String admin = Escenario.entrar(mvc, "v.admin");
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/productos/"
+                            + antiguo).header("Authorization", "Bearer " + admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"combustible\":\"GASOLINA_PREMIUM\",\"nombre\":\"Premium antigua\","
+                                    + "\"unidad\":\"" + unidad + "\",\"activo\":true}"))
+                    .andExpect(status().isOk());
+
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(vigenteDeLaEstacion(antiguo)).isEqualByComparingTo("16.50"));
         } finally {
             restaurar(antes, versionAntes);
         }

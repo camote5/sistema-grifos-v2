@@ -175,11 +175,16 @@ public class SincronizadorDePrecios {
     }
 
     /**
-     * Primero por la clave del catálogo; si no hay, por el código (un ms-precios anterior mandaba el código). Un
-     * combustible sin clave solo se encuentra por su código: nunca por parecerse en el nombre.
+     * Una clave del catálogo se busca SOLO por clave: {@code GLP} y {@code GNV} también son códigos válidos de producto
+     * y un precio nunca debe caer en un producto de tienda ni en un combustible sin clave que se llame igual. Cualquier
+     * otra referencia (un ms-precios anterior mandaba el código, p. ej. {@code 002}) se busca por código y solo vale un
+     * combustible. Nunca se empareja por parecerse en el nombre.
      */
     private java.util.Optional<Producto> buscarProducto(String referencia) {
-        return productos.findByCombustibleClave(referencia).or(() -> productos.findByCodigo(referencia));
+        if (esClaveDelCatalogo(referencia)) {
+            return productos.findByCombustibleClave(referencia);
+        }
+        return productos.findByCodigo(referencia).filter(p -> "COMBUSTIBLE".equals(p.getTipo()));
     }
 
     private boolean esClaveDelCatalogo(String referencia) {

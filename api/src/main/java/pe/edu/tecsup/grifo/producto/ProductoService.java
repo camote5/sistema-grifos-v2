@@ -149,6 +149,9 @@ public class ProductoService {
         boolean recienEnlazado = clave != null && producto.getCombustibleClave() == null;
         if (recienEnlazado) {
             catalogo.enlazar(producto, clave);
+            if (clientePrecios.activo()) {
+                reconciliarDespuesDelCommit();
+            }
         } else if (clave != null && !clave.equals(producto.getCombustibleClave())) {
             throw new OperacionBloqueadaException(DATOS_DEL_CATALOGO);
         }
