@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dueño · Precios</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+h1,h2{text-wrap:balance}
+</style>
+</helmet>
+<div style="width: 390px; height: 1250px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #0f172a; background: #eef1f5; display: flex; flex-direction: column">
+
+<header style="background: #0f172a; color: #ffffff; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 800">Precios</h1>
+<div role="group" aria-label="Sede" style="display: flex; gap: 6px; background: #1e293b; border-radius: 12px; padding: 4px">
+<button type="button" style="flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #e2e8f0; font-weight: 600; font-size: 14px; font-family: inherit">E01 Principal</button>
+<button type="button" aria-pressed="true" style="flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: #ffffff; color: #0f172a; font-weight: 700; font-size: 14px; font-family: inherit">E02 Norte</button>
+</div>
+</header>
+
+<main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+
+<section aria-label="Fuentes" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 10px"><p style="margin: 0; font-size: 11px; font-weight: 700; color: #475569">Petroperú</p><p style="margin: 3px 0 0; font-size: 14px; font-weight: 800">COMB-84</p><p style="margin: 2px 0 0; font-size: 11px; font-weight: 700; color: #166534">Leída</p></div>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 10px"><p style="margin: 0; font-size: 11px; font-weight: 700; color: #475569">Dólar SUNAT</p><p style="margin: 3px 0 0; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums">S/ 3.479</p><p style="margin: 2px 0 0; font-size: 11px; font-weight: 600; color: #334155">hace 40 min</p></div>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 10px"><p style="margin: 0; font-size: 11px; font-weight: 700; color: #475569">Brent</p><p style="margin: 3px 0 0; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums">US$ 94.36</p><p style="margin: 2px 0 0; font-size: 11px; font-weight: 700; color: #9a3412">▲ 6.1 % · 3 d</p></div>
+</section>
+
+<section aria-labelledby="p-vigentes" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<h2 id="p-vigentes" style="margin: 0 0 4px; font-size: 16px; font-weight: 800">Precios vigentes · E02</h2>
+<ul style="margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums">
+<li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid #e2e8f0"><div><p style="margin: 0; font-size: 15px; font-weight: 700">Regular</p><p style="margin: 2px 0 0; font-size: 12px; color: #475569">Planta 15.63 + flete 0.20 + margen 1.50</p></div><div style="text-align: right"><p style="margin: 0; font-size: 18px; font-weight: 800">S/ 17.33</p><span style="background: #dcfce7; color: #14532d; font-weight: 700; font-size: 11px; border-radius: 999px; padding: 3px 8px">Automático</span></div></li>
+<li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid #e2e8f0"><div><p style="margin: 0; font-size: 15px; font-weight: 700">Premium</p><p style="margin: 2px 0 0; font-size: 12px; color: #713f12; font-weight: 600">Calculado S/ 20.31 · salto de lista 14 %</p></div><div style="text-align: right"><p style="margin: 0; font-size: 18px; font-weight: 800">S/ 18.05</p><span style="background: #fde68a; color: #713f12; font-weight: 700; font-size: 11px; border-radius: 999px; padding: 3px 8px">Retenido</span></div></li>
+<li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid #e2e8f0"><div><p style="margin: 0; font-size: 15px; font-weight: 700">Diésel B5</p><p style="margin: 2px 0 0; font-size: 12px; color: #475569">Planta 20.11 + flete 0.20 + margen 1.50</p></div><div style="text-align: right"><p style="margin: 0; font-size: 18px; font-weight: 800">S/ 21.81</p><span style="background: #dcfce7; color: #14532d; font-weight: 700; font-size: 11px; border-radius: 999px; padding: 3px 8px">Automático</span></div></li>
+<li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid #e2e8f0"><div><p style="margin: 0; font-size: 15px; font-weight: 700">GLP</p><p style="margin: 2px 0 0; font-size: 12px; color: #475569">Planta 6.02 + flete 0.20 + margen 1.50</p></div><div style="text-align: right"><p style="margin: 0; font-size: 18px; font-weight: 800">S/ 7.72</p><span style="background: #dcfce7; color: #14532d; font-weight: 700; font-size: 11px; border-radius: 999px; padding: 3px 8px">Automático</span></div></li>
+<li style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0"><div><p style="margin: 0; font-size: 15px; font-weight: 700">GNV</p><p style="margin: 2px 0 0; font-size: 12px; color: #475569">Petroperú no lo lista</p></div><div style="text-align: right"><p style="margin: 0; font-size: 18px; font-weight: 800">S/ 2.10</p><span style="background: #e2e8f0; color: #1e293b; font-weight: 700; font-size: 11px; border-radius: 999px; padding: 3px 8px">Manual</span></div></li>
+</ul>
+<button type="button" style="width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid #64748b; border-radius: 12px; background: #ffffff; color: #0f172a; font-weight: 700; font-size: 15px; font-family: inherit">Cambiar margen y flete</button>
+</section>
+
+<section aria-labelledby="p-mov" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<h2 id="p-mov" style="margin: 0; font-size: 16px; font-weight: 800">Subidas y bajadas · 30 días</h2>
+<label style="font-size: 12px; font-weight: 700; color: #334155"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Combustible</span>
+<select style="min-height: 44px; border: 1px solid #64748b; border-radius: 10px; padding: 0 8px; font-family: inherit; font-size: 14px; background: #ffffff; color: #0f172a"><option>Regular</option><option>Premium</option><option>Diésel B5</option><option>GLP</option></select></label>
+</div>
+<svg role="img" aria-label="Precio de Regular en 30 días: 16.98 soles, sube a 17.12 el 1 de noviembre, baja a 16.89 el 8 y sube a 17.33 el 19." viewBox="0 0 326 170" style="width: 100%; height: auto; margin-top: 8px">
+<g stroke="#e2e8f0" stroke-width="1"><path d="M8 140H318"></path><path d="M8 90H318"></path><path d="M8 40H318"></path></g>
+<g fill="#475569" font-size="10" font-family="Inter, sans-serif"><text x="10" y="36">17.40</text><text x="10" y="86">17.00</text><text x="10" y="136">16.60</text><text x="8" y="158">26 oct</text><text x="318" y="158" text-anchor="end">25 nov</text></g>
+<path d="M8 92.5H70V75H142V104H256V49H318" fill="none" stroke="#1d4ed8" stroke-width="3" stroke-linejoin="round"></path>
+<g font-size="11" font-weight="700" font-family="Inter, sans-serif">
+<circle cx="70" cy="75" r="4.5" fill="#166534"></circle><text x="76" y="68" fill="#166534">▲ 0.14</text>
+<circle cx="142" cy="104" r="4.5" fill="#9a3412"></circle><text x="148" y="120" fill="#9a3412">▼ 0.23</text>
+<circle cx="256" cy="49" r="4.5" fill="#166534"></circle><text x="250" y="42" text-anchor="end" fill="#166534">▲ 0.44</text>
+</g>
+</svg>
+<dl style="margin: 8px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums">
+<div><dt style="font-size: 11px; font-weight: 700; color: #475569">Variación</dt><dd style="margin: 2px 0 0; font-size: 15px; font-weight: 800; color: #166534">+0.35 · 2.1 %</dd></div>
+<div><dt style="font-size: 11px; font-weight: 700; color: #475569">Mín · máx</dt><dd style="margin: 2px 0 0; font-size: 15px; font-weight: 800">16.89 · 17.33</dd></div>
+<div><dt style="font-size: 11px; font-weight: 700; color: #475569">Cambios</dt><dd style="margin: 2px 0 0; font-size: 15px; font-weight: 800">2 ▲ · 1 ▼</dd></div>
+</dl>
+</section>
+
+<section aria-labelledby="p-hist" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<h2 id="p-hist" style="margin: 0 0 4px; font-size: 16px; font-weight: 800">Últimos cambios</h2>
+<ul style="margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums">
+<li style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px"><span><strong>19/11</strong> · Regular · Automático</span><span style="color: #166534; font-weight: 700">▲ 0.44 · 2.6 %</span></li>
+<li style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px"><span><strong>19/11</strong> · Diésel B5 · Automático</span><span style="color: #166534; font-weight: 700">▲ 0.31 · 1.4 %</span></li>
+<li style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px"><span><strong>08/11</strong> · Regular · Automático</span><span style="color: #9a3412; font-weight: 700">▼ 0.23 · 1.3 %</span></li>
+<li style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; font-size: 14px"><span><strong>02/11</strong> · GLP · Emergencia</span><span style="color: #9a3412; font-weight: 700">▼ 0.20 · 2.6 %</span></li>
+</ul>
+</section>
+
+</main>
+
+<nav aria-label="Principal" style="background: #ffffff; border-top: 1px solid #cbd5e1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 4px 10px">
+<a href="Inicio.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"></path><path d="M5 10v10h14V10"></path></svg></span>Inicio</a>
+<a href="Estadisticas.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"></path><path d="M10 20V4"></path><path d="M16 20v-7"></path><path d="M22 20H2"></path></svg></span>Ventas</a>
+<a href="Precios.dc.html" aria-current="page" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #1d4ed8; font-size: 11px; font-weight: 800"><span aria-hidden="true" style="width: 44px; height: 26px; border-radius: 13px; background: #dbeafe; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg></span>Precios</a>
+<a href="Emergencia.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg></span>Emergencia</a>
+<a href="Asistente.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg></span>Asistente</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1250}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

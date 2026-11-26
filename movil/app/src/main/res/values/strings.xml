@@ -2,12 +2,20 @@
     <string name="app_name">Grifo</string>
 
     <!-- Comunes -->
+    <string name="perfil_menu">Menú de perfil de %1$s</string>
     <string name="cerrar_sesion">Cerrar sesión</string>
     <string name="error_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
     <string name="error_desconocido">Ocurrió un error inesperado. Intenta de nuevo.</string>
+    <string name="error_sesion_vencida">Tu sesión venció. Inicia sesión de nuevo.</string>
+    <string name="volver">Volver</string>
+    <string name="reintentar">Reintentar</string>
+    <string name="variacion_subio">Subió %1$s</string>
+    <string name="variacion_bajo">Bajó %1$s</string>
+    <string name="variacion_igual">Sin cambio</string>
+    <string name="ventas_vacio">Aún no hay ventas hoy.</string>
 
     <!-- Inicio de sesión -->
-    <string name="login_titulo">Grifo · Control central</string>
+    <string name="login_titulo">GRIFO · Control central</string>
     <string name="login_subtitulo">Inicia sesión para ver tus estaciones en vivo</string>
     <string name="login_usuario">Usuario</string>
     <string name="login_contrasena">Contraseña</string>
@@ -17,11 +25,14 @@
     <string name="login_error_rol">Esta app es para el dueño y el administrador. Los operadores venden desde la terminal de playa.</string>
 
     <!-- Pestañas -->
-    <string name="seccion_resumen">Resumen</string>
-    <string name="seccion_estaciones">Estaciones</string>
+    <string name="seccion_inicio">Inicio</string>
+    <string name="seccion_ventas">Ventas</string>
+    <string name="seccion_precios">Precios</string>
+    <string name="seccion_emergencia">Emergencia</string>
     <string name="seccion_asistente">Asistente</string>
     <string name="asistente_subtitulo">IA local: responde con los números reales del sistema.</string>
     <string name="asistente_bienvenida">Hola. Puedo decirte cuánto se vendió, cómo están los tanques y si la merma de combustible es tolerable, una anomalía operativa o una posible fuga.</string>
+    <string name="asistente_etiqueta">Pregunta al asistente</string>
     <string name="asistente_pista">Escribe tu pregunta</string>
     <string name="asistente_enviar">Enviar</string>
     <string name="asistente_pensando">Consultando el sistema…</string>
@@ -33,9 +44,157 @@
     <string name="asistente_sugerencia_merma">¿Hay merma anormal hoy?</string>
     <string name="asistente_sugerencia_semana">Ventas de esta semana</string>
     <string name="seccion_auditoria">Auditoría</string>
-    <string name="seccion_ajustes">Ajustes</string>
+    <string name="seccion_ajustes">Cuenta</string>
 
     <!-- Ajustes -->
     <string name="ajustes_servidor">Servidor</string>
     <string name="ajustes_sincronizacion">Los datos se actualizan cada 10 segundos.</string>
+
+    <!-- Inicio -->
+    <string name="inicio_saludo_dias">Buenos días, %1$s</string>
+    <string name="inicio_saludo_tardes">Buenas tardes, %1$s</string>
+    <string name="inicio_saludo_noches">Buenas noches, %1$s</string>
+    <string name="inicio_titulo">Tu negocio hoy</string>
+    <string name="inicio_sede_todas">Todas</string>
+    <string name="inicio_avisos">Avisos: %1$d</string>
+    <string name="indicador_ventas">Ventas</string>
+    <string name="indicador_volumen">Volumen</string>
+    <string name="indicador_comprobantes">Comprobantes</string>
+    <string name="indicador_cajas">Cajas abiertas</string>
+    <string name="indicador_vs_ayer">vs. ayer a esta hora</string>
+    <string name="indicador_sin_dato_ayer">Sin ventas ayer a esta hora</string>
+    <string name="indicador_comprobantes_en_cola">%1$d en cola de envío</string>
+    <string name="indicador_comprobantes_rechazados">%1$d rechazados hoy</string>
+    <string name="indicador_cajas_en_sede">%1$d en %2$s</string>
+    <string name="aviso_bloqueo_titulo">%1$s está bloqueada</string>
+    <string name="aviso_bloqueo_detalle">Motivo: %1$s. No se puede vender hasta desbloquearla.</string>
+    <string name="aviso_bloqueo_sin_motivo">No se puede vender hasta desbloquearla.</string>
+    <string name="aviso_revisar">Revisar</string>
+    <string name="aviso_alertas_titulo">%1$d alertas en las estaciones</string>
+    <string name="aviso_alerta_titulo">1 alerta en las estaciones</string>
+    <string name="aviso_alertas_detalle">Revisa qué necesita atención.</string>
+    <string name="inicio_precios_titulo">Precios de hoy · %1$s</string>
+    <string name="inicio_ver_todos">Ver todos</string>
+    <string name="inicio_precios_error">No se pudieron cargar los precios.</string>
+    <string name="inicio_precios_vacio">Aún no hay precios para esta sede.</string>
+    <string name="inicio_estaciones_titulo">Estaciones</string>
+    <string name="inicio_ver_estaciones">Ver todas</string>
+    <string name="sede_operando">Operando</string>
+    <string name="sede_bloqueada">Bloqueada</string>
+    <string name="sede_islas_activas">%1$d de %2$d islas activas</string>
+    <string name="sede_venta_hoy">Venta de hoy</string>
+    <string name="datos_desactualizados">Sin conexión. Estas cifras son de las %1$s y pueden haber cambiado.</string>
+    <string name="actualizado_a_las">Actualizado a las %1$s · cada 10 s</string>
+
+    <!-- Ventas de hoy -->
+    <string name="ventas_titulo">Ventas de hoy</string>
+    <string name="ventas_total_etiqueta">Ventas · hoy</string>
+    <string name="ventas_por_sede">Ventas por sede</string>
+    <string name="ventas_por_sede_descripcion">Ventas de hoy por sede: %1$s.</string>
+    <string name="ventas_por_medio">Por medio de pago</string>
+    <string name="ventas_por_medio_descripcion">Reparto por medio de pago: %1$s.</string>
+    <string name="ventas_medio_leyenda">%1$s · %2$d %%</string>
+    <string name="ventas_ultimas">Últimas ventas</string>
+    <string name="ventas_ultimas_vacio">Aún no hay ventas recientes en esta sede.</string>
+    <string name="venta_generica">Venta</string>
+    <string name="venta_isla">Isla %1$s</string>
+    <string name="venta_anulada">Anulada</string>
+    <string name="venta_en_envio">En envío a SUNAT</string>
+
+    <!-- Precios -->
+    <string name="precios_titulo">Precios</string>
+    <string name="precios_vigentes">Precios vigentes · %1$s</string>
+    <string name="precios_vigente_desde">Vigente desde %1$s</string>
+    <string name="precios_origen_estacion">De la sede</string>
+    <string name="precios_origen_empresa">De la empresa</string>
+    <string name="precios_cambiar">Cambiar precio</string>
+    <string name="precios_cambiar_de">Cambiar precio de %1$s</string>
+    <string name="precios_movimientos">Subidas y bajadas · 30 días</string>
+    <string name="precios_sin_cambios">Sin cambios en 30 días</string>
+    <string name="precios_variacion">Variación</string>
+    <string name="precios_min_max">Mín · máx</string>
+    <string name="precios_cambios">Cambios</string>
+    <string name="precios_cambios_cifra">%1$d ▲ · %2$d ▼</string>
+    <string name="precios_ultimos_cambios">Últimos cambios</string>
+    <string name="precios_historial_sede">Historial del precio propio de %1$s</string>
+    <string name="precios_historial_empresa">%1$s cobra el precio de la empresa: historial de la empresa</string>
+    <string name="precios_propio_desde">Precio propio desde %1$s</string>
+    <string name="precios_historial_error">No se pudo cargar el historial.</string>
+    <string name="precios_grafico_descripcion">Precio de %1$s en %2$s en los últimos 30 días: %3$s.</string>
+    <string name="precios_grafico_inicio">empieza en %1$s</string>
+    <string name="precios_grafico_cambio">%1$s el %2$s a %3$s</string>
+    <string name="precios_subio">sube</string>
+    <string name="precios_bajo">baja</string>
+    <string name="precios_dialogo_titulo">Precio de %1$s</string>
+    <string name="precios_dialogo_ayuda">Nuevo precio por unidad. Rige desde ahora para toda la empresa.</string>
+    <string name="precios_dialogo_campo">Precio nuevo (S/)</string>
+    <string name="precios_guardar">Guardar</string>
+    <string name="precios_actualizado">Actualizado %1$s</string>
+    <string name="precios_no_actualizado">No se pudo actualizar · datos de %1$s</string>
+    <string name="precios_vacio">Aún no hay precios cargados.</string>
+    <string name="precios_entendido">Entendido</string>
+    <string name="precios_cancelar">Cancelar</string>
+    <string name="precios_invalido">Escribe un precio válido: mayor que cero y con hasta 2 decimales, por ejemplo 16.90.</string>
+    <string name="precios_cambiado">Precio actualizado.</string>
+    <string name="precios_publica_ms">Los precios los publica ms-precios. Ya no se pueden cambiar desde la app.</string>
+
+    <!-- Emergencia -->
+    <string name="emergencia_titulo">Emergencia</string>
+    <string name="emergencia_subtitulo">Detén las ventas de una sede cuando algo no puede esperar.</string>
+    <string name="emergencia_sedes">Sedes</string>
+    <string name="emergencia_operando">Operando</string>
+    <string name="emergencia_bloqueada_motivo">Bloqueada: %1$s</string>
+    <string name="emergencia_bloqueada_sin_motivo">Bloqueada</string>
+    <string name="emergencia_bloquear">Bloquear estación</string>
+    <string name="emergencia_desbloquear">Desbloquear</string>
+    <string name="emergencia_bloquear_de">Bloquear la estación %1$s</string>
+    <string name="emergencia_desbloquear_de">Desbloquear la estación %1$s</string>
+    <string name="emergencia_dialogo_bloquear">Bloquear %1$s</string>
+    <string name="emergencia_dialogo_desbloquear">Desbloquear %1$s</string>
+    <string name="emergencia_consecuencia_bloquear">Mientras dure, no se vende ni se abren cajas en esta sede. Las terminales lo verán al instante.</string>
+    <string name="emergencia_consecuencia_desbloquear">Las ventas se reanudan en %1$s.</string>
+    <string name="emergencia_motivo">Motivo (obligatorio)</string>
+    <string name="emergencia_motivo_ayuda">Hasta 200 letras. Queda guardado con tu usuario.</string>
+    <string name="emergencia_motivo_obligatorio">Indica el motivo del bloqueo.</string>
+    <string name="emergencia_motivo_largo">El motivo admite hasta 200 letras.</string>
+    <string name="emergencia_confirmar_bloquear">Bloquear</string>
+    <string name="emergencia_confirmar_desbloquear">Desbloquear</string>
+    <string name="emergencia_cancelar">Cancelar</string>
+    <string name="emergencia_bloqueada">Estación bloqueada: no se puede vender.</string>
+    <string name="emergencia_desbloqueada">Estación desbloqueada.</string>
+    <string name="emergencia_protocolo">Protocolo de bloqueo</string>
+    <string name="emergencia_paso_1_titulo">Elige la sede.</string>
+    <string name="emergencia_paso_1">Toca «Bloquear estación» en la sede que debe detenerse.</string>
+    <string name="emergencia_paso_2_titulo">Escribe el motivo.</string>
+    <string name="emergencia_paso_2">Es obligatorio y queda guardado con tu usuario.</string>
+    <string name="emergencia_paso_3_titulo">Confirma.</string>
+    <string name="emergencia_paso_3">La sede deja de vender y de abrir cajas, y las terminales lo ven al instante.</string>
+    <string name="emergencia_paso_4_titulo">Reabre cuando pase.</string>
+    <string name="emergencia_paso_4">Toca «Desbloquear» y confirma: no pide motivo y las ventas se reanudan.</string>
+    <string name="emergencia_vacio">No hay sedes para mostrar.</string>
+
+    <!-- Monitor de estación -->
+    <string name="estacion_titulo">Estación</string>
+    <string name="estacion_todas_activas">Todas las islas activas</string>
+    <string name="estacion_bloqueada_titulo">Estación bloqueada</string>
+    <string name="estacion_ir_a_emergencia">Ir a Emergencia</string>
+    <string name="estacion_niveles">Niveles de combustible</string>
+    <string name="estacion_criticos">%1$d críticos</string>
+    <string name="estacion_stock_critico">Stock crítico · reabastecer</string>
+    <string name="estacion_capacidad">Capacidad: %1$s %2$s</string>
+    <string name="estacion_islas">Islas y despachadores</string>
+    <string name="estacion_islas_activas">%1$d de %2$d activas</string>
+    <string name="estacion_atendiendo">Atendiendo ahora</string>
+    <string name="estacion_sin_operador">Sin operador</string>
+    <string name="estacion_ventas_en_vivo">Ventas en vivo</string>
+    <string name="estacion_en_vivo">En vivo</string>
+    <string name="estacion_sincronizacion">Última sincronización: %1$s · cada 10 s</string>
+
+    <!-- Estaciones y Auditoría -->
+    <string name="estaciones_titulo">Estaciones</string>
+    <string name="estaciones_subtitulo">Toca una estación para ver sus niveles, islas y ventas en vivo.</string>
+    <string name="estaciones_vacio">No hay estaciones para mostrar.</string>
+    <string name="auditoria_titulo">Auditoría</string>
+    <string name="auditoria_subtitulo">Últimas ventas de cada estación, en vivo.</string>
+    <string name="auditoria_vacio">Aún no hay ventas.</string>
 </resources>

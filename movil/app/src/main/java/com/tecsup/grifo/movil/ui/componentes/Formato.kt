@@ -1,6 +1,6 @@
 package com.tecsup.grifo.movil.ui.componentes
 
-import com.tecsup.grifo.movil.datos.remoto.VolumenDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -14,6 +14,9 @@ object Formato {
     private val dosDecimales = DecimalFormat("#,##0.00", simbolos)
 
     fun soles(monto: BigDecimal?): String = "S/ " + dosDecimales.format(monto ?: BigDecimal.ZERO)
+
+    /** Un precio o una diferencia de precio sin el símbolo: 17.30 · 1,017.30. */
+    fun precio(monto: BigDecimal?): String = dosDecimales.format(monto ?: BigDecimal.ZERO)
 
     fun galones(galones: BigDecimal?): String = dosDecimales.format(galones ?: BigDecimal.ZERO) + " gal"
 
@@ -48,6 +51,22 @@ object Formato {
     fun fechaHora(iso: String?): String =
         if (iso != null && iso.length >= 19) "${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)} ${iso.substring(11, 19)}"
         else ""
+
+    /** "2026-11-19T06:10:00-05:00" → "19/11". */
+    fun diaMes(iso: String?): String =
+        if (iso != null && iso.length >= 10) "${iso.substring(8, 10)}/${iso.substring(5, 7)}" else ""
+
+    private val MESES = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+    /** "25 nov", para los extremos de un gráfico. */
+    fun diaYMes(fecha: java.time.OffsetDateTime): String = "${fecha.dayOfMonth} ${MESES[fecha.monthValue - 1]}"
+
+    /** Un instante en hora de Lima: "14:05". */
+    fun horaMinuto(instante: java.time.Instant): String =
+        java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(instante.atZone(java.time.ZoneId.of("America/Lima")))
+
+    /** "2026-10-20T10:42:08-05:00" → "10:42:08". */
+    fun hora(iso: String?): String = if (iso != null && iso.length >= 19) iso.substring(11, 19) else ""
 
     fun medioDePago(medio: String?): String = when (medio) {
         "EFECTIVO" -> "Efectivo"

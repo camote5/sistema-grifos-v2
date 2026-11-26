@@ -3,7 +3,9 @@ package com.tecsup.grifo.movil
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +16,8 @@ import com.tecsup.grifo.movil.ui.theme.GrifoTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Cabeceras oscuras bajo la barra de estado: sus íconos van claros.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         pedirRedLocalEnDesarrollo()
         setContent {
             GrifoTheme { GrifoNavHost() }
