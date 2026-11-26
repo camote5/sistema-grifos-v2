@@ -82,6 +82,14 @@ class DecodificadorDeTokensTest {
     }
 
     @Test
+    void con_el_centro_como_emisor_acepta_sus_tokens_y_ya_no_los_de_una_sede() {
+        // desde ms-central (4.20) los tokens del dueño los firma el centro: GRIFO_JWT_EMISOR=grifo-central
+        JwtDecoder decoder = DecodificadorDeTokens.crear(url(), "grifo-central");
+        assertThat(decoder.decode(token("grifo-central", llave)).getClaimAsString("rol")).isEqualTo("DUENO");
+        assertThatThrownBy(() -> decoder.decode(token("grifo-api", llave))).isInstanceOf(JwtException.class);
+    }
+
+    @Test
     void un_token_firmado_con_otra_llave_no_vale() throws Exception {
         RSAKey ajena = new RSAKeyGenerator(2048).keyID("k1").generate();
         JwtDecoder decoder = DecodificadorDeTokens.crear(url());
