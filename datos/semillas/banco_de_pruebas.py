@@ -49,7 +49,7 @@ import urllib.request
 import uuid
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
 CENTIMO = Decimal("0.01")
@@ -336,9 +336,37 @@ class Banco:
 
     # ---------- ventas ----------
 
+    def cotizar(self, token: str, item: dict) -> Decimal:
+        """Lo que la API cobraría por ese despacho ahora, con el precio de la sede de la terminal."""
+        return self.post("/api/v1/ventas/cotizacion", {"items": [item]}, token)["total"]
+
+    def con_precio(self, token: str, mangueras: dict) -> dict:
+        """
+        Las mangueras cuyo combustible ya se puede vender. Con ms-precios, un combustible recién habilitado
+        recibe su precio unos segundos después, y el GNV solo cuando el dueño lo publica: se espera hasta
+        30 s y lo que siga sin precio se deja fuera (y se avisa).
+        """
+        pendientes, listas = dict(mangueras), {}
+        for _ in range(11):
+            for producto, manguera in list(pendientes.items()):
+                try:
+                    self.cotizar(token, {"mangueraId": manguera, "importe": Decimal("20")})
+                    listas[producto] = pendientes.pop(producto)
+                except ErrorApi as error:
+                    if error.estado != 422:
+                        raise
+            if not pendientes:
+                break
+            time.sleep(3)
+        if pendientes:
+            self.anotar("Sin precio todavía, no se venden: " + ", ".join(sorted(pendientes)))
+        if not listas:
+            sys.exit("Ningún combustible de la isla tiene precio: no se puede vender.")
+        return listas
+
     def vender(self, token: str, mangueras: dict, clientes: list[dict], cantidad: int) -> Decimal:
         total = Decimal("0")
-        precios = {p["codigo"]: p["precioVigente"] for p in self.get("/api/v1/productos", token)}
+        mangueras = self.con_precio(token, mangueras)
         for i in range(cantidad):
             producto = self.azar.choice(sorted(mangueras))
             item = {"mangueraId": mangueras[producto]}
@@ -347,7 +375,7 @@ class Banco:
                 importe = item["importe"]
             else:
                 item["galones"] = Decimal(self.azar.choice(["2.500", "5.000", "8.250", "10.000"]))
-                importe = (item["galones"] * precios[producto]).quantize(CENTIMO, ROUND_HALF_UP)
+                importe = self.cotizar(token, item)
             venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA"}
             caso = i % 6
             if caso == 4:  # factura a un cliente con RUC

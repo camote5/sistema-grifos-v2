@@ -18,6 +18,14 @@ public class CookiesDeSesion {
     public static final String RENOVACION_TERMINAL = "grifo_renovacion_terminal";
     public static final String ACTIVACION = "grifo_activacion";
     public static final String TERMINAL = "grifo_terminal";
+    /**
+     * Sufijo opcional de los nombres (grifo.cookies.sufijo): dos celdas bajo el mismo nombre de host comparten cookies
+     * en el navegador aunque usen puertos distintos, así que cada una lleva el suyo (docs/v2/backend.md 4.19).
+     */
+    private static final String SUFIJO = "${grifo.cookies.sufijo:}";
+    /** Para {@code @CookieValue}: Spring resuelve el marcador con la configuración. */
+    public static final String TERMINAL_EN_PETICION = TERMINAL + SUFIJO;
+    public static final String ACTIVACION_EN_PETICION = ACTIVACION + SUFIJO;
     public static final String RUTA_ACTIVACION = "/api/v1/activacion";
     /** Chrome no guarda cookies por más de 400 días: se reemite en cada uso para que no venza. */
     public static final Duration VIDA_TERMINAL = Duration.ofDays(400);
@@ -25,9 +33,22 @@ public class CookiesDeSesion {
     public static final String RUTA_AUTH = "/api/v1/auth";
 
     private final boolean seguras;
+    private final String sufijo;
 
-    public CookiesDeSesion(@Value("${grifo.cookies.seguras}") boolean seguras) {
+    public CookiesDeSesion(@Value("${grifo.cookies.seguras}") boolean seguras,
+            @Value("${grifo.cookies.sufijo:}") String sufijo) {
         this.seguras = seguras;
+        // Sin recortar: @CookieValue lee el valor tal cual, y los dos nombres deben ser idénticos.
+        this.sufijo = sufijo == null ? "" : sufijo;
+        if (!this.sufijo.matches("[A-Za-z0-9_-]{0,20}")) {
+            throw new IllegalStateException("GRIFO_COOKIES_SUFIJO solo admite letras, números, guion y guion bajo,"
+                    + " sin espacios");
+        }
+    }
+
+    /** El nombre con que esta instalación emite y lee la cookie: el de siempre más su sufijo. */
+    public String nombre(String base) {
+        return base + sufijo;
     }
 
     /** El nombre de la cookie de renovación del canal: terminal tiene la suya; admin o sin canal, la de siempre. */
@@ -60,7 +81,7 @@ public class CookiesDeSesion {
     }
 
     public ResponseCookie armar(String nombre, String valor, String ruta, Duration maxAge) {
-        return ResponseCookie.from(nombre, valor).path(ruta).maxAge(maxAge).httpOnly(true).secure(seguras)
+        return ResponseCookie.from(nombre(nombre), valor).path(ruta).maxAge(maxAge).httpOnly(true).secure(seguras)
                 .sameSite("Strict").build();
     }
 

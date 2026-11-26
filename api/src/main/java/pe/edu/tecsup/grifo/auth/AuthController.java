@@ -65,7 +65,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String credencial,
+            @CookieValue(name = CookiesDeSesion.TERMINAL_EN_PETICION, required = false) String credencial,
             HttpServletRequest peticion) {
         // Solo la pantalla de la terminal (desdeTerminal) usa la cookie; un ingreso del panel la ignora.
         boolean deLaCookie = esNavegador(cliente) && Boolean.TRUE.equals(solicitud.desdeTerminal())
@@ -90,7 +90,7 @@ public class AuthController {
     public ResponseEntity<List<OperadorDeTerminal>> operadoresDeTerminal(
             @Valid @RequestBody(required = false) CredencialDeTerminal solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+            @CookieValue(name = CookiesDeSesion.TERMINAL_EN_PETICION, required = false) String cookie) {
         String credencial = credencialDe(solicitud == null ? null : solicitud.terminal(), cliente, cookie);
         List<OperadorDeTerminal> operadores = servicio.operadoresDeTerminal(credencial);
         return conCookieDeTerminal(ResponseEntity.ok(), cliente, cookie, credencial).body(operadores);
@@ -105,7 +105,7 @@ public class AuthController {
     public ResponseEntity<EquipoDeTerminal> equipoDeTerminal(
             @Valid @RequestBody(required = false) CredencialDeTerminal solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie) {
+            @CookieValue(name = CookiesDeSesion.TERMINAL_EN_PETICION, required = false) String cookie) {
         String credencial = credencialDe(solicitud == null ? null : solicitud.terminal(), cliente, cookie);
         EquipoDeTerminal equipo = equipos.de(credencial);
         return conCookieDeTerminal(ResponseEntity.ok(), cliente, cookie, credencial).body(equipo);
@@ -115,7 +115,7 @@ public class AuthController {
     @PostMapping("/login-pin")
     public ResponseEntity<TokenResponse> loginConPin(@Valid @RequestBody LoginPinRequest solicitud,
             @RequestHeader(name = CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.TERMINAL, required = false) String cookie,
+            @CookieValue(name = CookiesDeSesion.TERMINAL_EN_PETICION, required = false) String cookie,
             HttpServletRequest peticion) {
         String credencial = credencialDe(solicitud.terminal(), cliente, cookie);
         LoginPinRequest efectiva = new LoginPinRequest(credencial, solicitud.usuarioId(), solicitud.pin());
@@ -217,11 +217,11 @@ public class AuthController {
     }
 
     /** La cookie de renovación del canal de la petición (la del panel si no hay canal). */
-    private static String cookieDeRenovacion(HttpServletRequest peticion, String canal) {
+    private String cookieDeRenovacion(HttpServletRequest peticion, String canal) {
         if (peticion.getCookies() == null) {
             return null;
         }
-        String nombre = CookiesDeSesion.nombreDeRenovacion(canal);
+        String nombre = cookies.nombre(CookiesDeSesion.nombreDeRenovacion(canal));
         for (jakarta.servlet.http.Cookie cookie : peticion.getCookies()) {
             if (nombre.equals(cookie.getName())) {
                 return cookie.getValue();

@@ -23,6 +23,18 @@ Después la API:
 ./mvnw spring-boot:run          # http://localhost:8080
 ```
 
+### Como celda de una sede
+
+Con `GRIFO_SEDE_CODIGO` la API es la instalación de **una** sede (docs/v2/backend.md 4.19): adopta la estación de
+una base nueva, toma sus series (`GRIFO_SEDE_SERIE`) y no admite crear más estaciones. Variables en `.env.example`.
+
+```bash
+GRIFO_SEDE_CODIGO=E02 GRIFO_SEDE_NOMBRE="Sede Norte" GRIFO_SEDE_ANEXO=0001 GRIFO_SEDE_SERIE=2 ./mvnw spring-boot:run
+```
+
+Si la base tiene más de una estación, o la configuración pide cambiar el código de una estación con ventas o una serie
+que ya emitió, la API no arranca y dice por qué.
+
 ## Comprobar que está viva
 
 | Endpoint | Qué devuelve |

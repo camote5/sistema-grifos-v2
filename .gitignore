@@ -45,3 +45,7 @@ credenciales-de-prueba.txt
 # Certificados digitales (SUNAT): nunca en el repositorio
 *.p12
 *.pfx
+
+# Semillas: credenciales y estado de banco_de_celda.py
+credenciales-banco-de-celda.txt
+estado-banco-de-celda.json
