@@ -5,9 +5,9 @@ mismas reglas que el uso real (hashes, validaciones, historial) y prueba el fluj
 ingreso a terminal: PIN, solicitud pendiente, aprobación o rechazo del administrador y renovación
 del token (docs/v2/backend.md, 4.2). Solo usa la biblioteca estándar de Python.
 
-Qué carga (y qué reutiliza si ya existe, buscando por código, DNI, usuario o RUC):
-  - Catálogo: GLP (G), Regular (R), Premium (P) y GNV (N, m³), con un tanque de 2 ramales cada uno
-    (V15: ramal P-R-1…). Los tanques que crea los llena al 80 % con una recepción.
+Qué carga (y qué reutiliza si ya existe, buscando por clave de combustible, DNI, usuario o RUC):
+  - Catálogo: GLP, Gasohol Regular, Gasohol Premium y GNV (m³), habilitados por su clave del catálogo
+    de combustibles (4.18), con un tanque de 2 ramales cada uno (V15: ramal P-R-1…). Los tanques que crea los llena al 80 % con una recepción.
   - En la isla de la terminal 12 (I-06), las mangueras que falten para que cada combustible se venda
     (una terminal solo vende con las mangueras de su isla), conectadas a un ramal libre de su tanque
     en los surtidores de la isla (S1-I6; si se llena, el siguiente).
@@ -54,11 +54,13 @@ from pathlib import Path
 
 CENTIMO = Decimal("0.01")
 
-PRODUCTOS = [  # código, nombre, unidad, precio, letra de ramal (docs/v2/backend.md 4.13)
-    ("001", "GLP", "GAL", Decimal("7.00"), "G"),
-    ("002", "Regular", "GAL", Decimal("20.90"), "R"),
-    ("003", "Premium", "GAL", Decimal("24.00"), "P"),
-    ("004", "GNV", "M3", Decimal("2.00"), "N"),
+# Clave del catálogo de combustibles (docs/v2/backend.md, 4.18) y precio inicial. El código, el nombre,
+# la unidad y la letra de ramal los pone la API desde el catálogo.
+PRODUCTOS = [
+    ("GLP", Decimal("7.00")),
+    ("GASOHOL_REGULAR", Decimal("20.90")),
+    ("GASOHOL_PREMIUM", Decimal("24.00")),
+    ("GNV", Decimal("2.00")),
 ]
 RAMALES_POR_TANQUE = 2
 CAPACIDAD = {"GAL": Decimal("10000"), "M3": Decimal("1000")}
@@ -160,18 +162,19 @@ class Banco:
 
     def catalogo(self, estacion_id: int) -> dict:
         """Devuelve {código de producto: tanque}, creando productos, tanques y stock que falten."""
-        productos = {p["codigo"]: p for p in self.get("/api/v1/productos")}
+        productos = {p["combustible"]: p for p in self.get("/api/v1/productos") if p.get("combustible")}
         tanques = [t for t in self.get(f"/api/v1/tanques?estacionId={estacion_id}") if t["activo"]]
         por_producto = {}
-        for codigo, nombre, unidad, precio, letra in PRODUCTOS:
-            producto = productos.get(codigo)
+        for clave, precio in PRODUCTOS:
+            producto = productos.get(clave)
             if producto is None:
-                producto = self.post("/api/v1/productos", {"codigo": codigo, "nombre": nombre, "tipo": "COMBUSTIBLE",
-                                                           "unidad": unidad, "precio": precio, "letraRamal": letra})
-                self.anotar(f"Combustible {codigo} {nombre} creado a S/ {precio}")
+                producto = self.post("/api/v1/productos", {"tipo": "COMBUSTIBLE", "combustible": clave,
+                                                           "precio": precio})
+                self.anotar(f"Combustible {producto['codigo']} {producto['nombre']} ({clave}) habilitado")
+            codigo, nombre = producto["codigo"], producto["nombre"]
             tanque = next((t for t in tanques if t["productoId"] == producto["id"]), None)
             if tanque is None:
-                capacidad = CAPACIDAD[producto.get("unidad") or unidad]
+                capacidad = CAPACIDAD[producto["unidad"]]
                 tanque = self.post("/api/v1/tanques", {
                     "estacionId": estacion_id, "codigo": f"T{codigo}", "productoId": producto["id"],
                     "capacidadGal": capacidad, "nivelMinimoGal": capacidad * Decimal("0.15"),

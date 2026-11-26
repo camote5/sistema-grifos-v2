@@ -15,11 +15,22 @@ Fuentes ─► Recolectores ─► Calculador ─► Revisor ─► Publicador �
 
 - Lee la **lista de precios de Petroperú** (PDF, por posición con PDFBox) cuando sale una nueva y guarda todas sus tablas.
 - Calcula, por sede y combustible: `precio = redondear(costo de su planta + flete + margen)`.
-- Identifica cada combustible por la **clave del catálogo estándar** (`producto.codigo`) y publica los **ocho**:
-  `GLP`, `GASOHOL_REGULAR`, `GASOHOL_PREMIUM`, `GNV` (manual, sin fuente), `DIESEL_B5_S50`, `GASOLINA_REGULAR`,
-  `GASOLINA_PREMIUM` y `DIESEL_B5_S50_ADITIVADO` (este último cuesta lo mismo que el diésel y lee su misma columna).
+- Identifica cada combustible por la **clave del catálogo estándar** (`producto.codigo`) y publica los **ocho**.
   Las rutas con `{producto}` y el campo `producto` de los precios y eventos llevan la clave. Los precios y cálculos
-  apuntan al `id` del producto: renombrar el código (migración V5) no los cambia.
+  apuntan al `id` del producto: renombrar el código (migración V5) no los cambia. Catálogo (26/11/26; el de la
+  API, sección 4.18 de `docs/v2/backend.md`):
+
+  | Clave | Nombre | Fuente (tabla, columna) |
+  |---|---|---|
+  | `GLP` | GLP vehicular | `PAGINA_1`, `GLP` (KG) |
+  | `GASOHOL_REGULAR` | Gasohol Regular | `ADENDA_1`, `GASOHOL REGULAR` |
+  | `GASOHOL_PREMIUM` | Gasohol Premium | `ADENDA_1`, `GASOHOL PREMIUM` |
+  | `GNV` | GNV | manual, sin fuente |
+  | `DIESEL_B5_S50` | Diésel B5 S-50 | `ADENDA_1`, `DIESEL B5 UV S-50` |
+  | `GASOLINA_REGULAR` | Gasolina Regular | `PAGINA_1`, `GASOLINA REGULAR` |
+  | `GASOLINA_PREMIUM` | Gasolina Premium | `PAGINA_1`, `GASOLINA PREMIUM` |
+  | `DIESEL_B5_S50_ADITIVADO` | Diésel B5 S-50 aditivado | `ADENDA_1`, `DIESEL B5 UV S-50` (mismo costo que el diésel) |
+
 - Un **revisor con reglas fijas** (piso, cambio por publicación, cambio en el día, salto de la lista, dato presente)
   aprueba o **retiene** cada precio con su motivo. Un retenido no se publica: sigue el vigente. El dueño puede forzarlo.
 - **Publica** cada precio con una versión global correlativa y un evento en la bandeja de salida (misma transacción).
@@ -122,10 +133,10 @@ cabecera `X-Grifo-Servicio`, solo para leer vigentes. Errores en RFC 9457.
 |---|---|
 | `GET /api/v1/precios/vigentes?desdeVersion=N` | Servicio (API), DUENO, ADMIN |
 | `GET /api/v1/precios/vigentes?sede=E01` | DUENO, ADMIN |
-| `POST /api/v1/precios/manual` | DUENO (precio del GNV de una sede) |
+| `POST /api/v1/precios/manual` | DUENO (precio del GNV de una sede; `producto` es la clave) |
 | `GET /api/v1/calculos?sede=&resultado=&limite=` | DUENO, ADMIN |
 | `POST /api/v1/calculos/{id}/forzar` (motivo de 5 a 200 caracteres) | DUENO |
-| `GET /api/v1/parametros`, `PUT /api/v1/parametros/{sede}/{producto}` | lectura DUENO, ADMIN; cambio DUENO |
+| `GET /api/v1/parametros`, `PUT /api/v1/parametros/{sede}/{producto}` (`{producto}` es la clave) | lectura DUENO, ADMIN; cambio DUENO |
 | `GET/POST /api/v1/sedes`, `PUT /api/v1/sedes/{codigo}` | DUENO |
 | `GET /api/v1/fuentes`, `POST /api/v1/fuentes/petroperu/revisar` | lectura DUENO, ADMIN; revisar DUENO |
 | `GET /actuator/health/readiness` | público interno |
