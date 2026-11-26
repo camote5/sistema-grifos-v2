@@ -7,9 +7,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** Una sede de la empresa: una celda con su propia API y su propia base. El centro guarda quién es y cómo está. */
+/**
+ * DynamicUpdate: cada guardado escribe solo las columnas que cambió, para que el latido, un lote y una orden del dueño
+ * que coincidan no se pisen entre sí.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "sede")
 public class Sede {
 

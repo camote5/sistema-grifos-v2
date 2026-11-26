@@ -220,6 +220,34 @@ class BandejaDeSalidaTest {
     }
 
     @Test
+    void una_fila_que_el_centro_rechaza_se_aparta_con_su_error_y_las_demas_siguen_saliendo() throws Exception {
+        bandeja.activar();
+        bandeja.anotarStockQueCambio();   // para que el envío no sume los tanques a este lote
+        jdbc.update("DELETE FROM evento_salida");
+        jdbc.update("UPDATE producto SET nombre = 'Gasohol 90 plus' WHERE id = ?", e.producto);
+        jdbc.update("UPDATE turno SET nombre = nombre WHERE id = (SELECT min(id) FROM turno)");
+        RestClient.Builder constructor = RestClient.builder();
+        MockRestServiceServer centro = MockRestServiceServer.bindTo(constructor).build();
+        // el lote entero: rechazado. Luego fila por fila: el producto no entra, el turno sí.
+        centro.expect(requestTo(URL + "/api/v1/celdas/eventos")).andExpect(jsonPath("$.filas.length()").value(2))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest());
+        centro.expect(requestTo(URL + "/api/v1/celdas/eventos")).andExpect(jsonPath("$.filas[0].tabla").value("producto"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest());
+        centro.expect(requestTo(URL + "/api/v1/celdas/eventos")).andExpect(jsonPath("$.filas[0].tabla").value("turno"))
+                .andRespond(withSuccess(RECIBIDO, MediaType.APPLICATION_JSON));
+        EnvioAlCentro envio = new EnvioAlCentro(new ClienteCentral(constructor, URL, "clave-de-la-celda", "E01"), bandeja);
+
+        envio.enviarLoPendiente();
+
+        centro.verify();
+        assertThat(bandeja.pendientes()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_salida WHERE tabla = 'producto' AND error IS NOT NULL",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_salida WHERE tabla = 'turno' AND error IS NULL"
+                + " AND enviado_en IS NOT NULL", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     void sin_centro_configurado_el_envio_apaga_la_bandeja_y_descarta_lo_anotado() throws Exception {
         bandeja.activar();
         RestClient.Builder constructor = RestClient.builder();

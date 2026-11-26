@@ -11,7 +11,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.inventario.StockService;
 import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
@@ -52,9 +54,14 @@ public class BandejaDeSalida {
     }
 
     /** Las filas de un lote y los eventos que cubren (para marcarlos enviados si el centro las recibe). */
-    public record Leido(List<Long> eventos, List<Fila> filas) {
+    public record Leido(List<Long> eventos, List<Fila> filas, Map<String, List<Long>> eventosPorFila) {
         public boolean vacio() {
             return eventos.isEmpty();
+        }
+
+        /** Los eventos que cubre esa fila. */
+        public List<Long> eventosDe(Fila fila) {
+            return eventosPorFila.getOrDefault(fila.tabla() + ":" + fila.id(), List.of());
         }
     }
 
@@ -63,35 +70,48 @@ public class BandejaDeSalida {
     /** El último stock enviado de cada tanque: solo se vuelve a anotar el que cambió. */
     private final Map<Integer, BigDecimal> stockEnviado = new HashMap<>();
 
-    public BandejaDeSalida(JdbcTemplate jdbc, StockService stock) {
+    private final TransactionTemplate transaccion;
+
+    public BandejaDeSalida(JdbcTemplate jdbc, StockService stock, PlatformTransactionManager transacciones) {
         this.jdbc = jdbc;
         this.stock = stock;
+        this.transaccion = new TransactionTemplate(transacciones);
     }
 
+    /** Las tablas donde nace lo que se envía: se bloquean un instante contra escrituras durante la carga inicial. */
+    private static final String ORIGENES = "estacion, usuario, trabajador, terminal, turno, producto, isla, surtidor,"
+            + " manguera, serie_comprobante, tanque, turno_caja, venta, venta_detalle, pago_venta, comprobante";
+
     /**
-     * Enciende los disparadores y, la primera vez, anota todo lo que ya existía (la carga inicial). Todo en una
-     * transacción: lo que cambie mientras tanto lo anotan los disparadores al confirmar.
+     * Enciende los disparadores y, la primera vez, anota todo lo que ya existía (la carga inicial). En DOS pasos:
+     * primero se confirma «activa», para que toda transacción que empiece después ya anote sus cambios; luego la
+     * carga bloquea las tablas de origen contra escrituras (SHARE: las lecturas siguen) hasta copiar los ids, lo que
+     * espera a las ventas que estuvieran a medias. Así ninguna fila queda fuera de las dos redes. El bloqueo dura lo
+     * que tarda en copiar los ids, una sola vez en la vida de la instalación.
      */
-    @Transactional
     public void activar() {
-        jdbc.update("UPDATE sincronizacion_central SET activa = true WHERE id = 1 AND NOT activa");
-        Boolean falta = jdbc.queryForObject("SELECT carga_inicial_en IS NULL FROM sincronizacion_central WHERE id = 1"
-                + " FOR UPDATE", Boolean.class);
-        if (!Boolean.TRUE.equals(falta)) {
-            return;
-        }
-        int anotadas = 0;
-        for (String tabla : TABLAS) {
-            anotadas += jdbc.update("INSERT INTO evento_salida (tabla, fila_id) SELECT ?, id FROM analitica." + tabla
-                    + " ORDER BY id", tabla);
-        }
-        jdbc.update("UPDATE sincronizacion_central SET carga_inicial_en = now() WHERE id = 1");
-        log.info("Sincronización con el centro activada: {} filas anotadas para la carga inicial", anotadas);
+        transaccion.executeWithoutResult(t ->
+                jdbc.update("UPDATE sincronizacion_central SET activa = true WHERE id = 1 AND NOT activa"));
+        transaccion.executeWithoutResult(t -> {
+            Boolean falta = jdbc.queryForObject("SELECT carga_inicial_en IS NULL FROM sincronizacion_central WHERE id = 1"
+                    + " FOR UPDATE", Boolean.class);
+            if (!Boolean.TRUE.equals(falta)) {
+                return;
+            }
+            jdbc.execute("LOCK TABLE " + ORIGENES + " IN SHARE MODE");
+            int anotadas = 0;
+            for (String tabla : TABLAS) {
+                anotadas += jdbc.update("INSERT INTO evento_salida (tabla, fila_id) SELECT ?, id FROM analitica." + tabla
+                        + " ORDER BY id", tabla);
+            }
+            jdbc.update("UPDATE sincronizacion_central SET carga_inicial_en = now() WHERE id = 1");
+            log.info("Sincronización con el centro activada: {} filas anotadas para la carga inicial", anotadas);
+        });
     }
 
     /**
      * Sin centro: apaga los disparadores y descarta lo anotado. Si un día se configura un centro, la carga inicial
-     * vuelve a enviar todo, así que no se pierde nada.
+     * vuelve a enviar todo lo que exista; lo único que no llega son las filas BORRADAS mientras estuvo apagada.
      */
     @Transactional
     public void apagar() {
@@ -111,11 +131,13 @@ public class BandejaDeSalida {
     public Leido leer(int maximo) {
         List<Long> eventos = new ArrayList<>();
         Map<String, long[]> filas = new LinkedHashMap<>();   // tabla:id → {id, borrada según el último evento}
+        Map<String, List<Long>> porFila = new HashMap<>();
         jdbc.query("SELECT id, tabla, fila_id, borrada FROM evento_salida WHERE enviado_en IS NULL ORDER BY id LIMIT ?",
                 rs -> {
+                    String clave = rs.getString("tabla") + ":" + rs.getLong("fila_id");
                     eventos.add(rs.getLong("id"));
-                    filas.put(rs.getString("tabla") + ":" + rs.getLong("fila_id"),
-                            new long[] {rs.getLong("fila_id"), rs.getBoolean("borrada") ? 1 : 0});
+                    porFila.computeIfAbsent(clave, c -> new ArrayList<>()).add(rs.getLong("id"));
+                    filas.put(clave, new long[] {rs.getLong("fila_id"), rs.getBoolean("borrada") ? 1 : 0});
                 }, maximo);
         List<Fila> listas = new ArrayList<>();
         for (var fila : filas.entrySet()) {
@@ -128,17 +150,29 @@ public class BandejaDeSalida {
             // sin datos: se borró (o se anotó y se borró después)
             listas.add(new Fila(tabla, id, datos == null, datos));
         }
-        return new Leido(eventos, listas);
+        return new Leido(eventos, listas, porFila);
     }
 
     /** El centro recibió el lote: sus eventos quedan enviados y el número de lote avanza. */
     @Transactional
     public void marcarEnviados(List<Long> eventos, long lote) {
         if (!eventos.isEmpty()) {
-            jdbc.update("UPDATE evento_salida SET enviado_en = now() WHERE id = ANY (?)",
+            jdbc.update("UPDATE evento_salida SET enviado_en = now() WHERE enviado_en IS NULL AND id = ANY (?)",
                     ps -> ps.setArray(1, ps.getConnection().createArrayOf("bigint", eventos.toArray())));
         }
         jdbc.update("UPDATE sincronizacion_central SET lote = ?, ultimo_envio_en = now() WHERE id = 1", lote);
+    }
+
+    /** El centro rechazó esa fila: se aparta con su motivo para que no detenga a las demás. */
+    @Transactional
+    public void apartar(List<Long> eventos, String motivo) {
+        if (!eventos.isEmpty()) {
+            String texto = motivo == null ? "rechazada por el centro" : motivo;
+            jdbc.update("UPDATE evento_salida SET enviado_en = now(), error = ? WHERE id = ANY (?)", ps -> {
+                ps.setString(1, texto.length() > 300 ? texto.substring(0, 300) : texto);
+                ps.setArray(2, ps.getConnection().createArrayOf("bigint", eventos.toArray()));
+            });
+        }
     }
 
     public long siguienteLote() {

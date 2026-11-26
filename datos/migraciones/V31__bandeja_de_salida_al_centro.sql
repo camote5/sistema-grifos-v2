@@ -114,3 +114,7 @@ CREATE TABLE orden_del_centro (
     ejecutada_en  timestamptz  NOT NULL DEFAULT now(),
     confirmada_en timestamptz
 );
+
+-- Una fila que el centro rechaza (400) se aparta con su motivo para que no detenga a las demás: queda marcada como
+-- enviada y con «error». Se revisa a mano; al volver a cambiar la fila se anota y se intenta de nuevo.
+ALTER TABLE evento_salida ADD COLUMN error varchar(300);

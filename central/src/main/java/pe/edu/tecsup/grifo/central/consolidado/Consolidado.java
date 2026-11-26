@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +39,9 @@ public class Consolidado {
             "venta", "producto", "despacho", "manguera", "surtidor", "isla", "serie_comprobante", "comprobante", "tanque");
     /** Los hijos de una venta: llegan dentro de ella y se reemplazan con ella. */
     static final Map<String, String> HIJOS_DE_VENTA = Map.of("detalles", "venta_detalle", "pagos", "pago_venta");
+
+    public static final String ANOTAR_LOTE = "UPDATE sede SET ultimo_lote = ?, ultimo_lote_en = now(),"
+            + " filas_recibidas = filas_recibidas + ? WHERE id = ?";
 
     private final JdbcTemplate jdbc;
     private final SedeRepository sedes;
@@ -73,12 +76,16 @@ public class Consolidado {
                     }
                     guardar(tabla, sede.getId(), fila.id(), (ObjectNode) fila.datos());
                 }
-            } catch (DataAccessException e) {
+            } catch (DataIntegrityViolationException e) {
+                // un dato que no cabe o no convierte: es culpa de la fila (400). Lo demás (base caída, interbloqueo)
+                // sale como error del servidor y la celda reintenta el lote tal cual.
                 throw new DatoInvalidoException("La fila " + tabla + " " + fila.id() + " tiene un dato que no se puede guardar");
             }
             recibidas++;
         }
-        sede.sincronizo(lote.lote(), Fechas.ahora(), recibidas);
+        // Solo sus tres columnas y por SQL: guardar la entidad entera reescribiría la fila con lo leído al empezar el
+        // lote y pisaría un bloqueo, una clave nueva o un latido que hubieran entrado mientras tanto.
+        jdbc.update(ANOTAR_LOTE, lote.lote(), recibidas, sede.getId());
         return new Recibido(VERSION, recibidas, ignoradas);
     }
 
@@ -135,9 +142,11 @@ public class Consolidado {
                 filas.add(fila);
             }
         }
-        String columnas = String.join(", ", columnas(tabla));
-        jdbc.update("INSERT INTO consolidado." + tabla + " (" + columnas + ") SELECT " + columnas
-                + " FROM jsonb_populate_recordset(NULL::consolidado." + tabla + ", ?::jsonb)", filas.toString());
+        jdbc.update(sentencias.computeIfAbsent("hijos:" + tabla, clave -> {
+            String columnas = String.join(", ", columnas(tabla));
+            return "INSERT INTO consolidado." + tabla + " (" + columnas + ") SELECT " + columnas
+                    + " FROM jsonb_populate_recordset(NULL::consolidado." + tabla + ", ?::jsonb)";
+        }), filas.toString());
     }
 
     private void borrar(String tabla, short sedeId, long id) {

@@ -108,8 +108,24 @@ public class LatidoDeCelda {
         avisarSiLaSerieNoCoincide(serie, respuesta);
         boolean ejecuto = false;
         for (Orden orden : respuesta.ordenes()) {
-            if (jdbc.queryForObject("SELECT count(*) FROM orden_del_centro WHERE id = ?", Integer.class, orden.id()) > 0) {
-                continue;   // ya se ejecutó: no se repite, aunque el centro la entregue otra vez
+            List<String> conocida = jdbc.queryForList("SELECT tipo FROM orden_del_centro WHERE id = ?", String.class,
+                    orden.id());
+            if (!conocida.isEmpty() && conocida.getFirst().equals(orden.tipo())) {
+                // Ya se ejecutó: no se repite. Si el centro la entrega otra vez es que no le consta: se vuelve a confirmar.
+                // (salvo que se haya confirmado en este mismo envío: el centro armó su respuesta con lo que ya tenía)
+                boolean recienConfirmada = confirmaciones.stream().anyMatch(c -> c.orden() == orden.id());
+                if (!recienConfirmada && jdbc.update("UPDATE orden_del_centro SET confirmada_en = NULL WHERE id = ?"
+                        + " AND confirmada_en IS NOT NULL", orden.id()) > 0) {
+                    log.warn("El centro volvió a entregar la orden {} ya confirmada: se confirma de nuevo", orden.id());
+                    ejecuto = true;
+                }
+                continue;
+            }
+            if (!conocida.isEmpty()) {
+                // mismo número y otro tipo: el centro se restauró y reutilizó el id. Es una orden nueva.
+                log.warn("La orden {} del centro ahora es {} (antes {}): se trata como nueva", orden.id(), orden.tipo(),
+                        conocida.getFirst());
+                jdbc.update("DELETE FROM orden_del_centro WHERE id = ?", orden.id());
             }
             String resultado = ejecutar(estacion.getId(), orden);
             if (resultado != null) {

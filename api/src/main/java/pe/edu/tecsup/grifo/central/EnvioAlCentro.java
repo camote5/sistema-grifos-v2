@@ -2,11 +2,13 @@ package pe.edu.tecsup.grifo.central;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import pe.edu.tecsup.grifo.central.BandejaDeSalida.Leido;
 
 /**
@@ -64,10 +66,24 @@ public class EnvioAlCentro {
             fallas++;
             Duration espera = Duration.ofSeconds(5L << Math.min(fallas, 6));
             noAntesDe = Instant.now().plus(espera.compareTo(ESPERA_MAXIMA) > 0 ? ESPERA_MAXIMA : espera);
-            if (fallas == 1) {
+            if (fallas == 1 || fallas % 20 == 0) {
                 log.warn("No se pudo enviar al centro (lo pendiente queda guardado y se reintenta): {}", e.getMessage());
             }
         }
+    }
+
+    private void enviarUnaPorUna(Leido leido, long lote) {
+        for (BandejaDeSalida.Fila fila : leido.filas()) {
+            try {
+                cliente.enviar(new ClienteCentral.Lote(ClienteCentral.VERSION, lote, List.of(fila)));
+            } catch (HttpClientErrorException.BadRequest rechazada) {
+                log.error("El centro rechazó la fila {} {}: se aparta para no detener a las demás ({})", fila.tabla(),
+                        fila.id(), rechazada.getMessage());
+                bandeja.apartar(leido.eventosDe(fila), rechazada.getResponseBodyAsString());
+            }
+        }
+        // lo que entró y lo de tablas que esta versión no envía; lo apartado ya no está pendiente
+        bandeja.marcarEnviados(leido.eventos(), lote);
     }
 
     /** Envía ahora, sin mirar la espera: para las pruebas y para forzar una puesta al día. */
@@ -84,7 +100,14 @@ public class EnvioAlCentro {
             }
             long lote = bandeja.siguienteLote();
             if (!leido.filas().isEmpty()) {
-                cliente.enviar(new ClienteCentral.Lote(ClienteCentral.VERSION, lote, leido.filas()));
+                try {
+                    cliente.enviar(new ClienteCentral.Lote(ClienteCentral.VERSION, lote, leido.filas()));
+                } catch (HttpClientErrorException.BadRequest rechazado) {
+                    // El centro no acepta alguna fila y por eso rechazó el lote entero. Sin esto la cola de la sede
+                    // quedaría detenida para siempre: se envía fila por fila y se aparta solo la que no entra.
+                    enviarUnaPorUna(leido, lote);
+                    continue;
+                }
             }
             bandeja.marcarEnviados(leido.eventos(), lote);
             if (leido.eventos().size() < POR_LOTE) {

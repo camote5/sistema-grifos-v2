@@ -940,7 +940,7 @@ también. No depende de que el código se acuerde de avisar. Vender no espera a 
 | Se envía | Cuándo se anota |
 |---|---|
 | `estacion`, `usuario`, `operador`, `terminal`, `turno`, `producto`, `isla`, `surtidor`, `manguera`, `serie_comprobante` | Al crear, borrar o cambiar una columna que se envía (un ingreso no anota al usuario) |
-| `turno_caja`, `comprobante` | Al crear y en cada cambio de estado |
+| `turno_caja`, `comprobante` | Al crear y en cada cambio |
 | `venta` (entera: con `detalles`, `pagos` y `despachos`) | Al crear o cambiar la venta, un detalle o un pago |
 | `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
 
@@ -973,7 +973,18 @@ la sede muestra la alerta `SINCRONIZACION_ATRASADA`.
 **Órdenes ejecutadas.** La celda guarda en `orden_del_centro` las órdenes que ya ejecutó: si la confirmación se pierde
 y el centro la entrega otra vez, no se repite, tampoco tras reiniciar la API.
 
-**Límites conocidos.** El centro va **unos segundos por detrás** de la sede (hasta 5 s más lo que dure un corte). No se
+**Una fila que el centro no acepta no detiene a las demás.** Si el centro rechaza un lote (400), la celda lo reenvía
+fila por fila y **aparta** la que no entra: queda en `evento_salida` con su motivo en `error` y un error en el log. Lo
+demás sigue saliendo. Los errores del servidor o de red no apartan nada: se reintenta el lote completo.
+
+**Carga inicial sin huecos.** Primero se encienden los disparadores y recién después se copian los ids, con las tablas
+de origen bloqueadas contra escrituras durante esa copia (un instante, una sola vez): una venta que se estuviera
+guardando en ese momento entra por la carga o por su disparador, nunca por ninguno.
+
+**Límites conocidos.** Si una instalación con centro arranca alguna vez sin él, la bandeja se vacía y al volver se
+reenvía todo lo que exista; lo único que no llega son las filas borradas en ese intervalo. Guardar un usuario o un
+comprobante anota un evento aunque no haya cambiado nada de lo que se envía (se reenvía igual; es solo tráfico de
+más). Una sola instancia de la API por celda: dos enviarían lo mismo en paralelo. El centro va **unos segundos por detrás** de la sede (hasta 5 s más lo que dure un corte). No se
 envían todavía recepciones, mediciones ni saldos de crédito: el stock llega ya calculado. Los datos anteriores a la
 activación llegan con la carga inicial.
 

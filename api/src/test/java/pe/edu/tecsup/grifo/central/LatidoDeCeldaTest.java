@@ -210,6 +210,36 @@ class LatidoDeCeldaTest {
     }
 
     @Test
+    void una_orden_ya_confirmada_que_el_centro_vuelve_a_entregar_se_confirma_otra_vez_sin_ejecutarla() {
+        jdbc.update("INSERT INTO orden_del_centro (id, tipo, resultado, confirmada_en) VALUES (47, 'BLOQUEAR', 'OK', now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones").isEmpty())
+                .andRespond(withSuccess(conOrdenes("{\"id\":47,\"tipo\":\"BLOQUEAR\",\"motivo\":\"x\",\"creadaPor\":\"ana\"}"),
+                        MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones[0].orden").value(47))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+        assertThat(bloqueada()).isFalse();
+    }
+
+    @Test
+    void una_orden_con_un_id_conocido_pero_de_otro_tipo_es_una_orden_nueva_y_se_ejecuta() {
+        // el centro se restauró y volvió a usar el número: no es la orden que esta sede recuerda
+        jdbc.update("INSERT INTO orden_del_centro (id, tipo, resultado, confirmada_en) VALUES (48, 'DESBLOQUEAR', 'OK', now())");
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withSuccess(
+                conOrdenes("{\"id\":48,\"tipo\":\"BLOQUEAR\",\"motivo\":\"Fuga\",\"creadaPor\":\"ana\"}"), MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones[0].orden").value(48))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        latido.latir();
+
+        centro.verify();
+        assertThat(bloqueada()).isTrue();
+    }
+
+    @Test
     void el_latido_dice_cuanto_le_falta_enviar_al_centro() {
         jdbc.update("INSERT INTO evento_salida (tabla, fila_id) VALUES ('venta', 1), ('venta', 2), ('producto', 1)");
         jdbc.update("INSERT INTO evento_salida (tabla, fila_id, enviado_en) VALUES ('venta', 3, now())");

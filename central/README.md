@@ -43,7 +43,7 @@ Todos bajo `/api/v1`. Errores en RFC 9457.
 | Dueño | `GET /sedes/{codigo}/ordenes` | Las últimas 50 órdenes y su estado |
 | Dueño | `GET /sedes/{codigo}/sincronizacion` | Último lote recibido y cuántas filas de la sede tiene el centro |
 | Celda | `POST /celdas/latido` (cabeceras `X-Grifo-Celda`, `X-Grifo-Celda-Clave`) | Informa y recibe órdenes |
-| Celda | `POST /celdas/eventos` `{version, lote, filas:[{tabla, id, borrada?, datos}]}` | Envía lo que pasó en su sede; responde `{recibidas, ignoradas}` |
+| Celda | `POST /celdas/eventos` `{version, lote, filas:[{tabla, id, borrada?, datos}]}` | Envía lo que pasó en su sede; responde `{version, recibidas, ignoradas}` |
 
 **Alertas de una sede:** `SIN_CONEXION` (sin latido en 90 s), `SERIE_DISTINTA` (la celda usa otro número de serie que el
 asignado), `BLOQUEO_SIN_APLICAR` (la sede no está como el dueño la dejó) y `SINCRONIZACION_ATRASADA` (tiene envíos

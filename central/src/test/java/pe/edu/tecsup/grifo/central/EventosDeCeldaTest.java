@@ -143,6 +143,18 @@ class EventosDeCeldaTest extends PruebaCentral {
     }
 
     @Test
+    void recibirUnLoteNoPisaLoQueElDuenoCambioEnLaSedeMientrasTanto() throws Exception {
+        // el lote solo toca sus contadores: no reescribe el resto de la fila de la sede con valores viejos
+        mvc.perform(post("/api/v1/sedes/E01/bloqueo").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bloquear\":true,\"motivo\":\"Inspección\"}"));
+        enviar("E01", e01, 3, VENTA).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT bloqueada FROM sede WHERE codigo = 'E01'", Boolean.class)).isTrue();
+        // y la sentencia que guarda la sede no lleva columnas ajenas (ver Consolidado.recibir)
+        assertThat(pe.edu.tecsup.grifo.central.consolidado.Consolidado.ANOTAR_LOTE).doesNotContain("bloqueada", "clave_hash");
+    }
+
+    @Test
     void elDuenoVeCuandoSincronizoCadaSedeYCuantoTieneElCentro() throws Exception {
         enviar("E01", e01, 7, VENTA);
 
