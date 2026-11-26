@@ -15,6 +15,11 @@ Fuentes ─► Recolectores ─► Calculador ─► Revisor ─► Publicador �
 
 - Lee la **lista de precios de Petroperú** (PDF, por posición con PDFBox) cuando sale una nueva y guarda todas sus tablas.
 - Calcula, por sede y combustible: `precio = redondear(costo de su planta + flete + margen)`.
+- Identifica cada combustible por la **clave del catálogo estándar** (`producto.codigo`) y publica los **ocho**:
+  `GLP`, `GASOHOL_REGULAR`, `GASOHOL_PREMIUM`, `GNV` (manual, sin fuente), `DIESEL_B5_S50`, `GASOLINA_REGULAR`,
+  `GASOLINA_PREMIUM` y `DIESEL_B5_S50_ADITIVADO` (este último cuesta lo mismo que el diésel y lee su misma columna).
+  Las rutas con `{producto}` y el campo `producto` de los precios y eventos llevan la clave. Los precios y cálculos
+  apuntan al `id` del producto: renombrar el código (migración V5) no los cambia.
 - Un **revisor con reglas fijas** (piso, cambio por publicación, cambio en el día, salto de la lista, dato presente)
   aprueba o **retiene** cada precio con su motivo. Un retenido no se publica: sigue el vigente. El dueño puede forzarlo.
 - **Publica** cada precio con una versión global correlativa y un evento en la bandeja de salida (misma transacción).

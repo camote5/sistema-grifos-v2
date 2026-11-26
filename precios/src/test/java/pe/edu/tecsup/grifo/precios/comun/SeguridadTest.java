@@ -98,14 +98,14 @@ class SeguridadTest {
 
     @Test
     void emergencia_liberar_e_intervencion_exigen_token_y_rol_dueno() throws Exception {
-        String cuerpo = "{\"sede\":\"E01\",\"producto\":\"002\",\"precio\":17.50,"
+        String cuerpo = "{\"sede\":\"E01\",\"producto\":\"GASOHOL_REGULAR\",\"precio\":17.50,"
                 + "\"motivo\":\"Petroperú sin lista por el feriado\"}";
         var peticiones = java.util.List.<java.util.function.Supplier<
                 org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>>of(
                 () -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/precios/emergencia")
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo),
                 () -> org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .post("/api/v1/precios/emergencia/E01/002/liberar"),
+                        .post("/api/v1/precios/emergencia/E01/GASOHOL_REGULAR/liberar"),
                 () -> get("/api/v1/intervencion"));
         for (var peticion : peticiones) {
             mvc.perform(peticion.get()).andExpect(status().isUnauthorized());

@@ -51,8 +51,8 @@ class FuentesControllerTest extends PruebaWeb {
         mvc.perform(post("/api/v1/fuentes/petroperu/revisar").header("Authorization", dueno()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revision").value("NUEVA"))
-                .andExpect(jsonPath("$.preciosPublicados").value(8));
-        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(8);
+                .andExpect(jsonPath("$.preciosPublicados").value(14));
+        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(14);
     }
 
     @Test
@@ -62,7 +62,7 @@ class FuentesControllerTest extends PruebaWeb {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revision").value("SIN_CAMBIOS"))
                 .andExpect(jsonPath("$.preciosPublicados").value(0));
-        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(8);
+        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(14);
     }
 
     @Test

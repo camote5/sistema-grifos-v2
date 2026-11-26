@@ -3,7 +3,7 @@
 Precios iniciales por ms-precios (docs/v2/backend.md 4.17). Con el token de un DUENO:
   1. le pide revisar la lista de Petroperú ya (calcula y publica lo aprobado),
   2. muestra los cálculos (con el motivo de los retenidos) y los precios vigentes de cada sede,
-  3. con --publicar-gnv PRECIO, publica ese precio manual del GNV (código 004) en cada sede activa.
+  3. con --publicar-gnv PRECIO, publica ese precio manual del GNV (clave GNV) en cada sede activa.
 
 No guarda ninguna clave: la del dueño se pide al ejecutar (o GRIFO_SEMILLA_DUENO_CLAVE). Solo usa la biblioteca
 estándar de Python.
@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
-GNV = "004"
+GNV = "GNV"
 
 
 class ErrorApi(Exception):
@@ -66,7 +66,7 @@ def main() -> int:
     ap.add_argument("--precios", default="http://localhost:8082", help="URL de ms-precios")
     ap.add_argument("--usuario", required=True, help="usuario con rol DUENO")
     ap.add_argument("--publicar-gnv", type=precio_valido, metavar="PRECIO",
-                    help="publica este precio del GNV (004) en cada sede activa")
+                    help="publica este precio del GNV en cada sede activa")
     args = ap.parse_args()
 
     clave = os.environ.get("GRIFO_SEMILLA_DUENO_CLAVE") or getpass.getpass(f"Clave de {args.usuario}: ")

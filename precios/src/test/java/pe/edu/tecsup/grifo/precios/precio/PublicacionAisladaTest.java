@@ -46,8 +46,8 @@ class PublicacionAisladaTest {
         // el Gasohol Premium (18.05) revienta al revisarse: las dos sedes
         doThrow(new IllegalStateException("falla de prueba")).when(revisor)
                 .revisar(argThat(e -> e != null && e.precio() != null && e.precio().compareTo(new BigDecimal("18.05")) == 0));
-        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(6);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM precio_publicado", Integer.class)).isEqualTo(6);
+        assertThat(servicio.publicarPendientes(VIGENCIA)).isEqualTo(12);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM precio_publicado", Integer.class)).isEqualTo(12);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM calculo WHERE resultado = 'PENDIENTE'", Integer.class))
                 .isEqualTo(2);
     }

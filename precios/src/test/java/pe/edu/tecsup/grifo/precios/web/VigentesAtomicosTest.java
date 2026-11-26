@@ -42,7 +42,7 @@ class VigentesAtomicosTest extends PruebaWeb {
         gancho = () -> java.util.concurrent.CompletableFuture.runAsync(() -> jdbc.update(
                 "INSERT INTO precio_publicado (sede_id, producto_id, precio, version, vigente_desde, origen)"
                 + " SELECT s.id, p.id, 2.10, nextval('version_precios'), now() - interval '1 minute', 'MANUAL'"
-                + " FROM sede s, producto p WHERE s.codigo = 'E01' AND p.codigo = '004'")).join();
+                + " FROM sede s, producto p WHERE s.codigo = 'E01' AND p.codigo = 'GNV'")).join();
 
         PreciosVigentes respuesta = consultas.vigentes(corte, null);
 
@@ -51,7 +51,7 @@ class VigentesAtomicosTest extends PruebaWeb {
         gancho = () -> { };
         // y lo publicado a mitad de camino se entrega en la siguiente consulta
         PreciosVigentes siguiente = consultas.vigentes(respuesta.version(), null);
-        assertThat(siguiente.precios()).extracting(PrecioVigente::producto).containsExactly("004");
+        assertThat(siguiente.precios()).extracting(PrecioVigente::producto).containsExactly("GNV");
         assertThat(siguiente.version()).isGreaterThan(antes);
     }
 }

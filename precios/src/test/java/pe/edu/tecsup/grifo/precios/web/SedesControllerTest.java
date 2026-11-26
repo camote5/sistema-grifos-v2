@@ -41,8 +41,8 @@ class SedesControllerTest extends PruebaWeb {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.codigo").value("E03"));
         assertThat(contar("SELECT count(*) FROM parametro pa JOIN sede s ON s.id = pa.sede_id WHERE s.codigo = 'E03'"))
-                .isEqualTo(4);
-        assertThat(publicado("E03", "002")).isEqualByComparingTo("17.33");
+                .isEqualTo(7);
+        assertThat(publicado("E03", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
         mvc.perform(post("/api/v1/sedes").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"codigo\":\"E03\",\"nombre\":\"Otra\",\"planta\":\"CALLAO\"}"))
                 .andExpect(status().isUnprocessableContent());
@@ -74,9 +74,9 @@ class SedesControllerTest extends PruebaWeb {
         mvc.perform(post("/api/v1/sedes").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"codigo\":\"E03\",\"nombre\":\"Sede Sur\",\"planta\":\"CALLAO\"}"))
                 .andExpect(status().isCreated());
-        assertThat(publicado("E03", "002")).isEqualByComparingTo("17.33");   // la que rige, al instante
+        assertThat(publicado("E03", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");   // la que rige, al instante
         assertThat(contar("SELECT count(*) FROM calculo c JOIN sede s ON s.id = c.sede_id WHERE s.codigo = 'E03'"
-                + " AND c.lista_id = " + futura + " AND c.resultado = 'PENDIENTE'")).isEqualTo(4);   // y la de mañana
+                + " AND c.lista_id = " + futura + " AND c.resultado = 'PENDIENTE'")).isEqualTo(7);   // y la de mañana
     }
 
     @Test
@@ -84,7 +84,7 @@ class SedesControllerTest extends PruebaWeb {
         mvc.perform(put("/api/v1/sedes/E02").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nombre\":\"Sede Norte\",\"planta\":\"PISCO\",\"activa\":true}"))
                 .andExpect(status().isOk());
-        assertThat(publicado("E02", "002")).isEqualByComparingTo("17.54");   // 15.8332 + 1.70
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("17.33");
+        assertThat(publicado("E02", "GASOHOL_REGULAR")).isEqualByComparingTo("17.54");   // 15.8332 + 1.70
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
     }
 }
