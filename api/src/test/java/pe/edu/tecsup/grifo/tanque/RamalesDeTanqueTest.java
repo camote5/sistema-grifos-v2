@@ -23,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import pe.edu.tecsup.grifo.prueba.Catalogo;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 
 /**
@@ -31,7 +32,7 @@ import pe.edu.tecsup.grifo.prueba.Escenario;
  *    correlativo por combustible en la estación aunque haya varios tanques.
  * 2. Subir la cantidad agrega los siguientes números; nadie se renumera. Bajarla no: se retira un ramal libre.
  * 3. Un ramal retirado no se reutiliza; uno que alimenta una manguera activa no se retira.
- * 4. Un combustible nuevo exige una letra libre; el de un tanque con ramales no se corrige.
+ * 4. Un combustible nuevo se habilita desde el catálogo (clave libre);  el de un tanque con ramales no se corrige.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -51,9 +52,10 @@ class RamalesDeTanqueTest {
 
     @BeforeEach
     void preparar() throws Exception {
+        Catalogo.liberar(jdbc);
         e = Escenario.preparar(jdbc, passwordEncoder);
         admin = Escenario.entrar(mvc, "v.admin");
-        premium = crearCombustible("RT-PRE", "Premium", "P");
+        premium = crearCombustible("GASOHOL_PREMIUM");
     }
 
     @Test
@@ -124,13 +126,13 @@ class RamalesDeTanqueTest {
     @Test
     void noSeCorrigeElCombustibleDeUnTanqueConRamales() throws Exception {
         int tanque = id(crearTanque("RT-1", premium, 1));
-        int regular = crearCombustible("RT-REG", "Regular", "R");
+        int regular = crearCombustible("GASOHOL_REGULAR");
         mvc.perform(put("/api/v1/tanques/" + tanque).header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"productoId\":" + regular
                                 + ",\"nivelMinimoGal\":1500,\"nivelCriticoGal\":500,\"activo\":true}"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
-                        "El tanque RT-1 ya tiene ramales de Premium: no se cambia su combustible"));
+                        "El tanque RT-1 ya tiene ramales de Gasohol Premium: no se cambia su combustible"));
     }
 
     @Test
@@ -145,29 +147,27 @@ class RamalesDeTanqueTest {
     }
 
     @Test
-    void unCombustibleNuevoExigeLetraLibre() throws Exception {
-        producto("RT-SIN", "Diésel", null).andExpect(status().isBadRequest());
-        producto("RT-OTRO", "Premium 2", "P").andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("La letra P ya es de los ramales de Premium"));
-        producto("RT-TIENDA", "Aceite", null, "TIENDA", "UND").andExpect(status().isCreated());
+    void unCombustibleNuevoExigeClaveLibre() throws Exception {
+        producto(null).andExpect(status().isBadRequest());
+        producto("GASOHOL_PREMIUM").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Gasohol Premium ya está habilitado"));
+        mvc.perform(post("/api/v1/productos").header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codigo\":\"RT-TIENDA\",\"nombre\":\"Aceite\",\"tipo\":\"TIENDA\",\"unidad\":\"UND\"}"))
+                .andExpect(status().isCreated());
     }
 
     // ---------- utilidades ----------
 
-    private int crearCombustible(String codigo, String nombre, String letra) throws Exception {
-        return id(producto(codigo, nombre, letra).andExpect(status().isCreated()));
+    private int crearCombustible(String clave) throws Exception {
+        return id(producto(clave).andExpect(status().isCreated()));
     }
 
-    private ResultActions producto(String codigo, String nombre, String letra) throws Exception {
-        return producto(codigo, nombre, letra, "COMBUSTIBLE", "GAL");
-    }
-
-    private ResultActions producto(String codigo, String nombre, String letra, String tipo, String unidad)
-            throws Exception {
+    /** Un combustible se habilita solo con su clave del catálogo; sin ella, no hay combustible. */
+    private ResultActions producto(String clave) throws Exception {
         return mvc.perform(post("/api/v1/productos").header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre
-                        + "\",\"tipo\":\"" + tipo + "\",\"unidad\":\"" + unidad + "\""
-                        + (letra == null ? "" : ",\"letraRamal\":\"" + letra + "\"") + "}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tipo\":\"COMBUSTIBLE\""
+                        + (clave == null ? "" : ",\"combustible\":\"" + clave + "\"") + "}"));
     }
 
     private ResultActions crearTanque(String codigo, int producto, int ramales) throws Exception {

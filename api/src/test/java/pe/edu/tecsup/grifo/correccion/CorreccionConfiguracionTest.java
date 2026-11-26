@@ -71,8 +71,12 @@ class CorreccionConfiguracionTest {
         admin = Acceso.token(mvc, jdbc, "prueba.admin", CLAVE);
         operador = Acceso.token(mvc, jdbc, "prueba.operador", CLAVE);
 
-        producto = idDe(enviar(post("/api/v1/productos"),
-                "{\"codigo\":\"T-GNV\",\"nombre\":\"GNV\",\"tipo\":\"COMBUSTIBLE\",\"unidad\":\"GAL\",\"precio\":1.65,\"letraRamal\":\"N\"}"));
+        // Un combustible sin clave del catálogo (anterior a V30): la API ya no los crea, y solo así se le corrigen
+        // código y unidad. Uno enlazado al catálogo no cambia esos datos (CatalogoDeCombustiblesTest).
+        producto = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad, letra_ramal) "
+                + "VALUES ('T-GNV', 'GNV', 'COMBUSTIBLE', 'GAL', 'N') RETURNING id", Integer.class);
+        jdbc.update("INSERT INTO precio_producto (producto_id, precio, vigente_desde, registrado_por) VALUES "
+                + "(?, 1.65, now(), (SELECT id FROM usuario WHERE username = 'prueba.admin'))", producto);
         tanque = idDe(enviar(post("/api/v1/tanques"), "{\"estacionId\":" + Acceso.E01 + ",\"codigo\":\"T-TQ1\","
                 + "\"productoId\":" + producto + ",\"capacidadGal\":5000,\"nivelMinimoGal\":800,\"nivelCriticoGal\":300,\"ramales\":2}"));
         // La isla siguiente de la estación (V14): I-07, «Isla 7».

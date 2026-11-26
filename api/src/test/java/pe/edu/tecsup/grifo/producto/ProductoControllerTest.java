@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.prueba.Acceso;
+import pe.edu.tecsup.grifo.prueba.Catalogo;
 import pe.edu.tecsup.grifo.usuario.RolRepository;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
@@ -58,6 +59,7 @@ class ProductoControllerTest {
 
     @BeforeEach
     void prepararUsuarios() throws Exception {
+        Catalogo.liberar(jdbc);
         crearUsuario("prueba.admin", "ADMIN");
         crearUsuario("prueba.operador", "OPERADOR");
         admin = tokenDe("prueba.admin");
@@ -68,26 +70,19 @@ class ProductoControllerTest {
 
     @Test
     void elAdminCreaUnProductoConSuPrecioInicial() throws Exception {
-        mvc.perform(crear("t-g90", "Gasohol 90", "COMBUSTIBLE", "GAL", "16.50"))
+        mvc.perform(crearCombustible("GASOHOL_REGULAR", "16.50"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.codigo").value("T-G90"))
+                .andExpect(jsonPath("$.codigo").value("002"))
                 .andExpect(jsonPath("$.precioVigente").value(16.50))
                 .andExpect(jsonPath("$.activo").value(true));
     }
 
     @Test
     void elGnvSeRegistraPorMetroCubico() throws Exception {
-        mvc.perform(crear("T-GNV", "GNV", "COMBUSTIBLE", "M3", "1.65"))
+        mvc.perform(crearCombustible("GNV", "1.65"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.unidad").value("M3"))
                 .andExpect(jsonPath("$.precioVigente").value(1.65));
-    }
-
-    @Test
-    void unCombustibleSePuedeVenderPorLitro() throws Exception {
-        mvc.perform(crear("T-LTR", "Diésel B5 por litro", "COMBUSTIBLE", "L", "4.60"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.unidad").value("L"));
     }
 
     @Test
@@ -99,19 +94,19 @@ class ProductoControllerTest {
 
     @Test
     void cualquierRolConsultaLosProductosConSuPrecioVigente() throws Exception {
-        int id = idDe(crear("T-DB5", "Diésel B5", "COMBUSTIBLE", "GAL", "17.20"));
+        int id = idDe(crearCombustible("DIESEL_B5_S50", "17.20"));
 
         mvc.perform(get(BASE).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.codigo=='T-DB5')].precioVigente").value(17.20));
+                .andExpect(jsonPath("$[?(@.codigo=='005')].precioVigente").value(17.20));
         mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nombre").value("Diésel B5"));
+                .andExpect(jsonPath("$.nombre").value("Diésel B5 S-50"));
     }
 
     @Test
     void elListadoFiltraPorTipoYPorActivos() throws Exception {
-        mvc.perform(crear("T-G95", "Gasohol 95", "COMBUSTIBLE", "GAL", "18.10")).andExpect(status().isCreated());
+        mvc.perform(crearCombustible("GASOHOL_PREMIUM", "18.10")).andExpect(status().isCreated());
         int galleta = idDe(crear("T-GALL", "Galletas", "TIENDA", "UND", "2.50"));
         mvc.perform(editar(galleta, "Galletas", false)).andExpect(status().isOk());
 
@@ -119,13 +114,13 @@ class ProductoControllerTest {
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(jsonPath("$[?(@.codigo=='T-GALL')]").isEmpty());
         mvc.perform(get(BASE).param("tipo", "COMBUSTIBLE").header("Authorization", "Bearer " + admin))
-                .andExpect(jsonPath("$[?(@.codigo=='T-G95')]").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.codigo=='003')]").isNotEmpty())
                 .andExpect(jsonPath("$[?(@.tipo=='TIENDA')]").isEmpty());
     }
 
     @Test
     void elAdminEditaElNombreYDesactivaElProducto() throws Exception {
-        int id = idDe(crear("T-GLP", "GLP", "COMBUSTIBLE", "GAL", "8.90"));
+        int id = idDe(crear("T-GLP", "GLP", "TIENDA", "UND", "8.90"));
         mvc.perform(editar(id, "Gas licuado de petróleo", false))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nombre").value("Gas licuado de petróleo"))
@@ -160,7 +155,7 @@ class ProductoControllerTest {
 
     @Test
     void alCambiarElPrecioElAnteriorQuedaEnElHistorialYSoloUnoEsVigente() throws Exception {
-        int id = idDe(crear("T-CAMBIO", "Gasohol 97", "COMBUSTIBLE", "GAL", "19.00"));
+        int id = idDe(crearCombustible("GASOHOL_PREMIUM", "19.00"));
 
         mvc.perform(cambiarPrecio(admin, id, "19.40"))
                 .andExpect(status().isOk())
@@ -221,6 +216,12 @@ class ProductoControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo(codigo, nombre, tipo, unidad, precio));
     }
 
+    /** Un combustible solo se habilita desde el catálogo: la clave pone código, nombre, unidad y letra. */
+    private RequestBuilder crearCombustible(String clave, String precio) {
+        return post(BASE).header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipo\":\"COMBUSTIBLE\",\"combustible\":\"" + clave + "\",\"precio\":" + precio + "}");
+    }
+
     private RequestBuilder editar(int id, String nombre, boolean activo) {
         return put(BASE + "/" + id).header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -236,12 +237,8 @@ class ProductoControllerTest {
         return JsonPath.read(mvc.perform(creacion).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
-    /** Cada combustible de una prueba recibe una letra de ramal distinta (4.13). */
-    private static int letras;
-
     private static String cuerpo(String codigo, String nombre, String tipo, String unidad, String precio) {
-        String letra = "COMBUSTIBLE".equals(tipo) ? ",\"letraRamal\":\"" + (char) ('A' + letras++ % 26) + "\"" : "";
         return "{\"codigo\":\"" + codigo + "\",\"nombre\":\"" + nombre + "\",\"tipo\":\"" + tipo
-                + "\",\"unidad\":\"" + unidad + "\"" + (precio != null ? ",\"precio\":" + precio : "") + letra + "}";
+                + "\",\"unidad\":\"" + unidad + "\"" + (precio != null ? ",\"precio\":" + precio : "") + "}";
     }
 }
