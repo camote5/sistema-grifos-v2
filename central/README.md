@@ -89,6 +89,10 @@ GRIFO_CENTRAL_DB_URL=jdbc:postgresql://localhost:5434/grifo_central_pruebas ./mv
 Variables: [`.env.example`](.env.example). Una celda se conecta con `GRIFO_CENTRAL_URL` y `GRIFO_CELDA_CLAVE`
 (sección 4.20 del backend).
 
+## Operación
+
+Sumar o retirar una sede, respaldos, alertas y qué pasa cuando algo cae: [`../docs/v2/operacion-de-celdas.md`](../docs/v2/operacion-de-celdas.md).
+
 ## Reglas
 
 - Escribe solo en `grifo_central`. No lee ni escribe la base de ninguna sede ni la de `ms-precios`.
