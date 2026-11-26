@@ -63,6 +63,9 @@ public class SeguridadConfig {
                         .requestMatchers("/api/v1/celdas/**").hasRole(CELDA)
                         // todo lo demás es del dueño
                         .requestMatchers("/api/v1/auth/**", "/api/v1/sedes", "/api/v1/sedes/**").hasRole(DUENO)
+                        // la puerta del dueño: las rutas que su app ya usaba contra una sede (4.23)
+                        .requestMatchers("/api/v1/monitoreo/**", "/api/v1/estaciones/*/bloqueo", "/api/v1/reportes/serie",
+                                "/api/v1/reportes/serie/dias", "/api/v1/productos", "/api/v1/productos/**").hasRole(DUENO)
                         .anyRequest().denyAll());
         return http.build();
     }

@@ -30,6 +30,11 @@ emulador es tu PC. Para cambiarla, agrega a `local.properties` (no se sube):
 api.base.url=http://192.168.1.50:8081/
 ```
 
+**Contra el centro (todas las sedes).** Desde la reestructuración en celdas (docs/v2/backend.md 4.23) el dueño usa la
+app contra el **centro**, que responde las mismas rutas reuniendo todas las sedes: basta con poner su dirección,
+por ejemplo `api.base.url=https://<dominio>:10000/`. Ingresa con la cuenta del dueño del centro. Apuntando a la API
+de una sede, la app sigue funcionando como antes, solo con esa sede.
+
 **Android 17 (API 37) y la red local:** desde esta versión, una app necesita el permiso
 `ACCESS_LOCAL_NETWORK` para conectarse a la PC o a otra máquina de la red. La versión de
 desarrollo lo declara (`app/src/debug/AndroidManifest.xml`) y lo pide al abrir la app: hay que

@@ -7,6 +7,7 @@ Responde la redacción del modelo solo si cada cifra está respaldada por los da
 o si el modelo no está disponible, responde la plantilla armada en código con los mismos datos.
 """
 import logging
+import re
 from datetime import datetime
 
 from fastapi import FastAPI, Header, HTTPException
@@ -35,11 +36,24 @@ class Pregunta(BaseModel):
     sede: str | None = Field(default=None, max_length=10)
 
 
+ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su código en la pregunta, por ejemplo: "
+                  "«¿cuánto se vendió hoy en la sede …?»")
+
+
 def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
-    """(código, URL de su API) en el centro; (None, None) en una sede, donde se pregunta a API_URL."""
+    """
+    (código, URL de su API) en el centro; (None, None) en una sede, donde se pregunta a API_URL. La sede llega en
+    «sede» o nombrada en la propia pregunta (una sola, como palabra completa). Si no se puede saber cuál es,
+    devuelve ("", None) y el asistente pide elegirla.
+    """
     if not config.SEDES:
         return None, None
-    codigo = (cuerpo.sede or "").strip().upper()
+    if cuerpo.sede is None or not cuerpo.sede.strip():
+        # palabras completas, con sus tildes: «está» no es la sede EST
+        palabras = set(re.findall(r"[^\W_]+", cuerpo.pregunta.upper()))
+        nombradas = [codigo for codigo in config.SEDES if codigo in palabras]
+        return (nombradas[0], config.SEDES[nombradas[0]]) if len(nombradas) == 1 else ("", None)
+    codigo = cuerpo.sede.strip().upper()
     if codigo not in config.SEDES:
         # sin listar los códigos: esta respuesta sale antes de comprobar el token
         raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
@@ -56,6 +70,9 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
     sede, api_de_la_sede = _sede(cuerpo)
+    if sede == "":
+        return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
+                "verificada": True, "datos": None, "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
     cliente = ClienteGrifo(authorization.removeprefix("Bearer "), api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
