@@ -38,19 +38,17 @@ public class Ingreso {
     /** noRollbackFor: el fallo contado se guarda aunque el ingreso termine en 401. */
     @Transactional(noRollbackFor = {CredencialesInvalidasException.class, DemasiadosIntentosException.class})
     public Dueno ingresar(String username, String password) {
-        Dueno dueno = duenos.findByUsername(normalizar(username)).orElse(null);
-        if (dueno == null) {
-            claves.matches(password == null ? "" : password, hashDeRelleno);
+        Dueno dueno = duenos.bloquear(normalizar(username)).orElse(null);
+        // La contraseña se compara siempre, exista o no la cuenta y esté o no activa: la demora no delata nada.
+        boolean coincide = claves.matches(recortada(password), dueno == null ? hashDeRelleno : dueno.getPasswordHash());
+        if (dueno == null || !dueno.isActivo()) {
             throw new CredencialesInvalidasException(INCORRECTO);
         }
         OffsetDateTime ahora = Fechas.ahora();
         if (dueno.estaEnEspera(ahora)) {
             throw new DemasiadosIntentosException("Demasiados intentos fallidos. Vuelve a intentarlo en unos minutos");
         }
-        if (!dueno.isActivo() || !claves.matches(password == null ? "" : password, dueno.getPasswordHash())) {
-            if (!dueno.isActivo()) {
-                throw new CredencialesInvalidasException(INCORRECTO);
-            }
+        if (!coincide) {
             int quedan = dueno.fallo(MAXIMO_DE_INTENTOS, ahora.plus(ESPERA));
             if (quedan == 0) {
                 throw new DemasiadosIntentosException("Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos");
@@ -62,6 +60,14 @@ public class Ingreso {
         return dueno;
     }
 
+    /** bcrypt solo mira los primeros 72 bytes y rechaza más: una contraseña más larga nunca es la correcta. */
+    private static String recortada(String password) {
+        if (password == null) {
+            return "";
+        }
+        return password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > DuenoInicial.LARGO_MAXIMO ? "" : password;
+    }
+
     @Transactional(readOnly = true)
     public Dueno porUsername(String username) {
         return duenos.findByUsername(username).filter(Dueno::isActivo)
@@ -71,7 +77,7 @@ public class Ingreso {
     @Transactional
     public void cambiarClave(String username, String actual, String nueva) {
         Dueno dueno = porUsername(username);
-        if (!claves.matches(actual, dueno.getPasswordHash())) {
+        if (!claves.matches(recortada(actual), dueno.getPasswordHash())) {
             throw new ReglaDeNegocioException("La contraseña actual no es correcta");
         }
         dueno.cambiarClave(claves.encode(nueva));

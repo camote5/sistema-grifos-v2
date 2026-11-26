@@ -32,7 +32,7 @@ public class AuthController {
     }
 
     public record CambioDeClave(@NotBlank String actual,
-            @NotBlank @Size(min = DuenoInicial.LARGO_MINIMO, max = 100, message = "debe tener al menos 8 caracteres") String nueva) {
+            @NotBlank @Size(min = DuenoInicial.LARGO_MINIMO, max = DuenoInicial.LARGO_MAXIMO, message = "debe tener entre 8 y 72 caracteres") String nueva) {
     }
 
     private final Ingreso ingreso;

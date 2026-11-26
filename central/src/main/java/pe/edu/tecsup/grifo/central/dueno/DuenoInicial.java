@@ -18,6 +18,10 @@ public class DuenoInicial implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DuenoInicial.class);
     static final int LARGO_MINIMO = 8;
+    /** bcrypt no admite más de 72 bytes. */
+    static final int LARGO_MAXIMO = 72;
+    /** Cada sede le crea al dueño una cuenta espejo «usuario@centro» de 40 caracteres como mucho. */
+    static final int LARGO_DEL_USUARIO = 33;
 
     private final DuenoRepository duenos;
     private final PasswordEncoder claves;
@@ -52,8 +56,15 @@ public class DuenoInicial implements ApplicationRunner {
             log.warn("No hay ninguna cuenta de dueño y faltan GRIFO_CENTRAL_DUENO_USERNAME o _PASSWORD: nadie puede ingresar");
             return;
         }
-        if (password.length() < LARGO_MINIMO) {
-            log.warn("GRIFO_CENTRAL_DUENO_PASSWORD tiene menos de {} caracteres: no se creó la cuenta del dueño", LARGO_MINIMO);
+        if (password.length() < LARGO_MINIMO
+                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > LARGO_MAXIMO) {
+            log.warn("GRIFO_CENTRAL_DUENO_PASSWORD debe tener entre {} y {} caracteres: no se creó la cuenta del dueño",
+                    LARGO_MINIMO, LARGO_MAXIMO);
+            return;
+        }
+        if (usuario.length() > LARGO_DEL_USUARIO) {
+            log.warn("GRIFO_CENTRAL_DUENO_USERNAME tiene más de {} caracteres: no se creó la cuenta del dueño",
+                    LARGO_DEL_USUARIO);
             return;
         }
         duenos.save(new Dueno(usuario, nombre == null || nombre.isBlank() ? "Dueño" : nombre.strip(), claves.encode(password)));

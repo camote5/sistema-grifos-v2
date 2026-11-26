@@ -101,6 +101,10 @@ public class ServicioDeSedes {
     @Transactional
     public SedeDto cambiarBloqueo(String codigo, boolean bloquear, String motivo, String quien) {
         Sede sede = buscar(codigo);
+        if (!sede.isActiva()) {
+            // quedaría pendiente y se ejecutaría el día que la sede vuelva, quizá semanas después
+            throw new ReglaDeNegocioException("La sede " + sede.getCodigo() + " está dada de baja: no recibe órdenes");
+        }
         String texto = limpio(motivo);
         if (bloquear && texto == null) {
             throw new ReglaDeNegocioException("Indica el motivo del bloqueo");
@@ -124,7 +128,7 @@ public class ServicioDeSedes {
     public RespuestaAlLatido latido(String codigo, Latido latido) {
         Sede sede = buscar(codigo);
         OffsetDateTime ahora = Fechas.ahora();
-        sede.latio(ahora, limpio(latido.versionApi()), latido.ultimaVentaEn(), latido.pendientesDeEnvio(),
+        sede.latio(ahora, recortado(latido.versionApi(), 60), latido.ultimaVentaEn(), latido.pendientesDeEnvio(),
                 latido.bloqueada(), latido.numeroSerie());
         if (latido.confirmaciones() != null && !latido.confirmaciones().isEmpty()) {
             List<Long> ids = latido.confirmaciones().stream().map(Confirmacion::orden).toList();
@@ -132,7 +136,7 @@ public class ServicioDeSedes {
             for (Orden orden : ordenes.findBySedeAndIdInAndConfirmadaEnIsNull(sede, ids)) {
                 String resultado = latido.confirmaciones().stream().filter(c -> orden.getId().equals(c.orden()))
                         .map(Confirmacion::resultado).findFirst().orElse(null);
-                orden.confirmada(ahora, limpio(resultado));
+                orden.confirmada(ahora, recortado(resultado, 200));
             }
         }
         List<Orden> pendientes = ordenes.findBySedeAndConfirmadaEnIsNullOrderById(sede);
@@ -184,6 +188,12 @@ public class ServicioDeSedes {
 
     private static String normalizar(String codigo) {
         return codigo == null ? "" : codigo.strip().toUpperCase(Locale.ROOT);
+    }
+
+    /** Lo que informa una celda se recorta en vez de rechazarse: un latido rechazado se repetiría para siempre. */
+    private static String recortado(String texto, int maximo) {
+        String limpio = limpio(texto);
+        return limpio != null && limpio.length() > maximo ? limpio.substring(0, maximo) : limpio;
     }
 
     private static String limpio(String texto) {

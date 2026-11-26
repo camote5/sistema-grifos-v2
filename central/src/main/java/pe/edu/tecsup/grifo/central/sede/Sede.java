@@ -75,13 +75,20 @@ public class Sede {
         this.claveHash = claveHash;
     }
 
+    /** Lo que venga en null no se cambia. */
     public void corregir(String nombre, String direccion, String anexo, String urlPublica, Boolean activa) {
         if (nombre != null) {
             this.nombre = nombre;
         }
-        this.direccion = direccion;
-        this.anexo = anexo;
-        this.urlPublica = urlPublica;
+        if (direccion != null) {
+            this.direccion = direccion;
+        }
+        if (anexo != null) {
+            this.anexo = anexo;
+        }
+        if (urlPublica != null) {
+            this.urlPublica = urlPublica;
+        }
         if (activa != null) {
             this.activa = activa;
         }

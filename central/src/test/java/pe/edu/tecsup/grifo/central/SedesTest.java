@@ -77,6 +77,21 @@ class SedesTest extends PruebaCentral {
     }
 
     @Test
+    void darDeBajaUnaSedeNoBorraSusOtrosDatos() throws Exception {
+        mvc.perform(post("/api/v1/sedes").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"codigo\":\"E07\",\"nombre\":\"Siete\",\"direccion\":\"Av. Siete 7\",\"anexo\":\"0007\","
+                        + "\"urlPublica\":\"https://siete.ejemplo.pe\"}")).andExpect(status().isCreated());
+
+        mvc.perform(put("/api/v1/sedes/E07").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"activa\":false}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activa").value(false))
+                .andExpect(jsonPath("$.nombre").value("Siete"))
+                .andExpect(jsonPath("$.direccion").value("Av. Siete 7"))
+                .andExpect(jsonPath("$.anexo").value("0007"))
+                .andExpect(jsonPath("$.urlPublica").value("https://siete.ejemplo.pe"));
+    }
+
+    @Test
     void alRenovarLaClaveLaAnteriorDejaDeServir() throws Exception {
         String vieja = sede("E01");
         String cuerpo = mvc.perform(post("/api/v1/sedes/E01/clave").header("Authorization", dueno()))

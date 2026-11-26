@@ -33,6 +33,8 @@ class DuenoInicialTest extends PruebaCentral {
         inicial.crearSiFalta("propietario", "", "Ana");
         inicial.crearSiFalta("propietario", "corta", "Ana");
         inicial.crearSiFalta("", "clave-inicial-larga", "Ana");
+        inicial.crearSiFalta("propietario", "a".repeat(73), "Ana");            // bcrypt no admite más de 72 bytes
+        inicial.crearSiFalta("u".repeat(34), "clave-inicial-larga", "Ana");    // no cabe en la cuenta espejo de una sede
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dueno", Integer.class)).isZero();
     }
 }

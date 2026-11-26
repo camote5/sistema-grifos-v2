@@ -57,6 +57,31 @@ class IngresoDelDuenoTest extends PruebaCentral {
     }
 
     @Test
+    void losFallosSimultaneosSeCuentanTodos() throws Exception {
+        // sin candado, cuatro fallos a la vez leerían el mismo contador y contarían como uno
+        var hilos = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            var tareas = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 4; i++) {
+                tareas.add(hilos.submit(() -> ingresar("dueno", "otra").andReturn()));
+            }
+            for (var tarea : tareas) {
+                tarea.get();
+            }
+        } finally {
+            hilos.shutdown();
+        }
+        assertThat(jdbc.queryForObject("SELECT intentos_fallidos FROM dueno", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void unaContrasenaDeMasDe72BytesSeRechazaConUn400() throws Exception {
+        mvc.perform(post("/api/v1/auth/clave").header("Authorization", dueno()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actual\":\"clave-del-dueno\",\"nueva\":\"" + "a".repeat(73) + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void unIngresoCorrectoReiniciaLosIntentos() throws Exception {
         ingresar("dueno", "otra");
         ingresar("dueno", "clave-del-dueno").andExpect(status().isOk());

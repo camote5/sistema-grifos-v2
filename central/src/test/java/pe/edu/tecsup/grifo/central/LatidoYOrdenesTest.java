@@ -124,6 +124,28 @@ class LatidoYOrdenesTest extends PruebaCentral {
     }
 
     @Test
+    void aUnaSedeDadaDeBajaNoSeLeDanOrdenes() throws Exception {
+        sede("E01");
+        jdbc.update("UPDATE sede SET activa = false WHERE codigo = 'E01'");
+        bloquear("E01", "{\"bloquear\":true,\"motivo\":\"Inspección\"}").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("La sede E01 está dada de baja: no recibe órdenes"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orden", Integer.class)).isZero();
+    }
+
+    @Test
+    void unResultadoOUnaVersionDemasiadoLargosSeRecortanEnVezDeRechazarElLatido() throws Exception {
+        String clave = sede("E01");
+        bloquear("E01", "{\"bloquear\":true,\"motivo\":\"Inspección\"}");
+        long orden = jdbc.queryForObject("SELECT id FROM orden", Long.class);
+
+        latir("E01", clave, "{\"version\":1,\"versionApi\":\"" + "v".repeat(90) + "\",\"confirmaciones\":[{\"orden\":"
+                + orden + ",\"resultado\":\"ERROR: " + "x".repeat(400) + "\"}]}").andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT length(resultado) FROM orden", Integer.class)).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT length(version_api) FROM sede", Integer.class)).isEqualTo(60);
+    }
+
+    @Test
     void unaCeldaNoConfirmaLasOrdenesDeOtra() throws Exception {
         String uno = sede("E01");
         String dos = sede("E02");

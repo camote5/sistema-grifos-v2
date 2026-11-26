@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.central.sede;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -58,12 +59,12 @@ public final class Dtos {
      * se ignoran aquí, y los que falten valen null.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Latido(Integer version, @Size(max = 60) String versionApi, OffsetDateTime ultimaVentaEn,
-            Integer pendientesDeEnvio, Boolean bloqueada, Short numeroSerie, List<Confirmacion> confirmaciones) {
+    public record Latido(Integer version, String versionApi, OffsetDateTime ultimaVentaEn,
+            Integer pendientesDeEnvio, Boolean bloqueada, Short numeroSerie, List<@Valid Confirmacion> confirmaciones) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Confirmacion(@NotNull Long orden, @Size(max = 200) String resultado) {
+    public record Confirmacion(@NotNull Long orden, String resultado) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
