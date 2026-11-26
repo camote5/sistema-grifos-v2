@@ -2,19 +2,29 @@ package pe.edu.tecsup.grifo.central.puerta;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import pe.edu.tecsup.grifo.central.comun.Fechas;
 import pe.edu.tecsup.grifo.central.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.central.comun.ReglaDeNegocioException;
@@ -44,6 +54,8 @@ public class PuertaDelDueno {
     private static final List<String> ORDEN_DE_UNIDADES = List.of("GAL", "L", "M3", "UND");
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
     static final int DIAS_DE_SERIE = 92;
+    /** Lo más que se espera a todas las sedes juntas: la app corta a los 15 s. */
+    static final Duration ESPERA_TOTAL = Duration.ofSeconds(6);
 
     private final SedeRepository sedes;
     private final ServicioDeSedes servicio;
@@ -64,12 +76,17 @@ public class PuertaDelDueno {
         long islas = 0;
         long islasActivas = 0;
         long alertas = 0;
-        for (Sede sede : activas()) {
-            JsonNode deLaSede = pedirResumen(sede, autorizacion);
+        boolean algunaSinDatosEnVivo = false;
+        List<Sede> lasSedes = activas();
+        Map<String, Consulta> consultas = enParalelo(lasSedes, sede -> pedirResumen(sede, autorizacion));
+        for (Sede sede : lasSedes) {
+            Consulta consulta = consultas.get(sede.getCodigo());
+            JsonNode deLaSede = consulta.datos();
             ObjectNode estacion = deLaSede == null ? null : estacionDe(deLaSede, sede);
             if (estacion == null) {
-                estacion = respaldo(sede);
+                estacion = respaldo(sede, consulta.rechazo());
                 alertas++;
+                algunaSinDatosEnVivo = true;
             } else {
                 islas += deLaSede.path("islas").asLong(0);
                 islasActivas += deLaSede.path("islasActivas").asLong(0);
@@ -110,6 +127,11 @@ public class PuertaDelDueno {
         resumen.put("galones", galones);
         ObjectNode medios = resumen.putObject("porMedioDePago");
         porMedio.forEach(medios::put);
+        if (algunaSinDatosEnVivo) {
+            // De una sede sin datos en vivo no se sabe cuánto vendió ayer: comparar el total de hoy (que sí la incluye)
+            // con un «ayer» incompleto daría una variación falsa. Mejor no darla.
+            ayer = null;
+        }
         if (ayer == null) {
             resumen.putNull("ayerMismaHora");
         } else {
@@ -124,16 +146,16 @@ public class PuertaDelDueno {
         resumen.put("alertas", alertas);
         ArrayNode lista = resumen.putArray("detalle");
         detalle.forEach(lista::add);
-        resumen.put("actualizadoEn", Fechas.ahora().toString());
+        resumen.put("actualizadoEn", iso(Fechas.ahora()));
         resumen.set("volumenes", volumenes(porUnidad));
         return resumen;
     }
 
     public ObjectNode estacion(int sedeId, String autorizacion) {
         Sede sede = sede(sedeId);
-        JsonNode deLaSede = pedirResumen(sede, autorizacion);
-        ObjectNode estacion = deLaSede == null ? null : estacionDe(deLaSede, sede);
-        return estacion == null ? respaldo(sede) : estacion;
+        Consulta consulta = pedirResumen(sede, autorizacion);
+        ObjectNode estacion = consulta.datos() == null ? null : estacionDe(consulta.datos(), sede);
+        return estacion == null ? respaldo(sede, consulta.rechazo()) : estacion;
     }
 
     /**
@@ -144,7 +166,7 @@ public class PuertaDelDueno {
         Sede sede = sede(sedeId);
         var estado = servicio.cambiarBloqueo(sede.getCodigo(), bloquear, motivo, quien);
         try {
-            JsonNode deLaSede = pedirResumen(sede, autorizacion);
+            JsonNode deLaSede = pedirResumen(sede, autorizacion).datos();
             Long estacionDeLaSede = deLaSede == null ? null : idDeLaEstacion(deLaSede, sede);
             if (estacionDeLaSede != null) {
                 ObjectNode cuerpo = JSON.objectNode().put("bloquear", bloquear);
@@ -167,19 +189,57 @@ public class PuertaDelDueno {
         return respuesta;
     }
 
-    private JsonNode pedirResumen(Sede sede, String autorizacion) {
+    /** Lo que respondió una sede; sin datos, y con {@code rechazo} si respondió pero no aceptó la consulta. */
+    private record Consulta(JsonNode datos, String rechazo) {
+    }
+
+    private Consulta pedirResumen(Sede sede, String autorizacion) {
         try {
-            return celdas.get(sede, "/api/v1/monitoreo/resumen", autorizacion);
+            return new Consulta(celdas.get(sede, "/api/v1/monitoreo/resumen", autorizacion), null);
+        } catch (HttpClientErrorException e) {
+            // No es un corte: la sede respondió y dijo que no (p. ej. no confía en la llave del centro).
+            log.warn("La sede {} no aceptó la consulta del dueño: {}", sede.getCodigo(), e.getStatusCode());
+            return new Consulta(null, String.valueOf(e.getStatusCode().value()));
         } catch (RuntimeException e) {
-            log.debug("La sede {} no respondió al monitoreo: {}", sede.getCodigo(), e.getMessage());
-            return null;
+            log.warn("La sede {} no respondió al monitoreo: {}", sede.getCodigo(), e.getMessage());
+            return new Consulta(null, null);
         }
+    }
+
+    /**
+     * Pregunta a todas las sedes a la vez (un hilo virtual por sede) y espera como mucho {@link #ESPERA_TOTAL}: una
+     * sede colgada no hace esperar a las demás ni agota el tiempo de la app. La que no llegó cuenta como sin respuesta.
+     */
+    private Map<String, Consulta> enParalelo(List<Sede> lasSedes, Function<Sede, Consulta> pregunta) {
+        Map<String, Consulta> respuestas = new HashMap<>();
+        try (ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor()) {
+            Map<String, Future<Consulta>> tareas = new LinkedHashMap<>();
+            lasSedes.forEach(sede -> tareas.put(sede.getCodigo(), hilos.submit(() -> pregunta.apply(sede))));
+            long limite = System.nanoTime() + ESPERA_TOTAL.toNanos();
+            for (var tarea : tareas.entrySet()) {
+                try {
+                    respuestas.put(tarea.getKey(), tarea.getValue()
+                            .get(Math.max(1, limite - System.nanoTime()), TimeUnit.NANOSECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    respuestas.put(tarea.getKey(), new Consulta(null, null));
+                } catch (ExecutionException | TimeoutException e) {
+                    tarea.getValue().cancel(true);
+                    respuestas.put(tarea.getKey(), new Consulta(null, null));
+                }
+            }
+        }
+        return respuestas;
     }
 
     /** La estación de la sede dentro de su resumen (una celda tiene una sola), ya con el id de la sede. */
     private static ObjectNode estacionDe(JsonNode resumenDeLaSede, Sede sede) {
         JsonNode elegida = estacionCruda(resumenDeLaSede, sede);
         if (elegida == null) {
+            return null;
+        }
+        // La app lee «hoy» y «comprobantes» sin comprobar: una estación sin ellos (una sede de otra versión) no pasa.
+        if (!elegida.path("hoy").isObject() || !elegida.path("comprobantes").isObject()) {
             return null;
         }
         ObjectNode estacion = ((ObjectNode) elegida).deepCopy();
@@ -206,7 +266,7 @@ public class PuertaDelDueno {
     }
 
     /** Una sede que no responde: lo de hoy según lo último que sincronizó, sus tanques y el aviso de que no es en vivo. */
-    private ObjectNode respaldo(Sede sede) {
+    private ObjectNode respaldo(Sede sede, String rechazo) {
         short id = sede.getId();
         OffsetDateTime inicio = Fechas.inicioDelDia(LocalDate.now(Fechas.ZONA));
         ObjectNode estacion = JSON.objectNode();
@@ -243,7 +303,7 @@ public class PuertaDelDueno {
         } else {
             hoy.put("ultimaVenta", jdbc.queryForObject("SELECT max(fecha_hora) FROM consolidado.venta WHERE sede_id = ?"
                     + " AND estado = 'EMITIDA' AND fecha_hora >= ?", OffsetDateTime.class, id, inicio)
-                    .atZoneSameInstant(Fechas.ZONA).toOffsetDateTime().toString());
+                    .atZoneSameInstant(Fechas.ZONA).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
         }
         hoy.set("volumenes", volumenes(porUnidad));
         estacion.putArray("islas");
@@ -266,11 +326,12 @@ public class PuertaDelDueno {
         estacion.putArray("ultimasVentas");
         estacion.putObject("comprobantes").put("enCola", 0).put("rechazadosHoy", 0);
         OffsetDateTime latido = sede.getUltimoLatido();
-        estacion.putArray("alertas").add("Sin conexión con la sede" + (latido == null ? ""
-                : " desde las " + latido.atZoneSameInstant(Fechas.ZONA).format(HORA))
+        estacion.putArray("alertas").add((rechazo != null
+                ? "La sede no aceptó la consulta (" + rechazo + ")"
+                : "Sin conexión con la sede" + (latido == null ? ""
+                        : " desde las " + latido.atZoneSameInstant(Fechas.ZONA).format(HORA)))
                 + ": se muestra lo último que sincronizó");
-        estacion.put("actualizadoEn", (sede.getUltimoLoteEn() == null ? Fechas.ahora() : Fechas.enLima(sede.getUltimoLoteEn()))
-                .toString());
+        estacion.put("actualizadoEn", iso(sede.getUltimoLoteEn() == null ? Fechas.ahora() : sede.getUltimoLoteEn()));
         return estacion;
     }
 
@@ -338,6 +399,9 @@ public class PuertaDelDueno {
         LocalDate hoy = LocalDate.now(Fechas.ZONA);
         LocalDate fin = fecha(hasta, hoy);
         LocalDate inicio = fecha(desde, fin.minusDays(29));
+        if (inicio.getYear() < 2000 || fin.getYear() > 2100) {
+            throw new ReglaDeNegocioException("Las fechas deben estar entre 2000 y 2100");
+        }
         if (inicio.isAfter(fin)) {
             throw new ReglaDeNegocioException("La fecha «desde» no puede ser posterior a «hasta»");
         }
@@ -364,45 +428,53 @@ public class PuertaDelDueno {
     /** Los combustibles del catálogo que alguna sede vende. Su id aquí es el número de su código (001 → 1). */
     public ArrayNode combustibles() {
         ArrayNode lista = JSON.arrayNode();
-        jdbc.query("SELECT DISTINCT ON (codigo) codigo, nombre, unidad FROM consolidado.producto"
-                + " WHERE combustible_clave IS NOT NULL AND codigo ~ '^[0-9]{1,6}$' ORDER BY codigo, sede_id", rs -> {
+        // Una fila por combustible aunque dos sedes escriban su código distinto («002» y «2»): manda el número. De las
+        // filas de un mismo combustible se prefiere la que trae nombre.
+        jdbc.query("SELECT DISTINCT ON (codigo::int) codigo::int AS numero, COALESCE(nombre, lpad(codigo, 3, '0')) AS nombre,"
+                + " unidad FROM consolidado.producto WHERE combustible_clave IS NOT NULL AND codigo ~ '^[0-9]{1,6}$'"
+                + " ORDER BY codigo::int, (nombre IS NULL), sede_id", rs -> {
                     ObjectNode producto = lista.addObject();
-                    producto.put("id", Integer.parseInt(rs.getString("codigo"))).put("codigo", rs.getString("codigo"))
+                    producto.put("id", rs.getInt("numero")).put("codigo", String.format("%03d", rs.getInt("numero")))
                             .put("nombre", rs.getString("nombre")).putNull("precioVigente");
                     producto.put("unidad", rs.getString("unidad"));
                 });
         return lista;
     }
 
-    /** El precio de ese combustible en cada sede, pedido a cada una; la que no responde no aparece. */
+    /** El precio de ese combustible en cada sede, pedido a todas a la vez; la que no responde no aparece. */
     public ArrayNode preciosPorSede(int combustible, String autorizacion) {
-        String codigo = String.format("%03d", combustible);
+        List<Sede> lasSedes = activas();
+        Map<String, Consulta> respuestas = enParalelo(lasSedes, sede -> precioEn(sede, combustible, autorizacion));
         ArrayNode precios = JSON.arrayNode();
-        for (Sede sede : activas()) {
-            try {
-                Long productoDeLaSede = null;
-                for (JsonNode producto : celdas.get(sede, "/api/v1/productos?tipo=COMBUSTIBLE&soloActivos=false", autorizacion)) {
-                    if (codigo.equals(producto.path("codigo").asString(""))) {
-                        productoDeLaSede = producto.path("id").asLong();
-                    }
-                }
-                if (productoDeLaSede == null) {
-                    continue;
-                }
-                for (JsonNode precio : celdas.get(sede, "/api/v1/productos/" + productoDeLaSede + "/precios-por-estacion",
-                        autorizacion)) {
-                    if (precio.isObject()) {
-                        ObjectNode fila = ((ObjectNode) precio).deepCopy();
-                        fila.put("estacionId", sede.getId());
-                        precios.add(fila);
-                        break;   // una celda tiene una sola estación
-                    }
-                }
-            } catch (RuntimeException e) {
-                log.debug("La sede {} no respondió con sus precios: {}", sede.getCodigo(), e.getMessage());
+        for (Sede sede : lasSedes) {
+            JsonNode precio = respuestas.get(sede.getCodigo()).datos();
+            if (precio != null) {
+                precios.add(precio);
             }
         }
         return precios;
+    }
+
+    private Consulta precioEn(Sede sede, int combustible, String autorizacion) {
+        try {
+            for (JsonNode producto : celdas.get(sede, "/api/v1/productos?tipo=COMBUSTIBLE&soloActivos=false", autorizacion)) {
+                String codigo = producto.path("codigo").asString("");
+                if (!codigo.matches("[0-9]{1,6}") || Integer.parseInt(codigo) != combustible) {
+                    continue;
+                }
+                for (JsonNode precio : celdas.get(sede, "/api/v1/productos/" + producto.path("id").asLong()
+                        + "/precios-por-estacion", autorizacion)) {
+                    if (precio.isObject()) {   // una celda tiene una sola estación
+                        ObjectNode fila = ((ObjectNode) precio).deepCopy();
+                        fila.put("estacionId", sede.getId());
+                        return new Consulta(fila, null);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("La sede {} no respondió con sus precios: {}", sede.getCodigo(), e.getMessage());
+        }
+        return new Consulta(null, null);
     }
 
     // ---------------------------------------------------------------- utilidades
@@ -416,6 +488,11 @@ public class PuertaDelDueno {
             throw new RecursoNoEncontradoException("No existe la sede " + id);
         }
         return sedes.findById((short) id).orElseThrow(() -> new RecursoNoEncontradoException("No existe la sede " + id));
+    }
+
+    /** Con segundos siempre, como las fechas de una sede (OffsetDateTime.toString() los omite si son :00). */
+    private static String iso(OffsetDateTime fecha) {
+        return fecha.atZoneSameInstant(Fechas.ZONA).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
     }
 
     private static BigDecimal decimal(JsonNode nodo) {

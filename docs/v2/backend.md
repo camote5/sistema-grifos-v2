@@ -1060,15 +1060,20 @@ tanque sí está en `analitica.tanque` del centro). El asistente del centro resp
 **Si una sede no responde** (sin internet, apagada), el resumen no falla: esa sede aparece con **lo último que
 sincronizó** —sus ventas de hoy y el stock de sus tanques, del consolidado— y la alerta «Sin conexión con la sede
 desde las HH:MM: se muestra lo último que sincronizó». Sus islas, cajas abiertas y últimas ventas van vacías: eso solo
-lo sabe la sede. Sus precios no aparecen hasta que vuelva.
+lo sabe la sede. Sus precios no aparecen hasta que vuelva. Mientras alguna sede esté así, el resumen **no da** la
+comparación con ayer (`ayerMismaHora` y `variacion` van en nulo): el total de hoy la incluye y el de ayer no, y la
+variación saldría falsa. Si la sede respondió pero **no aceptó** la consulta (401 o 403: no confía en la llave del
+centro), la alerta lo dice —«La sede no aceptó la consulta (401)»— en vez de hablar de un corte.
 
 **Esta es la única parte del centro que llama a una sede**, y solo cuando el dueño pide ver o hacer algo, con **su**
 token: la sede decide qué le deja ver (4.20). El funcionamiento de una sede nunca depende de estas llamadas. Tiempos
-cortos (1 s para conectar, 4 s para leer); las sedes se consultan una tras otra. La dirección de cada sede sale de
+cortos (1 s para conectar, 4 s para leer); las sedes se consultan **todas a la vez** y el centro espera como mucho
+6 s en total, así que una sede colgada no retrasa a las demás. La dirección de cada sede sale de
 `GRIFO_CENTRAL_CELDAS` (`E01=http://…,E02=…`, la interna) o, si no está, de su URL pública del registro.
 
 **Lo que la sede envíe y el centro no conozca pasa tal cual** a la app (las respuestas se tratan como árboles JSON):
-una sede más nueva que el centro no pierde campos.
+una sede más nueva que el centro no pierde campos. Los montos se leen y se suman como decimales exactos. Un
+combustible es el mismo en dos sedes si el número de su código coincide (`002` y `2`).
 
 **Límites.** El historial de precios (`GET /productos/{id}/precios`) responde vacío en el centro. La comparación «ayer
 a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez. El panel web sigue

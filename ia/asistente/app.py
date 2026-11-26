@@ -49,7 +49,8 @@ def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
     if not config.SEDES:
         return None, None
     if cuerpo.sede is None or not cuerpo.sede.strip():
-        palabras = set(re.findall(r"[A-Za-z0-9-]+", cuerpo.pregunta.upper()))
+        # palabras completas, con sus tildes: «está» no es la sede EST
+        palabras = set(re.findall(r"[^\W_]+", cuerpo.pregunta.upper()))
         nombradas = [codigo for codigo in config.SEDES if codigo in palabras]
         return (nombradas[0], config.SEDES[nombradas[0]]) if len(nombradas) == 1 else ("", None)
     codigo = cuerpo.sede.strip().upper()

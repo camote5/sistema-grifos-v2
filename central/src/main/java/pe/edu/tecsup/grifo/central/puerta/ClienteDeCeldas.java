@@ -10,7 +10,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import pe.edu.tecsup.grifo.central.sede.Sede;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Cliente de las API de las sedes, para la puerta del dueño. Es la ÚNICA parte del centro que llama a una celda, y
@@ -21,9 +23,12 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class ClienteDeCeldas {
 
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+
     private final RestClient.Builder constructor;
     private final Map<String, String> internas;
-    private RestClient cliente;
+    private volatile RestClient cliente;
 
     /** {@code celdas}: «E01=http://api-e01:8081,E02=…», la dirección interna de cada sede. Sin ella, su URL pública. */
     public ClienteDeCeldas(@Value("${grifo.central.celdas:}") String celdas) {
@@ -63,12 +68,17 @@ public class ClienteDeCeldas {
 
     /** GET a la API de la sede con el token de quien pide. Lanza RestClientException (o IllegalState sin dirección). */
     public JsonNode get(Sede sede, String ruta, String autorizacion) {
-        return cliente.get().uri(base(sede) + ruta).header("Authorization", autorizacion).retrieve().body(JsonNode.class);
+        return leer(cliente.get().uri(base(sede) + ruta).header("Authorization", autorizacion).retrieve().body(String.class));
     }
 
-    public JsonNode post(Sede sede, String ruta, String autorizacion, Object cuerpo) {
-        return cliente.post().uri(base(sede) + ruta).header("Authorization", autorizacion)
-                .contentType(MediaType.APPLICATION_JSON).body(cuerpo).retrieve().body(JsonNode.class);
+    public JsonNode post(Sede sede, String ruta, String autorizacion, JsonNode cuerpo) {
+        return leer(cliente.post().uri(base(sede) + ruta).header("Authorization", autorizacion)
+                .contentType(MediaType.APPLICATION_JSON).body(cuerpo.toString()).retrieve().body(String.class));
+    }
+
+    /** Los montos se leen como BigDecimal, nunca como double: pasan a la app con todos sus decimales. */
+    private static JsonNode leer(String cuerpo) {
+        return cuerpo == null || cuerpo.isBlank() ? JSON.nullNode() : JSON.readTree(cuerpo);
     }
 
     private String base(Sede sede) {

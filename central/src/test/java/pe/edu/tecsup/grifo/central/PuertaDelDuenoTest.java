@@ -113,7 +113,46 @@ class PuertaDelDuenoTest extends PruebaCentral {
                 .andExpect(jsonPath("$.detalle[0].tanques[0].producto").value("Gasohol Regular"))
                 .andExpect(jsonPath("$.detalle[0].islas").isEmpty())
                 .andExpect(jsonPath("$.detalle[0].comprobantes.enCola").value(0))
-                .andExpect(jsonPath("$.detalle[0].alertas[0]").value(org.hamcrest.Matchers.startsWith("Sin conexión con la sede")));
+                .andExpect(jsonPath("$.detalle[0].alertas[0]").value(org.hamcrest.Matchers.startsWith("Sin conexión con la sede")))
+                // la sede caída no sabe cuánto vendió ayer: comparar el total con un «ayer» incompleto daría una
+                // variación falsa, así que el resumen no la da
+                .andExpect(jsonPath("$.ayerMismaHora").doesNotExist())
+                .andExpect(jsonPath("$.variacion").doesNotExist());
+    }
+
+    @Test
+    void losMontosDeLasSedesPasanExactosSinPerderSusDecimales() throws Exception {
+        celdas.expect(requestTo("http://e01.prueba:8081/api/v1/monitoreo/resumen"))
+                .andRespond(withSuccess(resumen("E01", "100.50", "60.50", "10.000", "50.00", false), MediaType.APPLICATION_JSON));
+        celdas.expect(requestTo("http://e02.prueba:8081/api/v1/monitoreo/resumen"))
+                .andRespond(withSuccess(resumen("E02", "12345678.10", "99.50", "5.500", "50.00", false), MediaType.APPLICATION_JSON));
+
+        String cuerpo = mvc.perform(get("/api/v1/monitoreo/resumen").header("Authorization", dueno)).andReturn()
+                .getResponse().getContentAsString();
+
+        assertThat(cuerpo).contains("\"total\":12345778.60");   // la suma, con sus dos decimales y sin notación científica
+        assertThat(cuerpo).contains("\"total\":100.50").contains("\"total\":12345678.10").contains("\"cantidad\":10.000");
+    }
+
+    @Test
+    void unaSedeQueRechazaAlDuenoNoSeConfundeConUnaSinConexion() throws Exception {
+        celdas.expect(requestTo("http://e01.prueba:8081/api/v1/monitoreo/resumen"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withUnauthorizedRequest());
+        celdas.expect(requestTo("http://e02.prueba:8081/api/v1/monitoreo/resumen"))
+                .andRespond(withSuccess(resumen("E02", "20.00", "20.00", "1.000", "0", false), MediaType.APPLICATION_JSON));
+
+        mvc.perform(get("/api/v1/monitoreo/resumen").header("Authorization", dueno)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.detalle[0].alertas[0]").value(org.hamcrest.Matchers.startsWith("La sede no aceptó la consulta")));
+    }
+
+    @Test
+    void unaEstacionIncompletaDeUnaSedeNoLlegaALaApp() throws Exception {
+        celdas.expect(requestTo("http://e02.prueba:8081/api/v1/monitoreo/resumen")).andRespond(withSuccess(
+                "{\"islas\":1,\"detalle\":[{\"estacionId\":1,\"codigo\":\"E02\"}]}", MediaType.APPLICATION_JSON));
+
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + e02).header("Authorization", dueno)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.hoy.ventas").value(0))   // el respaldo: completa, con lo sincronizado
+                .andExpect(jsonPath("$.comprobantes.enCola").value(0));
     }
 
     @Test
@@ -187,6 +226,8 @@ class PuertaDelDuenoTest extends PruebaCentral {
                 .andExpect(jsonPath("$[0].total").value(50.00));
         mvc.perform(get("/api/v1/reportes/serie").param("desde", "2026-01-01").param("hasta", "2026-11-26")
                 .header("Authorization", dueno)).andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/v1/reportes/serie/dias").param("desde", "+99999-01-01").param("hasta", "+99999-01-02")
+                .header("Authorization", dueno)).andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -195,8 +236,16 @@ class PuertaDelDuenoTest extends PruebaCentral {
                 .content("{\"version\":1,\"lote\":1,\"filas\":[{\"tabla\":\"producto\",\"id\":14,\"datos\":{\"id\":14,\"codigo\":\"002\","
                         + "\"nombre\":\"Gasohol Regular\",\"unidad\":\"GAL\",\"combustible_clave\":\"GASOHOL_REGULAR\"}},"
                         + "{\"tabla\":\"producto\",\"id\":15,\"datos\":{\"id\":15,\"codigo\":\"ACE-1\",\"nombre\":\"Aceite\",\"unidad\":\"UND\"}}]}"));
+        // otra sede con el mismo combustible sin nombre: no debe salir un nombre nulo ni un duplicado
+        String clave2 = json(mvc.perform(post("/api/v1/sedes/E02/clave").header("Authorization", dueno)).andReturn()
+                .getResponse().getContentAsString()).get("clave").asString();
+        mvc.perform(post("/api/v1/celdas/eventos").header(CELDA, "E02").header(CLAVE, clave2).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1,\"lote\":1,\"filas\":[{\"tabla\":\"producto\",\"id\":3,\"datos\":{\"id\":3,\"codigo\":\"2\","
+                        + "\"combustible_clave\":\"GASOHOL_REGULAR\"}},{\"tabla\":\"producto\",\"id\":4,\"datos\":{\"id\":4,"
+                        + "\"codigo\":\"007\",\"combustible_clave\":\"GASOLINA_PREMIUM\"}}]}"));
         mvc.perform(get("/api/v1/productos").header("Authorization", dueno)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].id").value(7)).andExpect(jsonPath("$[1].nombre").value("007"))
                 .andExpect(jsonPath("$[0].id").value(2)).andExpect(jsonPath("$[0].codigo").value("002"))
                 .andExpect(jsonPath("$[0].nombre").value("Gasohol Regular")).andExpect(jsonPath("$[0].unidad").value("GAL"));
 
@@ -206,8 +255,10 @@ class PuertaDelDuenoTest extends PruebaCentral {
         celdas.expect(requestTo("http://e01.prueba:8081/api/v1/productos/14/precios-por-estacion")).andRespond(withSuccess(
                 "[{\"estacionId\":1,\"estacionCodigo\":\"E01\",\"estacionNombre\":\"Principal\",\"precio\":17.33,\"vigenteDesde\":null,"
                         + "\"origen\":\"ESTACION\"}]", MediaType.APPLICATION_JSON));
+        // en E02 el mismo combustible tiene el código escrito «2»: es el mismo
         celdas.expect(requestTo("http://e02.prueba:8081/api/v1/productos?tipo=COMBUSTIBLE&soloActivos=false"))
-                .andRespond(withServerError());
+                .andRespond(withSuccess("[{\"id\":3,\"codigo\":\"2\"}]", MediaType.APPLICATION_JSON));
+        celdas.expect(requestTo("http://e02.prueba:8081/api/v1/productos/3/precios-por-estacion")).andRespond(withServerError());
 
         mvc.perform(get("/api/v1/productos/2/precios-por-estacion").header("Authorization", dueno)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))

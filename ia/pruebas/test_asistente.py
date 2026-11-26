@@ -118,6 +118,13 @@ class EnElCentroTests(unittest.TestCase):
         self.assertEqual(self.bases, ["http://api-e02:8081"])
         self.assertEqual(r.json()["sede"], "E02")
 
+    def test_una_palabra_con_tilde_no_se_parte_en_un_codigo_de_sede(self):
+        # «está» contiene EST y «galón», GAL: no son la sede
+        with patch.object(servicio.config, "SEDES", {"EST": "http://api-est:8081", "GAL": "http://api-gal:8081"}):
+            r = self.preguntar({"pregunta": "¿cómo está el galón hoy?"})
+        self.assertEqual(r.json()["eleccion"], "sede")
+        self.assertEqual(self.bases, [])
+
     def test_sin_decir_la_sede_o_nombrando_dos_responde_pidiendo_una_sin_consultar_nada(self):
         for pregunta in ("¿cuánto se vendió hoy?", "compara E01 con E02", "¿y en la sede E010?"):
             r = self.preguntar({"pregunta": pregunta})
