@@ -35,6 +35,8 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import pe.edu.tecsup.grifo.auth.LlaveDeFirma;
+import pe.edu.tecsup.grifo.central.DuenoDelCentro;
+import pe.edu.tecsup.grifo.central.TokensDelCentro;
 
 /**
  * Seguridad de la API: inicio de sesión (GRIFO-18) y permisos por rol (GRIFO-19).
@@ -249,7 +251,7 @@ public class SeguridadConfig {
      * desactivar una cuenta, su sesión se corta en la siguiente petición y no 8 horas después.
      */
     @Bean
-    JwtDecoder jwtDecoder(JdbcTemplate jdbc) throws JOSEException {
+    JwtDecoder jwtDecoder(JdbcTemplate jdbc, TokensDelCentro centro, DuenoDelCentro duenos) throws JOSEException {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(llave.llave().toRSAPublicKey())
                 .signatureAlgorithm(SignatureAlgorithm.RS256).build();
         OAuth2TokenValidator<Jwt> usuarioActivo = jwt -> {
@@ -262,7 +264,10 @@ public class SeguridadConfig {
                             null));
         };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), usuarioActivo));
-        return decoder;
+        // Los tokens del dueño los firma ms-central con otra llave (4.20): se verifican con la suya. Un token que
+        // diga ser del centro sin serlo falla en esa verificación; nunca se prueba con la llave de la sede.
+        return token -> centro.activo() && TokensDelCentro.diceSerDelCentro(token) ? centro.aceptar(token, duenos)
+                : decoder.decode(token);
     }
 
     @Bean

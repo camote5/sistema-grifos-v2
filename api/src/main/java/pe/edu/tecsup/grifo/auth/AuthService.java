@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.auth;
 
+import pe.edu.tecsup.grifo.central.DuenoDelCentro;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
@@ -84,7 +85,8 @@ public class AuthService {
         String username = solicitud.username().trim().toLowerCase();
         OffsetDateTime ahora = Fechas.ahora();
         intentos.exigirSinBloqueo(username, ahora);
-        Usuario usuario = usuarios.findByUsername(username).orElse(null);
+        // Una cuenta espejo del dueño del centro (4.20) no ingresa a la sede: se trata como si no existiera.
+        Usuario usuario = DuenoDelCentro.esEspejo(username) ? null : usuarios.findByUsername(username).orElse(null);
         String hash = usuario != null ? usuario.getPasswordHash() : hashDeRelleno;
         boolean coincide = passwordEncoder.matches(solicitud.password(), hash);
 

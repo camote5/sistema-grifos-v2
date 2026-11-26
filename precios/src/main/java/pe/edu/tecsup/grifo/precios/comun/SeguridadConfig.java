@@ -67,9 +67,13 @@ public class SeguridadConfig {
         return convertidor;
     }
 
-    /** Verifica con el JWKS de la API (con tiempos de espera y llaves guardadas) y exige el emisor grifo-api. */
+    /**
+     * Verifica con el JWKS de quien firma (con tiempos de espera y llaves guardadas) y exige su emisor: grifo-api si
+     * es una API, grifo-central si los tokens del dueño los firma ms-central (GRIFO_JWT_EMISOR).
+     */
     @Bean
-    JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwks) {
-        return DecodificadorDeTokens.crear(jwks);
+    JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwks,
+            @Value("${grifo.jwt.emisor:" + EMISOR + "}") String emisor) {
+        return DecodificadorDeTokens.crear(jwks, emisor == null || emisor.isBlank() ? EMISOR : emisor.strip());
     }
 }

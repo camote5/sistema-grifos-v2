@@ -865,11 +865,69 @@ servicio sigue siendo una para todas; las claves por celda llegan con `ms-centra
 hay que quitar su URL y reiniciar `ms-precios`: si no, la bandeja de salida nunca se vacía y reintenta cada 5 min.
 
 **Lo que todavía no cambia.** `ms-precios` y la analítica siguen validando los tokens con el JWKS de **una** API; el dueño
-aún no tiene una vista de todas las sedes (fases 3 a 6). El panel muestra el aviso 409 si alguien intenta crear una
+aún no tiene una vista de todas las sedes (fases 4 a 6; el ingreso único del dueño y el estado de las sedes, en 4.20). El panel muestra el aviso 409 si alguien intenta crear una
 estación; ocultar ese botón queda pendiente.
 
 **Datos de prueba de una celda.** `datos/semillas/banco_de_pruebas.py --estacion <sede>` y luego
 `datos/semillas/banco_de_celda.py` (isla de pruebas, personal, clientes con vehículos, ventas).
+
+### 4.20 El centro: ms-central, el dueño y las órdenes a las sedes (fase 3)
+**Qué es (26/11/26).** `ms-central` (carpeta `central/`, base `grifo_central`, puerto 8083) guarda lo que es de toda la
+empresa: el **registro de sedes**, la **cuenta del dueño** y las **órdenes** que el dueño le da a una sede. Su detalle
+y sus endpoints: [`central/README.md`](../../central/README.md).
+
+**El dueño ingresa una sola vez, en el centro.** `ms-central` firma su token (RS256, emisor `grifo-central`, rol
+`DUENO`) y publica la llave en su JWKS. Con ese mismo token:
+
+| Dónde | Qué puede |
+|---|---|
+| `ms-central` | Ver las sedes y su estado, registrarlas, bloquearlas |
+| Cada celda | Lo que ya puede un `DUENO`: consultar y el bloqueo de emergencia (sección 5) |
+| `ms-precios` | Precios, parámetros y emergencia (`GRIFO_JWKS_URL` apunta al centro y `GRIFO_JWT_EMISOR=grifo-central`) |
+
+**Cómo acepta una celda el token del centro.** Con `GRIFO_CENTRAL_URL` definido, un token cuyo emisor dice
+`grifo-central` se verifica **solo** con la llave pública del centro (nunca con la de la sede) y se exige el rol
+`DUENO`. De ese token la celda conserva únicamente quién es y hasta cuándo vale: nada de terminal, sesión ni canal.
+Como en la sede todo queda a nombre de un usuario local, cada dueño del centro tiene una **cuenta espejo**
+`<usuario>@centro` con rol `DUENO`, que se crea sola la primera vez. **Nadie de la sede puede usarla:** su contraseña
+es un valor al azar, el ingreso de la sede no admite cuentas `@centro` aunque alguien les ponga una contraseña, y el
+panel no las lista ni deja editarlas (como la cuenta técnica de `ms-precios`). Desactivarla en la base tampoco corta
+al dueño: su acceso depende de su cuenta en el centro. Sin `GRIFO_CENTRAL_URL`, la celda rechaza esos tokens.
+
+**La llave del centro, guardada en la celda (`LlavesDelCentro`).** Se descarga la primera vez y se renueva cada 10
+minutos. **Con el centro caído siguen valiendo las llaves ya conocidas**: el dueño puede seguir entrando a la sede
+con un token vigente. Entre dos descargas pasan al menos 30 s, salgan bien o mal: un token falso con una llave
+desconocida no hace llamar al centro en cada petición. Si la celda se reinicia con el centro caído, no conoce
+ninguna llave y los tokens del centro reciben 401 hasta que el centro vuelva (los de la sede no se ven afectados).
+
+**Latido.** Con `GRIFO_CENTRAL_URL` y `GRIFO_CELDA_CLAVE`, la celda envía cada 30 s (`GRIFO_CENTRAL_LATIDO`) a
+`POST /api/v1/celdas/latido` su versión (`GRIFO_VERSION`), la hora de su última venta, si está bloqueada y su número
+de serie. La respuesta trae las órdenes pendientes. Si el centro no responde, la sede sigue trabajando y lo intenta
+en el siguiente latido: **vender nunca depende del centro**.
+
+**Órdenes.** `BLOQUEAR` y `DESBLOQUEAR`. La celda las ejecuta con el mismo servicio que el bloqueo manual (queda a
+nombre de la cuenta espejo de quien la dio) y las **confirma en el acto** con un segundo latido. Una orden de un tipo
+que la versión instalada no conoce se confirma como `NO_SOPORTADA: <tipo>` para que no se repita. Una orden que
+**falla al ejecutarse** (por ejemplo, la base ocupada) no se confirma: se reintenta en cada latido y solo al quinto
+fallo se confirma como `ERROR: <motivo>`, para que un bloqueo de emergencia no se pierda por un tropiezo. Si la confirmación
+se pierde, el centro vuelve a entregar la orden y la celda solo la confirma (no la ejecuta dos veces mientras no se
+reinicie; tras un reinicio se repetiría, y repetir un bloqueo deja la sede igual). El dueño tarda **hasta 30 s** en
+ver aplicado un bloqueo dado desde el centro; con el token del centro también puede bloquear directo en la celda, al
+instante, si la celda está a su alcance.
+
+**El administrador puede levantar un bloqueo del dueño** desde su panel, como hasta ahora. El centro no lo vuelve a
+aplicar: muestra la alerta `BLOQUEO_SIN_APLICAR` y el dueño decide.
+
+**Series.** El centro reparte el número de serie al registrar la sede; la celda sigue leyendo el suyo de
+`GRIFO_SEDE_SERIE`. Si no coinciden, la celda lo registra como error en su log y el centro muestra `SERIE_DISTINTA`.
+
+**El ingreso del dueño se frena igual que el de una sede:** 5 fallos seguidos hacen esperar 15 minutos a la cuenta.
+Quien conozca el usuario podría usar eso para impedirle entrar; por eso la entrada pública del centro limita los
+intentos por IP (5 por minuto) y los tokens ya emitidos siguen sirviendo durante la espera.
+
+**Lo que todavía no cambia.** La celda aún no envía sus ventas al centro (fase 4), así que el centro sabe **cómo está**
+cada sede pero no **cuánto vendió**. La clave de servicio ante `ms-precios` sigue siendo una para todas las celdas. La
+app móvil aún ingresa contra una sede (fase 6).
 
 ## 5. Permisos
 

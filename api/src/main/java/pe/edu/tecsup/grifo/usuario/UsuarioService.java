@@ -1,5 +1,6 @@
 package pe.edu.tecsup.grifo.usuario;
 
+import pe.edu.tecsup.grifo.central.DuenoDelCentro;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -58,6 +59,7 @@ public class UsuarioService {
         String filtro = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         return usuarios.findAll().stream()
                 .filter(u -> !AdministradorInicial.CUENTA_DE_PRECIOS.equals(u.getUsername()))   // cuenta técnica (V29)
+                .filter(u -> !DuenoDelCentro.esEspejo(u.getUsername()))   // cuentas espejo del dueño (4.20)
                 .filter(u -> rol == null || u.getRol().getCodigo().equals(rol))
                 .map(this::detalle)
                 .filter(d -> filtro.isEmpty() || d.username().contains(filtro)
@@ -209,7 +211,9 @@ public class UsuarioService {
 
     private Usuario obtener(Integer id) {
         // La cuenta técnica de ms-precios (V29) no se ve ni se cambia desde aquí: si se renombrara, los precios se congelarían.
+        // Tampoco las cuentas espejo del dueño del centro (4.20): con su clave, alguien de la sede actuaría a su nombre.
         return usuarios.findById(id).filter(u -> !AdministradorInicial.CUENTA_DE_PRECIOS.equals(u.getUsername()))
+                .filter(u -> !DuenoDelCentro.esEspejo(u.getUsername()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario " + id));
     }
 

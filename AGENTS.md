@@ -19,6 +19,7 @@ y una **sola API que escribe** (Spring) en cada instalación; la analítica y la
 | `qa/` | Pruebas de integración | Lee Chau |
 | `ia/` | Asistente de IA del dueño — Python, Ollama local (4.12) | Manuel Vega |
 | `precios/` | ms-precios: calcula y publica los precios por sede — Spring Boot 4.2, Java 25 (4.17) | Manuel Vega |
+| `central/` | ms-central: sedes, cuenta del dueño y órdenes a las sedes — Spring Boot 4.2, Java 25 (4.20) | Manuel Vega |
 | `docs/` | Arquitectura, estándar, manual | Equipo |
 
 ## Reglas que nunca se rompen
@@ -27,7 +28,7 @@ y una **sola API que escribe** (Spring) en cada instalación; la analítica y la
    modelo es una migración nueva `V<n>__descripcion.sql`; nunca edites una migración existente.
 2. **La lógica del negocio va solo en `api/`**, que es lo único que escribe en la base. `analitica/`
    solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). `ms-precios` escribe solo en
-   su base `grifo_precios`, nunca en la de la API. **Cada servicio escribe solo en su propia base**: una
+   su base `grifo_precios`, nunca en la de la API; `ms-central`, solo en `grifo_central`. **Cada servicio escribe solo en su propia base**: una
    celda nunca toca la base de otra celda ni la del centro. El panel web se rehará en
    React; el Django anterior está en la etiqueta `v2-panel-django`. Diseño y convenciones del
    frontend: [`docs/v2/frontend.md`](docs/v2/frontend.md).

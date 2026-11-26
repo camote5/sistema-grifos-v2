@@ -56,7 +56,8 @@ Ver `.env.example`. Ninguna clave va en el código.
 |---|---|
 | `GRIFO_PRECIOS_DB_URL`, `GRIFO_PRECIOS_DB_USER`, `GRIFO_PRECIOS_DB_PASSWORD` | Base propia `grifo_precios` (nunca la de la API) |
 | `GRIFO_PRECIOS_PORT` | Puerto (8082) |
-| `GRIFO_JWKS_URL` | JWKS de la API, para verificar los tokens de usuario (RS256, emisor `grifo-api`, rol en la claim `rol`) |
+| `GRIFO_JWKS_URL` | JWKS de quien firma los tokens de usuario (RS256, rol en la claim `rol`): una API o, con `ms-central`, el centro |
+| `GRIFO_JWT_EMISOR` | El emisor que se exige: `grifo-api` (por defecto) o `grifo-central` cuando los tokens del dueño los firma `ms-central` (backend 4.20). Se acepta **uno** solo |
 | `GRIFO_PRECIOS_CLAVE_SERVICIO` | Clave compartida con la API (cabecera `X-Grifo-Servicio`); la misma en los dos lados |
 | `GRIFO_API_URL` | Dónde avisar a la API. Con varias celdas (una API por sede), sus URL separadas por coma: se avisa a todas. Vacía: la bandeja de salida solo acumula |
 | `GRIFO_PRECIOS_PROGRAMACION` | `false` apaga los procesos programados |
