@@ -94,11 +94,12 @@ export class FuenteFalsa {
 }
 
 /** Un combustible del panel con sus mangueras (precio como número JSON, como lo manda la API). */
-function combustible(productoId: number, codigo: string, nombre: string, unidad: string, precio: number, mangueras: Array<[number, number, string]>) {
+function combustible(productoId: number, codigo: string, nombre: string, unidad: string, precio: number, mangueras: Array<[number, number, string]>, nombreCorto = nombre) {
   return {
     productoId,
     codigo,
     nombre,
+    nombreCorto,
     unidad,
     precio,
     mangueras: mangueras.map(([mangueraId, numero, surtidor]) => ({ mangueraId, numero, surtidor, codigo: `M-${numero}-3` })),
@@ -132,7 +133,7 @@ export const PANEL = {
   caja: CAJA,
   combustibles: [
     combustible(1, 'GLP', 'GLP', 'GAL', 7, [[31, 3, 'S2']]),
-    combustible(2, 'REG', 'Regular', 'GAL', 20.9, [[11, 1, 'S1'], [15, 5, 'S2']]),
+    combustible(2, 'REG', 'Gasohol Regular', 'GAL', 20.9, [[11, 1, 'S1'], [15, 5, 'S2']], 'Regular'),
     combustible(3, 'PRE', 'Premium', 'GAL', 24, [[12, 2, 'S1'], [16, 6, 'S2']]),
     combustible(4, 'GNV', 'GNV', 'M3', 2, [[41, 4, 'S2']]),
   ],

@@ -96,3 +96,17 @@
   align-items: center;
   gap: 12px;
 }
+.combustibles-catalogo {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  margin: 0;
+}
+.combustibles-catalogo dt {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.combustibles-catalogo dd {
+  margin: 0;
+  font-weight: 700;
+}

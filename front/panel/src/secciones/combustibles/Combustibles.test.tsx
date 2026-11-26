@@ -15,6 +15,8 @@ function producto(sobrescribir: Record<string, unknown> = {}) {
     unidad: 'GAL',
     activo: true,
     precioVigente: 16.9,
+    combustible: 'GASOHOL_REGULAR',
+    nombreCorto: 'Regular',
     // Registrado hace dos días: no es una corrección reciente.
     creadoEn: '2026-11-21T10:00:00Z',
     ...sobrescribir,
@@ -32,9 +34,31 @@ const POR_ESTACION = [
   { estacionId: 2, estacionCodigo: 'E02', estacionNombre: 'Sede Norte', precio: 16.9, vigenteDesde: '2026-11-22T15:00:00Z', origen: 'EMPRESA' },
 ];
 
+const CATALOGO = [
+  ['GLP', 'GLP', 'GLP', 'M3', 'A', true],
+  ['GASOHOL_REGULAR', 'Gasohol Regular', 'Regular', 'GAL', 'B', true],
+  ['GASOHOL_PREMIUM', 'Gasohol Premium', 'Premium', 'GAL', 'C', true],
+  ['GNV', 'GNV', 'GNV', 'M3', 'D', true],
+  ['DIESEL_B5_S50', 'Diésel B5 S-50', 'Diésel', 'GAL', 'E', true],
+  ['GASOLINA_REGULAR', 'Gasolina Regular', 'Gasolina Regular', 'GAL', 'F', false],
+  ['GASOLINA_PREMIUM', 'Gasolina Premium', 'Gasolina Premium', 'GAL', 'G', false],
+  ['DIESEL_B5_S50_ADITIVADO', 'Diésel B5 S-50 Aditivado', 'Diésel Plus', 'GAL', 'M', false],
+].map(([clave, nombre, nombreCorto, unidad, letraRamal, habilitado], i) => ({
+  clave,
+  codigo: `00${i + 1}`,
+  nombre,
+  nombreCorto,
+  unidad,
+  letraRamal,
+  habilitado,
+  ...(habilitado === true && { productoId: 100 + i }),
+}));
+
+const CATALOGO_LLENO = CATALOGO.map((c) => ({ ...c, habilitado: true }));
+
 type Envio = { metodo: string; ruta: string; cuerpo: unknown };
 
-function preparar(rol = 'ADMIN', unico = producto(), enVivo = false) {
+function preparar(rol = 'ADMIN', unico = producto(), enVivo = false, catalogo: unknown[] = CATALOGO) {
   const envios: Envio[] = [];
   const pedidos = { lista: [] as URLSearchParams[], detalle: 0 };
   const lista = [
@@ -55,6 +79,7 @@ function preparar(rol = 'ADMIN', unico = producto(), enVivo = false) {
       const tipo = parametros.get('tipo');
       return HttpResponse.json(tipo === null ? lista : lista.filter((p) => p.tipo === tipo));
     }),
+    http.get(`${BASE}/api/v1/combustibles/catalogo`, () => HttpResponse.json(catalogo)),
     http.get(`${BASE}/api/v1/productos/5`, () => {
       pedidos.detalle += 1;
       return HttpResponse.json(unico);
@@ -161,7 +186,7 @@ describe('Detalle de un producto', () => {
     expect(historial.getByText('S/ 16.00')).toBeInTheDocument();
     expect(historial.getByText('Vigente')).toBeInTheDocument();
     expect(historial.getAllByText('—')).toHaveLength(1);
-    expect(screen.getByText(/Tipo: Combustible · Unidad: gal\. El código, el nombre y la unidad no se editan/)).toBeInTheDocument();
+    expect(screen.getByText('El nombre, el código y la unidad salen del catálogo y no se editan.')).toBeInTheDocument();
   });
 
   it('muestra el precio por estación en solo lectura, con su origen', async () => {
@@ -269,7 +294,7 @@ describe('Detalle de un producto', () => {
     expect(envios[0]!.cuerpo).toEqual({ precio: '17.00' });
   });
 
-  it('un producto antiguo solo deja cambiar «Activo»: nombre, codigo y unidad quedan fuera (la API los rechaza)', async () => {
+  it('el detalle de un combustible con clave no deja editar nombre, código ni unidad: solo «Activo»', async () => {
     const { envios } = preparar();
     aceptar(envios, 'put', '/productos/5', () => HttpResponse.json(producto()));
     montar('/combustibles/5');
@@ -278,7 +303,12 @@ describe('Detalle de un producto', () => {
     expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Código')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Unidad')).not.toBeInTheDocument();
-    expect(screen.getByText(/El código, el nombre y la unidad no se editan/)).toBeInTheDocument();
+    const datos = screen.getByRole('form', { name: 'Datos del producto' });
+    expect(within(datos).getByText('Gasohol 90')).toBeInTheDocument();
+    expect(within(datos).getByText('G90')).toBeInTheDocument();
+    expect(within(datos).getByText('gal')).toBeInTheDocument();
+    expect(screen.queryByText(/Sin estandarizar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enlazar con el catálogo' })).not.toBeInTheDocument();
     await usuario.click(screen.getByLabelText('Activo'));
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Producto actualizado.')).toBeInTheDocument();
@@ -327,8 +357,11 @@ describe('Detalle de un producto', () => {
     expect(screen.getByText('Producto G90 registrado.')).toBeInTheDocument();
   });
 
-  it('un producto recien registrado deja corregir el codigo y la unidad; solo viaja lo que cambio', async () => {
-    const { envios } = preparar('ADMIN', producto({ creadoEn: new Date().toISOString() }));
+  it('un producto de tienda recien registrado deja corregir el codigo y la unidad; solo viaja lo que cambio', async () => {
+    const { envios } = preparar(
+      'ADMIN',
+      producto({ tipo: 'TIENDA', combustible: undefined, nombreCorto: undefined, creadoEn: new Date().toISOString() }),
+    );
     aceptar(envios, 'put', '/productos/5', () => HttpResponse.json(producto()));
     montar('/combustibles/5');
     const usuario = userEvent.setup();
@@ -341,6 +374,40 @@ describe('Detalle de un producto', () => {
     await usuario.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(envios).toHaveLength(1));
     expect(envios[0]!.cuerpo).toEqual({ nombre: 'Gasohol 90 Plus', activo: true, codigo: 'G90-A' });
+  });
+
+  it('un combustible sin clave muestra «Sin estandarizar: no recibe precios automáticos» y permite enlazarlo', async () => {
+    const { envios } = preparar('ADMIN', producto({ combustible: undefined, nombreCorto: undefined }));
+    aceptar(envios, 'put', '/productos/5', () => HttpResponse.json(producto()));
+    montar('/combustibles/5');
+    const usuario = userEvent.setup();
+    expect(await screen.findByText('Sin estandarizar: no recibe precios automáticos')).toBeInTheDocument();
+    const lista = await screen.findByLabelText('Combustible');
+    expect(within(lista).getAllByRole('option')).toHaveLength(4);
+    await usuario.click(screen.getByRole('button', { name: 'Enlazar con el catálogo' }));
+    expect(await screen.findByText('Elige el combustible del catálogo')).toBeInTheDocument();
+    expect(envios).toHaveLength(0);
+    await usuario.selectOptions(lista, 'GASOLINA_REGULAR');
+    await usuario.click(screen.getByRole('button', { name: 'Enlazar con el catálogo' }));
+    await waitFor(() => expect(envios).toHaveLength(1));
+    expect(envios[0]).toEqual({
+      metodo: 'PUT',
+      ruta: '/productos/5',
+      cuerpo: { nombre: 'Gasohol 90', activo: true, combustible: 'GASOLINA_REGULAR' },
+    });
+    expect(await screen.findByText('Producto enlazado con el catálogo.')).toBeInTheDocument();
+  });
+
+  it('si enlazar da 409 o 422 muestra el mensaje de la API', async () => {
+    const { envios } = preparar('ADMIN', producto({ combustible: undefined, nombreCorto: undefined }));
+    aceptar(envios, 'put', '/productos/5', () =>
+      HttpResponse.json({ title: 'Conflicto', detail: 'Gasolina Regular ya está habilitado' }, { status: 409 }),
+    );
+    montar('/combustibles/5');
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'GASOLINA_REGULAR');
+    await usuario.click(screen.getByRole('button', { name: 'Enlazar con el catálogo' }));
+    expect(await screen.findByText('Gasolina Regular ya está habilitado')).toBeInTheDocument();
   });
 
   it('eliminar pide confirmacion; un 409 se muestra y el producto sigue ahi', async () => {
@@ -372,69 +439,111 @@ describe('Nuevo producto', () => {
   beforeEach(() => fingirPantalla(true));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('valida codigo, nombre, precio y letra de ramal antes de enviar', async () => {
-    const { envios } = preparar();
+  it('al elegir Combustible muestra solo los no habilitados del catálogo', async () => {
+    preparar();
     montar('/combustibles/nuevo');
-    const usuario = userEvent.setup();
-    await usuario.type(await screen.findByLabelText('Código'), 'G 95');
-    await usuario.type(screen.getByLabelText('Precio inicial (S/)'), '16.905');
-    await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
-    expect(await screen.findByText('Solo letras, números y guion.')).toBeInTheDocument();
-    expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument();
-    expect(screen.getByText('Hasta 6 enteros y 2 decimales')).toBeInTheDocument();
-    expect(screen.getByText('Un combustible necesita su letra de ramal.')).toBeInTheDocument();
-    expect(screen.getByText(/El código, el tipo y la unidad no se pueden cambiar después/)).toBeInTheDocument();
-    expect(envios).toHaveLength(0);
+    const lista = await screen.findByLabelText('Combustible');
+    await waitFor(() => expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Elige un combustible',
+      'Gasolina Regular',
+      'Gasolina Premium',
+      'Diésel B5 S-50 Aditivado',
+    ]));
+    expect(within(lista).getByRole('option', { name: 'Gasolina Regular' })).toBeInTheDocument();
+    expect(within(lista).queryByRole('option', { name: 'Gasohol Regular' })).not.toBeInTheDocument();
   });
 
-  it('registra un combustible con el precio como texto y abre su detalle con el aviso', async () => {
+  it('muestra unidad, código y letra del elegido en solo lectura y no pide nombre, código ni precio', async () => {
+    preparar();
+    montar('/combustibles/nuevo');
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'DIESEL_B5_S50_ADITIVADO');
+    const resumen = screen.getByRole('group', { name: 'Datos del catálogo' });
+    expect(within(resumen).getByText('gal')).toBeInTheDocument();
+    expect(within(resumen).getByText('008')).toBeInTheDocument();
+    expect(within(resumen).getByText('M')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Código')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Precio inicial (S/)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Letra de ramal')).not.toBeInTheDocument();
+  });
+
+  it('envía {tipo: "COMBUSTIBLE", combustible: "GASOLINA_REGULAR"} y nada más, y abre el detalle con el aviso', async () => {
     const { envios } = preparar();
-    aceptar(envios, 'post', '/productos', () => HttpResponse.json(producto({ id: 5, codigo: 'G95', nombre: 'Gasohol 95' }), { status: 201 }));
+    aceptar(envios, 'post', '/productos', () => HttpResponse.json(producto({ id: 5, codigo: '006' }), { status: 201 }));
     const enrutador = montar('/combustibles/nuevo');
     const usuario = userEvent.setup();
-    await usuario.type(await screen.findByLabelText('Código'), 'G95');
-    await usuario.type(screen.getByLabelText('Nombre'), 'Gasohol 95');
-    await usuario.type(screen.getByLabelText('Precio inicial (S/)'), '18,5');
-    await usuario.type(screen.getByLabelText('Letra de ramal'), 'g');
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'GASOLINA_REGULAR');
     await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
     await waitFor(() => expect(envios).toHaveLength(1));
-    expect(envios[0]).toEqual({
-      metodo: 'POST',
-      ruta: '/productos',
-      cuerpo: { codigo: 'G95', nombre: 'Gasohol 95', tipo: 'COMBUSTIBLE', unidad: 'GAL', precio: '18.50', letraRamal: 'G' },
-    });
-    expect(await screen.findByText('Producto G95 registrado.')).toBeInTheDocument();
+    expect(envios[0]).toEqual({ metodo: 'POST', ruta: '/productos', cuerpo: { tipo: 'COMBUSTIBLE', combustible: 'GASOLINA_REGULAR' } });
+    expect(await screen.findByText('Producto 006 registrado.')).toBeInTheDocument();
     expect(enrutador.state.location.pathname).toBe('/combustibles/5');
   });
 
-  it('un producto de tienda no pide letra de ramal ni la envia, y el precio es opcional', async () => {
+  it('sin elegir combustible lo pide y no envía', async () => {
+    const { envios } = preparar();
+    montar('/combustibles/nuevo');
+    const usuario = userEvent.setup();
+    await screen.findByLabelText('Combustible');
+    await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
+    expect(await screen.findByText('Elige el combustible del catálogo')).toBeInTheDocument();
+    expect(envios).toHaveLength(0);
+  });
+
+  it('si no queda ninguno, dice «Todos los combustibles del catálogo ya están habilitados» y no deja guardar', async () => {
+    preparar('ADMIN', producto(), false, CATALOGO_LLENO);
+    montar('/combustibles/nuevo');
+    expect(await screen.findByText('Todos los combustibles del catálogo ya están habilitados')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar producto' })).toBeDisabled();
+  });
+
+  it('tipo Tienda conserva el formulario de código, nombre y precio', async () => {
     const { envios } = preparar();
     aceptar(envios, 'post', '/productos', () => HttpResponse.json(producto({ id: 5 }), { status: 201 }));
     montar('/combustibles/nuevo');
     const usuario = userEvent.setup();
-    await usuario.type(await screen.findByLabelText('Código'), 'AGUA');
-    await usuario.type(screen.getByLabelText('Nombre'), 'Agua 500 ml');
-    await usuario.selectOptions(screen.getByLabelText('Tipo'), 'TIENDA');
-    await usuario.selectOptions(screen.getByLabelText('Unidad'), 'UND');
+    await usuario.selectOptions(await screen.findByLabelText('Tipo'), 'TIENDA');
+    expect(screen.queryByLabelText('Combustible')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Letra de ramal')).not.toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
+    expect(await screen.findByText('Solo letras, números y guion.')).toBeInTheDocument();
+    expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument();
+    await usuario.type(screen.getByLabelText('Código'), 'AGUA');
+    await usuario.type(screen.getByLabelText('Nombre'), 'Agua 500 ml');
+    await usuario.type(screen.getByLabelText('Precio inicial (S/)'), '2,5');
+    await usuario.selectOptions(screen.getByLabelText('Unidad'), 'UND');
+    await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
     await waitFor(() => expect(envios).toHaveLength(1));
-    expect(envios[0]!.cuerpo).toEqual({ codigo: 'AGUA', nombre: 'Agua 500 ml', tipo: 'TIENDA', unidad: 'UND' });
+    expect(envios[0]!.cuerpo).toEqual({ codigo: 'AGUA', nombre: 'Agua 500 ml', tipo: 'TIENDA', unidad: 'UND', precio: '2.50' });
   });
 
-  it('un 409 de la API (codigo repetido) se muestra y no se sale del formulario', async () => {
+  it('muestra el 409 de la API tal cual (p. ej. «Gasolina Regular ya está habilitado»)', async () => {
     const { envios } = preparar();
     aceptar(envios, 'post', '/productos', () =>
-      HttpResponse.json({ title: 'Conflicto', detail: 'Ya existe un producto con el código G95' }, { status: 409 }),
+      HttpResponse.json({ title: 'Conflicto', detail: 'Gasolina Regular ya está habilitado' }, { status: 409 }),
     );
     const enrutador = montar('/combustibles/nuevo');
     const usuario = userEvent.setup();
-    await usuario.type(await screen.findByLabelText('Código'), 'G95');
-    await usuario.type(screen.getByLabelText('Nombre'), 'Gasohol 95');
-    await usuario.type(screen.getByLabelText('Letra de ramal'), 'G');
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'GASOLINA_REGULAR');
     await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un producto con el código G95');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Gasolina Regular ya está habilitado');
     expect(enrutador.state.location.pathname).toBe('/combustibles/nuevo');
+  });
+
+  it('un 400 con errores.combustible se muestra junto al campo', async () => {
+    const { envios } = preparar();
+    aceptar(envios, 'post', '/productos', () =>
+      HttpResponse.json(
+        { title: 'Solicitud inválida', detail: 'Revisa los campos marcados', errores: { combustible: 'Elige el combustible del catálogo' } },
+        { status: 400 },
+      ),
+    );
+    montar('/combustibles/nuevo');
+    const usuario = userEvent.setup();
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'GASOLINA_REGULAR');
+    await usuario.click(screen.getByRole('button', { name: 'Registrar producto' }));
+    expect(await screen.findByText('Elige el combustible del catálogo')).toBeInTheDocument();
   });
 
   it('el DUENO no puede registrar productos', async () => {

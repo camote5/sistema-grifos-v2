@@ -21,9 +21,9 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
     public record Turno(String nombre, LocalTime horaInicio, LocalTime horaFin) {
     }
 
-    /** Un combustible que se vende en la isla, con su precio vigente y las mangueras que lo despachan. */
-    public record Combustible(Integer productoId, String codigo, String nombre, String unidad, BigDecimal precio,
-            List<MangueraDeCombustible> mangueras) {
+    /** Un combustible que se vende en la isla, con su nombre corto (el del catálogo o, sin clave, su nombre), su precio vigente y las mangueras que lo despachan. */
+    public record Combustible(Integer productoId, String codigo, String nombre, String nombreCorto, String unidad,
+            BigDecimal precio, List<MangueraDeCombustible> mangueras) {
     }
 
     /** codigo: M-8-6, manguera 8 de la isla 6 (4.13). */

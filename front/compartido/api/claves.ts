@@ -75,6 +75,7 @@ export const claves = {
     todo: () => ['productos'] as const,
     lista: (filtros: FiltrosProductos) => ['productos', 'lista', filtros] as const,
     uno: (id: number) => ['productos', 'uno', id] as const,
+    catalogo: () => ['productos', 'catalogo'] as const,
     precios: (id: number) => ['productos', 'precios', id] as const,
     preciosPorEstacion: (id: number) => ['productos', 'preciosPorEstacion', id] as const,
   },

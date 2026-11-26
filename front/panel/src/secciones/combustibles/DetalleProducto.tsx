@@ -11,9 +11,11 @@ import { BotonEliminar } from '../../componentes/BotonEliminar';
 import { Dinero } from '../../componentes/Dinero';
 import { decimal, etiqueta, simboloDeUnidad } from '../../componentes/texto';
 import { useCampoEditable } from '../../componentes/useCampoEditable';
+import { useCatalogoDeCombustibles } from '../../consultas/useCatalogoDeCombustibles';
 import { useAccionesDeProductos, usePrecios, useProducto } from '../../consultas/useProductos';
 import type { Producto } from '../../consultas/useProductos';
 import { CambiarPrecio } from './CambiarPrecio';
+import { ElegirCombustible, hayPorHabilitar } from './ElegirCombustible';
 import { PrecioPorEstacion } from './PrecioPorEstacion';
 import './combustibles.css';
 
@@ -44,9 +46,9 @@ function NoEncontrado() {
   );
 }
 
-/** Registrado hace menos de una hora: el formulario ofrece corregir código, nombre y unidad. La API decide. */
+/** Un producto de tienda registrado hace menos de una hora: se puede corregir código, nombre y unidad (la API decide). Un combustible sale del catálogo. */
 function esReciente(producto: Producto): boolean {
-  return producto.creadoEn != null && Date.now() - new Date(producto.creadoEn).getTime() < 60 * 60 * 1000;
+  return producto.tipo !== 'COMBUSTIBLE' && producto.creadoEn != null && Date.now() - new Date(producto.creadoEn).getTime() < 60 * 60 * 1000;
 }
 
 function PaginaDelProducto({ id }: { id: number }) {
@@ -113,6 +115,9 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
             <h2 id="producto-datos" className="g-tarjeta__titulo">
               Datos del producto
             </h2>
+            {producto.tipo === 'COMBUSTIBLE' && producto.combustible == null && (
+              <EnlazarConElCatalogo producto={producto} avisar={avisar} />
+            )}
             <DatosDelProducto producto={producto} avisar={avisar} />
             <BotonEliminar
               codigo={producto.codigo ?? ''}
@@ -159,6 +164,48 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
   );
 }
 
+/** Un combustible creado antes del catálogo: no recibe precios automáticos hasta enlazarlo con una clave. */
+function EnlazarConElCatalogo({ producto, avisar }: { producto: Producto; avisar: (aviso: Aviso) => void }) {
+  const { actualizar } = useAccionesDeProductos();
+  const catalogo = useCatalogoDeCombustibles();
+  const [clave, setClave] = useState('');
+  const [error, setError] = useState<string | undefined>();
+
+  function enviar(evento: SyntheticEvent) {
+    evento.preventDefault();
+    if (actualizar.isPending) return;
+    if (clave === '') {
+      setError('Elige el combustible del catálogo');
+      return;
+    }
+    void operar(
+      () => actualizar.mutateAsync({ id: producto.id ?? 0, nombre: producto.nombre ?? '', activo: producto.activo === true, combustible: clave }),
+      'Producto enlazado con el catálogo.',
+      avisar,
+    );
+  }
+
+  return (
+    <form className="combustibles-datos" aria-label="Enlazar con el catálogo" noValidate onSubmit={enviar}>
+      <p role="status">Sin estandarizar: no recibe precios automáticos</p>
+      <ElegirCombustible
+        catalogo={catalogo}
+        clave={clave}
+        onElegir={(elegida) => {
+          setClave(elegida);
+          setError(undefined);
+        }}
+        error={error}
+      />
+      <div>
+        <Boton type="submit" variante="secundario" disabled={actualizar.isPending || !hayPorHabilitar(catalogo)}>
+          Enlazar con el catálogo
+        </Boton>
+      </div>
+    </form>
+  );
+}
+
 /** Solo «Activo» siempre; código, nombre y unidad solo en la primera hora (y la API decide). Solo viaja lo que cambió. */
 function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (aviso: Aviso) => void }) {
   const { actualizar } = useAccionesDeProductos();
@@ -195,6 +242,22 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
 
   return (
     <form className="combustibles-datos" aria-label="Datos del producto" noValidate onSubmit={enviar}>
+      {producto.tipo === 'COMBUSTIBLE' && (
+        <dl className="combustibles-catalogo">
+          <div>
+            <dt>Nombre</dt>
+            <dd>{producto.nombre}</dd>
+          </div>
+          <div>
+            <dt>Código</dt>
+            <dd>{producto.codigo}</dd>
+          </div>
+          <div>
+            <dt>Unidad</dt>
+            <dd>{simboloDeUnidad(producto.unidad)}</dd>
+          </div>
+        </dl>
+      )}
       {reciente && (
         <Campo etiqueta="Código" {...(errores.codigo !== undefined && { error: errores.codigo })}>
           <input
@@ -230,7 +293,9 @@ function DatosDelProducto({ producto, avisar }: { producto: Producto; avisar: (a
       <p className="combustibles-ayuda">
         {reciente
           ? `Tipo: ${etiqueta(producto.tipo)}. Registrado hace menos de una hora: mientras no tenga movimientos se pueden corregir el código, el nombre y la unidad, o eliminarlo.`
-          : `Tipo: ${etiqueta(producto.tipo)} · Unidad: ${simboloDeUnidad(producto.unidad)}. El código, el nombre y la unidad no se editan.`}
+          : producto.tipo === 'COMBUSTIBLE'
+            ? 'El nombre, el código y la unidad salen del catálogo y no se editan.'
+            : `Tipo: ${etiqueta(producto.tipo)} · Unidad: ${simboloDeUnidad(producto.unidad)}. El código, el nombre y la unidad no se editan.`}
       </p>
       <div>
         <Boton type="submit" variante="primario" disabled={actualizar.isPending}>
