@@ -1,24 +1,21 @@
 package pe.edu.tecsup.grifo.central;
 
 import com.nimbusds.jwt.JWTParser;
+import com.nimbusds.jwt.SignedJWT;
 import java.text.ParseException;
-import java.time.Duration;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
 import pe.edu.tecsup.grifo.comun.SeguridadConfig;
 import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 
 /**
  * Los tokens del dueño que firma ms-central (emisor grifo-central, rol DUENO). La celda los verifica con la llave
- * pública del centro (su JWKS, descargada con tiempos cortos y guardada) y los convierte en una sesión local del
+ * pública del centro (su JWKS: {@link LlavesDelCentro}) y los convierte en una sesión local del
  * dueño: solo consulta y bloquea, como cualquier DUENO. Sin GRIFO_CENTRAL_URL no se acepta ninguno.
  */
 @Component
@@ -32,20 +29,12 @@ public class TokensDelCentro {
 
     @Autowired
     public TokensDelCentro(ClienteCentral cliente) {
-        this(cliente.url().isEmpty() ? null : conJwks(cliente.url() + "/api/v1/auth/jwks"));
+        this(cliente.url().isEmpty() ? null : LlavesDelCentro.decodificador(cliente.url() + "/api/v1/auth/jwks"));
     }
 
     /** Para pruebas, con la llave del centro ya en mano. */
     public TokensDelCentro(JwtDecoder decodificador) {
         this.decodificador = decodificador;
-    }
-
-    private static JwtDecoder conJwks(String url) {
-        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
-        fabrica.setConnectTimeout(Duration.ofSeconds(2));
-        fabrica.setReadTimeout(Duration.ofSeconds(5));
-        return NimbusJwtDecoder.withJwkSetUri(url).jwsAlgorithm(SignatureAlgorithm.RS256)
-                .restOperations(new RestTemplate(fabrica)).build();
     }
 
     public boolean activo() {
@@ -55,8 +44,10 @@ public class TokensDelCentro {
     /** true si el token dice venir del centro. Solo mira el emisor, sin verificar nada: eso lo hace {@link #aceptar}. */
     public static boolean diceSerDelCentro(String token) {
         try {
-            return EMISOR.equals(JWTParser.parse(token).getJWTClaimsSet().getIssuer());
-        } catch (ParseException e) {
+            // solo los firmados: de uno cifrado (JWE) no se pueden leer los claims
+            return JWTParser.parse(token) instanceof SignedJWT firmado && firmado.getJWTClaimsSet() != null
+                    && EMISOR.equals(firmado.getJWTClaimsSet().getIssuer());
+        } catch (ParseException | RuntimeException e) {
             return false;
         }
     }
@@ -69,7 +60,15 @@ public class TokensDelCentro {
         if (decodificador == null) {
             throw new BadJwtException("Esta sede no tiene un centro configurado");
         }
-        Jwt verificado = decodificador.decode(token);
+        Jwt verificado;
+        try {
+            verificado = decodificador.decode(token);
+        } catch (BadJwtException e) {
+            throw e;
+        } catch (JwtException e) {
+            // cualquier otra falla (p. ej. de red) saldría como un 500: para quien llama, el token no pudo verificarse
+            throw new BadJwtException("No se pudo verificar el token del centro", e);
+        }
         if (!EMISOR.equals(verificado.getClaimAsString("iss"))
                 || !"DUENO".equals(verificado.getClaimAsString(SeguridadConfig.CLAIM_ROL))
                 || verificado.getSubject() == null || verificado.getSubject().isBlank()) {

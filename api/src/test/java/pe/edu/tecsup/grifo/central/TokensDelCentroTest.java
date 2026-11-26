@@ -29,6 +29,12 @@ class TokensDelCentroTest {
     private JdbcTemplate jdbc;
     @Autowired
     private jakarta.persistence.EntityManager em;
+    @Autowired
+    private pe.edu.tecsup.grifo.usuario.UsuarioRepository usuarios;
+    @Autowired
+    private pe.edu.tecsup.grifo.usuario.RolRepository roles;
+    @Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     private static String bearer(String token) {
         return "Bearer " + token;
@@ -53,6 +59,33 @@ class TokensDelCentroTest {
                 + " WHERE u.username = 'ana@centro' AND r.codigo = 'DUENO'", Integer.class)).isEqualTo(1);
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"ana@centro\",\"password\":\"\"}")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void el_administrador_de_la_sede_no_ve_ni_toca_la_cuenta_espejo_del_dueno() throws Exception {
+        mvc.perform(get("/api/v1/estaciones").header("Authorization", bearer(CentroDePrueba.token("ana", "DUENO"))));
+        Integer espejo = jdbc.queryForObject("SELECT id FROM usuario WHERE username = 'ana@centro'", Integer.class);
+        usuarios.save(new pe.edu.tecsup.grifo.usuario.Usuario("celda.admin", null, passwordEncoder.encode("clave-segura-123"),
+                roles.findByCodigo("ADMIN").orElseThrow()));
+        String admin = bearer(pe.edu.tecsup.grifo.prueba.Acceso.token(mvc, jdbc, "celda.admin", "clave-segura-123"));
+
+        mvc.perform(get("/api/v1/usuarios").header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.username == 'ana@centro')]").isEmpty());
+        mvc.perform(get("/api/v1/usuarios/" + espejo).header("Authorization", admin)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/usuarios/" + espejo + "/clave").header("Authorization", admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"clave-nueva-123\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void con_la_cuenta_espejo_no_se_ingresa_a_la_sede_aunque_alguien_le_ponga_una_contrasena() throws Exception {
+        mvc.perform(get("/api/v1/estaciones").header("Authorization", bearer(CentroDePrueba.token("ana", "DUENO"))));
+        jdbc.update("UPDATE usuario SET password_hash = ? WHERE username = 'ana@centro'",
+                passwordEncoder.encode("clave-puesta-a-mano"));
+
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"ana@centro\",\"password\":\"clave-puesta-a-mano\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

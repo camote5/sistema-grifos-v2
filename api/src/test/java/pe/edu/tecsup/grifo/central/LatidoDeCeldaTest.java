@@ -156,6 +156,37 @@ class LatidoDeCeldaTest {
     }
 
     @Test
+    void una_orden_que_falla_al_ejecutarse_se_reintenta_y_solo_tras_cinco_fallos_se_confirma_el_error() {
+        EstacionService roto = org.mockito.Mockito.mock(EstacionService.class);
+        org.mockito.Mockito.when(roto.cambiarBloqueo(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenThrow(new IllegalStateException("la base no respondió"));
+        RestClient.Builder constructor = RestClient.builder();
+        MockRestServiceServer otro = MockRestServiceServer.bindTo(constructor).build();
+        LatidoDeCelda conFallas = new LatidoDeCelda(new ClienteCentral(constructor, URL, "clave-de-la-celda", "E01"), celda,
+                estaciones, roto, duenos, jdbc, "abc1234");
+        String orden = conOrdenes("{\"id\":45,\"tipo\":\"BLOQUEAR\",\"motivo\":\"Fuga\",\"creadaPor\":\"ana\"}");
+        // cuatro latidos: falla y no confirma nada (el centro la sigue entregando)
+        for (int i = 0; i < 4; i++) {
+            otro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones").isEmpty())
+                    .andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+        }
+        // quinto: falla otra vez y ahora sí confirma el error para que el dueño lo vea
+        otro.expect(requestTo(URL + "/api/v1/celdas/latido")).andExpect(jsonPath("$.confirmaciones").isEmpty())
+                .andRespond(withSuccess(orden, MediaType.APPLICATION_JSON));
+        otro.expect(requestTo(URL + "/api/v1/celdas/latido"))
+                .andExpect(jsonPath("$.confirmaciones[0].orden").value(45))
+                .andExpect(jsonPath("$.confirmaciones[0].resultado").value("ERROR: la base no respondió"))
+                .andRespond(withSuccess(SIN_ORDENES, MediaType.APPLICATION_JSON));
+
+        for (int i = 0; i < 5; i++) {
+            conFallas.latir();
+        }
+
+        otro.verify();
+    }
+
+    @Test
     void con_el_centro_caido_el_latido_no_rompe_nada() {
         centro.expect(requestTo(URL + "/api/v1/celdas/latido")).andRespond(withServerError());
 

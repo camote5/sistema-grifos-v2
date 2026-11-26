@@ -1,6 +1,7 @@
 package pe.edu.tecsup.grifo.central;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ public class LatidoDeCelda {
     static final String BLOQUEAR = "BLOQUEAR";
     static final String DESBLOQUEAR = "DESBLOQUEAR";
     private static final int LARGO_DEL_RESULTADO = 200;
+    static final int INTENTOS = 5;
 
     private final ClienteCentral cliente;
     private final ModoCelda celda;
@@ -50,6 +52,8 @@ public class LatidoDeCelda {
      * bloqueo o un desbloqueo deja la sede igual.
      */
     private final Map<Long, Confirmacion> porConfirmar = new LinkedHashMap<>();
+    /** Cuántas veces falló cada orden al ejecutarse: se reintenta en cada latido y al quinto fallo se confirma el error. */
+    private final Map<Long, Integer> fallos = new HashMap<>();
     private boolean centroCaido;
     private Integer serieAvisada;
 
@@ -108,12 +112,17 @@ public class LatidoDeCelda {
             if (porConfirmar.containsKey(orden.id()) || confirmaciones.stream().anyMatch(c -> c.orden() == orden.id())) {
                 continue;
             }
-            porConfirmar.put(orden.id(), new Confirmacion(orden.id(), ejecutar(estacion.getId(), orden)));
-            ejecuto = true;
+            String resultado = ejecutar(estacion.getId(), orden);
+            if (resultado != null) {
+                porConfirmar.put(orden.id(), new Confirmacion(orden.id(), resultado));
+                fallos.remove(orden.id());
+                ejecuto = true;
+            }
         }
         return ejecuto;
     }
 
+    /** El resultado para confirmar, o null si falló y todavía se va a reintentar. */
     private String ejecutar(Short estacionId, Orden orden) {
         try {
             if (BLOQUEAR.equals(orden.tipo())) {
@@ -128,7 +137,12 @@ public class LatidoDeCelda {
             log.info("Orden {} del centro ejecutada: {} (de {})", orden.id(), orden.tipo(), orden.creadaPor());
             return "OK";
         } catch (RuntimeException e) {
-            log.error("No se pudo ejecutar la orden {} del centro ({})", orden.id(), orden.tipo(), e);
+            int veces = fallos.merge(orden.id(), 1, Integer::sum);
+            log.error("No se pudo ejecutar la orden {} del centro ({}), intento {} de {}", orden.id(), orden.tipo(), veces,
+                    INTENTOS, e);
+            if (veces < INTENTOS) {
+                return null;   // sin confirmar: el centro la vuelve a entregar en el siguiente latido
+            }
             String texto = "ERROR: " + e.getMessage();
             return texto.length() > LARGO_DEL_RESULTADO ? texto.substring(0, LARGO_DEL_RESULTADO) : texto;
         }
