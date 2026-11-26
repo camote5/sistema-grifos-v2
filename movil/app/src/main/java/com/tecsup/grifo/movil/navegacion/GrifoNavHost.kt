@@ -3,6 +3,9 @@ package com.tecsup.grifo.movil.navegacion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -88,8 +91,9 @@ fun GrifoNavHost(
     Scaffold(
         bottomBar = { if (actual != null && esDelPanel(actual)) BarraDeSecciones(nav, actual) },
         containerColor = Fondo,
-        // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella. A los lados
+        // sí se deja el margen del sistema: en horizontal la barra de navegación y la cámara van al costado.
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { margen ->
         NavHost(navController = nav, startDestination = inicial, modifier = Modifier.padding(margen)) {
             composable<RutaLogin> {
