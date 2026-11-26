@@ -34,3 +34,12 @@ def semanal(request):
 @api_view(["GET"])
 def mensual(request):
     return Response(consultas.generar(Periodo.mensual(request.query_params.get("mes")), _estacion(request)))
+
+
+@api_view(["GET"])
+def estaciones(request):
+    """
+    Las estaciones de las que se puede pedir un reporte (su id va en estacionId). En una sede es la suya; en el
+    centro, una por sede.
+    """
+    return Response(consultas.estaciones())

@@ -31,6 +31,18 @@ registro = logging.getLogger("asistente")
 
 class Pregunta(BaseModel):
     pregunta: str = Field(min_length=2, max_length=500)
+    # Solo en el centro: el código de la sede sobre la que se pregunta.
+    sede: str | None = Field(default=None, max_length=10)
+
+
+def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
+    """(código, URL de su API) en el centro; (None, None) en una sede, donde se pregunta a API_URL."""
+    if not config.SEDES:
+        return None, None
+    codigo = (cuerpo.sede or "").strip().upper()
+    if codigo not in config.SEDES:
+        raise HTTPException(422, "Elige la sede sobre la que preguntas: " + ", ".join(sorted(config.SEDES)))
+    return codigo, config.SEDES[codigo]
 
 
 @app.get("/api/v1/asistente/salud")
@@ -42,7 +54,8 @@ def salud() -> dict:
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
-    cliente = ClienteGrifo(authorization.removeprefix("Bearer "))
+    sede, api_de_la_sede = _sede(cuerpo)
+    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
         if yo.get("rol") not in ROLES:
@@ -52,7 +65,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         eleccion = modelo.elegir(cuerpo.pregunta, rol)
         nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
         base = {"herramienta": nombre, "eleccion": eleccion["por"],
-                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
+                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
         if nombre == "fuera_de_alcance":
             return base | {"respuesta": FUERA_DE_ALCANCE_ADMIN if rol == "ADMIN" else FUERA_DE_ALCANCE,
                            "origen": "plantilla", "verificada": True, "datos": None}

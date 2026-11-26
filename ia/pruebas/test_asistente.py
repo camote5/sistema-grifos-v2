@@ -77,6 +77,49 @@ class AsistenteTests(unittest.TestCase):
         self.assertEqual(self.cliente.post("/api/v1/asistente/preguntar", json={"pregunta": "hola"}).status_code, 401)
 
 
+class EnElCentroTests(unittest.TestCase):
+    """En el centro (IA_SEDES) el dueño dice de qué sede pregunta y el asistente consulta la API de esa sede."""
+
+    def setUp(self):
+        self.cliente = TestClient(servicio.app)
+        self.bases = []
+        original = ClienteGrifo.__init__
+        transporte = api_simulada()
+
+        def crear(s, token, base=None, transporte_=None):
+            self.bases.append(base)
+            original(s, token, base or "http://api", transporte)
+
+        for parche in (patch.object(ClienteGrifo, "__init__", crear),
+                       patch.object(servicio.config, "SEDES", {"E01": "http://api-demo:8081", "E02": "http://api-e02:8081"}),
+                       patch.object(modelo, "_chat", side_effect=modelo.ModeloNoDisponible("apagado"))):
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def preguntar(self, cuerpo: dict):
+        return self.cliente.post("/api/v1/asistente/preguntar", json=cuerpo, headers={"Authorization": "Bearer t"})
+
+    def test_la_pregunta_va_a_la_api_de_la_sede_elegida(self):
+        r = self.preguntar({"pregunta": "¿cuánto se vendió hoy?", "sede": "e02"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.bases, ["http://api-e02:8081"])
+        self.assertEqual(r.json()["sede"], "E02")
+
+    def test_sin_sede_o_con_una_que_no_existe_pide_elegir_una(self):
+        for cuerpo in ({"pregunta": "¿cuánto se vendió hoy?"}, {"pregunta": "¿cuánto se vendió hoy?", "sede": "E09"}):
+            r = self.preguntar(cuerpo)
+            self.assertEqual(r.status_code, 422)
+            self.assertIn("E01, E02", r.json()["detail"])
+        self.assertEqual(self.bases, [])
+
+    def test_en_una_sede_el_campo_sede_no_cambia_a_donde_se_pregunta(self):
+        with patch.object(servicio.config, "SEDES", {}):
+            r = self.preguntar({"pregunta": "¿cuánto se vendió hoy?", "sede": "E02"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.bases, [None])
+        self.assertNotIn("sede", r.json())
+
+
 class VerificacionTests(unittest.TestCase):
 
     def test_detecta_solo_las_cifras_sin_respaldo(self):

@@ -988,6 +988,37 @@ más). Una sola instancia de la API por celda: dos enviarían lo mismo en parale
 envían todavía recepciones, mediciones ni saldos de crédito: el stock llega ya calculado. Los datos anteriores a la
 activación llegan con la carga inicial.
 
+### 4.22 Analítica e IA en el centro: las estadísticas de todas las sedes (fase 5)
+**Qué es (26/11/26).** El dueño ve los reportes de **todas sus sedes juntas o de una** desde el centro, con los datos
+del modelo consolidado (4.21). Los administradores siguen usando la analítica y el asistente de su propia sede.
+
+**La analítica es la misma aplicación** (`analitica/`, Django, solo lectura), desplegada también en el centro:
+
+| | En una sede | En el centro |
+|---|---|---|
+| Base | La de la sede, esquema `analitica` (V24) | `grifo_central`, esquema `analitica` (V3 de `ms-central`) |
+| Tokens | Los de la API de la sede (`grifo-api`) | Los de `ms-central`: `GRIFO_JWT_EMISOR=grifo-central` y su JWKS |
+| Quién entra | `ADMIN`, `DUENO`, `REPORTES` | Solo `DUENO` (cuenta activa según `analitica.dueno`) |
+| `estacionId` | La estación de la sede | **El id de la sede** (`id` en `GET /sedes` de `ms-central`); sin él, todas |
+
+**Por qué las mismas consultas sirven.** El esquema `analitica` del centro tiene las mismas vistas y columnas que el
+de una sede, pero sobre el consolidado. Como dos sedes numeran igual (las dos tienen la venta 1), cada id del centro
+es único en la empresa: `sede × 1 000 000 000 000 + id de la sede` (`analitica.id_global`), con índices sobre esa
+expresión. La excepción es `estacion`: en el centro es la sede, con su id pequeño. Los productos se agrupan por su
+código del catálogo (001–008), así que un mismo combustible suma entre sedes.
+
+**`GET /analitica/v1/estaciones`** (nuevo, en los dos lados): `[{id, codigo, nombre, activo}]`, para elegir de cuál
+pedir el reporte.
+
+**El asistente en el centro.** `ia/` con `IA_SEDES=E01=<URL de su API>,E02=…`: la petición lleva `sede` y el
+asistente consulta **la API de esa sede** con el token del dueño (que cada celda acepta, 4.20). Sin `sede`, o con una
+que no existe, responde 422 con la lista. El asistente no lee ninguna base ni el consolidado: ve lo que el dueño
+puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. En una sede (`IA_SEDES` vacío) no cambia.
+
+**Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
+ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
+tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

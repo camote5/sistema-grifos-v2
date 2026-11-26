@@ -35,8 +35,9 @@ public final class Dtos {
             Boolean activa) {
     }
 
+    /** {@code id}: el número de la sede; la analítica del centro lo recibe en {@code estacionId}. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record SedeDto(String codigo, String nombre, String direccion, String anexo, int numeroSerie,
+    public record SedeDto(short id, String codigo, String nombre, String direccion, String anexo, int numeroSerie,
             List<String> series, String urlPublica, boolean activa, boolean bloqueada, String bloqueoMotivo,
             boolean enLinea, OffsetDateTime ultimoLatido, String versionApi, OffsetDateTime ultimaVentaEn,
             Integer pendientesDeEnvio, Boolean bloqueadaInformada, long ordenesPendientes, List<String> alertas) {

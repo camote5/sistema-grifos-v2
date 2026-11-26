@@ -61,6 +61,13 @@ esquema `analitica` de una sede. No hay claves foráneas entre sus tablas (las f
 salvo la llave admite nulo (una celda de otra versión puede no enviar una columna). Recibir dos veces la misma fila
 deja lo mismo. Detalle: sección 4.21 del backend.
 
+## Esquema `analitica`
+
+Las mismas vistas que el esquema `analitica` de una sede, sobre el consolidado: la analítica (Django) del centro usa
+las mismas consultas. Cada id es único en la empresa (`sede × 10¹² + id`); `estacion` es la sede. El usuario de la
+analítica hereda el rol `grifo_analitica`, que **crea el despliegue** (ms-central no puede crear roles) y que solo
+lee estas vistas. Detalle: sección 4.22 del backend.
+
 ## Ejecutar y probar
 
 ```bash

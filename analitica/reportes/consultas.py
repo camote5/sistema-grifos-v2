@@ -52,6 +52,10 @@ def estacion(estacion_id: int | None) -> str | None:
     return filas[0]["codigo"]
 
 
+def estaciones() -> list[dict]:
+    return _filas("SELECT id, codigo, nombre, activo FROM analitica.estacion ORDER BY codigo", [])
+
+
 def generar(periodo: Periodo, estacion_id: int | None) -> dict:
     codigo = estacion(estacion_id)
     filtro = [periodo.desde, periodo.hasta, estacion_id, estacion_id]

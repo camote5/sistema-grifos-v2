@@ -50,11 +50,14 @@ class TokenDeSpring(BaseAuthentication):
                                options={"require": ["exp", "iat", "sub", "iss"]})
         except jwt.PyJWTError as error:
             raise exceptions.AuthenticationFailed("El token no es válido o venció") from error
-        uid = datos.get("uid")
+        # En una sede el usuario es de su base («uid»). En el centro es el dueño («did»), cuya cuenta está en ms-central.
+        del_centro = settings.GRIFO_JWT_EMISOR == settings.EMISOR_DEL_CENTRO
+        uid = datos.get("did" if del_centro else "uid")
         if not isinstance(uid, int):
             raise exceptions.AuthenticationFailed("El token no es válido")
         with connection.cursor() as cursor:
-            cursor.execute("SELECT activo FROM analitica.usuario WHERE id = %s", [uid])
+            cursor.execute("SELECT activo FROM analitica.dueno WHERE id = %s" if del_centro
+                           else "SELECT activo FROM analitica.usuario WHERE id = %s", [uid])
             fila = cursor.fetchone()
         if not fila or not fila[0]:
             raise exceptions.AuthenticationFailed("La cuenta está desactivada")

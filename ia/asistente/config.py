@@ -3,6 +3,21 @@ import os
 from decimal import Decimal
 
 API_URL = os.getenv("API_URL", "http://localhost:8081").rstrip("/")
+
+
+def _sedes(texto: str) -> dict[str, str]:
+    """«E01=http://api-demo:8081,E02=http://api-e02:8081» → {código: URL de la API de esa sede}."""
+    sedes = {}
+    for par in texto.split(","):
+        codigo, _, url = par.strip().partition("=")
+        if codigo.strip() and url.strip():
+            sedes[codigo.strip().upper()] = url.strip().rstrip("/")
+    return sedes
+
+
+# Solo en el centro (docs/v2/backend.md 4.22): la API de cada sede. Con esto el dueño elige de qué sede pregunta
+# («sede» en la petición) y API_URL no se usa. Vacío: el asistente es el de una sede y pregunta a API_URL.
+SEDES = _sedes(os.getenv("IA_SEDES", ""))
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODELO = os.getenv("IA_MODELO", "qwen3.5:9b")
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API
