@@ -3,12 +3,14 @@ package com.tecsup.grifo.movil.ui.ventas
 import androidx.lifecycle.SavedStateHandle
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
+import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.ResumenCompartido
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.EstacionesApiFalsa
 import com.tecsup.grifo.movil.prueba.MonitoreoApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
+import com.tecsup.grifo.movil.prueba.ReportesApiFalsa
 import com.tecsup.grifo.movil.prueba.estacionConVentas
 import com.tecsup.grifo.movil.prueba.resumenConDosSedes
 import com.tecsup.grifo.movil.prueba.ventaReciente
@@ -30,7 +32,7 @@ class VentasViewModelTest {
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE))
     private val guardado = SavedStateHandle()
     private val viewModel by lazy {
-        VentasViewModel(ResumenCompartido(MonitoreoRepository(api, EstacionesApiFalsa(), almacen)), guardado)
+        VentasViewModel(ResumenCompartido(MonitoreoRepository(api, EstacionesApiFalsa(), almacen)), ReportesRepository(ReportesApiFalsa(), almacen), guardado)
     }
 
     private val ventasE1 = listOf(ventaReciente(1, "10:30:00", "50.00"), ventaReciente(2, "10:10:00", "30.00"))
@@ -114,7 +116,7 @@ class VentasViewModelTest {
     @Test
     fun laSedeElegidaSobreviveAlRecrearElViewModel() {
         viewModel.elegirSede(2)
-        val nuevo = VentasViewModel(ResumenCompartido(MonitoreoRepository(api, EstacionesApiFalsa(), almacen)), guardado)
+        val nuevo = VentasViewModel(ResumenCompartido(MonitoreoRepository(api, EstacionesApiFalsa(), almacen)), ReportesRepository(ReportesApiFalsa(), almacen), guardado)
         assertEquals(2, nuevo.estado.value.sedeId)
     }
 

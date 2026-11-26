@@ -1268,6 +1268,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reportes/serie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["serie"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/serie/dias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["serieDeDias"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reportes/semanal": {
         parameters: {
             query?: never;
@@ -3005,6 +3037,25 @@ export interface components {
             mermaGal?: number;
             porcentaje?: number;
         };
+        PuntoDeSerie: {
+            /** Format: date */
+            fecha?: string;
+            /** Format: int32 */
+            estacionId?: number;
+            estacionCodigo?: string;
+            /** Format: int64 */
+            ventas?: number;
+            total?: number;
+            volumenes?: components["schemas"]["Volumen"][];
+        };
+        TotalDeDia: {
+            /** Format: date */
+            fecha?: string;
+            /** Format: int64 */
+            ventas?: number;
+            total?: number;
+            volumenes?: components["schemas"]["Volumen"][];
+        };
         Cajas: {
             /** Format: int64 */
             cerradas?: number;
@@ -3038,6 +3089,8 @@ export interface components {
             galonesAnterior?: number;
             variacionTotal?: number;
             variacionGalones?: number;
+            volumenesAnterior?: components["schemas"]["Volumen"][];
+            variacionPorUnidad?: components["schemas"]["VariacionDeVolumen"][];
         };
         Comprobantes: {
             porEstado?: {
@@ -3119,6 +3172,10 @@ export interface components {
             mermaGal?: number;
             mermaPorcentaje?: number;
         };
+        VariacionDeVolumen: {
+            unidad?: string;
+            variacion?: number;
+        };
         Ventas: {
             /** Format: int64 */
             cantidad?: number;
@@ -3133,6 +3190,7 @@ export interface components {
             porComprobante?: {
                 [key: string]: number;
             };
+            ticketPromedio?: number;
         };
         TurnoResponse: {
             /** Format: int32 */
@@ -6108,6 +6166,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MermaResponse"][];
+                };
+            };
+        };
+    };
+    serie: {
+        parameters: {
+            query?: {
+                desde?: string;
+                hasta?: string;
+                estacionId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PuntoDeSerie"][];
+                };
+            };
+        };
+    };
+    serieDeDias: {
+        parameters: {
+            query?: {
+                desde?: string;
+                hasta?: string;
+                estacionId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TotalDeDia"][];
                 };
             };
         };

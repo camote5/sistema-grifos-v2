@@ -56,27 +56,29 @@
     <string name="inicio_saludo_noches">Buenas noches, %1$s</string>
     <string name="inicio_titulo">Tu negocio hoy</string>
     <string name="inicio_sede_todas">Todas</string>
-    <string name="inicio_avisos">Avisos: %1$d</string>
     <string name="indicador_ventas">Ventas</string>
     <string name="indicador_volumen">Volumen</string>
     <string name="indicador_comprobantes">Comprobantes</string>
     <string name="indicador_cajas">Cajas abiertas</string>
     <string name="indicador_vs_ayer">vs. ayer a esta hora</string>
     <string name="indicador_sin_dato_ayer">Sin ventas ayer a esta hora</string>
-    <string name="indicador_comprobantes_en_cola">%1$d en cola de envío</string>
-    <string name="indicador_comprobantes_rechazados">%1$d rechazados hoy</string>
     <string name="indicador_cajas_en_sede">%1$d en %2$s</string>
     <string name="aviso_bloqueo_titulo">%1$s está bloqueada</string>
     <string name="aviso_bloqueo_detalle">Motivo: %1$s. No se puede vender hasta desbloquearla.</string>
     <string name="aviso_bloqueo_sin_motivo">No se puede vender hasta desbloquearla.</string>
     <string name="aviso_revisar">Revisar</string>
-    <string name="aviso_alertas_titulo">%1$d alertas en las estaciones</string>
     <string name="aviso_alerta_titulo">1 alerta en las estaciones</string>
     <string name="aviso_alertas_detalle">Revisa qué necesita atención.</string>
     <string name="inicio_precios_titulo">Precios de hoy · %1$s</string>
     <string name="inicio_ver_todos">Ver todos</string>
     <string name="inicio_precios_error">No se pudieron cargar los precios.</string>
     <string name="inicio_precios_vacio">Aún no hay precios para esta sede.</string>
+    <string name="inicio_semana_titulo">Ventas de la semana</string>
+    <string name="inicio_semana_ver_mas">Ver más</string>
+    <string name="inicio_semana_hoy">Hoy</string>
+    <string name="inicio_semana_descripcion">Ventas de los últimos 7 días: %1$s.</string>
+    <string name="inicio_semana_dia_descripcion">%1$s %2$s</string>
+    <string name="inicio_semana_hoy_descripcion">hoy %1$s</string>
     <string name="inicio_estaciones_titulo">Estaciones</string>
     <string name="inicio_ver_estaciones">Ver todas</string>
     <string name="sede_operando">Operando</string>
@@ -87,12 +89,86 @@
     <string name="actualizado_a_las">Actualizado a las %1$s · cada 10 s</string>
 
     <!-- Ventas de hoy -->
-    <string name="ventas_titulo">Ventas de hoy</string>
+    <string name="ventas_titulo">Estadísticas de ventas</string>
     <string name="ventas_total_etiqueta">Ventas · hoy</string>
     <string name="ventas_por_sede">Ventas por sede</string>
     <string name="ventas_por_sede_descripcion">Ventas de hoy por sede: %1$s.</string>
     <string name="ventas_por_medio">Por medio de pago</string>
-    <string name="ventas_por_medio_descripcion">Reparto por medio de pago: %1$s.</string>
+    <string name="ventas_reparto_descripcion">%1$s: %2$s.</string>
+    <string name="ventas_por_comprobante">Por comprobante</string>
+    <string name="ventas_periodo_hoy">Hoy</string>
+    <string name="ventas_periodo_semana">Semana</string>
+    <string name="ventas_periodo_mes">Mes</string>
+    <string name="ventas_periodo_anterior">Período anterior</string>
+    <string name="ventas_periodo_siguiente">Período siguiente</string>
+    <string name="ventas_total_periodo">Ventas · %1$s · %2$s</string>
+    <string name="ventas_vs_dia">frente al día anterior</string>
+    <string name="ventas_vs_semana">frente a la semana anterior</string>
+    <string name="ventas_vs_mes">frente al mes anterior</string>
+    <string name="ventas_sin_dato_anterior">Sin ventas en el período anterior</string>
+    <plurals name="ventas_anuladas">
+        <item quantity="one">%1$d anulada</item>
+        <item quantity="other">%1$d anuladas</item>
+    </plurals>
+    <plurals name="indicador_comprobantes_en_cola">
+        <item quantity="one">%1$d en cola de envío</item>
+        <item quantity="other">%1$d en cola de envío</item>
+    </plurals>
+    <plurals name="indicador_comprobantes_rechazados">
+        <item quantity="one">%1$d rechazado hoy</item>
+        <item quantity="other">%1$d rechazados hoy</item>
+    </plurals>
+    <plurals name="aviso_alertas_titulo">
+        <item quantity="one">%1$d alerta en las estaciones</item>
+        <item quantity="other">%1$d alertas en las estaciones</item>
+    </plurals>
+    <plurals name="inicio_avisos">
+        <item quantity="one">Aviso: %1$d</item>
+        <item quantity="other">Avisos: %1$d</item>
+    </plurals>
+    <plurals name="estacion_criticos">
+        <item quantity="one">%1$d crítico</item>
+        <item quantity="other">%1$d críticos</item>
+    </plurals>
+    <string name="comprobante_boleta">Boleta</string>
+    <string name="comprobante_factura">Factura</string>
+    <string name="rotulo_hoy">Hoy</string>
+    <string name="rotulo_ayer">Ayer</string>
+    <string name="rotulo_dia">%1$d de %2$s</string>
+    <string name="rotulo_mes">%1$s %2$d</string>
+    <string name="rotulo_semana_un_mes">Semana del %1$d al %2$d de %3$s</string>
+    <string name="rotulo_semana_dos_meses">Semana del %1$d %2$s al %3$d %4$s</string>
+    <string name="rotulo_semana_dos_anios">Semana del %1$d %2$s %3$d al %4$d %5$s %6$d</string>
+    <string-array name="meses_cortos">
+        <item>ene</item><item>feb</item><item>mar</item><item>abr</item><item>may</item><item>jun</item>
+        <item>jul</item><item>ago</item><item>sep</item><item>oct</item><item>nov</item><item>dic</item>
+    </string-array>
+    <string-array name="meses">
+        <item>Enero</item><item>Febrero</item><item>Marzo</item><item>Abril</item><item>Mayo</item><item>Junio</item>
+        <item>Julio</item><item>Agosto</item><item>Septiembre</item><item>Octubre</item><item>Noviembre</item><item>Diciembre</item>
+    </string-array>
+    <string-array name="dias_semana">
+        <item>lunes</item><item>martes</item><item>miércoles</item><item>jueves</item><item>viernes</item><item>sábado</item><item>domingo</item>
+    </string-array>
+    <string name="ventas_sede_todas">Todas las sedes</string>
+    <string name="ventas_anterior_completo">Período anterior completo: %1$s</string>
+    <string name="ventas_volumen_anterior_completo">Anterior completo: %1$s</string>
+    <string name="ventas_grafico_hoy_en_curso">El último punto es hoy y aún no termina.</string>
+    <string name="indicador_ticket">Ticket promedio</string>
+    <string name="ventas_sin_ventas">Sin ventas en este período</string>
+    <string name="ventas_sin_ventas_detalle">%1$s no tuvo ventas.</string>
+    <string name="ventas_por_dia">Ventas por día</string>
+    <string name="ventas_por_dia_descripcion">Ventas por día del %1$s al %2$s, en soles. %3$s.</string>
+    <string name="ventas_serie_descripcion">%1$s: %2$s</string>
+    <string name="ventas_grafico_maximo">Máximo %1$s</string>
+    <string name="ventas_mejor_dia_todas">Mejor día: %1$s, %2$s entre las sedes.</string>
+    <string name="ventas_mejor_dia_sede">Mejor día: %1$s, %2$s.</string>
+    <string name="ventas_por_sede_dia_descripcion">Ventas por sede de %1$s: %2$s.</string>
+    <string name="ventas_por_combustible">Por combustible</string>
+    <string name="ventas_por_combustible_descripcion">Ventas por combustible: %1$s.</string>
+    <string name="ventas_combustible_fila">%1$s · %2$s</string>
+    <string name="ventas_periodo_datos_viejos">No se pudo actualizar. Estas cifras son de «%1$s» · %2$s y pueden haber cambiado.</string>
+    <string name="ventas_actualizando">Actualizando cifras</string>
     <string name="ventas_medio_leyenda">%1$s · %2$d %%</string>
     <string name="ventas_ultimas">Últimas ventas</string>
     <string name="ventas_ultimas_vacio">Aún no hay ventas recientes en esta sede.</string>
@@ -179,7 +255,6 @@
     <string name="estacion_bloqueada_titulo">Estación bloqueada</string>
     <string name="estacion_ir_a_emergencia">Ir a Emergencia</string>
     <string name="estacion_niveles">Niveles de combustible</string>
-    <string name="estacion_criticos">%1$d críticos</string>
     <string name="estacion_stock_critico">Stock crítico · reabastecer</string>
     <string name="estacion_capacidad">Capacidad: %1$s %2$s</string>
     <string name="estacion_islas">Islas y despachadores</string>

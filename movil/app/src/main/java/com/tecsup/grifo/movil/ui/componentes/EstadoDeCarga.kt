@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -46,11 +47,23 @@ fun EstadoDeCarga(
 
 @Composable
 private fun MensajeCentrado(texto: String, modifier: Modifier, accion: String? = null, alAccionar: () -> Unit = {}) {
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    MensajeDeEstado(texto, modifier.fillMaxSize(), accion, alAccionar)
+}
+
+/** El mensaje de un estado (error, vacío) con su botón; sin tamaño propio, para ir dentro de una lista que se desplaza. */
+@Composable
+fun MensajeDeEstado(texto: String, modifier: Modifier = Modifier, accion: String? = null, alAccionar: () -> Unit = {}) {
+    Column(modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(texto, color = TextoSecundario, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         if (accion != null) Button(onClick = alAccionar, modifier = Modifier.heightIn(min = 48.dp)) { Text(accion) }
     }
+}
+
+/** El indicador de carga, sin tamaño propio, para ir dentro de una lista que se desplaza. */
+@Composable
+fun CargandoEnLista(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Preview(showBackground = true)

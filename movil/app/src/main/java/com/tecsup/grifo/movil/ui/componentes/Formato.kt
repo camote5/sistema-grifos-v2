@@ -1,5 +1,8 @@
 package com.tecsup.grifo.movil.ui.componentes
 
+import android.content.res.Resources
+import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.RotuloDePeriodo
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -60,6 +63,45 @@ object Formato {
 
     /** "25 nov", para los extremos de un gráfico. */
     fun diaYMes(fecha: java.time.OffsetDateTime): String = "${fecha.dayOfMonth} ${MESES[fecha.monthValue - 1]}"
+
+    /** "23 nov", para los extremos del eje de un gráfico por día. */
+    fun diaMesCorto(r: Resources, fecha: java.time.LocalDate): String =
+        "${fecha.dayOfMonth} ${r.getStringArray(R.array.meses_cortos)[fecha.monthValue - 1]}"
+
+    /** "sábado 23": el día de la semana y el del mes. */
+    fun diaDeSemana(r: Resources, fecha: java.time.LocalDate): String =
+        "${r.getStringArray(R.array.dias_semana)[fecha.dayOfWeek.value - 1]} ${fecha.dayOfMonth}"
+
+    /** "J", "V", "S"...: la inicial del día de la semana, para el eje de las barras de la semana. */
+    fun inicialDeDia(r: Resources, fecha: java.time.LocalDate): String =
+        r.getStringArray(R.array.dias_semana)[fecha.dayOfWeek.value - 1].first().uppercase()
+
+    fun comprobante(r: Resources, tipo: String?): String = when (tipo) {
+        "BOLETA" -> r.getString(R.string.comprobante_boleta)
+        "FACTURA" -> r.getString(R.string.comprobante_factura)
+        else -> tipo.orEmpty()
+    }
+
+    /** El rótulo de un período escrito con los recursos: «Hoy», «Semana del 23 al 29 de nov», «Noviembre 2026». */
+    fun rotulo(r: Resources, rotulo: RotuloDePeriodo): String {
+        val cortos = r.getStringArray(R.array.meses_cortos)
+        return when (rotulo) {
+            RotuloDePeriodo.Hoy -> r.getString(R.string.rotulo_hoy)
+            RotuloDePeriodo.Ayer -> r.getString(R.string.rotulo_ayer)
+            is RotuloDePeriodo.DiaSuelto -> r.getString(R.string.rotulo_dia, rotulo.fecha.dayOfMonth, cortos[rotulo.fecha.monthValue - 1])
+            is RotuloDePeriodo.DeMes -> r.getString(R.string.rotulo_mes, r.getStringArray(R.array.meses)[rotulo.mes - 1], rotulo.anio)
+            is RotuloDePeriodo.DeSemana -> {
+                val d = rotulo.desde; val h = rotulo.hasta
+                when {
+                    d.year != h.year -> r.getString(R.string.rotulo_semana_dos_anios, d.dayOfMonth, cortos[d.monthValue - 1], d.year,
+                        h.dayOfMonth, cortos[h.monthValue - 1], h.year)
+                    d.month != h.month -> r.getString(R.string.rotulo_semana_dos_meses, d.dayOfMonth, cortos[d.monthValue - 1],
+                        h.dayOfMonth, cortos[h.monthValue - 1])
+                    else -> r.getString(R.string.rotulo_semana_un_mes, d.dayOfMonth, h.dayOfMonth, cortos[h.monthValue - 1])
+                }
+            }
+        }
+    }
 
     /** Un instante en hora de Lima: "14:05". */
     fun horaMinuto(instante: java.time.Instant): String =

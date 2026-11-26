@@ -181,3 +181,36 @@ fun GraficoApilado(tramos: List<TramoApilado>, descripcion: String, modifier: Mo
         }
     }
 }
+
+/** Una barra vertical: su rótulo del eje, su proporción 0..1 (solo la altura dibujada) y si es la resaltada (hoy). */
+data class BarraVertical(val etiqueta: String, val proporcion: Float, val resaltada: Boolean, val textoDelValor: String? = null)
+
+/**
+ * Barras verticales por día. La resaltada va en azul de acción, en negrita y con su cifra escrita encima; las demás, en
+ * azul suave. La descripción lleva las cifras de todos los días para TalkBack.
+ */
+@Composable
+fun GraficoDeBarrasVerticales(barras: List<BarraVertical>, descripcion: String, modifier: Modifier = Modifier) {
+    val medidor = rememberTextMeasurer()
+    val estiloEje = TextStyle(fontSize = 11.sp, color = TextoTenue)
+    val estiloResaltado = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = com.tecsup.grifo.movil.ui.theme.Tinta)
+    Canvas(modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = descripcion }) {
+        if (barras.isEmpty()) return@Canvas
+        val hueco = 8.dp.toPx()
+        val ancho = (size.width - hueco * (barras.size - 1)) / barras.size
+        val arriba = 20.dp.toPx(); val abajo = size.height - 20.dp.toPx()
+        barras.forEachIndexed { i, barra ->
+            val x = i * (ancho + hueco)
+            val alto = (abajo - arriba) * barra.proporcion.coerceIn(0f, 1f)
+            val color = if (barra.resaltada) Accion else Color(0xFF93C5FD)
+            if (alto > 0f) drawRoundRect(color, Offset(x, abajo - alto), Size(ancho, alto), CornerRadius(6.dp.toPx()))
+            val rotulo = medidor.measure(barra.etiqueta, if (barra.resaltada) estiloResaltado else estiloEje)
+            drawText(rotulo, topLeft = Offset(x + (ancho - rotulo.size.width) / 2, size.height - 16.dp.toPx()))
+            barra.textoDelValor?.let { texto ->
+                val t = medidor.measure(texto, estiloResaltado)
+                val tx = (x + (ancho - t.size.width) / 2).coerceIn(0f, size.width - t.size.width)
+                drawText(t, topLeft = Offset(tx, abajo - alto - 18.dp.toPx()))
+            }
+        }
+    }
+}

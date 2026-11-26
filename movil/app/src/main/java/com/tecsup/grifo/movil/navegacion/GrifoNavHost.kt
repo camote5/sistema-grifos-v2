@@ -3,6 +3,9 @@ package com.tecsup.grifo.movil.navegacion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -88,8 +91,9 @@ fun GrifoNavHost(
     Scaffold(
         bottomBar = { if (actual != null && esDelPanel(actual)) BarraDeSecciones(nav, actual) },
         containerColor = Fondo,
-        // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella. A los lados
+        // sí se deja el margen del sistema: en horizontal la barra de navegación y la cámara van al costado.
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { margen ->
         NavHost(navController = nav, startDestination = inicial, modifier = Modifier.padding(margen)) {
             composable<RutaLogin> {
@@ -103,19 +107,20 @@ fun GrifoNavHost(
                     val panel = resumenDelPanel(nav, pantalla)
                     InicioScreen(
                         viewModel = viewModel(factory = fabricaConEstado { c, guardado ->
-                            InicioViewModel(panel.resumen, c.preciosRepository, c.authRepository, guardado)
+                            InicioViewModel(panel.resumen, c.preciosRepository, c.reportesRepository, c.authRepository, guardado)
                         }),
                         alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
                         alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
+                        alAbrirVentas = { irA(nav, Seccion.VENTAS) },
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }
                 composable<RutaVentas> { pantalla ->
                     val panel = resumenDelPanel(nav, pantalla)
                     VentasScreen(
-                        viewModel = viewModel(factory = fabricaConEstado { _, guardado -> VentasViewModel(panel.resumen, guardado) }),
+                        viewModel = viewModel(factory = fabricaConEstado { contenedor, guardado -> VentasViewModel(panel.resumen, contenedor.reportesRepository, guardado) }),
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }

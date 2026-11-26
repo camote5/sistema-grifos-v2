@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,12 +44,15 @@ import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import com.tecsup.grifo.movil.ui.componentes.AvisoDeDatosViejos
 import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
+import com.tecsup.grifo.movil.ui.componentes.BarraVertical
 import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
+import com.tecsup.grifo.movil.ui.componentes.GraficoDeBarrasVerticales
 import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.IconosGrifo
 import com.tecsup.grifo.movil.ui.componentes.Indicador
 import com.tecsup.grifo.movil.ui.componentes.IndicadoresDeHoy
 import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
+import com.tecsup.grifo.movil.ui.componentes.PanelDeSelectores
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
 import com.tecsup.grifo.movil.ui.componentes.SelectorSegmentado
 import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
@@ -78,6 +82,7 @@ fun InicioScreen(
     alAbrirEstaciones: () -> Unit,
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
+    alAbrirVentas: () -> Unit,
     perfil: @Composable () -> Unit,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -87,7 +92,7 @@ fun InicioScreen(
         estado = estado, hora = hora,
         alElegirSede = viewModel::elegirSede, alActualizar = viewModel::actualizar,
         alAbrirEstacion = alAbrirEstacion, alAbrirEstaciones = alAbrirEstaciones,
-        alAbrirEmergencia = alAbrirEmergencia, alAbrirPrecios = alAbrirPrecios, perfil = perfil,
+        alAbrirEmergencia = alAbrirEmergencia, alAbrirPrecios = alAbrirPrecios, alAbrirVentas = alAbrirVentas, perfil = perfil,
     )
 }
 
@@ -103,6 +108,7 @@ fun InicioContenido(
     alAbrirEstaciones: () -> Unit,
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
+    alAbrirVentas: () -> Unit,
     perfil: @Composable () -> Unit,
 ) {
     val nombre = estado.nombre.substringBefore(' ')
@@ -117,10 +123,11 @@ fun InicioContenido(
                 Campana(estado.alertas, alAbrirEstaciones)
                 perfil()
             },
-            extra = if (sedes.isEmpty()) null else {
-                { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) }
-            },
         )
+        // El selector de sede se desplaza con el contenido: una cabecera alta no deja pantalla en horizontal.
+        val selector: (@Composable () -> Unit)? = if (sedes.isEmpty()) null else {
+            { PanelDeSelectores { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) } }
+        }
         val sinDatos = estado.resumen == null
         EstadoDeCarga(
             cargando = sinDatos && estado.cargando,
@@ -129,7 +136,7 @@ fun InicioContenido(
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios)
+                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios, alAbrirVentas, selector)
             }
         }
     }
@@ -143,10 +150,14 @@ private fun Cuerpo(
     alAbrirEstaciones: () -> Unit,
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
+    alAbrirVentas: () -> Unit,
+    selector: (@Composable () -> Unit)?,
 ) {
     val indicadores = estado.indicadores ?: return
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Sin sedes no hay selector: nada de un elemento vacío que deje un hueco en la lista.
+        if (selector != null) item(key = "selector") { selector() }
         if (estado.datosDesactualizados) {
             item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         }
@@ -159,6 +170,7 @@ private fun Cuerpo(
             }
         }
         item { Indicadores(indicadores) }
+        estado.ventasDeLaSemana?.let { dias -> item { VentasDeLaSemana(dias, alAbrirVentas) } }
         item { PreciosDeHoy(estado, alAbrirPrecios, alReintentar) }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +194,7 @@ private fun Cuerpo(
 
 @Composable
 private fun Campana(alertas: Long, alTocar: () -> Unit) {
-    val descripcion = stringResource(R.string.inicio_avisos, alertas.toInt())
+    val descripcion = androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.inicio_avisos, alertas.toInt(), alertas.toInt())
     Box {
         IconButton(onClick = alTocar, modifier = Modifier.size(48.dp).semantics { contentDescription = descripcion }) {
             Icon(IconosGrifo.Campana, contentDescription = null, tint = Color.White)
@@ -200,8 +212,8 @@ private fun AvisoCard(aviso: AvisoDeInicio, alTocar: (AvisoDeInicio) -> Unit) {
     val (titulo, detalle) = when (aviso) {
         is AvisoDeInicio.Bloqueo -> stringResource(R.string.aviso_bloqueo_titulo, aviso.codigo) to
             (aviso.motivo?.let { stringResource(R.string.aviso_bloqueo_detalle, it) } ?: stringResource(R.string.aviso_bloqueo_sin_motivo))
-        is AvisoDeInicio.Alertas -> (if (aviso.cantidad == 1L) stringResource(R.string.aviso_alerta_titulo)
-            else stringResource(R.string.aviso_alertas_titulo, aviso.cantidad.toInt())) to stringResource(R.string.aviso_alertas_detalle)
+        is AvisoDeInicio.Alertas -> androidx.compose.ui.platform.LocalContext.current.resources
+            .getQuantityString(R.plurals.aviso_alertas_titulo, aviso.cantidad.toInt(), aviso.cantidad.toInt()) to stringResource(R.string.aviso_alertas_detalle)
     }
     TarjetaGrifo(Modifier.fillMaxWidth(), fondo = AvisoFondo, borde = AvisoBorde, alTocar = { alTocar(aviso) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -229,8 +241,8 @@ private fun Indicadores(i: IndicadoresDeHoy) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val detalleComprobantes = when {
-                i.comprobantesRechazados > 0 -> stringResource(R.string.indicador_comprobantes_rechazados, i.comprobantesRechazados.toInt()) to Tono.PELIGRO
-                i.comprobantesEnCola > 0 -> stringResource(R.string.indicador_comprobantes_en_cola, i.comprobantesEnCola.toInt()) to Tono.NEUTRO
+                i.comprobantesRechazados > 0 -> pluralStringResource(R.plurals.indicador_comprobantes_rechazados, i.comprobantesRechazados.toInt(), i.comprobantesRechazados.toInt()) to Tono.PELIGRO
+                i.comprobantesEnCola > 0 -> pluralStringResource(R.plurals.indicador_comprobantes_en_cola, i.comprobantesEnCola.toInt(), i.comprobantesEnCola.toInt()) to Tono.NEUTRO
                 else -> null to Tono.NEUTRO
             }
             Indicador(stringResource(R.string.indicador_comprobantes), i.comprobantes.toString(), detalleComprobantes.first,
@@ -241,6 +253,30 @@ private fun Indicadores(i: IndicadoresDeHoy) {
             Indicador(stringResource(R.string.indicador_cajas), i.cajasAbiertas.toString(), porSede.ifEmpty { null },
                 Tono.NEUTRO, Modifier.weight(1f))
         }
+    }
+}
+
+/** Las barras de los últimos 7 días; la de hoy resaltada con su monto. Solo se dibuja si hay datos. */
+@Composable
+private fun VentasDeLaSemana(dias: List<DiaDeLaSemana>, alVerMas: () -> Unit) {
+    val recursos = androidx.compose.ui.platform.LocalContext.current.resources
+    val textoHoy = stringResource(R.string.inicio_semana_hoy)
+    TarjetaGrifo(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.inicio_semana_titulo), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = alVerMas, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.inicio_semana_ver_mas), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+        val descripcion = recursos.getString(R.string.inicio_semana_descripcion, dias.joinToString(", ") {
+            if (it.esHoy) recursos.getString(R.string.inicio_semana_hoy_descripcion, Formato.soles(it.total))
+            else recursos.getString(R.string.inicio_semana_dia_descripcion, Formato.diaDeSemana(recursos, it.fecha), Formato.soles(it.total))
+        })
+        GraficoDeBarrasVerticales(
+            dias.map { BarraVertical(if (it.esHoy) textoHoy else Formato.inicialDeDia(recursos, it.fecha), it.proporcion, it.esHoy,
+                if (it.esHoy) Formato.soles(it.total) else null) },
+            descripcion,
+        )
     }
 }
 
@@ -321,8 +357,12 @@ private fun ejemplo(): InicioUiState {
         "2026-11-25", 2, 1, 7, 8, 287, BigDecimal("16240.00"), BigDecimal("912.0"), emptyMap(), BigDecimal("15500.00"),
         BigDecimal("4.8"), 0, listOf(e1, e2), "2026-11-25T16:40:00-05:00",
         listOf(com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto("GAL", BigDecimal("912.00"))))
+    val hoy = java.time.LocalDate.of(2026, 11, 25)
+    val semana = (6 downTo 0).map { hoy.minusDays(it.toLong()) }.mapIndexed { i, dia ->
+        com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto(dia.toString(), 1, "E01", 100, BigDecimal(9000 + i * 900 % 4000).setScale(2), emptyList())
+    }
     return InicioUiState(
-        cargando = false, nombre = "María Vargas", resumen = resumen, preciosCargando = false,
+        cargando = false, nombre = "María Vargas", resumen = resumen, preciosCargando = false, serieDeLaSemana = semana, hoy = hoy,
         precios = mapOf(1 to listOf(FilaDePrecio("Regular", BigDecimal("17.33")), FilaDePrecio("Premium", BigDecimal("18.05")),
             FilaDePrecio("Diésel B5", BigDecimal("21.81")))),
     )
@@ -331,17 +371,17 @@ private fun ejemplo(): InicioUiState {
 @Preview(showBackground = true, heightDp = 1100)
 @Composable
 private fun InicioPreview() {
-    GrifoTheme { InicioContenido(ejemplo(), 15, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { InicioContenido(ejemplo(), 15, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun InicioErrorPreview() {
-    GrifoTheme { InicioContenido(InicioUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), 9, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { InicioContenido(InicioUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), 9, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(showBackground = true, heightDp = 700)
 @Composable
 private fun InicioDatosViejosPreview() {
-    GrifoTheme { InicioContenido(ejemplo().copy(error = ErrorCarga.SIN_CONEXION), 21, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { InicioContenido(ejemplo().copy(error = ErrorCarga.SIN_CONEXION), 21, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
