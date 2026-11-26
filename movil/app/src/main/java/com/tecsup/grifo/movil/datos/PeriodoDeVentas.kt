@@ -23,8 +23,8 @@ sealed interface PeriodoDeVentas {
     fun anterior(): PeriodoDeVentas
     fun siguiente(): PeriodoDeVentas
 
-    /** «Hoy», «Semana del 23 al 29 de nov» o «Noviembre 2026». */
-    fun rotulo(hoy: LocalDate = hoyEnLima()): String
+    /** Las partes del rótulo («Hoy», «Semana del 23 al 29 de nov», «Noviembre 2026»); el texto lo arma la pantalla con recursos. */
+    fun rotulo(hoy: LocalDate = hoyEnLima()): RotuloDePeriodo
 
     /** Un período es futuro si empieza después de hoy: el que contiene a hoy no lo es. */
     fun esFuturo(hoy: LocalDate): Boolean = desde().isAfter(hoy)
@@ -39,10 +39,10 @@ sealed interface PeriodoDeVentas {
         override fun hasta() = fecha
         override fun anterior() = Dia(fecha.minusDays(1))
         override fun siguiente() = Dia(fecha.plusDays(1))
-        override fun rotulo(hoy: LocalDate) = when (fecha) {
-            hoy -> "Hoy"
-            hoy.minusDays(1) -> "Ayer"
-            else -> "${fecha.dayOfMonth} de ${MESES_CORTOS[fecha.monthValue - 1]}"
+        override fun rotulo(hoy: LocalDate): RotuloDePeriodo = when (fecha) {
+            hoy -> RotuloDePeriodo.Hoy
+            hoy.minusDays(1) -> RotuloDePeriodo.Ayer
+            else -> RotuloDePeriodo.DiaSuelto(fecha)
         }
     }
 
@@ -55,14 +55,7 @@ sealed interface PeriodoDeVentas {
         override fun hasta(): LocalDate = desde().plusDays(6)
         override fun anterior() = de(desde().minusWeeks(1))
         override fun siguiente() = de(desde().plusWeeks(1))
-        override fun rotulo(hoy: LocalDate): String {
-            val d = desde(); val h = hasta()
-            return when {
-                d.year != h.year -> "Semana del ${d.dayOfMonth} ${MESES_CORTOS[d.monthValue - 1]} ${d.year} al ${h.dayOfMonth} ${MESES_CORTOS[h.monthValue - 1]} ${h.year}"
-                d.month != h.month -> "Semana del ${d.dayOfMonth} ${MESES_CORTOS[d.monthValue - 1]} al ${h.dayOfMonth} ${MESES_CORTOS[h.monthValue - 1]}"
-                else -> "Semana del ${d.dayOfMonth} al ${h.dayOfMonth} de ${MESES_CORTOS[h.monthValue - 1]}"
-            }
-        }
+        override fun rotulo(hoy: LocalDate): RotuloDePeriodo = RotuloDePeriodo.DeSemana(desde(), hasta())
 
         companion object {
             /** La semana ISO que contiene a la fecha. */
@@ -77,7 +70,7 @@ sealed interface PeriodoDeVentas {
         override fun hasta(): LocalDate = desde().plusMonths(1).minusDays(1)
         override fun anterior() = de(desde().minusMonths(1))
         override fun siguiente() = de(desde().plusMonths(1))
-        override fun rotulo(hoy: LocalDate) = "${MESES[mes - 1]} $anio"
+        override fun rotulo(hoy: LocalDate): RotuloDePeriodo = RotuloDePeriodo.DeMes(anio, mes)
 
         companion object {
             fun de(fecha: LocalDate) = Mes(fecha.year, fecha.monthValue)
@@ -86,10 +79,6 @@ sealed interface PeriodoDeVentas {
 
     companion object {
         private val LIMA: ZoneId = ZoneId.of("America/Lima")
-        private val MESES_CORTOS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-        private val MESES = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
-            "Octubre", "Noviembre", "Diciembre")
-
         fun hoyEnLima(): LocalDate = LocalDate.now(LIMA)
 
         /** Lo inverso de codigo(); null si no se entiende (un estado guardado viejo o dañado). */
@@ -105,4 +94,13 @@ sealed interface PeriodoDeVentas {
             null
         }
     }
+}
+
+/** Qué dice el rótulo de un período, sin texto: la pantalla lo escribe con los recursos de `strings.xml`. */
+sealed interface RotuloDePeriodo {
+    data object Hoy : RotuloDePeriodo
+    data object Ayer : RotuloDePeriodo
+    data class DiaSuelto(val fecha: LocalDate) : RotuloDePeriodo
+    data class DeSemana(val desde: LocalDate, val hasta: LocalDate) : RotuloDePeriodo
+    data class DeMes(val anio: Int, val mes: Int) : RotuloDePeriodo
 }

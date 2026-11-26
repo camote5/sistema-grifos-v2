@@ -3,6 +3,7 @@ package com.tecsup.grifo.movil.ui.ventas
 import androidx.compose.ui.graphics.Color
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.PeriodoDeVentas
+import com.tecsup.grifo.movil.datos.RotuloDePeriodo
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
@@ -41,19 +42,20 @@ enum class TipoDePeriodo { HOY, SEMANA, MES }
 data class TotalesVista(
     val periodo: PeriodoDeVentas,
     val total: BigDecimal,
-    /** Contra el período anterior; null si no tuvo ventas (no se dibuja flecha). */
+    /** Contra el período anterior ya terminado; null si no tuvo ventas o si el período sigue en curso (no se dibuja flecha). */
     val variacion: BigDecimal?,
     val volumenes: List<VolumenDto>,
     val galones: BigDecimal,
-    /** Solo con una unidad: galones y m³ no se suman, así que con varias no hay una variación honesta. */
+    /** Solo con una unidad y con el período terminado: galones y m³ no se suman, así que con varias no hay una variación honesta. */
     val variacionVolumen: BigDecimal?,
+    /** En un período en curso: lo vendido en el anterior completo (cifra de la API) en lugar de una flecha engañosa. */
+    val anteriorCompleto: BigDecimal?,
+    /** Igual para el volumen, solo con una unidad. */
+    val volumenAnteriorCompleto: VolumenDto?,
     val comprobantes: Long,
     val anuladas: Long,
     val ticketPromedio: BigDecimal?,
-    /**
-     * El período aún no termina: la API lo compara con el anterior completo, así que la variación puede salir negativa
-     * solo porque falta tiempo. La pantalla lo dice.
-     */
+    /** El período aún no termina: la API lo compara con el anterior completo, así que no se muestra variación. */
     val enCurso: Boolean,
 )
 
@@ -67,7 +69,8 @@ data class SerieVista(
     val punteado: Int,
 )
 
-data class LineasVista(val dias: List<LocalDate>, val series: List<SerieVista>, val maximo: BigDecimal)
+/** ultimoEnCurso: el último día dibujado es hoy y aún no termina (el último punto se dibuja hueco). */
+data class LineasVista(val dias: List<LocalDate>, val series: List<SerieVista>, val maximo: BigDecimal, val ultimoEnCurso: Boolean)
 
 data class MejorDia(val fecha: LocalDate, val total: BigDecimal)
 
@@ -101,7 +104,7 @@ data class VentasUiState(
     val puedeAvanzar: Boolean get() = periodo.puedeAvanzar(hoy)
 
     /** El período que se pidió (el del encabezado). */
-    val rotulo: String get() = periodo.rotulo(hoy)
+    val rotulo: RotuloDePeriodo get() = periodo.rotulo(hoy)
 
     /** Los datos que corresponden justo al período y la sede elegidos; null mientras llegan o si falló. */
     val datosDelPeriodo: DatosDePeriodo? get() = datos?.takeIf { it.periodo == periodo && it.sedeId == sedeId }
@@ -110,21 +113,33 @@ data class VentasUiState(
      * De qué período son las cifras que se ven. Puede no ser el pedido: mientras llega la respuesta, o si falló, se
      * conservan las anteriores y se rotulan con su propio período, nunca con el pedido.
      */
-    val rotuloDeDatos: String get() = (datos?.periodo ?: periodo).rotulo(hoy)
+    val rotuloDeDatos: RotuloDePeriodo get() = (datos?.periodo ?: periodo).rotulo(hoy)
 
-    /** Con «Hoy» solo valen los datos exactos del período (los extras del reporte); en los demás, también los anteriores. */
-    private val fuente: DatosDePeriodo? get() = if (enVivo) datosDelPeriodo else datos
+    /** La sede de las cifras que se ven (siempre la elegida); null es «Todas las sedes». */
+    val nombreDeSedeElegida: String?
+        get() = sedeId?.let { id -> resumen?.detalle.orEmpty().firstOrNull { it.estacionId == id }?.let { it.nombre } }
+
+    /**
+     * Con «Hoy» solo valen los datos exactos del período (los extras del reporte). En los demás, al cambiar de período
+     * se conservan los anteriores (con su rótulo), pero nunca los de otra sede: al cambiar de sede se ve cargando o el error.
+     */
+    private val fuente: DatosDePeriodo? get() = if (enVivo) datosDelPeriodo else datos?.takeIf { it.sedeId == sedeId }
 
     val totales: TotalesVista?
         get() {
             val d = fuente ?: return null
             val r = d.reporte
+            val enCurso = !d.periodo.hasta().isBefore(hoy)
             return TotalesVista(
-                periodo = d.periodo, total = r.ventas.total, variacion = r.comparacion.variacionTotal,
+                periodo = d.periodo, total = r.ventas.total,
                 volumenes = r.combustible.volumenes, galones = r.combustible.galones,
-                variacionVolumen = if (r.combustible.volumenes.size <= 1) r.comparacion.variacionGalones else null,
+                variacion = if (enCurso) null else r.comparacion.variacionTotal,
+                variacionVolumen = if (!enCurso && r.combustible.volumenes.size <= 1) r.comparacion.variacionGalones else null,
+                anteriorCompleto = if (enCurso && r.comparacion.ventasAnterior > 0) r.comparacion.totalAnterior else null,
+                volumenAnteriorCompleto = if (enCurso && r.comparacion.ventasAnterior > 0 && r.combustible.volumenes.size == 1)
+                    VolumenDto(r.combustible.volumenes.single().unidad, r.comparacion.galonesAnterior) else null,
                 comprobantes = r.ventas.cantidad, anuladas = r.ventas.anuladas, ticketPromedio = r.ventas.ticketPromedio,
-                enCurso = !d.periodo.hasta().isBefore(hoy),
+                enCurso = enCurso,
             )
         }
 
@@ -139,18 +154,19 @@ data class VentasUiState(
             val dias = generateSequence(d.periodo.desde()) { it.plusDays(1) }.takeWhile { !it.isAfter(ultimo) }.toList()
             if (dias.isEmpty()) return null
             val porSede = d.serie.groupBy { it.estacionId }.toSortedMap()
-            val orden = resumen?.detalle.orEmpty().map { it.estacionId }
+            val orden = (resumen?.detalle.orEmpty().map { it.estacionId } + porSede.keys).distinct().sorted()
             val montos = porSede.values.map { filas ->
                 val porDia = filas.associate { LocalDate.parse(it.fecha) to it.total }
                 dias.map { porDia[it] ?: BigDecimal.ZERO }
             }
             val maximo = montos.flatten().maxOrNull() ?: BigDecimal.ZERO
             val series = porSede.entries.mapIndexed { i, (id, filas) ->
-                val puesto = orden.indexOf(id).takeIf { it >= 0 } ?: i
+                // Puesto estable por id de sede; color y trazo se combinan para no repetirse a la vez con más de 4 sedes.
+                val puesto = orden.indexOf(id)
                 SerieVista(id, nombreDeSede(id, filas.first().estacionCodigo), montos[i], montos[i].map { proporcionDe(it, maximo) },
-                    COLORES_DE_SEDE[puesto % COLORES_DE_SEDE.size], puesto % ESTILOS_DE_TRAZO)
+                    COLORES_DE_SEDE[puesto % COLORES_DE_SEDE.size], (puesto + puesto / ESTILOS_DE_TRAZO) % ESTILOS_DE_TRAZO)
             }
-            return LineasVista(dias, series, maximo)
+            return LineasVista(dias, series, maximo, ultimoEnCurso = dias.last() == hoy)
         }
 
     /**
@@ -186,11 +202,14 @@ data class VentasUiState(
     /** El ticket promedio de hoy, del reporte del día (el resumen en vivo no lo trae). */
     val ticketDeHoy: BigDecimal? get() = datosDelPeriodo?.reporte?.ventas?.ticketPromedio
 
-    /** Cargando un período que aún no tiene ningún dato que mostrar. */
-    val cargandoSinDatos: Boolean get() = !enVivo && datos == null && cargandoPeriodo
+    /** Cargando un período o una sede que aún no tiene ningún dato que mostrar. */
+    val cargandoSinDatos: Boolean get() = !enVivo && fuente == null && cargandoPeriodo
 
-    /** Falló y no hay nada que mostrar todavía. */
-    val errorSinDatos: ErrorCarga? get() = if (!enVivo && datos == null) errorPeriodo else null
+    /** Falló y no hay nada que mostrar de lo elegido. */
+    val errorSinDatos: ErrorCarga? get() = if (!enVivo && fuente == null) errorPeriodo else null
+
+    /** Llega otro período: se ven las cifras anteriores con su rótulo y una barra de progreso. Un refresco en segundo plano no cuenta. */
+    val cargandoOtroPeriodo: Boolean get() = cargandoPeriodo && fuente != null && datos?.periodo != periodo
 
     val sedes: List<SedeOpcion> get() = resumen?.detalle.orEmpty().map { SedeOpcion(it.estacionId, it.codigo) }
 
@@ -227,7 +246,7 @@ data class VentasUiState(
 
     /** Hay datos, pero la última consulta falló: son cifras viejas y la pantalla lo dice. */
     val datosDesactualizados: Boolean
-        get() = if (enVivo) resumen != null && error != null else datos != null && errorPeriodo != null
+        get() = if (enVivo) resumen != null && error != null else fuente != null && errorPeriodo != null
 }
 
 /** El ancho de una barra respecto a la mayor, entre 0 y 1. */

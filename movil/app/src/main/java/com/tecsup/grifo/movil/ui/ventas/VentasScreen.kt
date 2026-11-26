@@ -52,6 +52,9 @@ import com.tecsup.grifo.movil.ui.theme.GrifoTheme
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.ui.theme.Tinta
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.tecsup.grifo.movil.datos.PeriodoDeVentas
 import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import com.tecsup.grifo.movil.ui.componentes.GraficoDeLineas
+import com.tecsup.grifo.movil.ui.componentes.PanelDeSelectores
 import com.tecsup.grifo.movil.ui.componentes.LeyendaDeLinea
 import com.tecsup.grifo.movil.ui.componentes.LineaDeGrafico
 import com.tecsup.grifo.movil.ui.theme.ColoresCombustible
@@ -106,33 +110,41 @@ fun VentasScreen(viewModel: VentasViewModel, perfil: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @Composable () -> Unit) {
-    val sedes = estado.sedes
-    val opcionesDeSede = listOf(stringResource(R.string.inicio_sede_todas)) + sedes.map { it.codigo }
-    val tipos = listOf(stringResource(R.string.ventas_periodo_hoy), stringResource(R.string.ventas_periodo_semana), stringResource(R.string.ventas_periodo_mes))
+    // Solo el título queda fijo: los selectores se desplazan con el contenido (en horizontal no sobraría pantalla).
+    val selectores: @Composable () -> Unit = { Selectores(estado, acciones) }
     Column(Modifier.fillMaxSize()) {
-        CabeceraOscura(
-            titulo = stringResource(R.string.ventas_titulo),
-            acciones = { perfil() },
-            extra = {
-                SelectorSegmentado(tipos, estado.tipo.ordinal, { acciones.elegirTipo(TipoDePeriodo.entries[it]) })
-                NavegadorDePeriodo(estado.rotulo, estado.puedeAvanzar, acciones.anterior, acciones.siguiente)
-                if (sedes.isNotEmpty()) {
-                    SelectorSegmentado(opcionesDeSede, sedes.indexOfFirst { it.id == estado.sedeId } + 1, { acciones.elegirSede(sedes.getOrNull(it - 1)?.id) })
-                }
-            },
-        )
-        // En vivo manda el resumen; en los demás períodos, el reporte. Sin datos todavía se ve cargando o el error.
-        val sinDatos = if (estado.enVivo) estado.resumen == null else estado.datos == null
+        CabeceraOscura(titulo = stringResource(R.string.ventas_titulo), acciones = { perfil() })
+        // En vivo manda el resumen; en los demás períodos, el reporte de lo elegido. Sin datos se ve cargando o el error.
+        val sinDatos = if (estado.enVivo) estado.resumen == null else estado.totales == null
         val errorSinDatos = if (estado.enVivo) estado.error else estado.errorSinDatos
+        val cargando = sinDatos && errorSinDatos == null && (if (estado.enVivo) estado.cargando else estado.cargandoPeriodo || estado.totales == null)
+        val vacio = estado.enVivo && estado.mostrarVacio
+        // Sin cuerpo que desplazar (cargando, error o vacío) los selectores quedan arriba para poder cambiar de período o sede.
+        if (sinDatos || vacio) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { selectores() }
         EstadoDeCarga(
-            cargando = sinDatos && errorSinDatos == null && (if (estado.enVivo) estado.cargando else estado.cargandoPeriodo || estado.datos == null),
+            cargando = cargando,
             error = if (sinDatos && errorSinDatos != null) textoDeError(errorSinDatos) else null,
-            vacio = if (estado.enVivo && estado.mostrarVacio) R.string.ventas_vacio else null,
+            vacio = if (vacio) R.string.ventas_vacio else null,
             alReintentar = acciones.actualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = acciones.actualizar, modifier = Modifier.fillMaxSize()) {
-                if (estado.enVivo) CuerpoEnVivo(estado, acciones.actualizar) else CuerpoDePeriodo(estado, acciones.actualizar)
+                if (estado.enVivo) CuerpoEnVivo(estado, acciones.actualizar, selectores) else CuerpoDePeriodo(estado, acciones.actualizar, selectores)
             }
+        }
+    }
+}
+
+@Composable
+private fun Selectores(estado: VentasUiState, acciones: AccionesDeVentas) {
+    val recursos = LocalContext.current.resources
+    val sedes = estado.sedes
+    val opcionesDeSede = listOf(stringResource(R.string.inicio_sede_todas)) + sedes.map { it.codigo }
+    val tipos = listOf(stringResource(R.string.ventas_periodo_hoy), stringResource(R.string.ventas_periodo_semana), stringResource(R.string.ventas_periodo_mes))
+    PanelDeSelectores {
+        SelectorSegmentado(tipos, estado.tipo.ordinal, { acciones.elegirTipo(TipoDePeriodo.entries[it]) })
+        NavegadorDePeriodo(Formato.rotulo(recursos, estado.rotulo), estado.puedeAvanzar, acciones.anterior, acciones.siguiente)
+        if (sedes.isNotEmpty()) {
+            SelectorSegmentado(opcionesDeSede, sedes.indexOfFirst { it.id == estado.sedeId } + 1, { acciones.elegirSede(sedes.getOrNull(it - 1)?.id) })
         }
     }
 }
@@ -152,12 +164,32 @@ private fun NavegadorDePeriodo(rotulo: String, puedeAvanzar: Boolean, alAnterior
     }
 }
 
+/** Datos en una cuadrícula de dos columnas: ningún valor queda en una columna estrecha ni se parte a media palabra. */
+@Composable
+private fun CuadriculaDeDatos(datos: List<Triple<String, String, @Composable (() -> Unit)?>>, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        datos.chunked(2).forEach { fila ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                fila.forEach { (etiqueta, valor, extra) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(etiqueta, color = TextoTenue, style = MaterialTheme.typography.labelSmall)
+                        Text(valor, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.padding(top = 2.dp))
+                        extra?.invoke()
+                    }
+                }
+                if (fila.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 /** Hoy: lo que ya había (cifras y barras por sede en vivo, medios de pago, últimas ventas) y, si llegó, lo del reporte del día. */
 @Composable
-private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit) {
+private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit, selectores: @Composable () -> Unit) {
     val indicadores = estado.indicadores ?: return
     val recursos = LocalContext.current.resources
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { selectores() }
         if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {
@@ -166,11 +198,11 @@ private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit) {
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 4.dp))
                 if (indicadores.variacion != null) Variacion(indicadores.variacion, stringResource(R.string.indicador_vs_ayer))
                 else Text(stringResource(R.string.indicador_sin_dato_ayer), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
-                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Dato(stringResource(R.string.indicador_volumen), Formato.volumenes(indicadores.volumenes, indicadores.galones))
-                    Dato(stringResource(R.string.indicador_comprobantes), indicadores.comprobantes.toString())
-                    estado.ticketDeHoy?.let { Dato(stringResource(R.string.indicador_ticket), Formato.soles(it)) }
-                }
+                CuadriculaDeDatos(listOfNotNull(
+                    Triple(stringResource(R.string.indicador_volumen), Formato.volumenes(indicadores.volumenes, indicadores.galones), null),
+                    Triple(stringResource(R.string.indicador_comprobantes), indicadores.comprobantes.toString(), null),
+                    estado.ticketDeHoy?.let { Triple(stringResource(R.string.indicador_ticket), Formato.soles(it), null) },
+                ), Modifier.padding(top = 14.dp))
             }
         }
         item {
@@ -183,7 +215,7 @@ private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit) {
         }
         if (estado.combustible.isNotEmpty()) item { CombustibleCard(estado) }
         if (estado.mediosDePago.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_medio), estado.mediosDePago, Formato::medioDePago) }
-        if (estado.comprobantes.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_comprobante), estado.comprobantes, Formato::comprobante) }
+        if (estado.comprobantes.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_comprobante), estado.comprobantes, { Formato.comprobante(recursos, it) }) }
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ventas_ultimas), style = MaterialTheme.typography.titleMedium)
@@ -201,18 +233,22 @@ private fun CuerpoEnVivo(estado: VentasUiState, alReintentar: () -> Unit) {
 
 /** Semana, mes o un día pasado: totales, ventas por día y sede, combustible, medio de pago y comprobante. */
 @Composable
-private fun CuerpoDePeriodo(estado: VentasUiState, alReintentar: () -> Unit) {
+private fun CuerpoDePeriodo(estado: VentasUiState, alReintentar: () -> Unit, selectores: @Composable () -> Unit) {
     val totales = estado.totales ?: return
+    val recursos = LocalContext.current.resources
+    val rotuloDeDatos = Formato.rotulo(recursos, estado.rotuloDeDatos)
+    val sede = estado.nombreDeSedeElegida ?: stringResource(R.string.ventas_sede_todas)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { selectores() }
         if (estado.datosDesactualizados) item {
             TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = PeligroSobreSuave) {
-                Text(stringResource(R.string.ventas_periodo_datos_viejos, estado.rotuloDeDatos), color = PeligroSobreSuave,
+                Text(stringResource(R.string.ventas_periodo_datos_viejos, rotuloDeDatos, sede), color = PeligroSobreSuave,
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = alReintentar, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.reintentar), color = PeligroSobreSuave, fontWeight = FontWeight.Bold)
                 }
             }
-        } else if (estado.cargandoPeriodo) item {
+        } else if (estado.cargandoOtroPeriodo) item {
             val descripcion = stringResource(R.string.ventas_actualizando)
             LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = descripcion })
         }
@@ -220,42 +256,53 @@ private fun CuerpoDePeriodo(estado: VentasUiState, alReintentar: () -> Unit) {
             item {
                 TarjetaGrifo(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.ventas_sin_ventas), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.ventas_sin_ventas_detalle, estado.rotuloDeDatos), color = TextoSecundario,
+                    Text(stringResource(R.string.ventas_sin_ventas_detalle, "$rotuloDeDatos · $sede"), color = TextoSecundario,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             return@LazyColumn
         }
-        item { TotalesDelPeriodo(totales, estado.rotuloDeDatos) }
+        item { TotalesDelPeriodo(totales, rotuloDeDatos, sede) }
         item { VentasPorDiaCard(estado) }
         if (estado.combustible.isNotEmpty()) item { CombustibleCard(estado) }
         if (estado.mediosDePago.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_medio), estado.mediosDePago, Formato::medioDePago) }
-        if (estado.comprobantes.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_comprobante), estado.comprobantes, Formato::comprobante) }
+        if (estado.comprobantes.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_comprobante), estado.comprobantes, { Formato.comprobante(recursos, it) }) }
     }
 }
 
 @Composable
-private fun TotalesDelPeriodo(totales: TotalesVista, rotulo: String) {
+private fun TotalesDelPeriodo(totales: TotalesVista, rotulo: String, sede: String) {
+    val recursos = LocalContext.current.resources
     TarjetaGrifo(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.ventas_total_periodo, rotulo), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(R.string.ventas_total_periodo, rotulo, sede), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
         Text(Formato.soles(totales.total), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 4.dp))
         val sufijo = stringResource(when (totales.periodo) {
-            is PeriodoDeVentas.Dia -> if (totales.enCurso) R.string.ventas_vs_dia_en_curso else R.string.ventas_vs_dia
-            is PeriodoDeVentas.Semana -> if (totales.enCurso) R.string.ventas_vs_semana_en_curso else R.string.ventas_vs_semana
-            is PeriodoDeVentas.Mes -> if (totales.enCurso) R.string.ventas_vs_mes_en_curso else R.string.ventas_vs_mes
+            is PeriodoDeVentas.Dia -> R.string.ventas_vs_dia
+            is PeriodoDeVentas.Semana -> R.string.ventas_vs_semana
+            is PeriodoDeVentas.Mes -> R.string.ventas_vs_mes
         })
-        if (totales.variacion != null) Variacion(totales.variacion, sufijo)
-        else Text(stringResource(R.string.ventas_sin_dato_anterior), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column {
-                Dato(stringResource(R.string.indicador_volumen), Formato.volumenes(totales.volumenes, totales.galones))
-                if (totales.variacionVolumen != null) Variacion(totales.variacionVolumen, sufijo)
-            }
-            Dato(stringResource(R.string.indicador_comprobantes), totales.comprobantes.toString(),
-                if (totales.anuladas > 0) stringResource(R.string.ventas_anuladas, totales.anuladas.toInt()) else null)
-            Dato(stringResource(R.string.indicador_ticket), totales.ticketPromedio?.let { Formato.soles(it) } ?: "—")
+        when {
+            totales.variacion != null -> Variacion(totales.variacion, sufijo)
+            // En curso no hay flecha: el período a medias no se compara con el anterior completo; se da su total.
+            totales.anteriorCompleto != null -> Text(stringResource(R.string.ventas_anterior_completo, Formato.soles(totales.anteriorCompleto)),
+                color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
+            else -> Text(stringResource(R.string.ventas_sin_dato_anterior), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
         }
+        CuadriculaDeDatos(listOf(
+            Triple(stringResource(R.string.indicador_volumen), Formato.volumenes(totales.volumenes, totales.galones), {
+                if (totales.variacionVolumen != null) Variacion(totales.variacionVolumen, sufijo)
+                totales.volumenAnteriorCompleto?.let {
+                    Text(stringResource(R.string.ventas_volumen_anterior_completo, Formato.volumenes(listOf(it), null)),
+                        color = TextoSecundario, style = MaterialTheme.typography.labelSmall)
+                }
+            }),
+            Triple(stringResource(R.string.indicador_comprobantes), totales.comprobantes.toString(), if (totales.anuladas > 0) ({
+                Text(recursos.getQuantityString(R.plurals.ventas_anuladas, totales.anuladas.toInt(), totales.anuladas.toInt()),
+                    color = TextoSecundario, style = MaterialTheme.typography.labelSmall)
+            }) else null),
+            Triple(stringResource(R.string.indicador_ticket), totales.ticketPromedio?.let { Formato.soles(it) } ?: "—", null),
+        ), Modifier.padding(top = 14.dp))
     }
 }
 
@@ -268,17 +315,23 @@ private fun VentasPorDiaCard(estado: VentasUiState) {
     TarjetaGrifo(Modifier.fillMaxWidth()) {
         Text(stringResource(if (lineas != null) R.string.ventas_por_dia else R.string.ventas_por_sede), style = MaterialTheme.typography.titleMedium)
         if (lineas != null) {
-            val dibujos = lineas.series.map { LineaDeGrafico(it.nombre, it.proporciones, it.color, it.punteado) }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { dibujos.forEach { LeyendaDeLinea(it) } }
-            val desde = Formato.diaMesCorto(lineas.dias.first()); val hasta = Formato.diaMesCorto(lineas.dias.last())
             val recursos = LocalContext.current.resources
-            val cifras = lineas.series.joinToString("; ") { serie ->
-                recursos.getString(R.string.ventas_serie_descripcion, serie.nombre, serie.montos.joinToString(", ") { Formato.soles(it) })
+            val dibujos = lineas.series.map { LineaDeGrafico(it.nombre, it.proporciones, it.color, it.punteado, lineas.ultimoEnCurso) }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                dibujos.forEach { LeyendaDeLinea(it) }
             }
+            val desde = Formato.diaMesCorto(recursos, lineas.dias.first()); val hasta = Formato.diaMesCorto(recursos, lineas.dias.last())
+            // Cada monto lleva su día; si el último punto es hoy, la descripción dice que aún no termina.
+            val cifras = lineas.series.joinToString("; ") { serie ->
+                recursos.getString(R.string.ventas_serie_descripcion, serie.nombre, serie.montos.zip(lineas.dias).joinToString(", ") { (monto, dia) ->
+                    "${Formato.diaMesCorto(recursos, dia)} ${Formato.soles(monto)}"
+                })
+            } + if (lineas.ultimoEnCurso) " " + recursos.getString(R.string.ventas_grafico_hoy_en_curso) else ""
             GraficoDeLineas(dibujos, stringResource(R.string.ventas_grafico_maximo, Formato.soles(lineas.maximo)), desde, hasta,
                 stringResource(R.string.ventas_por_dia_descripcion, desde, hasta, cifras), Modifier.padding(top = 8.dp))
             estado.mejorDia?.let { mejor ->
-                val dia = Formato.diaDeSemana(mejor.fecha)
+                val dia = Formato.diaDeSemana(LocalContext.current.resources, mejor.fecha)
                 Text(stringResource(if (estado.sedeId == null && lineas.series.size > 1) R.string.ventas_mejor_dia_todas else R.string.ventas_mejor_dia_sede,
                     dia, Formato.soles(mejor.total)), color = TextoSecundario, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 6.dp))
@@ -286,7 +339,7 @@ private fun VentasPorDiaCard(estado: VentasUiState) {
         } else {
             Box(Modifier.padding(top = 12.dp)) {
                 GraficoDeBarras(barras.map { FilaDeBarra(it.nombre, Formato.soles(it.total), it.proporcion, Accion) },
-                    stringResource(R.string.ventas_por_sede_dia_descripcion, estado.rotuloDeDatos,
+                    stringResource(R.string.ventas_por_sede_dia_descripcion, Formato.rotulo(LocalContext.current.resources, estado.rotuloDeDatos),
                         barras.joinToString("; ") { "${it.nombre} ${Formato.soles(it.total)}" }))
             }
         }
@@ -328,14 +381,6 @@ private fun RepartoCard(titulo: String, partes: List<MedioDePagoVista>, nombre: 
     }
 }
 
-@Composable
-private fun Dato(etiqueta: String, valor: String, nota: String? = null) {
-    Column {
-        Text(etiqueta, color = TextoTenue, style = MaterialTheme.typography.labelSmall)
-        Text(valor, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.padding(top = 2.dp))
-        if (nota != null) Text(nota, color = TextoSecundario, style = MaterialTheme.typography.labelSmall)
-    }
-}
 
 private fun ejemplo(): VentasUiState {
     val e1 = com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto(

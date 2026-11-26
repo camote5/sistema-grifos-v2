@@ -64,18 +64,19 @@ class PeriodoDeVentasTest {
     }
 
     @Test
-    fun losRotulosSonLosDelPrototipo() {
-        assertEquals("Hoy", PeriodoDeVentas.Dia(hoy).rotulo(hoy))
-        assertEquals("Ayer", PeriodoDeVentas.Dia(hoy.minusDays(1)).rotulo(hoy))
-        assertEquals("20 de oct", PeriodoDeVentas.Dia(LocalDate.of(2026, 10, 20)).rotulo(hoy))
-        assertEquals("Semana del 23 al 29 de nov", PeriodoDeVentas.Semana.de(hoy).rotulo(hoy))
-        assertEquals("Noviembre 2026", PeriodoDeVentas.Mes(2026, 11).rotulo(hoy))
+    fun losRotulosSonPartesQueLaPantallaEscribeConSusRecursos() {
+        assertEquals(RotuloDePeriodo.Hoy, PeriodoDeVentas.Dia(hoy).rotulo(hoy))
+        assertEquals(RotuloDePeriodo.Ayer, PeriodoDeVentas.Dia(hoy.minusDays(1)).rotulo(hoy))
+        assertEquals(RotuloDePeriodo.DiaSuelto(LocalDate.of(2026, 10, 20)), PeriodoDeVentas.Dia(LocalDate.of(2026, 10, 20)).rotulo(hoy))
+        assertEquals(RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)), PeriodoDeVentas.Semana.de(hoy).rotulo(hoy))
+        assertEquals(RotuloDePeriodo.DeMes(2026, 11), PeriodoDeVentas.Mes(2026, 11).rotulo(hoy))
     }
 
     @Test
-    fun laSemanaQueCruzaDeMesOdeAnioLoDiceEnSuRotulo() {
-        assertEquals("Semana del 30 nov al 6 dic", PeriodoDeVentas.Semana.de(LocalDate.of(2026, 12, 2)).rotulo(hoy))
-        assertEquals("Semana del 28 dic 2026 al 3 ene 2027", PeriodoDeVentas.Semana(2026, 53).rotulo(hoy))
+    fun laSemanaQueCruzaDeMesOdeAnioLlevaSusDosExtremos() {
+        assertEquals(RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6)),
+            PeriodoDeVentas.Semana.de(LocalDate.of(2026, 12, 2)).rotulo(hoy))
+        assertEquals(RotuloDePeriodo.DeSemana(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 3)), PeriodoDeVentas.Semana(2026, 53).rotulo(hoy))
     }
 
     @Test

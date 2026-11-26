@@ -111,7 +111,7 @@ private fun Monitor(e: EstacionEnVivoDto, desactualizado: Boolean, alAbrirEmerge
             val criticos = e.tanques.count { it.nivel == "CRITICO" }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.estacion_niveles), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (criticos > 0) Text(stringResource(R.string.estacion_criticos, criticos), color = Peligro, style = MaterialTheme.typography.labelLarge)
+                if (criticos > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.estacion_criticos, criticos, criticos), color = Peligro, style = MaterialTheme.typography.labelLarge)
             }
         }
         items(e.tanques.chunked(2)) { fila ->

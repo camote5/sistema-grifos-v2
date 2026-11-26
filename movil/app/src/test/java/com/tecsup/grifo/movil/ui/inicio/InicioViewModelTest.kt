@@ -217,10 +217,10 @@ class InicioViewModelTest {
         reportes.serie = { _, _, _ -> semana }
         val dias = viewModel.estado.value.ventasDeLaSemana!!
         assertEquals((19..25).map { LocalDate.of(2026, 11, it) }, dias.map { it.fecha })
-        assertEquals(listOf("150.00", "0", "200.50", "0", "0", "200.00", "400.00").map(::BigDecimal), dias.map { it.total })
+        assertEquals(listOf("150.00", "0", "200.50", "0", "0", "200.00", "13000.00").map(::BigDecimal), dias.map { it.total })
         assertEquals(listOf(false, false, false, false, false, false, true), dias.map { it.esHoy })
         assertEquals(1f, dias[6].proporcion, 0.0001f)
-        assertEquals(150f / 400f, dias[0].proporcion, 0.0001f)
+        assertEquals(150f / 13000f, dias[0].proporcion, 0.0001f)
         assertEquals(0f, dias[1].proporcion, 0f)
     }
 
@@ -230,8 +230,8 @@ class InicioViewModelTest {
         viewModel.estado.value
         viewModel.elegirSede(2)
         val dias = viewModel.estado.value.ventasDeLaSemana!!
-        assertEquals(listOf("50.00", "0", "0", "0", "0", "120.00", "100.00").map(::BigDecimal), dias.map { it.total })
-        assertEquals(1f, dias[5].proporcion, 0.0001f)
+        assertEquals(listOf("50.00", "0", "0", "0", "0", "120.00", "4000.00").map(::BigDecimal), dias.map { it.total })
+        assertEquals(1f, dias[6].proporcion, 0.0001f)
         assertEquals(1, reportes.consultas.size)
     }
 
@@ -251,6 +251,7 @@ class InicioViewModelTest {
 
     @Test
     fun siTodoEsCeroNoHayTarjetaNiDivisionPorCero() {
+        monitoreo.resumen = { resumenConDosSedes(estacionConVentas(1, "E01", "0.00", 0), estacionConVentas(2, "E02", "0.00", 0)).copy(ventas = 0, total = BigDecimal.ZERO) }
         reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-24", 1, "E01", 1, "0.00")) }
         assertNull(viewModel.estado.value.ventasDeLaSemana)
     }
@@ -266,10 +267,10 @@ class InicioViewModelTest {
     }
 
     @Test
-    fun alDeslizarSeVuelveAPedirYElRefrescoDeDiezSegundosNo() {
+    fun alDeslizarSeVuelveAPedirYElRefrescoDeDiezSegundosAntesDelMinutoNo() {
         reportes.serie = { _, _, _ -> semana }
         viewModel.estado.value
-        ahora = ahora.plusSeconds(120)
+        ahora = ahora.plusSeconds(30)
         viewModel.refrescar()
         assertEquals(1, reportes.consultas.size)
         viewModel.actualizar()
@@ -277,12 +278,12 @@ class InicioViewModelTest {
     }
 
     @Test
-    fun alDeslizarConRedLaTarjetaSeVaYVuelveCuandoLaRedVuelve() {
+    fun alDeslizarConRedConservaLaTarjetaYVuelveAActualizarse() {
         reportes.serie = { _, _, _ -> semana }
         viewModel.estado.value
         reportes.serie = { _, _, _ -> throw IOException() }
         viewModel.actualizar()
-        assertNull(viewModel.estado.value.ventasDeLaSemana)
+        assertNotNull(viewModel.estado.value.ventasDeLaSemana)
         reportes.serie = { _, _, _ -> semana }
         viewModel.actualizar()
         assertNotNull(viewModel.estado.value.ventasDeLaSemana)
@@ -298,5 +299,60 @@ class InicioViewModelTest {
         assertEquals(LocalDate.of(2026, 12, 2), dias.last().fecha)
         assertTrue(dias.last().esHoy)
         assertEquals(BigDecimal("10.00"), dias[4].total)
+    }
+
+    // ---- Ola de arreglos ----
+
+    @Test
+    fun laSerieDeLaSemanaSeVuelveAPedirPasadoUnMinutoConElResumen() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        ahora = ahora.plusSeconds(30)
+        viewModel.refrescar()
+        assertEquals(1, reportes.consultas.size)
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertEquals(2, reportes.consultas.size)
+    }
+
+    @Test
+    fun elRefrescoDeDiezSegundosNoCancelaUnaCargaEnCurso() {
+        val compuerta = kotlinx.coroutines.CompletableDeferred<Unit>()
+        reportes.compuertas["serie|2026-11-19|2026-11-25|null"] = compuerta
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertEquals(1, reportes.consultas.size)
+        compuerta.complete(Unit)
+        assertNotNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun despuesDeMedianocheHoyYLaSerieSigueLaFechaDeLima() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        ahora = java.time.Instant.parse("2026-11-26T20:00:00Z")
+        viewModel.refrescar()
+        assertEquals(LocalDate.of(2026, 11, 26), viewModel.estado.value.hoy)
+        assertEquals("serie|2026-11-20|2026-11-26|null", reportes.consultas.last())
+    }
+
+    @Test
+    fun siFallaUnaRecargaSeConservaLaSerieAnterior() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        reportes.serie = { _, _, _ -> throw IOException() }
+        viewModel.actualizar()
+        assertNotNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun elMontoDeHoyEnLaTarjetaEsElMismoDelIndicadorDeVentas() {
+        reportes.serie = { _, _, _ -> semana }
+        val estado = viewModel.estado.value
+        assertEquals(estado.indicadores!!.total, estado.ventasDeLaSemana!!.last().total)
+        viewModel.elegirSede(2)
+        assertEquals(BigDecimal("4000.00"), viewModel.estado.value.ventasDeLaSemana!!.last().total)
     }
 }

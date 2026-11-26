@@ -41,7 +41,7 @@ data class InicioUiState(
     val preciosActualizadoEn: java.time.Instant? = null,
     /** Las filas de la serie de los últimos 7 días de todas las sedes; null si no se pidió o falló. */
     val serieDeLaSemana: List<PuntoDeSerieDto>? = null,
-    val hoy: LocalDate = LocalDate.now(),
+    val hoy: LocalDate = LocalDate.now(java.time.ZoneId.of("America/Lima")),
 ) {
 
     /**
@@ -52,9 +52,11 @@ data class InicioUiState(
         get() {
             val filas = serieDeLaSemana ?: return null
             val delAmbito = if (todasLasSedes) filas else filas.filter { it.estacionId == sedeId }
+            if (delAmbito.isEmpty()) return null
             val porDia = totalesPorDia(delAmbito).associate { it.fecha to it.total }
             val dias = (6 downTo 0).map { hoy.minusDays(it.toLong()) }
-            val montos = dias.map { porDia[it] ?: BigDecimal.ZERO }
+            // Hoy se toma del indicador en vivo de arriba (también de la API) para que ambos montos coincidan siempre.
+            val montos = dias.map { if (it == hoy) indicadores?.total ?: porDia[it] ?: BigDecimal.ZERO else porDia[it] ?: BigDecimal.ZERO }
             val mayor = montos.maxOrNull() ?: return null
             if (mayor.signum() <= 0) return null
             return dias.mapIndexed { i, dia -> DiaDeLaSemana(dia, montos[i], proporcionDe(montos[i], mayor), dia == hoy) }

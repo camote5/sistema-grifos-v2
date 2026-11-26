@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -72,6 +74,19 @@ fun CabeceraOscura(
         }
         extra?.invoke(this)
     }
+}
+
+/**
+ * Los selectores (período, sede) sobre fondo oscuro, para ir como primer elemento del contenido que se desplaza: en
+ * horizontal, una cabecera fija con ellos dejaría una franja mínima para el contenido.
+ */
+@Composable
+fun PanelDeSelectores(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tinta).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = contenido,
+    )
 }
 
 @Preview

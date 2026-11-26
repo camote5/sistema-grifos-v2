@@ -66,7 +66,7 @@ class EstadisticasViewModelTest {
         assertEquals(PeriodoDeVentas.Dia(hoy), estado().periodo)
         assertTrue(estado().enVivo)
         assertEquals(TipoDePeriodo.HOY, estado().tipo)
-        assertEquals("Hoy", estado().rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.Hoy, estado().rotulo)
         assertTrue("diario|2026-11-26|null" in reportes.consultas)
         assertEquals(BigDecimal("13000.00"), estado().indicadores!!.total)
     }
@@ -79,7 +79,7 @@ class EstadisticasViewModelTest {
         assertFalse(estado().enVivo)
         assertTrue("semanal|2026-W48|null" in reportes.consultas)
         assertTrue("serie|2026-11-23|2026-11-29|null" in reportes.consultas)
-        assertEquals("Semana del 23 al 29 de nov", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)), estado().rotuloDeDatos)
     }
 
     @Test
@@ -88,11 +88,79 @@ class EstadisticasViewModelTest {
         viewModel.elegirTipo(TipoDePeriodo.SEMANA)
         val totales = estado().totales!!
         assertEquals(BigDecimal("5320.50"), totales.total)
-        assertEquals(BigDecimal("6.2"), totales.variacion)
+        assertNull(totales.variacion)
+        assertEquals(BigDecimal("248.00"), totales.anteriorCompleto)
+        assertEquals(VolumenDto("GAL", BigDecimal("15.000")), totales.volumenAnteriorCompleto)
         assertEquals(120L, totales.comprobantes)
         assertEquals(2L, totales.anuladas)
         assertEquals(BigDecimal("44.34"), totales.ticketPromedio)
+        assertNull(totales.variacionVolumen)
+    }
+
+    @Test
+    fun enUnPeriodoTerminadoSiHayFlechaConLaVariacionDeLaApi() {
+        reportes.reporte = { t, c, e -> reporteDePrueba(t, c, e, variacion = "6.2", variacionGalones = "3.1") }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        viewModel.anterior()
+        val totales = estado().totales!!
+        assertEquals(BigDecimal("6.2"), totales.variacion)
         assertEquals(BigDecimal("3.1"), totales.variacionVolumen)
+        assertNull(totales.anteriorCompleto)
+    }
+
+    @Test
+    fun enCursoSinVentasEnElAnteriorNoHayTotalAnteriorQueMostrar() {
+        reportes.reporte = { t, c, e -> reporteDePrueba(t, c, e, variacion = null).let { r -> r.copy(comparacion = r.comparacion.copy(ventasAnterior = 0, totalAnterior = BigDecimal.ZERO)) } }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertNull(estado().totales!!.anteriorCompleto)
+        assertNull(estado().totales!!.variacion)
+    }
+
+    @Test
+    fun elUltimoPuntoDeUnPeriodoEnCursoSeMarcaYElDeUnoTerminadoNo() {
+        reportes.serie = { _, _, _ -> semanaActual }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertTrue(estado().lineas!!.ultimoEnCurso)
+        reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-17", 1, "E01", 1, "10.00")) }
+        viewModel.anterior()
+        assertFalse(estado().lineas!!.ultimoEnCurso)
+    }
+
+    @Test
+    fun colorYTrazoDeCadaSedeSonEstablesYNoSeRepitenJuntos() {
+        reportes.serie = { _, _, _ -> (1..6).map { puntoDeSerie("2026-11-24", it, "E0$it", 1, "10.00") } }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        val series = estado().lineas!!.series
+        assertEquals(6, series.map { it.color to it.punteado }.distinct().size)
+    }
+
+    @Test
+    fun unRefrescoEnSegundoPlanoNoMuestraLaBarraDeOtroPeriodo() {
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        val compuerta = CompletableDeferred<Unit>()
+        reportes.compuertas["semanal|2026-W48|null"] = compuerta
+        ahora = ahora.plusSeconds(61)
+        viewModel.refrescar()
+        assertTrue(estado().cargandoPeriodo)
+        assertFalse(estado().cargandoOtroPeriodo)
+        compuerta.complete(Unit)
+    }
+
+    @Test
+    fun alCambiarDePeriodoSiSeMuestraLaBarraConLasCifrasAnteriores() {
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        reportes.compuertas["semanal|2026-W47|null"] = CompletableDeferred()
+        viewModel.anterior()
+        assertTrue(estado().cargandoOtroPeriodo)
+        assertNotNull(estado().totales)
+    }
+
+    @Test
+    fun lasCifrasLlevanElNombreDeLaSedeElegida() {
+        viewModel.elegirSede(2)
+        assertEquals("Sede E02", estado().nombreDeSedeElegida)
+        viewModel.elegirSede(null)
+        assertNull(estado().nombreDeSedeElegida)
     }
 
     @Test
@@ -145,7 +213,7 @@ class EstadisticasViewModelTest {
         hoy = LocalDate.of(2026, 11, 26)
         reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-25", 1, "E01", 20, "300.00"), puntoDeSerie("2026-11-25", 2, "E02", 8, "120.00")) }
         viewModel.anterior()
-        assertEquals("Ayer", estado().rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.Ayer, estado().rotulo)
         assertNull(estado().lineas)
         assertNull(estado().mejorDia)
         assertEquals(listOf("E01", "E02"), estado().barrasDelDia.map { it.codigo })
@@ -250,7 +318,7 @@ class EstadisticasViewModelTest {
         semana.complete(Unit)
         assertEquals(PeriodoDeVentas.Mes(2026, 11), estado().datos!!.periodo)
         assertEquals(BigDecimal("9999.00"), estado().totales!!.total)
-        assertEquals("Noviembre 2026", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeMes(2026, 11), estado().rotuloDeDatos)
         assertFalse(estado().cargandoPeriodo)
     }
 
@@ -273,12 +341,12 @@ class EstadisticasViewModelTest {
         reportes.compuertas["mensual|2026-11|null"] = mes
         viewModel.elegirTipo(TipoDePeriodo.MES)
         // El encabezado ya dice el mes que se pidió; las cifras que se ven dicen de qué semana son.
-        assertEquals("Noviembre 2026", estado().rotulo)
-        assertEquals("Semana del 23 al 29 de nov", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeMes(2026, 11), estado().rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)), estado().rotuloDeDatos)
         assertTrue(estado().cargandoPeriodo)
         assertFalse(estado().datosDesactualizados)
         mes.complete(Unit)
-        assertEquals("Noviembre 2026", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeMes(2026, 11), estado().rotuloDeDatos)
     }
 
     // ---- Review Focus 4: semanas que cruzan de mes o de año, primer día del mes ----
@@ -291,7 +359,7 @@ class EstadisticasViewModelTest {
         viewModel.anterior() // 2026-W53
         assertTrue("semanal|2026-W53|null" in reportes.consultas)
         assertTrue("serie|2026-12-28|2027-01-03|null" in reportes.consultas)
-        assertEquals("Semana del 28 dic 2026 al 3 ene 2027", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 3)), estado().rotuloDeDatos)
         assertEquals((0..6).map { LocalDate.of(2026, 12, 28).plusDays(it.toLong()) }, estado().lineas!!.dias)
         assertEquals(BigDecimal("10.00"), estado().lineas!!.series.single().montos[5])
     }
@@ -314,7 +382,7 @@ class EstadisticasViewModelTest {
         assertTrue("serie|2026-12-01|2026-12-31|null" in reportes.consultas)
         assertEquals(listOf(LocalDate.of(2026, 12, 1)), estado().lineas!!.dias)
         assertEquals(listOf(1f), estado().lineas!!.series.single().proporciones)
-        assertEquals("Diciembre 2026", estado().rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeMes(2026, 12), estado().rotuloDeDatos)
     }
 
     @Test
@@ -342,11 +410,11 @@ class EstadisticasViewModelTest {
     @Test
     fun hoyTambienTieneAnteriorYVuelveConElSelector() {
         viewModel.anterior()
-        assertEquals("Ayer", estado().rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.Ayer, estado().rotulo)
         assertFalse(estado().enVivo)
         assertTrue(estado().puedeAvanzar)
         viewModel.elegirTipo(TipoDePeriodo.HOY)
-        assertEquals("Hoy", estado().rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.Hoy, estado().rotulo)
         assertTrue(estado().enVivo)
     }
 
@@ -382,13 +450,13 @@ class EstadisticasViewModelTest {
         assertTrue(estado.datosDesactualizados)
         assertEquals(BigDecimal("500.00"), estado.totales!!.total)
         // Las cifras conservadas dicen de qué semana son, no la que se pidió.
-        assertEquals("Semana del 23 al 29 de nov", estado.rotuloDeDatos)
-        assertEquals("Semana del 16 al 22 de nov", estado.rotulo)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)), estado.rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 22)), estado.rotulo)
         reportes.reporte = { t, c, e -> reporteDePrueba(t, c, e, total = "480.00") }
         viewModel.actualizar()
         assertFalse(viewModel.estado.value.datosDesactualizados)
         assertEquals(BigDecimal("480.00"), viewModel.estado.value.totales!!.total)
-        assertEquals("Semana del 16 al 22 de nov", viewModel.estado.value.rotuloDeDatos)
+        assertEquals(com.tecsup.grifo.movil.datos.RotuloDePeriodo.DeSemana(LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 22)), viewModel.estado.value.rotuloDeDatos)
     }
 
     @Test
@@ -452,5 +520,40 @@ class EstadisticasViewModelTest {
         ahora = ahora.plusSeconds(600)
         viewModel.refrescar()
         assertEquals(conAnterior, reportes.consultas.size)
+    }
+
+    // ---- Ola de arreglos ----
+
+    @Test
+    fun alCambiarDeSedeNuncaSeVenLasCifrasDeLaSedeAnteriorMientrasLlegaLaRespuesta() {
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertNotNull(estado().totales)
+        val e2 = CompletableDeferred<Unit>()
+        reportes.compuertas["semanal|2026-W48|2"] = e2
+        viewModel.elegirSede(2)
+        assertNull(estado().totales)
+        assertNull(estado().lineas)
+        assertTrue(estado().combustible.isEmpty())
+        assertTrue(estado().cargandoSinDatos)
+        e2.complete(Unit)
+        assertEquals(2, estado().totales?.let { estado().datos!!.sedeId })
+    }
+
+    @Test
+    fun siFallaAlCambiarDeSedeSeVeElErrorYNoLasCifrasDeLaSedeAnterior() {
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        reportes.reporte = { _, _, _ -> throw IOException() }
+        viewModel.elegirSede(2)
+        assertNull(estado().totales)
+        assertEquals(ErrorCarga.SIN_CONEXION, estado().errorSinDatos)
+        assertFalse(estado().cargandoSinDatos)
+    }
+
+    @Test
+    fun enUnPeriodoEnCursoNoHayFlechaSinoElTotalAnteriorCompleto() {
+        reportes.reporte = { t, c, e -> reporteDePrueba(t, c, e, variacion = "-86.0") }
+        viewModel.elegirTipo(TipoDePeriodo.SEMANA)
+        assertNull(estado().totales!!.variacion)
+        assertNull(estado().totales!!.variacionVolumen)
     }
 }

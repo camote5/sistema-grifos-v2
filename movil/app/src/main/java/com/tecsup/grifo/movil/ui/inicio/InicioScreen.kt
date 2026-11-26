@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,7 @@ import com.tecsup.grifo.movil.ui.componentes.IconosGrifo
 import com.tecsup.grifo.movil.ui.componentes.Indicador
 import com.tecsup.grifo.movil.ui.componentes.IndicadoresDeHoy
 import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
+import com.tecsup.grifo.movil.ui.componentes.PanelDeSelectores
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
 import com.tecsup.grifo.movil.ui.componentes.SelectorSegmentado
 import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
@@ -121,10 +123,11 @@ fun InicioContenido(
                 Campana(estado.alertas, alAbrirEstaciones)
                 perfil()
             },
-            extra = if (sedes.isEmpty()) null else {
-                { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) }
-            },
         )
+        // El selector de sede se desplaza con el contenido: una cabecera alta no deja pantalla en horizontal.
+        val selector: @Composable () -> Unit = {
+            if (sedes.isNotEmpty()) PanelDeSelectores { SelectorSegmentado(opciones, elegida, { alElegirSede(sedes.getOrNull(it - 1)?.id) }) }
+        }
         val sinDatos = estado.resumen == null
         EstadoDeCarga(
             cargando = sinDatos && estado.cargando,
@@ -133,7 +136,7 @@ fun InicioContenido(
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios, alAbrirVentas)
+                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios, alAbrirVentas, selector)
             }
         }
     }
@@ -148,10 +151,12 @@ private fun Cuerpo(
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
     alAbrirVentas: () -> Unit,
+    selector: @Composable () -> Unit,
 ) {
     val indicadores = estado.indicadores ?: return
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { selector() }
         if (estado.datosDesactualizados) {
             item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         }
@@ -188,7 +193,7 @@ private fun Cuerpo(
 
 @Composable
 private fun Campana(alertas: Long, alTocar: () -> Unit) {
-    val descripcion = stringResource(R.string.inicio_avisos, alertas.toInt())
+    val descripcion = androidx.compose.ui.platform.LocalContext.current.resources.getQuantityString(R.plurals.inicio_avisos, alertas.toInt(), alertas.toInt())
     Box {
         IconButton(onClick = alTocar, modifier = Modifier.size(48.dp).semantics { contentDescription = descripcion }) {
             Icon(IconosGrifo.Campana, contentDescription = null, tint = Color.White)
@@ -206,8 +211,8 @@ private fun AvisoCard(aviso: AvisoDeInicio, alTocar: (AvisoDeInicio) -> Unit) {
     val (titulo, detalle) = when (aviso) {
         is AvisoDeInicio.Bloqueo -> stringResource(R.string.aviso_bloqueo_titulo, aviso.codigo) to
             (aviso.motivo?.let { stringResource(R.string.aviso_bloqueo_detalle, it) } ?: stringResource(R.string.aviso_bloqueo_sin_motivo))
-        is AvisoDeInicio.Alertas -> (if (aviso.cantidad == 1L) stringResource(R.string.aviso_alerta_titulo)
-            else stringResource(R.string.aviso_alertas_titulo, aviso.cantidad.toInt())) to stringResource(R.string.aviso_alertas_detalle)
+        is AvisoDeInicio.Alertas -> androidx.compose.ui.platform.LocalContext.current.resources
+            .getQuantityString(R.plurals.aviso_alertas_titulo, aviso.cantidad.toInt(), aviso.cantidad.toInt()) to stringResource(R.string.aviso_alertas_detalle)
     }
     TarjetaGrifo(Modifier.fillMaxWidth(), fondo = AvisoFondo, borde = AvisoBorde, alTocar = { alTocar(aviso) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -235,8 +240,8 @@ private fun Indicadores(i: IndicadoresDeHoy) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val detalleComprobantes = when {
-                i.comprobantesRechazados > 0 -> stringResource(R.string.indicador_comprobantes_rechazados, i.comprobantesRechazados.toInt()) to Tono.PELIGRO
-                i.comprobantesEnCola > 0 -> stringResource(R.string.indicador_comprobantes_en_cola, i.comprobantesEnCola.toInt()) to Tono.NEUTRO
+                i.comprobantesRechazados > 0 -> pluralStringResource(R.plurals.indicador_comprobantes_rechazados, i.comprobantesRechazados.toInt(), i.comprobantesRechazados.toInt()) to Tono.PELIGRO
+                i.comprobantesEnCola > 0 -> pluralStringResource(R.plurals.indicador_comprobantes_en_cola, i.comprobantesEnCola.toInt(), i.comprobantesEnCola.toInt()) to Tono.NEUTRO
                 else -> null to Tono.NEUTRO
             }
             Indicador(stringResource(R.string.indicador_comprobantes), i.comprobantes.toString(), detalleComprobantes.first,
@@ -264,10 +269,10 @@ private fun VentasDeLaSemana(dias: List<DiaDeLaSemana>, alVerMas: () -> Unit) {
         }
         val descripcion = recursos.getString(R.string.inicio_semana_descripcion, dias.joinToString(", ") {
             if (it.esHoy) recursos.getString(R.string.inicio_semana_hoy_descripcion, Formato.soles(it.total))
-            else recursos.getString(R.string.inicio_semana_dia_descripcion, Formato.diaDeSemana(it.fecha), Formato.soles(it.total))
+            else recursos.getString(R.string.inicio_semana_dia_descripcion, Formato.diaDeSemana(recursos, it.fecha), Formato.soles(it.total))
         })
         GraficoDeBarrasVerticales(
-            dias.map { BarraVertical(if (it.esHoy) textoHoy else Formato.inicialDeDia(it.fecha), it.proporcion, it.esHoy,
+            dias.map { BarraVertical(if (it.esHoy) textoHoy else Formato.inicialDeDia(recursos, it.fecha), it.proporcion, it.esHoy,
                 if (it.esHoy) Formato.soles(it.total) else null) },
             descripcion,
         )

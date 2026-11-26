@@ -26,8 +26,11 @@ mensaje y deja de ofrecer el cambio a mano.
   (y un día pasado con ‹) salen de los reportes: total con ▲ ▼ frente al período anterior, volumen por unidad,
   comprobantes (y anuladas), ticket promedio, «Ventas por día» con una línea por sede (continua y punteada) y el mejor
   día, «Por combustible» (importe y volumen), «Por medio de pago» y «Por comprobante».
-- Semana de lunes a domingo y fechas de Lima, como la API. La comparación de la API es contra el período anterior
-  **completo**: en la semana o el mes en curso la pantalla lo dice («frente a la semana anterior completa»).
+- Semana de lunes a domingo y fechas de Lima, como la API. En la semana o el mes en curso no se dibuja ▲ ▼ (la API
+  compara contra el período anterior **completo**): se muestra «Período anterior completo: S/ …». Con el período
+  terminado sí va la flecha. Las cifras de una sede nunca se ven bajo otra: al cambiar de sede se ve cargando o el error.
+- Cabeceras: solo el título queda fijo; los selectores (período, sede) se desplazan con el contenido, para que en
+  horizontal quede pantalla (Inicio, Ventas y Precios).
 - Solo se pide el último período elegido (se cancela el anterior); sin conexión conserva las cifras anteriores con su
   propio rótulo, avisa y ofrece «Reintentar». Sin ventas: «Sin ventas en este período», sin gráficos.
 - **Inicio:** tarjeta «Ventas de la semana» (7 días de la sede elegida o de todas, hoy resaltado, «Ver más» lleva a

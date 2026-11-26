@@ -38,7 +38,14 @@ import com.tecsup.grifo.movil.ui.theme.TextoTenue
  * Una línea del gráfico: un valor 0..1 por día (solo para la altura dibujada), su color y su trazo. estilo distingue las
  * líneas sin depender del color: 0 continua, 1 discontinua, 2 de puntos, 3 raya y punto.
  */
-data class LineaDeGrafico(val nombre: String, val proporciones: List<Float>, val color: Color = Accion, val estilo: Int = 0)
+data class LineaDeGrafico(
+    val nombre: String,
+    val proporciones: List<Float>,
+    val color: Color = Accion,
+    val estilo: Int = 0,
+    /** El último punto es de un día que aún no termina (hoy): se dibuja hueco. */
+    val ultimoEnCurso: Boolean = false,
+)
 
 /** Los vértices de una línea en coordenadas 0..1 (y = 0 es arriba): un punto por valor, repartidos de punta a punta. */
 fun puntosDeLinea(proporciones: List<Float>): List<Pair<Float, Float>> {
@@ -92,6 +99,10 @@ fun GraficoDeLineas(
                 val camino = Path().apply { puntos.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
                 drawPath(camino, linea.color, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round,
                     pathEffect = efectoDeTrazo(linea.estilo, density)))
+                if (linea.ultimoEnCurso) {
+                    drawCircle(Color.White, 5.dp.toPx(), puntos.last())
+                    drawCircle(linea.color, 5.dp.toPx(), puntos.last(), style = Stroke(2.dp.toPx()))
+                }
             }
         }
     }

@@ -47,6 +47,7 @@ import com.tecsup.grifo.movil.ui.componentes.EstadoDeCarga
 import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.GraficoDeEscalones
 import com.tecsup.grifo.movil.ui.componentes.MarcaDeEscalon
+import com.tecsup.grifo.movil.ui.componentes.PanelDeSelectores
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
 import com.tecsup.grifo.movil.ui.componentes.PuntoDeEscalon
 import com.tecsup.grifo.movil.ui.componentes.SelectorSegmentado
@@ -101,14 +102,14 @@ fun PreciosContenido(
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            CabeceraOscura(
-                titulo = stringResource(R.string.precios_titulo),
-                acciones = { perfil() },
-                extra = if (sedes.isEmpty()) null else {
-                    { SelectorSegmentado(sedes.map { it.codigo }, sedes.indexOfFirst { it.id == estado.sedeActiva }.coerceAtLeast(0),
-                        { alElegirSede(sedes[it].id) }) }
-                },
-            )
+            CabeceraOscura(titulo = stringResource(R.string.precios_titulo), acciones = { perfil() })
+            // El selector de sede se desplaza con el contenido: en horizontal una cabecera alta no deja pantalla.
+            val selector: @Composable () -> Unit = {
+                if (sedes.isNotEmpty()) PanelDeSelectores {
+                    SelectorSegmentado(sedes.map { it.codigo }, sedes.indexOfFirst { it.id == estado.sedeActiva }.coerceAtLeast(0),
+                        { alElegirSede(sedes[it].id) })
+                }
+            }
             EstadoDeCarga(
                 cargando = estado.cargando,
                 error = estado.error?.let { textoDeError(it) },
@@ -116,7 +117,7 @@ fun PreciosContenido(
                 alReintentar = alReintentar,
             ) {
                 PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                    Cuerpo(estado, alElegirProducto, alReintentarHistorial, alAbrirDialogo, alReintentar)
+                    Cuerpo(estado, alElegirProducto, alReintentarHistorial, alAbrirDialogo, alReintentar, selector)
                 }
             }
         }
@@ -129,9 +130,11 @@ fun PreciosContenido(
 private fun Cuerpo(
     estado: PreciosUiState, alElegirProducto: (Int) -> Unit, alReintentarHistorial: () -> Unit, alAbrirDialogo: (Int) -> Unit,
     alReintentar: () -> Unit,
+    selector: @Composable () -> Unit,
 ) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { selector() }
         item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }
         val cambios = estado.movimientos?.cambios.orEmpty().asReversed().take(8)

@@ -36,6 +36,7 @@ class InicioViewModel(
 
     private var cargaDePrecios: Job? = null
     private var cargaDeLaSemana: Job? = null
+    private var ultimoIntentoDeLaSemana: java.time.Instant? = null
     private var ultimoIntentoDePrecios: java.time.Instant? = null
 
     init {
@@ -45,6 +46,7 @@ class InicioViewModel(
         viewModelScope.launch {
             _estado.update { it.copy(nombre = auth.sesionVigente()?.nombre.orEmpty()) }
         }
+        _estado.update { it.copy(hoy = hoyDeLima()) }
         viewModelScope.launch {
             resumen.refrescar()
             cargarPrecios()
@@ -64,6 +66,7 @@ class InicioViewModel(
     fun refrescar() {
         viewModelScope.launch {
             resumen.refrescar()
+            refrescarSemana()
             // No se interrumpe una carga en curso (en una red lenta nunca terminaría) y, si la última falló, se
             // reintenta al minuto y no en cada refresco de 10 s.
             val intento = ultimoIntentoDePrecios
@@ -85,15 +88,32 @@ class InicioViewModel(
     }
 
     /**
+     * Cada minuto (como los precios) y cuando cambia el día de Lima. El refresco de 10 s nunca cancela una carga en
+     * curso, salvo que el día haya cambiado: entonces la que corre ya es de otro rango.
+     */
+    private fun refrescarSemana() {
+        val dia = hoyDeLima()
+        val cambioElDia = dia != _estado.value.hoy
+        if (cambioElDia) _estado.update { it.copy(hoy = dia) }
+        val intento = ultimoIntentoDeLaSemana
+        val vencida = intento == null || Duration.between(intento, ahora()) > VIGENCIA_DE_PRECIOS
+        if (cambioElDia || (vencida && cargaDeLaSemana?.isActive != true)) cargarSemana()
+    }
+
+    private fun hoyDeLima() = ahora().atZone(LIMA).toLocalDate()
+
+    /**
      * Las ventas de los últimos 7 días de todas las sedes, una sola vez al entrar y al deslizar: elegir una sede solo
-     * filtra estas mismas filas. Si falla, la tarjeta no se dibuja; el resto de Inicio no depende de ella.
+     * filtra estas mismas filas. Si falla se conservan las anteriores y, sin ninguna, no hay tarjeta; el resto de Inicio no depende de ella.
      */
     private fun cargarSemana(): Job {
         cargaDeLaSemana?.cancel()
+        ultimoIntentoDeLaSemana = ahora()
         val trabajo = viewModelScope.launch {
-            val dia = ahora().atZone(LIMA).toLocalDate()
+            val dia = hoyDeLima()
+            // Si falla se conservan las filas anteriores (como los precios); sin ninguna, no hay tarjeta.
             val filas = (reportes.serie(dia.minusDays(6), dia, null) as? Resultado.Exito)?.dato
-            _estado.update { it.copy(serieDeLaSemana = filas, hoy = dia) }
+            _estado.update { it.copy(serieDeLaSemana = filas ?: it.serieDeLaSemana, hoy = dia) }
         }
         cargaDeLaSemana = trabajo
         return trabajo
