@@ -103,12 +103,13 @@ fun GrifoNavHost(
                     val panel = resumenDelPanel(nav, pantalla)
                     InicioScreen(
                         viewModel = viewModel(factory = fabricaConEstado { c, guardado ->
-                            InicioViewModel(panel.resumen, c.preciosRepository, c.authRepository, guardado)
+                            InicioViewModel(panel.resumen, c.preciosRepository, c.reportesRepository, c.authRepository, guardado)
                         }),
                         alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
                         alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
+                        alAbrirVentas = { irA(nav, Seccion.VENTAS) },
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }

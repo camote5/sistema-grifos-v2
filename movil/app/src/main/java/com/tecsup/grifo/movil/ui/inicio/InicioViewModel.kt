@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
+import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.Resultado
 import com.tecsup.grifo.movil.datos.ResumenCompartido
 import java.time.Duration
@@ -17,13 +18,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Inicio del dueño: indicadores de hoy por sede, avisos y precios de la sede. El resumen es el compartido del
+ * Inicio del dueño: indicadores de hoy por sede, avisos, ventas de la semana y precios de la sede. El resumen es el compartido del
  * panel; los precios se piden al entrar y al actualizar (cambian poco). La sede elegida se guarda en el
  * SavedStateHandle: sobrevive al giro de pantalla y a que Android cierre el proceso.
  */
 class InicioViewModel(
     private val resumen: ResumenCompartido,
     private val precios: PreciosRepository,
+    private val reportes: ReportesRepository,
     auth: AuthRepository,
     private val guardado: SavedStateHandle = SavedStateHandle(),
     private val ahora: () -> Instant = Instant::now,
@@ -33,6 +35,7 @@ class InicioViewModel(
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
 
     private var cargaDePrecios: Job? = null
+    private var cargaDeLaSemana: Job? = null
     private var ultimoIntentoDePrecios: java.time.Instant? = null
 
     init {
@@ -46,6 +49,7 @@ class InicioViewModel(
             resumen.refrescar()
             cargarPrecios()
         }
+        cargarSemana()
     }
 
     fun elegirSede(id: Int?) {
@@ -73,9 +77,26 @@ class InicioViewModel(
         viewModelScope.launch {
             _estado.update { it.copy(actualizando = true) }
             resumen.refrescar(forzar = true)
+            val semana = cargarSemana()
             cargarPrecios().join()
+            semana.join()
             _estado.update { it.copy(actualizando = false) }
         }
+    }
+
+    /**
+     * Las ventas de los últimos 7 días de todas las sedes, una sola vez al entrar y al deslizar: elegir una sede solo
+     * filtra estas mismas filas. Si falla, la tarjeta no se dibuja; el resto de Inicio no depende de ella.
+     */
+    private fun cargarSemana(): Job {
+        cargaDeLaSemana?.cancel()
+        val trabajo = viewModelScope.launch {
+            val dia = ahora().atZone(LIMA).toLocalDate()
+            val filas = (reportes.serie(dia.minusDays(6), dia, null) as? Resultado.Exito)?.dato
+            _estado.update { it.copy(serieDeLaSemana = filas, hoy = dia) }
+        }
+        cargaDeLaSemana = trabajo
+        return trabajo
     }
 
     /** Una sola carga de precios a la vez: pedir otra cancela la anterior. Si falla, se conservan los anteriores. */
@@ -104,5 +125,6 @@ class InicioViewModel(
     private companion object {
         const val SEDE = "sede"
         val VIGENCIA_DE_PRECIOS: Duration = Duration.ofSeconds(60)
+        val LIMA: java.time.ZoneId = java.time.ZoneId.of("America/Lima")
     }
 }

@@ -43,6 +43,9 @@ di/
   `docs/v2/prototipo/movil/*.dc.html`; estado de la app: [`docs/v2/movil.md`](../docs/v2/movil.md).
 - Solo se dibuja lo que la API ya entrega: sin cifras inventadas ni pantallas «Próximamente». Los montos son
   `BigDecimal` de la API con el formateador de `ui/componentes/Formato.kt`; la app no calcula montos.
+- Ventas: «Hoy» sale del resumen en vivo; Semana, Mes y días pasados, de `ReportesRepository` (`/reportes/*` y
+  `/reportes/serie`). Un solo pedido a la vez (el último gana); sin conexión se conservan las cifras anteriores con su
+  propio rótulo. La suma por día de las filas de la serie (mejor día, «Ventas de la semana») es lo único que se suma.
 - Inicio, Ventas, Emergencia, Estaciones y Auditoría comparten un solo resumen en memoria (`ResumenCompartido`).
 - Un 401 en cualquier pantalla vuelve al ingreso una sola vez (`ControlDeSesion`).
 - v2: la app es del **dueño** (roles DUENO y ADMIN). Solo consulta y hace dos cambios remotos:

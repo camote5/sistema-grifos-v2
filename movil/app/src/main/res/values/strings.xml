@@ -77,6 +77,12 @@
     <string name="inicio_ver_todos">Ver todos</string>
     <string name="inicio_precios_error">No se pudieron cargar los precios.</string>
     <string name="inicio_precios_vacio">Aún no hay precios para esta sede.</string>
+    <string name="inicio_semana_titulo">Ventas de la semana</string>
+    <string name="inicio_semana_ver_mas">Ver más</string>
+    <string name="inicio_semana_hoy">Hoy</string>
+    <string name="inicio_semana_descripcion">Ventas de los últimos 7 días: %1$s.</string>
+    <string name="inicio_semana_dia_descripcion">%1$s %2$s</string>
+    <string name="inicio_semana_hoy_descripcion">hoy %1$s</string>
     <string name="inicio_estaciones_titulo">Estaciones</string>
     <string name="inicio_ver_estaciones">Ver todas</string>
     <string name="sede_operando">Operando</string>

@@ -69,6 +69,9 @@ object Formato {
     /** "sábado 23": el día de la semana y el del mes. */
     fun diaDeSemana(fecha: java.time.LocalDate): String = "${DIAS[fecha.dayOfWeek.value - 1]} ${fecha.dayOfMonth}"
 
+    /** "J", "V", "S"...: la inicial del día de la semana, para el eje de las barras de la semana. */
+    fun inicialDeDia(fecha: java.time.LocalDate): String = DIAS[fecha.dayOfWeek.value - 1].first().uppercase()
+
     fun comprobante(tipo: String?): String = when (tipo) {
         "BOLETA" -> "Boleta"
         "FACTURA" -> "Factura"

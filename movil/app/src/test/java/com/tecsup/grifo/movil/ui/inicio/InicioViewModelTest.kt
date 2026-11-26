@@ -5,6 +5,7 @@ import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
+import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.ResumenCompartido
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
@@ -14,12 +15,15 @@ import com.tecsup.grifo.movil.prueba.EstacionesApiFalsa
 import com.tecsup.grifo.movil.prueba.MonitoreoApiFalsa
 import com.tecsup.grifo.movil.prueba.ProductosApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
+import com.tecsup.grifo.movil.prueba.ReportesApiFalsa
+import com.tecsup.grifo.movil.prueba.puntoDeSerie
 import com.tecsup.grifo.movil.prueba.estacionConVentas
 import com.tecsup.grifo.movil.prueba.precioDeEstacion
 import com.tecsup.grifo.movil.prueba.resumenConDosSedes
 import com.tecsup.grifo.movil.ui.componentes.variacionDe
 import java.io.IOException
 import java.math.BigDecimal
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,12 +46,13 @@ class InicioViewModelTest {
                 precioDeEstacion(2, "E02", if (id == 1) "17.10" else "21.50", "EMPRESA"))
         }
     }
+    private val reportes = ReportesApiFalsa()
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria.vargas", "DUENO", Long.MAX_VALUE, "María Vargas"))
     private var guardado = SavedStateHandle()
     private var ahora = java.time.Instant.parse("2026-11-25T20:00:00Z")
     private val compartido by lazy { ResumenCompartido(MonitoreoRepository(monitoreo, EstacionesApiFalsa(), almacen)) }
     private val viewModel by lazy {
-        InicioViewModel(compartido, PreciosRepository(productos, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado) { ahora }
+        InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado) { ahora }
     }
 
     @Test
@@ -77,7 +82,7 @@ class InicioViewModelTest {
     @Test
     fun laSedeElegidaSeConservaAlRecrearElViewModel() {
         viewModel.elegirSede(2)
-        val nuevo = InicioViewModel(compartido, PreciosRepository(productos, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado)
+        val nuevo = InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado)
         assertEquals(2, nuevo.estado.value.sedeId)
     }
 
@@ -188,5 +193,110 @@ class InicioViewModelTest {
         ahora = ahora.plusSeconds(31)
         viewModel.refrescar()
         assertTrue(productos.consultasDePrecios > antes)
+    }
+
+    // ---- Ventas de la semana ----
+
+    // hoy en Lima es el 25 de nov de 2026 (ahora = 20:00 UTC): los últimos 7 días van del 19 al 25.
+    private val semana = listOf(
+        puntoDeSerie("2026-11-19", 1, "E01", 10, "100.00"), puntoDeSerie("2026-11-19", 2, "E02", 5, "50.00"),
+        puntoDeSerie("2026-11-21", 1, "E01", 12, "200.50"),
+        puntoDeSerie("2026-11-24", 1, "E01", 8, "80.00"), puntoDeSerie("2026-11-24", 2, "E02", 8, "120.00"),
+        puntoDeSerie("2026-11-25", 1, "E01", 4, "300.00"), puntoDeSerie("2026-11-25", 2, "E02", 2, "100.00"),
+    )
+
+    @Test
+    fun pideLosUltimosSieteDiasDeTodasLasSedesUnaSolaVezAlEntrar() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        assertEquals(listOf("serie|2026-11-19|2026-11-25|null"), reportes.consultas)
+    }
+
+    @Test
+    fun conTodasCadaDiaSumaLasFilasDeLaApiYLaDeHoyVaResaltada() {
+        reportes.serie = { _, _, _ -> semana }
+        val dias = viewModel.estado.value.ventasDeLaSemana!!
+        assertEquals((19..25).map { LocalDate.of(2026, 11, it) }, dias.map { it.fecha })
+        assertEquals(listOf("150.00", "0", "200.50", "0", "0", "200.00", "400.00").map(::BigDecimal), dias.map { it.total })
+        assertEquals(listOf(false, false, false, false, false, false, true), dias.map { it.esHoy })
+        assertEquals(1f, dias[6].proporcion, 0.0001f)
+        assertEquals(150f / 400f, dias[0].proporcion, 0.0001f)
+        assertEquals(0f, dias[1].proporcion, 0f)
+    }
+
+    @Test
+    fun conUnaSedeElegidaMuestraLasFilasDeEsaSedeSinVolverAPedir() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        viewModel.elegirSede(2)
+        val dias = viewModel.estado.value.ventasDeLaSemana!!
+        assertEquals(listOf("50.00", "0", "0", "0", "0", "120.00", "100.00").map(::BigDecimal), dias.map { it.total })
+        assertEquals(1f, dias[5].proporcion, 0.0001f)
+        assertEquals(1, reportes.consultas.size)
+    }
+
+    @Test
+    fun siLaSedeElegidaNoVendioEnLaSemanaNoHayTarjeta() {
+        reportes.serie = { _, _, _ -> semana.filter { it.estacionId == 1 } }
+        viewModel.estado.value
+        viewModel.elegirSede(2)
+        assertNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun sinFilasNoHayTarjeta() {
+        reportes.serie = { _, _, _ -> emptyList() }
+        assertNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun siTodoEsCeroNoHayTarjetaNiDivisionPorCero() {
+        reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-24", 1, "E01", 1, "0.00")) }
+        assertNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun siFallaLaTarjetaNoSeDibujaPeroElRestoDeInicioSi() {
+        reportes.serie = { _, _, _ -> throw IOException() }
+        val estado = viewModel.estado.value
+        assertNull(estado.ventasDeLaSemana)
+        assertNull(estado.error)
+        assertEquals(BigDecimal("13000.00"), estado.indicadores!!.total)
+        assertEquals(2, estado.preciosDeHoy.size)
+    }
+
+    @Test
+    fun alDeslizarSeVuelveAPedirYElRefrescoDeDiezSegundosNo() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertEquals(1, reportes.consultas.size)
+        viewModel.actualizar()
+        assertEquals(2, reportes.consultas.size)
+    }
+
+    @Test
+    fun alDeslizarConRedLaTarjetaSeVaYVuelveCuandoLaRedVuelve() {
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.estado.value
+        reportes.serie = { _, _, _ -> throw IOException() }
+        viewModel.actualizar()
+        assertNull(viewModel.estado.value.ventasDeLaSemana)
+        reportes.serie = { _, _, _ -> semana }
+        viewModel.actualizar()
+        assertNotNull(viewModel.estado.value.ventasDeLaSemana)
+    }
+
+    @Test
+    fun laSemanaQueCruzaDeMesPideDesdeElDiaCorrecto() {
+        ahora = java.time.Instant.parse("2026-12-03T03:00:00Z") // 2 de dic, 22:00 en Lima
+        reportes.serie = { _, _, _ -> listOf(puntoDeSerie("2026-11-30", 1, "E01", 1, "10.00")) }
+        val dias = viewModel.estado.value.ventasDeLaSemana!!
+        assertEquals("serie|2026-11-26|2026-12-02|null", reportes.consultas.single())
+        assertEquals(LocalDate.of(2026, 11, 26), dias.first().fecha)
+        assertEquals(LocalDate.of(2026, 12, 2), dias.last().fecha)
+        assertTrue(dias.last().esHoy)
+        assertEquals(BigDecimal("10.00"), dias[4].total)
     }
 }
