@@ -72,7 +72,7 @@ public class ActivacionController {
     @PostMapping("/api/v1/activacion/canje")
     public ResponseEntity<CredencialResponse> canjear(@Valid @RequestBody CanjeRequest canje,
             @RequestHeader(name = AuthController.CLIENTE, required = false) String cliente,
-            @CookieValue(name = CookiesDeSesion.ACTIVACION, required = false) String cookie) {
+            @CookieValue(name = CookiesDeSesion.ACTIVACION_EN_PETICION, required = false) String cookie) {
         boolean navegador = "navegador".equals(cliente);
         String secreto = canje.secreto();
         if (navegador && (secreto == null || secreto.isBlank())) {
