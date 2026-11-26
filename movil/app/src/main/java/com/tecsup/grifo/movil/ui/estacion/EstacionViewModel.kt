@@ -3,12 +3,9 @@ package com.tecsup.grifo.movil.ui.estacion
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.grifo.movil.datos.ErrorCarga
-import com.tecsup.grifo.movil.datos.EstacionConPrecios
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.Resultado
-import com.tecsup.grifo.movil.datos.remoto.ProductoDto
-import com.tecsup.grifo.movil.ui.componentes.Formato
-import java.math.BigDecimal
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +16,7 @@ import kotlinx.coroutines.launch
 /** mensaje es un aviso de una sola vez (resultado de cambiar un precio o el bloqueo). */
 data class EstacionUiState(
     val cargando: Boolean = true,
-    val datos: EstacionConPrecios? = null,
+    val datos: EstacionEnVivoDto? = null,
     val error: ErrorCarga? = null,
     val mensaje: String? = null,
     val trabajando: Boolean = false,
@@ -28,7 +25,7 @@ data class EstacionUiState(
 
 /**
  * Monitor y control remoto de una estación (prototipo "Monitor de estación"): niveles con su
- * precio, islas con sus despachadores, ventas en vivo, cambio de precio y bloqueo de emergencia.
+ * islas con sus despachadores, ventas en vivo y bloqueo de emergencia. El precio se cambia en Precios.
  */
 class EstacionViewModel(
     private val monitoreo: MonitoreoRepository,
@@ -46,18 +43,6 @@ class EstacionViewModel(
                 if (_estado.value.sesionVencida) break
                 delay(intervaloMillis)
             }
-        }
-    }
-
-    /** El precio se escribe con punto decimal y hasta 2 decimales, mayor que cero. */
-    fun cambiarPrecio(producto: ProductoDto, texto: String) {
-        val precio = texto.trim().replace(',', '.').toBigDecimalOrNull()
-        if (precio == null || precio.signum() <= 0 || precio.scale() > 2 || precio > MAXIMO_PRECIO) {
-            _estado.update { it.copy(mensaje = "Escribe un precio válido, por ejemplo 16.90.") }
-            return
-        }
-        ejecutar("${producto.nombre}: nuevo precio S/ ${precio.setScale(2)} por ${Formato.nombreDeUnidad(producto.unidad)}.") {
-            monitoreo.cambiarPrecio(producto.id, precio)
         }
     }
 
@@ -103,8 +88,6 @@ class EstacionViewModel(
     }
 
     companion object {
-        val MAXIMO_PRECIO = BigDecimal("99999999.99")
-
         fun mensajeDe(error: ErrorCarga): String = when (error) {
             ErrorCarga.SIN_CONEXION -> "Sin conexión con el servidor. Intenta de nuevo."
             ErrorCarga.SESION_VENCIDA -> "Tu sesión venció."

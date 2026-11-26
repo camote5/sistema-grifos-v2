@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.grifo.movil.datos.ErrorCarga
-import com.tecsup.grifo.movil.datos.remoto.ResumenEjecutivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import com.tecsup.grifo.movil.ui.componentes.AvisoDeError
 import com.tecsup.grifo.movil.ui.componentes.Encabezado
 import com.tecsup.grifo.movil.ui.componentes.Formato

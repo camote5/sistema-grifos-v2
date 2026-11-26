@@ -1,39 +1,21 @@
 package com.tecsup.grifo.movil.prueba
 
-import com.tecsup.grifo.movil.datos.remoto.BloqueoRequest
-import com.tecsup.grifo.movil.datos.remoto.ComprobantesEnVivoDto
-import com.tecsup.grifo.movil.datos.remoto.EstacionDto
-import com.tecsup.grifo.movil.datos.remoto.EstacionEnVivoDto
-import com.tecsup.grifo.movil.datos.remoto.HoyDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ComprobantesEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.HoyDto
 import com.tecsup.grifo.movil.datos.remoto.MonitoreoApi
-import com.tecsup.grifo.movil.datos.remoto.PrecioRequest
-import com.tecsup.grifo.movil.datos.remoto.ProductoDto
-import com.tecsup.grifo.movil.datos.remoto.ResumenEjecutivoDto
-import com.tecsup.grifo.movil.datos.remoto.TanqueEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TanqueEnVivoDto
 import java.math.BigDecimal
 
-/** API de monitoreo simulada: cada prueba decide qué responde y guarda lo que recibió. */
+/** API de monitoreo simulada: cada prueba decide qué responde. */
 class MonitoreoApiFalsa : MonitoreoApi {
     var resumen: () -> ResumenEjecutivoDto = { resumenDePrueba() }
     var estacion: (Int) -> EstacionEnVivoDto = { estacionDePrueba(it) }
-    var precio: (Int, PrecioRequest) -> ProductoDto = { id, s -> ProductoDto(id, "G90", "Gasohol 90", s.precio) }
-    var bloqueo: (Int, BloqueoRequest) -> EstacionDto = { id, s -> EstacionDto(id, "Los Olivos", s.bloquear, s.motivo) }
-    val precios = mutableListOf<Pair<Int, PrecioRequest>>()
-    val bloqueos = mutableListOf<Pair<Int, BloqueoRequest>>()
     var consultasDeResumen = 0
 
     override suspend fun resumen(): ResumenEjecutivoDto { consultasDeResumen++; return resumen.invoke() }
     override suspend fun estacion(id: Int) = estacion.invoke(id)
-    override suspend fun combustibles(tipo: String, soloActivos: Boolean) =
-        listOf(ProductoDto(1, "G90", "Gasohol 90", BigDecimal("16.90")))
-    override suspend fun cambiarPrecio(productoId: Int, solicitud: PrecioRequest): ProductoDto {
-        precios += productoId to solicitud
-        return precio(productoId, solicitud)
-    }
-    override suspend fun bloqueo(estacionId: Int, solicitud: BloqueoRequest): EstacionDto {
-        bloqueos += estacionId to solicitud
-        return bloqueo.invoke(estacionId, solicitud)
-    }
 }
 
 fun estacionDePrueba(id: Int = 1, bloqueada: Boolean = false) = EstacionEnVivoDto(

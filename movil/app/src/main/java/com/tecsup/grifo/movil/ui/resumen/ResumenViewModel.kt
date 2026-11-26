@@ -6,7 +6,7 @@ import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.Resultado
-import com.tecsup.grifo.movil.datos.remoto.ResumenEjecutivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

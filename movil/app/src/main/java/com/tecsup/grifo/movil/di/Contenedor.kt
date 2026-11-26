@@ -5,10 +5,13 @@ import com.tecsup.grifo.movil.BuildConfig
 import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
+import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.local.DataStoreAlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.AuthApi
+import com.tecsup.grifo.movil.datos.remoto.EstacionesApi
 import com.tecsup.grifo.movil.datos.remoto.MonitoreoApi
+import com.tecsup.grifo.movil.datos.remoto.ProductosApi
 import com.tecsup.grifo.movil.datos.remoto.TokenInterceptor
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -33,7 +36,9 @@ class Contenedor(contexto: Context) {
         .build()
 
     val authRepository = AuthRepository(retrofit.create(AuthApi::class.java), almacen)
-    val monitoreoRepository = MonitoreoRepository(retrofit.create(MonitoreoApi::class.java), almacen)
+    val monitoreoRepository = MonitoreoRepository(
+        retrofit.create(MonitoreoApi::class.java), retrofit.create(EstacionesApi::class.java), almacen)
+    val preciosRepository = PreciosRepository(retrofit.create(ProductosApi::class.java), almacen)
 
     // El asistente consulta varios datos y redacta con la IA: puede tardar más que el resto.
     val asistenteRepository = AsistenteRepository(

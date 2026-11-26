@@ -26,7 +26,7 @@ class ResumenViewModelTest {
     private val api = MonitoreoApiFalsa()
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria.vargas", "DUENO", Long.MAX_VALUE, "María Vargas"))
     private val viewModel by lazy {
-        ResumenViewModel(MonitoreoRepository(api, almacen), AuthRepository(AuthApiFalsa(), almacen))
+        ResumenViewModel(MonitoreoRepository(api, com.tecsup.grifo.movil.prueba.EstacionesApiFalsa(), almacen), AuthRepository(AuthApiFalsa(), almacen))
     }
 
     @Test

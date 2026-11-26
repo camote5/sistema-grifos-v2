@@ -1,6 +1,6 @@
 package com.tecsup.grifo.movil.ui.componentes
 
-import com.tecsup.grifo.movil.datos.remoto.VolumenDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat

@@ -43,9 +43,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tecsup.grifo.movil.datos.EstacionConPrecios
-import com.tecsup.grifo.movil.datos.remoto.ProductoDto
-import com.tecsup.grifo.movil.datos.remoto.TanqueEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TanqueEnVivoDto
 import com.tecsup.grifo.movil.ui.auditoria.FilaVenta
 import com.tecsup.grifo.movil.ui.componentes.AvisoDeError
 import com.tecsup.grifo.movil.ui.componentes.BarraDeNivel
@@ -76,7 +75,6 @@ fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alVencerS
             viewModel.mensajeMostrado()
         }
     }
-    var precioDe by remember { mutableStateOf<ProductoDto?>(null) }
     var pidiendoMotivo by remember { mutableStateOf(false) }
 
     // El Scaffold de la app ya deja el margen de la barra de estado: aquí no se repite.
@@ -85,8 +83,7 @@ fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alVencerS
         val datos = estado.datos
         when {
             datos != null -> Monitor(datos, Modifier.padding(margen), estado.trabajando, alVolver,
-                alCambiarBloqueo = { bloquear -> if (bloquear) pidiendoMotivo = true else viewModel.cambiarBloqueo(false, "") },
-                alEditarPrecio = { precioDe = it })
+                alCambiarBloqueo = { bloquear -> if (bloquear) pidiendoMotivo = true else viewModel.cambiarBloqueo(false, "") })
             estado.cargando -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
             else -> Column(Modifier.padding(margen).padding(18.dp)) {
@@ -95,12 +92,6 @@ fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alVencerS
         }
     }
 
-    precioDe?.let { producto ->
-        DialogoPrecio(producto, alCerrar = { precioDe = null }) { texto ->
-            viewModel.cambiarPrecio(producto, texto)
-            precioDe = null
-        }
-    }
     if (pidiendoMotivo) {
         DialogoBloqueo(alCerrar = { pidiendoMotivo = false }) { motivo ->
             viewModel.cambiarBloqueo(true, motivo)
@@ -111,14 +102,12 @@ fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alVencerS
 
 @Composable
 private fun Monitor(
-    datos: EstacionConPrecios,
+    e: EstacionEnVivoDto,
     modifier: Modifier,
     trabajando: Boolean,
     alVolver: () -> Unit,
     alCambiarBloqueo: (Boolean) -> Unit,
-    alEditarPrecio: (ProductoDto) -> Unit,
 ) {
-    val e = datos.estacion
     val productos = e.tanques.map { it.producto }.distinct().sorted()
     val islasActivas = e.islas.count { it.activa && it.surtidoresOperativos > 0 }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -164,8 +153,7 @@ private fun Monitor(
         items(e.tanques.chunked(2)) { fila ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 fila.forEach { tanque ->
-                    NivelConPrecio(tanque, productos.indexOf(tanque.producto), datos.precios[tanque.producto],
-                        Modifier.weight(1f), alEditarPrecio)
+                    NivelDeTanque(tanque, productos.indexOf(tanque.producto), Modifier.weight(1f))
                 }
                 if (fila.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -216,12 +204,10 @@ private fun Monitor(
 }
 
 @Composable
-private fun NivelConPrecio(
+private fun NivelDeTanque(
     tanque: TanqueEnVivoDto,
     indiceColor: Int,
-    producto: ProductoDto?,
     modifier: Modifier,
-    alEditarPrecio: (ProductoDto) -> Unit,
 ) {
     val color = ColoresCombustible[indiceColor.coerceAtLeast(0) % ColoresCombustible.size]
     val critico = tanque.nivel == "CRITICO"
@@ -240,35 +226,7 @@ private fun NivelConPrecio(
         Text(if (critico) "Stock crítico · reabastecer"
             else "Capacidad: ${Formato.galonesEnteros(tanque.capacidadGal)} ${Formato.unidad(tanque.unidad)}",
             color = if (critico) Rojo else Suave, fontSize = 11.sp)
-        if (producto != null) {
-            Tarjeta(Modifier.fillMaxWidth(), fondo = Color.White, alTocar = { alEditarPrecio(producto) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Formato.soles(producto.precioVigente), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text("Cambiar", color = Azul, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                }
-            }
-        }
     }
-}
-
-@Composable
-private fun DialogoPrecio(producto: ProductoDto, alCerrar: () -> Unit, alGuardar: (String) -> Unit) {
-    var texto by remember { mutableStateOf(producto.precioVigente?.toPlainString().orEmpty()) }
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text("Precio de ${producto.nombre}") },
-        text = {
-            Column {
-                Text("Nuevo precio por galón. Rige desde ahora en todas las estaciones.", color = Suave, fontSize = 13.sp)
-                Spacer(Modifier.width(1.dp))
-                OutlinedTextField(texto, { texto = it }, label = { Text("S/ por galón") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.padding(top = 12.dp))
-            }
-        },
-        confirmButton = { TextButton(onClick = { alGuardar(texto) }) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar", color = Tinta) } },
-    )
 }
 
 @Composable

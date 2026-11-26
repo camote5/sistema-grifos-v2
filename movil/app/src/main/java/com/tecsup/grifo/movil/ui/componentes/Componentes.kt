@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tecsup.grifo.movil.datos.remoto.EstacionEnVivoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.EstacionEnVivoDto
 import com.tecsup.grifo.movil.ui.theme.Azul
 import com.tecsup.grifo.movil.ui.theme.Borde
 import com.tecsup.grifo.movil.ui.theme.Gris

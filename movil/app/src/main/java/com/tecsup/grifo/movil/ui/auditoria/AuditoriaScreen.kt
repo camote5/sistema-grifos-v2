@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tecsup.grifo.movil.datos.remoto.VentaRecienteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VentaRecienteDto
 import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.Pastilla
 import com.tecsup.grifo.movil.ui.componentes.Punto

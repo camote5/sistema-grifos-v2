@@ -1,6 +1,6 @@
 package com.tecsup.grifo.movil.ui.componentes
 
-import com.tecsup.grifo.movil.datos.remoto.VolumenDto
+import com.tecsup.grifo.movil.datos.remoto.dto.VolumenDto
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Test
