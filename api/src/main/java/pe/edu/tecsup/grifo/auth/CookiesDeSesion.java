@@ -38,9 +38,11 @@ public class CookiesDeSesion {
     public CookiesDeSesion(@Value("${grifo.cookies.seguras}") boolean seguras,
             @Value("${grifo.cookies.sufijo:}") String sufijo) {
         this.seguras = seguras;
-        this.sufijo = sufijo == null ? "" : sufijo.trim();
+        // Sin recortar: @CookieValue lee el valor tal cual, y los dos nombres deben ser idénticos.
+        this.sufijo = sufijo == null ? "" : sufijo;
         if (!this.sufijo.matches("[A-Za-z0-9_-]{0,20}")) {
-            throw new IllegalStateException("GRIFO_COOKIES_SUFIJO solo admite letras, números, guion y guion bajo");
+            throw new IllegalStateException("GRIFO_COOKIES_SUFIJO solo admite letras, números, guion y guion bajo,"
+                    + " sin espacios");
         }
     }
 

@@ -75,7 +75,8 @@ El plan y el personal salen del código de la estación (o de `--sede`); una sed
 
 **Nunca expulsa un equipo:** en cada isla activa la primera terminal libre; si las dos ya están activadas, esa isla
 queda sin ventas. Las credenciales de las que activa quedan en `--estado` (`estado-banco-de-celda.json`, permiso 600) y
-al volver a correrlo se reutilizan. Volver a ejecutarlo es seguro: solo agrega ventas y turnos.
+al volver a correrlo se reutilizan. Volver a ejecutarlo es seguro: reutiliza lo que existe y agrega ventas y turnos; como
+el banco de pruebas, vuelve a generar la contraseña y los PIN de sus operadores.
 
 ```bash
 python3 datos/semillas/banco_de_pruebas.py --api http://localhost:8081 --usuario admin --estacion E02

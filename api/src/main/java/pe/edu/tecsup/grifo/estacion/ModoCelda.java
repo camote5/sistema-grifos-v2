@@ -41,6 +41,11 @@ public class ModoCelda {
         if (serie != null && (serie < 1 || serie > 99)) {
             throw new IllegalStateException("GRIFO_SEDE_SERIE va de 1 a 99");
         }
+        if (!this.codigo.isEmpty() && serie == null) {
+            // sin ella una base nueva emitiría con F001, B001…, que ya son de otra sede, y eso no se puede deshacer
+            throw new IllegalStateException("En modo celda (GRIFO_SEDE_CODIGO=" + this.codigo + ") GRIFO_SEDE_SERIE es"
+                    + " obligatoria: es el número de las series de comprobantes de esta sede (1 a 99)");
+        }
     }
 
     private static Integer numero(String serie) {
@@ -76,7 +81,10 @@ public class ModoCelda {
         return Optional.ofNullable(anexo);
     }
 
-    /** El número n de sus series (F00n, B00n, FC0n, BC0n): lo asigna la empresa para que dos sedes no coincidan. */
+    /**
+     * El número n de sus series (F00n, B00n, FC0n, BC0n): lo asigna la empresa para que dos sedes no coincidan.
+     * En modo celda siempre está.
+     */
     public OptionalInt serie() {
         return serie == null ? OptionalInt.empty() : OptionalInt.of(serie);
     }

@@ -19,7 +19,7 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /** Con GRIFO_SEDE_CODIGO definido, la API es de una sola sede: no admite más estaciones. */
-@SpringBootTest(properties = "grifo.sede.codigo=E01")
+@SpringBootTest(properties = {"grifo.sede.codigo=E01", "grifo.sede.serie=1"})
 @AutoConfigureMockMvc
 @Transactional
 class ModoCeldaActivoTest {

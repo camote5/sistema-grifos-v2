@@ -117,6 +117,13 @@ class SufijoDeCookiesTest {
     }
 
     @Test
+    void un_sufijo_con_espacios_no_se_acepta() {
+        // @CookieValue lee el valor tal cual: recortarlo solo al emitir dejaría dos nombres distintos
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new CookiesDeSesion(true, "_e02 "))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("GRIFO_COOKIES_SUFIJO");
+    }
+
+    @Test
     void el_equipo_se_reconoce_por_su_cookie_con_sufijo() throws Exception {
         mvc.perform(post("/api/v1/auth/terminal/equipo").header(CLIENTE, "navegador")
                 .contentType(MediaType.APPLICATION_JSON).content("{}")

@@ -57,7 +57,12 @@ public class InicializadorDeCelda implements ApplicationRunner {
                             + " ser " + celda.codigo());
                 }
                 jdbc.update("UPDATE estacion SET codigo = ? WHERE id = ?", celda.codigo(), id);
-                log.info("Modo celda: la estación {} de esta base pasa a ser {}", actual, celda.codigo());
+                // Si la base arrancó antes con el otro código, pudo copiar de ms-precios los precios de ESA sede: se
+                // descartan y el cursor vuelve a cero, para que la celda pida los suyos (si no, los tomaría por más nuevos).
+                int ajenos = jdbc.update("DELETE FROM precio_producto WHERE estacion_id IS NOT NULL");
+                jdbc.update("UPDATE sincronizacion_precios SET version = 0 WHERE id = 1");
+                log.info("Modo celda: la estación {} de esta base pasa a ser {} ({} precios por estación descartados)",
+                        actual, celda.codigo(), ajenos);
             }
             if (!conMovimientos) {
                 // nombre, dirección y anexo solo se ponen en una base sin operar: después manda lo que edite el administrador

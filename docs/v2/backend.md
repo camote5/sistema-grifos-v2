@@ -830,14 +830,15 @@ estaciones). Con ella:
 |---|---|
 | `GRIFO_SEDE_CODIGO` | Activa el modo celda; es el código de la estación (se pasa a mayúsculas; letras, números y guion, hasta 10) |
 | `GRIFO_SEDE_NOMBRE`, `GRIFO_SEDE_DIRECCION`, `GRIFO_SEDE_ANEXO` | Nombre, dirección y código de establecimiento SUNAT (4 dígitos). Solo se aplican a una base **sin operar** |
-| `GRIFO_SEDE_SERIE` | Número `n` (1–99) de sus series: `F00n`, `B00n`, `FC0n`, `BC0n`. Lo asigna la empresa: dos sedes no pueden repetirlo |
+| `GRIFO_SEDE_SERIE` | **Obligatoria en modo celda.** Número `n` (1–99) de sus series: `F00n`, `B00n`, `FC0n`, `BC0n`. Lo asigna la empresa: dos sedes no pueden repetirlo. Sin ella la API no arranca (una celda nueva emitiría con las series de la sede 1) |
 | `GRIFO_COOKIES_SUFIJO` | Sufijo de los nombres de las cookies (p. ej. `_e02`). Solo hace falta si dos celdas comparten nombre de host |
 
 **Al arrancar (`InicializadorDeCelda`)**, en una transacción (o adopta todo o no cambia nada):
 
 - La base debe tener **una sola estación**. Con más, la API **no arranca** y nombra las que hay: hay que retirarlas antes.
 - Una base nueva trae la estación `E01`: si no tiene movimientos (cajas, ventas ni comprobantes), pasa a llamarse como
-  la sede. Con movimientos y otro código, la API no arranca: nunca se cambia el código de una estación que ya operó.
+  la sede. Al cambiar de código se descartan los precios por estación ya copiados y el cursor de `ms-precios` vuelve a
+  cero: eran de la otra sede. Con movimientos y otro código, la API no arranca: nunca se cambia el código de una estación que ya operó.
 - Las series pasan a las del número configurado solo si ninguna emitió (`ultimo_numero = 0` y ningún comprobante); si
   una ya emitió, no arranca y no toca ninguna. Con la misma configuración, reiniciar no cambia nada.
 
@@ -849,13 +850,19 @@ estaciones). Con ella:
 - Las cuentas, los trabajadores, los clientes, los turnos y las solicitudes de activación son de la celda, sin filtros: su
   base no tiene nada de otra sede.
 
+**Una llave de firma por celda.** Cada celda lleva su propia `GRIFO_JWT_CLAVE_PRIVADA`. Los tokens se validan por la
+firma y por el id numérico del usuario, y los ids se repiten entre bases: con una llave compartida, el token de un
+administrador de una sede valdría en otra como el usuario con ese mismo id. Atar el token a la sede (una claim con su
+código) queda para la fase 3.
+
 **Cookies con sufijo.** El navegador comparte cookies entre puertos del mismo nombre de host. Dos celdas publicadas en
 `host:443` y `host:8443` se pisarían la sesión, así que cada una emite y lee `grifo_renovacion`, `grifo_renovacion_terminal`,
 `grifo_activacion` y `grifo_terminal` con su sufijo, e ignora las de la otra. Sin sufijo, los nombres son los de siempre.
 
 **`ms-precios` con varias celdas.** `GRIFO_API_URL` admite las URL de todas las celdas separadas por coma: avisa a todas,
 y que una esté apagada no impide avisar a las demás (esa se pone al día sola: cada celda consulta cada 30 s). La clave de
-servicio sigue siendo una para todas; las claves por celda llegan con `ms-central` (fase 3).
+servicio sigue siendo una para todas; las claves por celda llegan con `ms-central` (fase 3). Si una celda se retira,
+hay que quitar su URL y reiniciar `ms-precios`: si no, la bandeja de salida nunca se vacía y reintenta cada 5 min.
 
 **Lo que todavía no cambia.** `ms-precios` y la analítica siguen validando los tokens con el JWKS de **una** API; el dueño
 aún no tiene una vista de todas las sedes (fases 3 a 6). El panel muestra el aviso 409 si alguien intenta crear una
