@@ -65,10 +65,9 @@ import com.tecsup.grifo.movil.ui.theme.VerdeSuave
 
 /** Monitor de una estación (prototipo "Monitor de estación y control remoto"). */
 @Composable
-fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit, alVencerSesion: () -> Unit) {
+fun EstacionScreen(viewModel: EstacionViewModel, alVolver: () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val avisos = remember { SnackbarHostState() }
-    LaunchedEffect(estado.sesionVencida) { if (estado.sesionVencida) alVencerSesion() }
     LaunchedEffect(estado.mensaje) {
         estado.mensaje?.let {
             avisos.showSnackbar(it)

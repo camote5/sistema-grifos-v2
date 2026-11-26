@@ -2,6 +2,7 @@
     <string name="app_name">Grifo</string>
 
     <!-- Comunes -->
+    <string name="perfil_menu">Menú de perfil de %1$s</string>
     <string name="cerrar_sesion">Cerrar sesión</string>
     <string name="error_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
     <string name="error_desconocido">Ocurrió un error inesperado. Intenta de nuevo.</string>
@@ -22,7 +23,10 @@
     <string name="login_error_rol">Esta app es para el dueño y el administrador. Los operadores venden desde la terminal de playa.</string>
 
     <!-- Pestañas -->
-    <string name="seccion_resumen">Resumen</string>
+    <string name="seccion_inicio">Inicio</string>
+    <string name="seccion_ventas">Ventas</string>
+    <string name="seccion_precios">Precios</string>
+    <string name="seccion_emergencia">Emergencia</string>
     <string name="seccion_estaciones">Estaciones</string>
     <string name="seccion_asistente">Asistente</string>
     <string name="asistente_subtitulo">IA local: responde con los números reales del sistema.</string>
@@ -38,7 +42,7 @@
     <string name="asistente_sugerencia_merma">¿Hay merma anormal hoy?</string>
     <string name="asistente_sugerencia_semana">Ventas de esta semana</string>
     <string name="seccion_auditoria">Auditoría</string>
-    <string name="seccion_ajustes">Ajustes</string>
+    <string name="seccion_ajustes">Cuenta</string>
 
     <!-- Ajustes -->
     <string name="ajustes_servidor">Servidor</string>

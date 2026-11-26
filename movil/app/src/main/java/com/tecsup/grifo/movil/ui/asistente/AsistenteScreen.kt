@@ -45,9 +45,8 @@ import com.tecsup.grifo.movil.ui.theme.Verde
 
 /** Pestaña Asistente: chat con la IA local, que responde con los números reales del sistema. */
 @Composable
-fun AsistenteScreen(viewModel: AsistenteViewModel, alVencerSesion: () -> Unit) {
+fun AsistenteScreen(viewModel: AsistenteViewModel) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    LaunchedEffect(estado.sesionVencida) { if (estado.sesionVencida) alVencerSesion() }
     ContenidoAsistente(estado, viewModel::escribir, viewModel::enviar)
 }
 

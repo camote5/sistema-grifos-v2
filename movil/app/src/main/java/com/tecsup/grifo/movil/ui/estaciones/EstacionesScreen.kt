@@ -1,4 +1,4 @@
-package com.tecsup.grifo.movil.ui.resumen
+package com.tecsup.grifo.movil.ui.estaciones
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.grifo.movil.ui.componentes.TarjetaEstacion
+import com.tecsup.grifo.movil.ui.resumen.ConResumen
+import com.tecsup.grifo.movil.ui.resumen.ResumenViewModel
 import com.tecsup.grifo.movil.ui.theme.Suave
 
 /** Pestaña Estaciones: todas las estaciones; al tocar una se abre su monitor. */

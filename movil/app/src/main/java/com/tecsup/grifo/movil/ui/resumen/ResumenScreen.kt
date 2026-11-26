@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +47,8 @@ import java.math.RoundingMode
 
 /** Pestaña Resumen (prototipo "Resumen ejecutivo"): consolidado del día y "Mis estaciones". */
 @Composable
-fun ResumenScreen(viewModel: ResumenViewModel, alAbrirEstacion: (Int) -> Unit, alVencerSesion: () -> Unit) {
+fun ResumenScreen(viewModel: ResumenViewModel, alAbrirEstacion: (Int) -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    LaunchedEffect(estado.sesionVencida) { if (estado.sesionVencida) alVencerSesion() }
     ConResumen(estado, viewModel::refrescar) { resumen ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {

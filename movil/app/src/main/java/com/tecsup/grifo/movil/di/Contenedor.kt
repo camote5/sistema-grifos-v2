@@ -4,6 +4,7 @@ import android.content.Context
 import com.tecsup.grifo.movil.BuildConfig
 import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.AuthRepository
+import com.tecsup.grifo.movil.datos.ControlDeSesion
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.local.DataStoreAlmacenSesion
@@ -35,15 +36,17 @@ class Contenedor(contexto: Context) {
         .addConverterFactory(GsonConverterFactory.create())
         .build()
 
-    val authRepository = AuthRepository(retrofit.create(AuthApi::class.java), almacen)
+    val controlDeSesion = ControlDeSesion()
+    val authRepository = AuthRepository(retrofit.create(AuthApi::class.java), almacen, control = controlDeSesion)
     val monitoreoRepository = MonitoreoRepository(
-        retrofit.create(MonitoreoApi::class.java), retrofit.create(EstacionesApi::class.java), almacen)
-    val preciosRepository = PreciosRepository(retrofit.create(ProductosApi::class.java), almacen)
+        retrofit.create(MonitoreoApi::class.java), retrofit.create(EstacionesApi::class.java), almacen, controlDeSesion)
+    val preciosRepository = PreciosRepository(retrofit.create(ProductosApi::class.java), almacen, controlDeSesion)
 
     // El asistente consulta varios datos y redacta con la IA: puede tardar más que el resto.
     val asistenteRepository = AsistenteRepository(
         retrofit.newBuilder().client(http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()).build()
             .create(AsistenteApi::class.java),
         almacen,
+        controlDeSesion,
     )
 }

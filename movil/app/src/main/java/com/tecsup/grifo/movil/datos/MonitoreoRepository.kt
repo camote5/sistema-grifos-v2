@@ -12,12 +12,13 @@ class MonitoreoRepository(
     private val api: MonitoreoApi,
     private val estaciones: EstacionesApi,
     private val almacen: AlmacenSesion,
+    private val control: ControlDeSesion = ControlDeSesion(),
 ) {
 
-    suspend fun resumen(): Resultado<ResumenEjecutivoDto> = llamarApi(almacen) { api.resumen() }
+    suspend fun resumen(): Resultado<ResumenEjecutivoDto> = llamarApi(almacen, control) { api.resumen() }
 
-    suspend fun estacion(id: Int): Resultado<EstacionEnVivoDto> = llamarApi(almacen) { api.estacion(id) }
+    suspend fun estacion(id: Int): Resultado<EstacionEnVivoDto> = llamarApi(almacen, control) { api.estacion(id) }
 
     suspend fun cambiarBloqueo(estacionId: Int, bloquear: Boolean, motivo: String?): Resultado<Unit> =
-        llamarApi(almacen) { estaciones.bloqueo(estacionId, BloqueoRequest(bloquear, motivo)); Unit }
+        llamarApi(almacen, control) { estaciones.bloqueo(estacionId, BloqueoRequest(bloquear, motivo)); Unit }
 }

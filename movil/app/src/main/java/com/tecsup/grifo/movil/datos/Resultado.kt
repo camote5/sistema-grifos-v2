@@ -17,10 +17,11 @@ sealed interface Resultado<out T> {
 
 /**
  * Ejecuta una llamada a la API y la convierte en Resultado. Con 401 la sesión ya no vale: se borra del
- * dispositivo. reglas son los códigos HTTP cuyo mensaje se le muestra al usuario tal cual.
+ * dispositivo y se avisa a la navegación (ControlDeSesion). reglas son los códigos HTTP cuyo mensaje se le muestra al usuario tal cual.
  */
 internal suspend fun <T> llamarApi(
     almacen: AlmacenSesion,
+    control: ControlDeSesion,
     reglas: Set<Int> = REGLAS_DE_LA_API,
     accion: suspend () -> T,
 ): Resultado<T> = try {
@@ -29,6 +30,7 @@ internal suspend fun <T> llamarApi(
     when (val codigo = error.code()) {
         401 -> {
             almacen.borrar()
+            control.alVencer()
             Resultado.Fallo(ErrorCarga.SESION_VENCIDA, codigo = codigo)
         }
         in reglas -> Resultado.Fallo(ErrorCarga.REGLA, detalle(error), codigo)

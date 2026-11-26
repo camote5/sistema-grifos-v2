@@ -21,6 +21,7 @@ sealed interface ResultadoAcceso {
 class AuthRepository(
     private val api: AuthApi,
     private val almacen: AlmacenSesion,
+    private val control: ControlDeSesion = ControlDeSesion(),
     private val reloj: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -38,6 +39,7 @@ class AuthRepository(
         val sesion = Sesion(respuesta.token, respuesta.usuario.username, respuesta.usuario.rol,
             reloj() + respuesta.expiraEnSegundos * 1000, respuesta.usuario.nombre ?: respuesta.usuario.username)
         almacen.guardar(sesion)
+        control.alIniciarSesion()
         return ResultadoAcceso.Exito(sesion)
     }
 
@@ -51,7 +53,10 @@ class AuthRepository(
         return sesion
     }
 
-    suspend fun cerrarSesion() = almacen.borrar()
+    suspend fun cerrarSesion() {
+        control.alCerrarSesion()
+        almacen.borrar()
+    }
 
     companion object {
         /** La app es del dueño; el administrador también puede usarla. El operador vende en la web. */
