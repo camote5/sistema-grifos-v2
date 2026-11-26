@@ -162,8 +162,22 @@ public class SincronizadorDePrecios {
     private boolean hayDesconocidosQueYaExisten() {
         return desconocidos.stream().anyMatch(clave -> {
             String[] partes = clave.split("\\|", 2);
-            return estaciones.findByCodigo(partes[0]).isPresent() && productos.findByCodigo(partes[1]).isPresent();
+            return estaciones.findByCodigo(partes[0]).isPresent() && buscarProducto(partes[1]).isPresent();
         });
+    }
+
+    /**
+     * Primero por la clave del catálogo; si no hay, por el código (un ms-precios anterior mandaba el código). Un
+     * combustible sin clave solo se encuentra por su código: nunca por parecerse en el nombre.
+     */
+    private java.util.Optional<Producto> buscarProducto(String referencia) {
+        return productos.findByCombustibleClave(referencia).or(() -> productos.findByCodigo(referencia));
+    }
+
+    private boolean esClaveDelCatalogo(String referencia) {
+        Integer cuantos = jdbc.queryForObject("SELECT count(*) FROM combustible WHERE clave = ?", Integer.class,
+                referencia);
+        return cuantos != null && cuantos > 0;
     }
 
     private int aplicar(ClientePrecios.RespuestaPrecios respuesta, long desde) {
@@ -189,8 +203,15 @@ public class SincronizadorDePrecios {
                 continue;
             }
             var estacion = estaciones.findByCodigo(p.sede());
-            var producto = productos.findByCodigo(p.producto());
+            var producto = buscarProducto(p.producto());
             String clave = p.sede() + "|" + p.producto();
+            if (estacion.isPresent() && producto.isEmpty() && esClaveDelCatalogo(p.producto())) {
+                // un combustible del catálogo que esta API no habilitó: no es un error y no queda pendiente; al
+                // habilitarlo se pide la reconciliación y el precio llega entonces
+                log.debug("Precio de ms-precios para {} en la sede {}: ese combustible no está habilitado en la API",
+                        p.producto(), p.sede());
+                continue;
+            }
             if (estacion.isEmpty() || producto.isEmpty()) {
                 // no se pierde: queda anotado y se reconcilia cuando aparezca (y cada 10 min, y al arrancar)
                 // se avisa una sola vez por par: la reconciliación (cada 10 min) no llena el registro de lo mismo
