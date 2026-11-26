@@ -1,0 +1,71 @@
+package com.tecsup.grifo.movil.ui.componentes
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import com.tecsup.grifo.movil.ui.theme.Tinta
+import com.tecsup.grifo.movil.ui.theme.TextoSobreOscuro
+import androidx.compose.ui.graphics.Color
+
+/**
+ * Cabecera oscura de cada pestaña. Deja sitio a la barra de estado (la app dibuja de borde a borde).
+ * encima: saludo sobre el título; subtitulo: línea bajo el título; acciones: a la derecha de la fila superior;
+ * extra: lo que va debajo, como el selector de sede.
+ */
+@Composable
+fun CabeceraOscura(
+    titulo: String,
+    modifier: Modifier = Modifier,
+    subtitulo: String? = null,
+    encima: String? = null,
+    acciones: (@Composable RowScope.() -> Unit)? = null,
+    extra: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    Column(
+        modifier.fillMaxWidth().background(Tinta).windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                if (encima != null) Text(encima, color = TextoSobreOscuro, style = MaterialTheme.typography.bodyMedium)
+                Text(titulo, color = Color.White, style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() })
+                if (subtitulo != null) {
+                    Text(subtitulo, color = TextoSobreOscuro, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            if (acciones != null) Row(verticalAlignment = Alignment.CenterVertically, content = acciones)
+        }
+        extra?.invoke(this)
+    }
+}
+
+@Preview
+@Composable
+private fun CabeceraPreview() {
+    GrifoTheme {
+        CabeceraOscura("Precios", subtitulo = "Los precios de cada sede.") {
+            SelectorSegmentado(listOf("E01 Principal", "E02 Norte"), 1, {})
+        }
+    }
+}

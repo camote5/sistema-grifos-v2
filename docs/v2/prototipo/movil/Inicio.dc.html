@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dueño · Inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#1d4ed8}a:hover{color:#1e3a8a}
+h1,h2{text-wrap:balance}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #0f172a; background: #eef1f5; display: flex; flex-direction: column">
+
+<header style="background: #0f172a; color: #ffffff; padding: 20px 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"></path><path d="M3 21h13"></path><path d="M7 7h5v4H7z"></path><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"></path></svg>
+<span style="font-weight: 800; font-size: 17px; letter-spacing: 0.04em">GRIFO</span>
+</div>
+<button type="button" aria-label="Avisos: 2 sin leer" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #1e293b; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>
+<span aria-hidden="true" style="position: absolute; top: 6px; right: 6px; min-width: 16px; height: 16px; border-radius: 8px; background: #fde68a; color: #713f12; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center">2</span>
+</button>
+</div>
+<div>
+<p style="margin: 0; font-size: 14px; color: #cbd5e1">Buenas tardes, María</p>
+<h1 style="margin: 2px 0 0; font-size: 24px; font-weight: 800">Tu negocio hoy</h1>
+</div>
+<div role="group" aria-label="Sede" style="display: flex; gap: 6px; background: #1e293b; border-radius: 12px; padding: 4px">
+<button type="button" aria-pressed="true" style="flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: #ffffff; color: #0f172a; font-weight: 700; font-size: 14px; font-family: inherit">Todas</button>
+<button type="button" style="flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #e2e8f0; font-weight: 600; font-size: 14px; font-family: inherit">E01</button>
+<button type="button" style="flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #e2e8f0; font-weight: 600; font-size: 14px; font-family: inherit">E02</button>
+</div>
+</header>
+
+<main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+
+<a href="Emergencia.dc.html" style="display: flex; gap: 12px; align-items: flex-start; background: #fef3c7; border: 1px solid #b45309; border-radius: 16px; padding: 14px; color: #713f12; text-decoration: none">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#92400e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg>
+<span style="font-size: 14px; line-height: 1.4"><strong style="display: block; font-size: 15px">1 precio requiere tu intervención</strong>Premium en E02 quedó retenido. Se sigue cobrando S/ 18.05. <span style="font-weight: 800; text-decoration: underline">Revisar</span></span>
+</a>
+
+<section aria-label="Indicadores de hoy" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 14px">
+<p style="margin: 0; font-size: 12px; font-weight: 700; color: #475569">Ventas</p>
+<p style="margin: 4px 0 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums">S/ 16,240</p>
+<p style="margin: 0; font-size: 12px; color: #166534; font-weight: 700">▲ 4.8 % vs. ayer</p>
+</div>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 14px">
+<p style="margin: 0; font-size: 12px; font-weight: 700; color: #475569">Volumen</p>
+<p style="margin: 4px 0 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums">912 gal</p>
+<p style="margin: 0; font-size: 12px; color: #9a3412; font-weight: 700">▼ 1.2 % vs. ayer</p>
+</div>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 14px">
+<p style="margin: 0; font-size: 12px; font-weight: 700; color: #475569">Comprobantes</p>
+<p style="margin: 4px 0 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums">287</p>
+<p style="margin: 0; font-size: 12px; color: #334155; font-weight: 600">Ticket S/ 56.59</p>
+</div>
+<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 14px">
+<p style="margin: 0; font-size: 12px; font-weight: 700; color: #475569">Cajas abiertas</p>
+<p style="margin: 4px 0 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums">5</p>
+<p style="margin: 0; font-size: 12px; color: #334155; font-weight: 600">3 en E01 · 2 en E02</p>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 16px; font-weight: 800">Ventas de la semana</h2>
+<a href="Estadisticas.dc.html" style="font-size: 14px; font-weight: 700; padding: 10px 0">Ver más</a>
+</div>
+<svg role="img" aria-label="Ventas de los últimos 7 días en miles de soles: 14.1, 13.6, 15.2, 16.0, 18.3, 19.7 y 16.2 hoy." viewBox="0 0 326 130" style="width: 100%; height: auto; margin-top: 6px">
+<g fill="#bfdbfe"><rect x="6" y="46" width="34" height="64" rx="6"></rect><rect x="52" y="48" width="34" height="62" rx="6"></rect><rect x="98" y="41" width="34" height="69" rx="6"></rect><rect x="144" y="37" width="34" height="73" rx="6"></rect><rect x="190" y="27" width="34" height="83" rx="6"></rect><rect x="236" y="20" width="34" height="90" rx="6"></rect></g>
+<rect x="282" y="36" width="34" height="74" rx="6" fill="#1d4ed8"></rect>
+<g fill="#475569" font-size="11" font-family="Inter, sans-serif" text-anchor="middle"><text x="23" y="125">J</text><text x="69" y="125">V</text><text x="115" y="125">S</text><text x="161" y="125">D</text><text x="207" y="125">L</text><text x="253" y="125">M</text><text x="299" y="125" font-weight="700" fill="#0f172a">Hoy</text></g>
+<text x="299" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a" font-family="Inter, sans-serif">16.2 mil</text>
+</svg>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 16px; font-weight: 800">Precios de hoy · E01</h2>
+<a href="Precios.dc.html" style="font-size: 14px; font-weight: 700; padding: 10px 0">Ver todos</a>
+</div>
+<ul style="margin: 4px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums">
+<li style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 15px"><span style="font-weight: 600">Regular</span><span><strong>S/ 17.33</strong> <span style="font-size: 12px; font-weight: 700; color: #166534">▲ 0.44</span></span></li>
+<li style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 15px"><span style="font-weight: 600">Premium</span><span><strong>S/ 18.05</strong> <span style="font-size: 12px; font-weight: 700; color: #166534">▲ 0.45</span></span></li>
+<li style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; font-size: 15px"><span style="font-weight: 600">Diésel B5</span><span><strong>S/ 21.81</strong> <span style="font-size: 12px; font-weight: 700; color: #475569">sin cambio</span></span></li>
+</ul>
+</section>
+
+</main>
+
+<nav aria-label="Principal" style="background: #ffffff; border-top: 1px solid #cbd5e1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 4px 10px">
+<a href="Inicio.dc.html" aria-current="page" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #1d4ed8; font-size: 11px; font-weight: 800"><span aria-hidden="true" style="width: 44px; height: 26px; border-radius: 13px; background: #dbeafe; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"></path><path d="M5 10v10h14V10"></path></svg></span>Inicio</a>
+<a href="Estadisticas.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"></path><path d="M10 20V4"></path><path d="M16 20v-7"></path><path d="M22 20H2"></path></svg></span>Ventas</a>
+<a href="Precios.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg></span>Precios</a>
+<a href="Emergencia.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="position: relative; width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg><span style="position: absolute; top: 0; right: 4px; min-width: 15px; height: 15px; border-radius: 8px; background: #b45309; color: #ffffff; font-size: 10px; font-weight: 800; line-height: 15px; text-align: center">1</span></span>Emergencia</a>
+<a href="Asistente.dc.html" style="min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #334155; font-size: 11px; font-weight: 600"><span aria-hidden="true" style="width: 44px; height: 26px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg></span>Asistente</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
