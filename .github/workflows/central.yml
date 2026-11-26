@@ -1,0 +1,36 @@
+name: ms-central (Spring Boot)
+on:
+  push:
+    branches: [main, develop]
+    paths: ['central/**', '.github/workflows/central.yml']
+  pull_request:
+    paths: ['central/**', '.github/workflows/central.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Base vacia: Flyway crea el modelo de ms-central al arrancar las pruebas.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: grifo_central
+          POSTGRES_USER: grifo
+          POSTGRES_PASSWORD: grifo
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U grifo -d grifo_central"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GRIFO_CENTRAL_DB_URL: jdbc:postgresql://localhost:5432/grifo_central
+      GRIFO_CENTRAL_DB_USER: grifo
+      GRIFO_CENTRAL_DB_PASSWORD: grifo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+      - name: Compilar y probar
+        working-directory: central
+        run: ./mvnw -B verify
