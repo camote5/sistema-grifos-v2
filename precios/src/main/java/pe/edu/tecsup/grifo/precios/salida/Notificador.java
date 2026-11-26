@@ -1,6 +1,7 @@
 package pe.edu.tecsup.grifo.precios.salida;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -18,6 +19,10 @@ import pe.edu.tecsup.grifo.precios.comun.Fechas;
  * Bandeja de salida → API. Un solo aviso por tanda con la mayor versión pendiente: la API pide todo lo nuevo con
  * {@code desdeVersion}. Si la API no responde, cada evento espera {@code min(2^intentos, 300)} s antes del
  * siguiente intento. Nunca lanza: una API caída solo deja los eventos pendientes (la API se pone al día sola).
+ *
+ * <p>Con varias celdas (docs/v2/backend.md 4.19), {@code grifo.api.url} trae sus URL separadas por coma: se avisa a
+ * todas, y que una esté apagada no impide avisar a las demás. La tanda queda enviada cuando todas respondieron; la
+ * que no respondió igual se pone al día sola, porque cada celda consulta cada 30 s.
  */
 @Component
 public class Notificador {
@@ -28,7 +33,7 @@ public class Notificador {
     private final EventoSalidaRepository eventos;
     private final TransactionTemplate transaccion;
     private final RestClient cliente;
-    private final String urlDelAviso;
+    private final List<String> urlsDelAviso;
     private final String clave;
 
     @Autowired
@@ -44,8 +49,9 @@ public class Notificador {
         this.eventos = eventos;
         this.transaccion = new TransactionTemplate(tx);
         this.cliente = constructor.build();
-        this.urlDelAviso = apiUrl == null || apiUrl.isBlank() ? null
-                : apiUrl.replaceAll("/+$", "") + "/api/v1/interno/precios/aviso";
+        this.urlsDelAviso = apiUrl == null ? List.of() : Arrays.stream(apiUrl.split(","))
+                .map(String::trim).filter(u -> !u.isEmpty())
+                .map(u -> u.replaceAll("/+$", "") + "/api/v1/interno/precios/aviso").toList();
         this.clave = clave;
     }
 
@@ -58,7 +64,7 @@ public class Notificador {
 
     /** Devuelve cuántos eventos quedaron enviados (0 si no había, si no hay API configurada o si falló). */
     public int enviarPendientes() {
-        if (urlDelAviso == null) {
+        if (urlsDelAviso.isEmpty()) {
             return 0;
         }
         try {
@@ -67,11 +73,17 @@ public class Notificador {
                 return 0;
             }
             long mayor = tanda.stream().mapToLong(EventoSalida::getVersion).max().orElseThrow();
-            try {
-                cliente.post().uri(urlDelAviso).header("X-Grifo-Servicio", clave).body(Map.of("version", mayor))
-                        .retrieve().toBodilessEntity();
-            } catch (RuntimeException e) {
-                log.warn("La API no recibió el aviso de la versión {}: {}", mayor, e.getMessage());
+            boolean todasRecibieron = true;
+            for (String url : urlsDelAviso) {
+                try {
+                    cliente.post().uri(url).header("X-Grifo-Servicio", clave).body(Map.of("version", mayor))
+                            .retrieve().toBodilessEntity();
+                } catch (RuntimeException e) {
+                    log.warn("La API no recibió el aviso de la versión {} ({}): {}", mayor, url, e.getMessage());
+                    todasRecibieron = false;
+                }
+            }
+            if (!todasRecibieron) {
                 registrarFallo(tanda);
                 return 0;
             }

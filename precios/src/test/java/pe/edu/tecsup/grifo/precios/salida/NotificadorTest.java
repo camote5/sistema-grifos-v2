@@ -142,6 +142,58 @@ class NotificadorTest {
         assertThat(contar("SELECT intentos FROM evento_salida")).isEqualTo(1);
     }
 
+    // ---------- varias celdas (docs/v2/backend.md 4.19) ----------
+
+    static final String AVISO_E01 = "http://api-e01.prueba:8081/api/v1/interno/precios/aviso";
+    static final String AVISO_E02 = "http://api-e02.prueba:8081/api/v1/interno/precios/aviso";
+
+    private Notificador aDosCeldas(String urls) {
+        return new Notificador(eventos, tx, constructor, urls, "clave-de-servicio");
+    }
+
+    @Test
+    void avisa_a_cada_celda() {
+        evento(7);
+        evento(8);
+        Notificador notificador = aDosCeldas("http://api-e01.prueba:8081,http://api-e02.prueba:8081");
+        api.expect(requestTo(AVISO_E01)).andExpect(content().json("{\"version\":8}"))
+                .andRespond(withStatus(HttpStatus.ACCEPTED));
+        api.expect(requestTo(AVISO_E02)).andExpect(content().json("{\"version\":8}"))
+                .andRespond(withStatus(HttpStatus.ACCEPTED));
+
+        assertThat(notificador.enviarPendientes()).isEqualTo(2);
+
+        api.verify();
+        assertThat(contar("SELECT count(*) FROM evento_salida WHERE enviado_en IS NOT NULL")).isEqualTo(2);
+    }
+
+    @Test
+    void si_una_celda_falla_las_demas_reciben_el_aviso() {
+        evento(7);
+        Notificador notificador = aDosCeldas("http://api-e01.prueba:8081,http://api-e02.prueba:8081");
+        api.expect(requestTo(AVISO_E01)).andRespond(withServerError());
+        api.expect(requestTo(AVISO_E02)).andRespond(withStatus(HttpStatus.ACCEPTED));
+
+        assertThat(notificador.enviarPendientes()).isZero();
+
+        api.verify();   // E02 recibió su aviso aunque E01 falló
+        // la tanda sigue pendiente y se reintenta con la espera de siempre
+        assertThat(contar("SELECT count(*) FROM evento_salida WHERE enviado_en IS NULL")).isEqualTo(1);
+        assertThat(contar("SELECT intentos FROM evento_salida")).isEqualTo(1);
+    }
+
+    @Test
+    void acepta_espacios_y_barras_finales() {
+        evento(7);
+        Notificador notificador = aDosCeldas(" http://api-e01.prueba:8081/ , http://api-e02.prueba:8081 ,, ");
+        api.expect(requestTo(AVISO_E01)).andRespond(withStatus(HttpStatus.ACCEPTED));
+        api.expect(requestTo(AVISO_E02)).andRespond(withStatus(HttpStatus.ACCEPTED));
+
+        assertThat(notificador.enviarPendientes()).isEqualTo(1);
+
+        api.verify();
+    }
+
     @Test
     void sin_eventos_no_llama() {
         api.expect(never(), requestTo(AVISO)).andRespond(withSuccess());

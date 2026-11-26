@@ -58,7 +58,7 @@ Ver `.env.example`. Ninguna clave va en el código.
 | `GRIFO_PRECIOS_PORT` | Puerto (8082) |
 | `GRIFO_JWKS_URL` | JWKS de la API, para verificar los tokens de usuario (RS256, emisor `grifo-api`, rol en la claim `rol`) |
 | `GRIFO_PRECIOS_CLAVE_SERVICIO` | Clave compartida con la API (cabecera `X-Grifo-Servicio`); la misma en los dos lados |
-| `GRIFO_API_URL` | Dónde avisar a la API. Vacía: la bandeja de salida solo acumula |
+| `GRIFO_API_URL` | Dónde avisar a la API. Con varias celdas (una API por sede), sus URL separadas por coma: se avisa a todas. Vacía: la bandeja de salida solo acumula |
 | `GRIFO_PRECIOS_PROGRAMACION` | `false` apaga los procesos programados |
 | `GRIFO_OILPRICE_CLAVE` | Clave gratuita de OilPriceAPI (opcional) |
 
