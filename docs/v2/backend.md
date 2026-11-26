@@ -733,6 +733,26 @@ libere (`POST /precios/emergencia/{sede}/{producto}/liberar`). La API lo trata c
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
 
+**Panorama de precios (alertas y pronóstico).** `GET /api/v1/interno/panorama` (clave de servicio) y
+`GET /api/v1/panorama` (DUENO) devuelven `Panorama(generadoEn, senales, pronostico, alertas)`; solo lectura, no cambia
+ningún precio.
+
+- **Señales** BRENT (3 días), WTI (3 días) y TC_VENTA (7 días): `variacionPct` frente al dato más cercano a hace N días
+  (tolerancia de 1 día; 1 decimal `HALF_UP`; `null` sin dato en la ventana), `vigente=false` si el último dato tiene
+  más de 48 h.
+- **Pronóstico:** un árbol de reglas fijas en código (no el modelo de IA). Brent 3 d sobre su umbral → subida/bajada
+  `PROBABLE` si ya pasaron los días habituales entre listas (intervalo medio − margen), si no `POSIBLE`; si no, el dólar
+  7 d → `POSIBLE`; si no `SIN_CAMBIO`. Sin Brent vigente o sin su variación, o sin dólar cuando el Brent no dispara →
+  `NO_ESTIMABLE` y la condición queda `cumple=null` («sin dato»). Umbrales en `ajuste` (`arbol.*`, migración `V6__arbol_de_conocimiento.sql`). `Condicion.valorHoy` es texto ya escrito («+6.1 %», «8 días de 7») o `null` sin dato.
+- **Probabilidad:** nunca inventada. El repaso evalúa el árbol con las señales de la víspera de cada lista pasada y lo
+  compara con el cambio real (promedio del cambio % de los valores comunes de las dos listas). `aciertoPct` solo con 5
+  listas repasadas o más; el rango (S/) solo con 3 casos pasados de la misma hoja del árbol (mismo `resultado`), sobre
+  el cambio de la lista de `GASOHOL_REGULAR` (clave del catálogo, si es automático) en la planta de la primera sede;
+  sin ese combustible no hay rango. `Alerta.producto` es la clave del catálogo.
+- **Alertas** (ALTA antes que MEDIA, luego la más reciente): `CALCULO_RETENIDO` y `LISTA_ILEGIBLE` (ALTA, de
+  `/intervencion`), `FUENTE_VENCIDA` (ALTA: señal vencida o ausente, o Petroperú sin revisar más de 24 h según
+  `revision_fuente`), `EMERGENCIA_VIGENTE`, `SENAL_BRUSCA` y `SALTO_DE_PRECIO` (MEDIA, más de `arbol.salto_pct` en 7 días).
+
 ### 4.18 Catálogo de combustibles (V30)
 **Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de
 8** que vive en la base de la API (tabla `combustible`). Nadie escribe ya el nombre, el código, la unidad ni la letra

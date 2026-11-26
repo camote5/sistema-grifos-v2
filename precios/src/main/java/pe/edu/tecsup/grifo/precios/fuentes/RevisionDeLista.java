@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.precios.fuentes;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import pe.edu.tecsup.grifo.precios.comun.Fechas;
 import pe.edu.tecsup.grifo.precios.precio.ServicioDePrecios;
 
 /**
@@ -17,17 +19,34 @@ public class RevisionDeLista {
     private final RecolectorPetroperu petroperu;
     private final ServicioDePrecios precios;
 
-    public RevisionDeLista(RecolectorPetroperu petroperu, ServicioDePrecios precios) {
+    private final JdbcTemplate jdbc;
+
+    public RevisionDeLista(RecolectorPetroperu petroperu, ServicioDePrecios precios, JdbcTemplate jdbc) {
         this.petroperu = petroperu;
         this.precios = precios;
+        this.jdbc = jdbc;
     }
 
     public Resultado revisar() {
         ResultadoRevision r = petroperu.revisar();
+        anotarRevision(r.revision());
         if (r.revision() == Revision.NUEVA) {
             precios.calcularLista(r.listaId());
         }
         precios.calcularUltimaLista();   // completa una lista que quedó a medias
         return new Resultado(r.revision(), precios.publicarPendientes());
+    }
+
+    /** Anota cuándo se pudo leer la fuente (el panorama avisa si pasan más de 24 h); sin conexión no cuenta. */
+    private void anotarRevision(Revision revision) {
+        if (revision == Revision.SIN_CONEXION) {
+            return;
+        }
+        try {
+            jdbc.update("INSERT INTO revision_fuente (fuente, revisada_en) VALUES ('PETROPERU', ?)"
+                    + " ON CONFLICT (fuente) DO UPDATE SET revisada_en = EXCLUDED.revisada_en", Fechas.ahora());
+        } catch (RuntimeException e) {
+            // solo es un dato para avisar: nunca frena la revisión
+        }
     }
 }

@@ -42,6 +42,9 @@ public class SeguridadConfig {
                         // la API lee lo nuevo; las personas, los de una sede
                         .requestMatchers(HttpMethod.GET, "/api/v1/precios/vigentes")
                         .hasAnyRole(SERVICIO, DUENO, ADMIN)
+                        // el panorama de precios (solo lectura): la API con su clave, el dueño con su token
+                        .requestMatchers(HttpMethod.GET, "/api/v1/interno/panorama").hasRole(SERVICIO)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/panorama").hasRole(DUENO)
                         // escritura: solo el dueño
                         .requestMatchers(HttpMethod.POST, "/api/v1/precios/manual", "/api/v1/calculos/*/forzar",
                                 "/api/v1/fuentes/petroperu/revisar", "/api/v1/sedes", "/api/v1/precios/emergencia",
