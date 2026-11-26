@@ -190,7 +190,7 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
             },
           }),
     };
-    envio.enviar(venta, `${formatoSoles(total)} de ${cotizacion.item.producto ?? combustible?.nombre ?? ''}`);
+    envio.enviar(venta, `${formatoSoles(total)} de ${cotizacion.item.producto ?? (combustible?.nombreCorto ?? combustible?.nombre) ?? ''}`);
   }
 
   const montoTexto = modo === 'S' ? `S/ ${entrada || '0'}` : `${entrada || '0'} ${unidad}`;
@@ -234,15 +234,18 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
           )}
         </div>
         <div className="t-combustibles">
-          {combustibles.map((c) => (
-            <button key={c.productoId} type="button" className="t-combustible" aria-pressed={c.productoId === productoId} onClick={() => elegirCombustible(c)}>
-              <span className={`t-insignia t-insignia--${tonoDeInsignia(c.nombre)}`} aria-hidden="true">{(c.nombre ?? '?').charAt(0).toUpperCase()}</span>
-              <span className="t-combustible__texto">
-                <span className="t-combustible__nombre">{c.nombre}</span>
-                <span className="t-combustible__precio">{formatoSoles(String(c.precio ?? 0))} / {unidadCorta(c.unidad)}</span>
-              </span>
-            </button>
-          ))}
+          {combustibles.map((c) => {
+            const nombre = c.nombreCorto ?? c.nombre;
+            return (
+              <button key={c.productoId} type="button" className="t-combustible" aria-pressed={c.productoId === productoId} onClick={() => elegirCombustible(c)}>
+                <span className={`t-insignia t-insignia--${tonoDeInsignia(nombre)}`} aria-hidden="true">{(nombre ?? '?').charAt(0).toUpperCase()}</span>
+                <span className="t-combustible__texto">
+                  <span className="t-combustible__nombre">{nombre}</span>
+                  <span className="t-combustible__precio">{formatoSoles(String(c.precio ?? 0))} / {unidadCorta(c.unidad)}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 

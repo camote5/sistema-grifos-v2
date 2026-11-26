@@ -1684,6 +1684,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/combustibles/catalogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clientes/{clienteId}/periodos": {
         parameters: {
             query?: never;
@@ -2031,6 +2047,7 @@ export interface components {
             unidad?: string;
             nombre: string;
             activo: boolean;
+            combustible?: string;
         };
         ProductoResponse: {
             /** Format: int32 */
@@ -2046,6 +2063,8 @@ export interface components {
             /** Format: date-time */
             creadoEn?: string;
             letraRamal?: string;
+            combustible?: string;
+            nombreCorto?: string;
         };
         PrecioRequest: {
             precio: number;
@@ -2510,13 +2529,17 @@ export interface components {
             dias?: components["schemas"]["DiaProgramado"][];
         };
         ProductoRequest: {
-            codigo: string;
-            nombre: string;
+            codigo?: string;
+            nombre?: string;
             tipo: string;
-            unidad: string;
+            unidad?: string;
             precio?: number;
             letraRamal?: string;
-            letraDeCombustible?: boolean;
+            combustible?: string;
+            codigoDeTienda?: boolean;
+            nombreDeTienda?: boolean;
+            unidadDeTienda?: boolean;
+            tiendaSinCombustible?: boolean;
         };
         MedicionRequest: {
             /** Format: int32 */
@@ -2927,6 +2950,7 @@ export interface components {
             productoId?: number;
             codigo?: string;
             nombre?: string;
+            nombreCorto?: string;
             unidad?: string;
             precio?: number;
             mangueras?: components["schemas"]["MangueraDeCombustible"][];
@@ -3472,6 +3496,17 @@ export interface components {
             fechaEmision?: string;
             codigo?: string;
             mensaje?: string;
+        };
+        CombustibleResponse: {
+            clave?: string;
+            codigo?: string;
+            nombre?: string;
+            nombreCorto?: string;
+            unidad?: string;
+            letraRamal?: string;
+            habilitado?: boolean;
+            /** Format: int32 */
+            productoId?: number;
         };
         PeriodoCredito: {
             /** Format: date */
@@ -6757,6 +6792,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EnviosSunatResponse"];
+                };
+            };
+        };
+    };
+    catalogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CombustibleResponse"][];
                 };
             };
         };

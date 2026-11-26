@@ -20,8 +20,8 @@ class CalculosControllerTest extends PruebaWeb {
     @BeforeEach
     void unRetenido() {
         jdbc.update("UPDATE parametro SET margen = 3.00 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
-        servicio.recalcular("E01", "002");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
+        servicio.recalcular("E01", "GASOHOL_REGULAR");
         retenido = jdbc.queryForObject("SELECT c.id FROM calculo c WHERE c.resultado = 'RETENIDO'", Long.class);
     }
 
@@ -32,14 +32,14 @@ class CalculosControllerTest extends PruebaWeb {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(retenido))
-                .andExpect(jsonPath("$[0].producto").value("002"))
+                .andExpect(jsonPath("$[0].producto").value("GASOHOL_REGULAR"))
                 .andExpect(jsonPath("$[0].precio").value(18.83))
                 .andExpect(jsonPath("$[0].lista").value("COMB-84-2026"))
                 .andExpect(jsonPath("$[0].motivo").value(org.hamcrest.Matchers.containsString("Cambio")));
         mvc.perform(get("/api/v1/calculos").param("resultado", "PUBLICADO").header("Authorization", dueno()))
-                .andExpect(jsonPath("$", hasSize(8)));   // lo publicado queda; el recálculo es un cálculo nuevo
+                .andExpect(jsonPath("$", hasSize(14)));   // lo publicado queda; el recálculo es un cálculo nuevo
         mvc.perform(get("/api/v1/calculos").header("Authorization", dueno()))
-                .andExpect(jsonPath("$", hasSize(9)));
+                .andExpect(jsonPath("$", hasSize(15)));
     }
 
     @Test
@@ -57,7 +57,7 @@ class CalculosControllerTest extends PruebaWeb {
         mvc.perform(post("/api/v1/calculos/{id}/forzar", retenido).header("Authorization", dueno())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"ab\"}"))
                 .andExpect(status().isBadRequest());
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("17.33");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
 
         mvc.perform(post("/api/v1/calculos/{id}/forzar", retenido).header("Authorization", dueno())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"Subida acordada con el dueño\"}"))
@@ -65,7 +65,7 @@ class CalculosControllerTest extends PruebaWeb {
                 .andExpect(jsonPath("$.origen").value("FORZADO"))
                 .andExpect(jsonPath("$.precio").value(18.83))
                 .andExpect(jsonPath("$.sede").value("E01"));
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("18.83");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("18.83");
         assertThat(jdbc.queryForObject("SELECT publicado_por FROM precio_publicado WHERE origen = 'FORZADO'",
                 Integer.class)).isEqualTo(7);
         assertThat(jdbc.queryForObject("SELECT motivo FROM precio_publicado WHERE origen = 'FORZADO'", String.class))

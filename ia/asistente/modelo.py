@@ -74,7 +74,7 @@ OPERADOR = re.compile(r"(?:ventas?|vendi[oó])\s+(?:de\s+|por\s+)?([a-záéíó�
 NO_ES_NOMBRE = {"hoy", "ayer", "esta", "este", "el", "la", "los", "las", "del", "de", "en", "por", "con", "y", "que",
                 "qué", "se", "semana", "mes", "quincena", "total", "cada", "operador", "operadores", "operario",
                 "operarios", "medio", "tipo", "terminal", "isla", "combustible", "gasolina", "diesel", "diésel",
-                "glp", "gnv", "regular", "premium", "galones"}
+                "glp", "gnv", "gasohol", "regular", "premium", "galones"}
 # Y de «inicio de sesión de Rosa», «sesiones de Rosa», «cuándo entró hoy Rosa», «ingresó Rosa», «se conectó Rosa».
 SESION = re.compile(r"\b(?:sesi[oó]n(?:es)?|ingres[oó]|entr[oó]|conect[oó]|login)\s+(?:(?:de|del|hoy|ayer|a|al|la)\s+)*"
                     r"([a-záéíóúñ]+(?:\s+[a-záéíóúñ]+){0,3})")

@@ -1,59 +1,101 @@
 {
-  "version" : 8,
+  "version" : 14,
   "precios" : [ {
     "sede" : "E01",
-    "producto" : "001",
+    "producto" : "GLP",
     "precio" : 7.72,
     "version" : 1,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
     "sede" : "E01",
-    "producto" : "002",
+    "producto" : "GASOHOL_REGULAR",
     "precio" : 17.33,
     "version" : 2,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
     "sede" : "E01",
-    "producto" : "003",
+    "producto" : "GASOHOL_PREMIUM",
     "precio" : 18.05,
     "version" : 3,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
     "sede" : "E01",
-    "producto" : "005",
+    "producto" : "DIESEL_B5_S50",
     "precio" : 21.81,
     "version" : 4,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
-    "sede" : "E02",
-    "producto" : "001",
-    "precio" : 7.72,
+    "sede" : "E01",
+    "producto" : "GASOLINA_REGULAR",
+    "precio" : 16.53,
     "version" : 5,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
-    "sede" : "E02",
-    "producto" : "002",
-    "precio" : 17.33,
+    "sede" : "E01",
+    "producto" : "GASOLINA_PREMIUM",
+    "precio" : 17.04,
     "version" : 6,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
-    "sede" : "E02",
-    "producto" : "003",
-    "precio" : 18.05,
+    "sede" : "E01",
+    "producto" : "DIESEL_B5_S50_ADITIVADO",
+    "precio" : 21.81,
     "version" : 7,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   }, {
     "sede" : "E02",
-    "producto" : "005",
-    "precio" : 21.81,
+    "producto" : "GLP",
+    "precio" : 7.72,
     "version" : 8,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "GASOHOL_REGULAR",
+    "precio" : 17.33,
+    "version" : 9,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "GASOHOL_PREMIUM",
+    "precio" : 18.05,
+    "version" : 10,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "DIESEL_B5_S50",
+    "precio" : 21.81,
+    "version" : 11,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "GASOLINA_REGULAR",
+    "precio" : 16.53,
+    "version" : 12,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "GASOLINA_PREMIUM",
+    "precio" : 17.04,
+    "version" : 13,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "DIESEL_B5_S50_ADITIVADO",
+    "precio" : 21.81,
+    "version" : 14,
     "vigenteDesde" : "2026-11-25T00:00:00-05:00",
     "origen" : "AUTOMATICO"
   } ]

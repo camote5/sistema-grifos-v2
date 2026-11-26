@@ -14,8 +14,8 @@ class IntervencionControllerTest extends PruebaWeb {
 
     private void retener() {
         jdbc.update("UPDATE parametro SET margen = 3.00 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
-        servicio.recalcular("E01", "002");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
+        servicio.recalcular("E01", "GASOHOL_REGULAR");
         servicio.publicarPendientes();
     }
 
@@ -35,7 +35,7 @@ class IntervencionControllerTest extends PruebaWeb {
                 .andExpect(jsonPath("$.requieren", hasSize(1)))
                 .andExpect(jsonPath("$.requieren[0].tipo").value("CALCULO_RETENIDO"))
                 .andExpect(jsonPath("$.requieren[0].sede").value("E01"))
-                .andExpect(jsonPath("$.requieren[0].producto").value("002"))
+                .andExpect(jsonPath("$.requieren[0].producto").value("GASOHOL_REGULAR"))
                 .andExpect(jsonPath("$.requieren[0].precioCalculado").value(18.83))
                 .andExpect(jsonPath("$.requieren[0].precioPublicado").value(17.33))
                 .andExpect(jsonPath("$.requieren[0].motivo").value(org.hamcrest.Matchers.containsString("Cambio por publicación")))
@@ -67,13 +67,13 @@ class IntervencionControllerTest extends PruebaWeb {
         retener();
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"sede\":\"E01\",\"producto\":\"002\",\"precio\":18.00,\"motivo\":\"Sin lista, fijado por el dueño\"}"))
+                .content("{\"sede\":\"E01\",\"producto\":\"GASOHOL_REGULAR\",\"precio\":18.00,\"motivo\":\"Sin lista, fijado por el dueño\"}"))
                 .andExpect(status().isCreated());
         mvc.perform(get("/api/v1/intervencion").header("Authorization", dueno()))
                 .andExpect(jsonPath("$.requieren", hasSize(0)))
                 .andExpect(jsonPath("$.emergencias", hasSize(1)))
                 .andExpect(jsonPath("$.emergencias[0].sede").value("E01"))
-                .andExpect(jsonPath("$.emergencias[0].producto").value("002"))
+                .andExpect(jsonPath("$.emergencias[0].producto").value("GASOHOL_REGULAR"))
                 .andExpect(jsonPath("$.emergencias[0].precio").value(18.00))
                 .andExpect(jsonPath("$.emergencias[0].precioAnterior").value(17.33))
                 .andExpect(jsonPath("$.emergencias[0].motivo").value("Sin lista, fijado por el dueño"))

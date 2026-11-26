@@ -78,17 +78,26 @@ function useAccion<V, R>(accion: (valor: V) => Promise<R>) {
   });
 }
 
+/** De tienda: código, nombre y unidad. Un combustible solo lleva `combustible`: la clave del catálogo. */
 export type ProductoNuevo = {
-  codigo: string;
-  nombre: string;
   tipo: string;
-  unidad: string;
+  codigo?: string;
+  nombre?: string;
+  unidad?: string;
   /** Texto decimal, opcional: se puede fijar después. */
   precio?: string;
-  letraRamal?: string;
+  combustible?: string;
 };
 
-export type ProductoCorregido = { id: number; nombre: string; activo: boolean; codigo?: string; unidad?: string };
+/** `combustible` enlaza un combustible sin clave con el catálogo (`nombre` es el actual, la API no lo cambia). */
+export type ProductoCorregido = {
+  id: number;
+  nombre: string;
+  activo: boolean;
+  codigo?: string;
+  unidad?: string;
+  combustible?: string;
+};
 
 export function useAccionesDeProductos() {
   return {
@@ -96,12 +105,12 @@ export function useAccionesDeProductos() {
       exigir(
         await clienteApi().POST('/api/v1/productos', {
           body: {
-            codigo: v.codigo,
-            nombre: v.nombre,
             tipo: v.tipo,
-            unidad: v.unidad,
+            ...(v.codigo !== undefined && { codigo: v.codigo }),
+            ...(v.nombre !== undefined && { nombre: v.nombre }),
+            ...(v.unidad !== undefined && { unidad: v.unidad }),
             ...(v.precio !== undefined && { precio: comoDecimalDeApi(v.precio) }),
-            ...(v.letraRamal !== undefined && { letraRamal: v.letraRamal }),
+            ...(v.combustible !== undefined && { combustible: v.combustible }),
           },
         }),
       ),
@@ -113,6 +122,7 @@ export function useAccionesDeProductos() {
           body: {
             nombre: v.nombre,
             activo: v.activo,
+            ...(v.combustible !== undefined && { combustible: v.combustible }),
             ...(v.codigo !== undefined && { codigo: v.codigo }),
             ...(v.unidad !== undefined && { unidad: v.unidad }),
           },

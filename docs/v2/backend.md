@@ -696,13 +696,14 @@ salida, en la misma transacción. El notificador avisa a la API (`POST /api/v1/i
 
 **En la API (V29).** `precio_producto` gana `estacion_id` (NULL = toda la empresa) y `version_precios`; puede haber un
 vigente por producto y estación y uno de la empresa. La venta, la cotización y el panel de la terminal usan el precio
-de la estación de la terminal y, si no hay, el de la empresa. `SincronizadorDePrecios` (solo con `GRIFO_PRECIOS_URL`)
+de la estación de la terminal y, si no hay, el de la empresa. `SincronizadorDePrecios` (solo con ms-precios activo: `GRIFO_PRECIOS_URL` y `GRIFO_PRECIOS_CLAVE_SERVICIO`)
 pide `GET /precios/vigentes?desdeVersion=<última aplicada>` cada 30 s y al recibir el aviso, cierra el vigente de esa
 estación y producto, inserta el nuevo (`registrado_por` = la cuenta técnica inactiva `servicio.precios`), avisa en
 vivo solo a las terminales de esa estación y guarda la versión en `sincronizacion_precios`. Una sede o producto que la
 API no conoce se omite con un aviso en el registro. Si ms-precios no responde, el sincronizador registra y devuelve 0:
-no lanza ni bloquea. Con `GRIFO_PRECIOS_URL` definida, `PUT /productos/{id}/precio` responde 409 «Los precios los
-publica ms-precios». `/api/v1/interno/**` no usa token: lo protege la clave de servicio y nginx lo bloquea hacia
+no lanza ni bloquea. Con ms-precios activo (`GRIFO_PRECIOS_URL` **y** `GRIFO_PRECIOS_CLAVE_SERVICIO`, el mismo criterio del
+sincronizador, `ClientePrecios.activo()`), `PUT /productos/{id}/precio` responde 409 «Los precios los publica
+ms-precios»; sin la clave de servicio el cambio manual de precio no se bloquea. `/api/v1/interno/**` no usa token: lo protege la clave de servicio y nginx lo bloquea hacia
 internet.
 
 **Precio por estación en el panel (solo lectura).** `GET /productos/{id}/precios-por-estacion` (ADMIN, DUENO) devuelve,
@@ -732,6 +733,90 @@ libere (`POST /precios/emergencia/{sede}/{producto}/liberar`). La API lo trata c
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
 
+### 4.18 Catálogo de combustibles (V30)
+**Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de
+8** que vive en la base de la API (tabla `combustible`). Nadie escribe ya el nombre, el código, la unidad ni la letra
+de ramal de un combustible: se **habilita** una clave del catálogo. Diseño:
+`docs/superpowers/specs/2026-11-25-catalogo-de-combustibles-design.md`. El catálogo solo cambia con una migración
+(un combustible nuevo es una fila nueva). Los productos de **tienda** siguen libres.
+
+| Clave | Código | Nombre oficial | Nombre corto | Unidad | Letra |
+|---|---|---|---|---|---|
+| `GLP` | 001 | GLP vehicular | GLP | GAL | G |
+| `GASOHOL_REGULAR` | 002 | Gasohol Regular | Regular | GAL | R |
+| `GASOHOL_PREMIUM` | 003 | Gasohol Premium | Premium | GAL | P |
+| `GNV` | 004 | GNV | GNV | M3 | N |
+| `DIESEL_B5_S50` | 005 | Diésel B5 S-50 | Diésel | GAL | D |
+| `GASOLINA_REGULAR` | 006 | Gasolina Regular | Gasolina Regular | GAL | E |
+| `GASOLINA_PREMIUM` | 007 | Gasolina Premium | Gasolina Premium | GAL | X |
+| `DIESEL_B5_S50_ADITIVADO` | 008 | Diésel B5 S-50 aditivado | Diésel Plus | GAL | M |
+
+Las gasolinas conservan el nombre completo como nombre corto para no confundirse con el gasohol (Petroperú los
+publica como productos distintos y con otro precio).
+
+**Habilitar un combustible.** `GET /api/v1/combustibles/catalogo` (ADMIN, DUENO) devuelve las 8 entradas en orden, con
+`clave`, `codigo`, `nombre`, `nombreCorto`, `unidad`, `letraRamal`, `habilitado` y `productoId`. `POST /api/v1/productos` con
+`{"tipo": "COMBUSTIBLE", "combustible": "<clave>"}` crea el producto con los datos del catálogo; el código, el nombre, la
+unidad y la letra que lleguen en el cuerpo se ignoran. En el panel es el desplegable «Nuevo combustible», que solo
+lista las claves libres. Errores:
+
+| Caso | Respuesta |
+|---|---|
+| Sin clave o clave que no existe | 400, mensaje «Elige el combustible del catálogo» en `errores.combustible` |
+| Clave ya habilitada | 409 «Gasohol Regular ya está habilitado» |
+| El código o la letra del catálogo ya los usa otro producto | 409 con el nombre de ese producto |
+| `combustible` en un producto de tienda | 400 |
+
+Un producto tiene como máximo una clave y una clave la tiene un solo producto (índice único parcial).
+`ProductoResponse` gana `combustible` (la clave o `null`) y `nombreCorto` (para tienda o sin clave, el nombre); la
+terminal muestra el nombre corto.
+
+**Qué no se edita.** En un combustible con clave, `PUT /productos/{id}` solo cambia `activo`: cambiar el nombre, el
+código o la unidad responde 409 «Los datos de un combustible salen del catálogo». La clave tampoco se cambia por otra.
+
+**Precio al habilitar.** Con `ms-precios` activo (`GRIFO_PRECIOS_URL` y `GRIFO_PRECIOS_CLAVE_SERVICIO`) el `precio` del cuerpo se ignora y, ya
+confirmada la alta, la API pide en segundo plano una reconciliación inmediata (no espera los 10 min; si `ms-precios`
+está lento o caído no demora ni deshace el alta, y el sincronizador periódico lo recupera). Sin `ms-precios`
+(desarrollo y pruebas) el `precio` inicial se guarda como antes. Enlazar un combustible antiguo con
+`PUT /productos/{id}` pide la misma reconciliación, también tras el commit y en segundo plano.
+
+**Combustibles sin clave (los que ya existían).** La migración enlaza a su clave los combustibles cuyo nombre, sin
+tildes ni mayúsculas, es uno de los reconocidos y cuya unidad coincide con la del catálogo (`regular`, `premium`,
+`diesel` y similares; ver el SQL de `V30`). El enlazado les pone el nombre oficial y **conserva su código y su letra de
+ramal** (los ramales ya llevan esa letra, `P-R-1`). Si dos productos coinciden con la misma clave se enlaza el activo de
+menor `id`. Uno que no se reconoce (p. ej. «Gasohol 90» de una base de pruebas) **queda como está, sin clave**: la
+migración no falla ni borra nada. Sigue vendiéndose con su precio de empresa, pero **no recibe precios de
+`ms-precios`**; el panel lo marca con «Sin estandarizar: no recibe precios automáticos». Para estandarizarlo,
+`PUT /productos/{id}` con `combustible` (clave libre y de la misma unidad; otra unidad da 422): lo enlaza, toma el
+nombre oficial y conserva código y letra. Se registra en el historial de configuración, como habilitar.
+
+**Emparejar precios con `ms-precios`.** Si la referencia del precio es una clave del catálogo, `SincronizadorDePrecios`
+busca el producto **solo por clave** (`combustible_clave = precio.producto`), nunca por código: `GLP` y `GNV` también son
+códigos válidos de producto y un precio no debe caer en un producto de tienda ni en un combustible sin clave que se
+llame igual. Si la referencia no es una clave del catálogo (un `ms-precios` anterior mandaba el código, p. ej. `002`),
+se busca por código y solo vale un producto de tipo `COMBUSTIBLE`. Un combustible sin clave solo se encuentra por su
+código, nunca por parecerse en el nombre. `ms-precios` publica los 8 siempre; el precio de una clave del catálogo que no
+está habilitada no es un error (se anota en `debug`) y se aplica cuando se habilita. Una referencia que no es clave del
+catálogo ni código de un combustible sí avisa con `warn`, una sola vez por par sede|producto; después baja a `debug`.
+
+**Migraciones.** `V30__catalogo_de_combustibles.sql` (API): crea `combustible` con las 8 filas, añade
+`producto.combustible_clave` con su índice único parcial, enlaza los existentes (función `enlazar_combustibles()`) y
+agrega `combustible_clave` al final de la vista `analitica.producto`. No hay `CHECK` que obligue la clave: lo impide el
+servicio, para no romper bases con combustibles antiguos. `V5__catalogo_de_combustibles.sql` (`ms-precios`): su
+`producto.codigo` pasa a ser la clave (`001`→`GLP` … `005`→`DIESEL_B5_S50`) con el nombre oficial, sin tocar los precios
+(apuntan al `id`), y agrega `GASOLINA_REGULAR`, `GASOLINA_PREMIUM` y `DIESEL_B5_S50_ADITIVADO` con su fuente y sus
+parámetros por sede. Sus rutas con `{producto}` (`/parametros/{sede}/{producto}`, `/precios/manual`,
+`/precios/emergencia`) usan la clave.
+
+**Despliegue.** API y `ms-precios` se despliegan juntos; el orden es indiferente: una API nueva con un `ms-precios`
+anterior empareja por código, y una API anterior con un `ms-precios` nuevo busca por código, no reconoce las claves, deja los
+precios como estaban y lo registra con su aviso de siempre (una vez por par); no rompe ventas.
+
+**Scripts, IA y analítica.** `datos/semillas/banco_de_pruebas.py` habilita los combustibles por clave y los busca por
+clave. El asistente de IA sigue reconociendo «regular», «premium», «diésel», «glp» y «gnv» con los nombres oficiales
+(sin modelo, ninguna es un nombre de operador; se agregó «gasohol» a esa lista). Las pruebas de analítica usan
+«Gasohol Regular».
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -745,6 +830,7 @@ vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JW
 | `/monitoreo/**`, `GET /analisis-ia` | ✔ | — | ✔ | — |
 | `POST /analisis-ia` | — | — | — | ✔ |
 | `GET /historial-configuracion` | ✔ | — | ✔ | — |
+| `GET /combustibles/catalogo` (4.18) | ✔ | — | ✔ | — |
 | `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
 | `GET /jornadas/actual`, `POST /jornadas/actual/cierre` (la propia) | — | ✔ | — | — |
 | `PUT /jornadas/{id}`, `/programacion/**`, `/personal/**` (4.14) | ✔ | — | — | — |

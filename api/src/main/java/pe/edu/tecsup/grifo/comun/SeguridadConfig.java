@@ -124,6 +124,9 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/*/precios-por-estacion")
                         .hasAnyRole(ADMIN, DUENO)
 
+                        // El catálogo oficial de combustibles: el administrador lo usa para habilitar, el dueño lo ve.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/combustibles/catalogo").hasAnyRole(ADMIN, DUENO)
+
                         // Historial de cambios de la configuración (4.11): el administrador y el dueño.
                         .requestMatchers(HttpMethod.GET, "/api/v1/historial-configuracion").hasAnyRole(ADMIN, DUENO)
 

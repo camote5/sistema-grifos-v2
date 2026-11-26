@@ -19,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
+import pe.edu.tecsup.grifo.prueba.Catalogo;
 
 /**
  * M12: el sincronizador consume el JSON REAL que arma ms-precios (src/test/resources/precios/vigentes.json lo genera y
@@ -39,10 +40,12 @@ class ContratoConMsPreciosTest {
     void el_sincronizador_entiende_el_json_real_de_vigentes() throws IOException {
         String json = new String(new ClassPathResource("precios/vigentes.json").getInputStream().readAllBytes(),
                 StandardCharsets.UTF_8);
-        for (String codigo : new String[] {"001", "002", "003", "005"}) {
-            jdbc.update("INSERT INTO producto (codigo, nombre, tipo, unidad) SELECT ?, ?, 'COMBUSTIBLE', 'GAL'"
-                    + " WHERE NOT EXISTS (SELECT 1 FROM producto WHERE codigo = ?)", codigo, "Combustible " + codigo,
-                    codigo);
+        Catalogo.liberar(jdbc);
+        String[][] habilitados = {{"001", "GLP"}, {"002", "GASOHOL_REGULAR"}, {"003", "GASOHOL_PREMIUM"},
+                {"005", "DIESEL_B5_S50"}};
+        for (String[] h : habilitados) {
+            jdbc.update("INSERT INTO producto (codigo, nombre, tipo, unidad, combustible_clave)"
+                    + " VALUES (?, ?, 'COMBUSTIBLE', 'GAL', ?)", h[0], "Combustible " + h[1], h[1]);
         }
         jdbc.update("UPDATE sincronizacion_precios SET version = 0 WHERE id = 1");
         RestClient.Builder constructor = RestClient.builder();
@@ -55,12 +58,12 @@ class ContratoConMsPreciosTest {
 
         int aplicados = sincronizador.sincronizar();
 
-        // E01 existe en la API (V2) y E02 no: 4 combustibles de E01 aplicados, 4 de E02 anotados como desconocidos
+        // E01 existe en la API (V2) y E02 no: 4 combustibles de E01 aplicados (los otros 3 no estan habilitados), E02 anotada como desconocida
         assertThat(aplicados).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT pp.precio FROM precio_producto pp JOIN estacion e ON e.id = pp.estacion_id"
-                + " JOIN producto p ON p.id = pp.producto_id WHERE e.codigo = 'E01' AND p.codigo = '002'"
+                + " JOIN producto p ON p.id = pp.producto_id WHERE e.codigo = 'E01' AND p.combustible_clave = 'GASOHOL_REGULAR'"
                 + " AND pp.vigente_hasta IS NULL", BigDecimal.class)).isEqualByComparingTo("17.33");
         assertThat(jdbc.queryForObject("SELECT version FROM sincronizacion_precios WHERE id = 1", Long.class))
-                .isEqualTo(8);
+                .isEqualTo(14);
     }
 }

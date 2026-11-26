@@ -74,6 +74,22 @@ class PanelTerminalControllerTest {
     }
 
     @Test
+    void elCombustibleSinClaveMuestraSuNombreComoNombreCorto() throws Exception {
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.combustibles[0].nombreCorto").value("Gasohol 90"));
+    }
+
+    @Test
+    void elCombustibleConClaveMuestraElNombreCortoDelCatalogo() throws Exception {
+        jdbc.update("UPDATE producto SET combustible_clave = 'GASOHOL_REGULAR' WHERE id = ?", e.producto);
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.combustibles[0].nombre").value("Gasohol 90"))
+                .andExpect(jsonPath("$.combustibles[0].nombreCorto").value("Regular"));
+    }
+
+    @Test
     void trasVenderMuestraLaCajaYElUltimoDespachoDelSurtidor() throws Exception {
         mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":200}"));

@@ -47,6 +47,14 @@ describe('FormularioDeVenta · 01 combustible', () => {
     expect(screen.getByRole('button', { name: /Premium.*S\/ 24\.00 \/ gal/ })).toBeInTheDocument();
   });
 
+  it('los botones de combustible muestran el nombre corto', async () => {
+    formulario();
+    const regular = await screen.findByRole('button', { name: /^Regular/ });
+    expect(regular).toBeInTheDocument();
+    expect(screen.queryByText('Gasohol Regular')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gasohol/ })).not.toBeInTheDocument();
+  });
+
   it('elegir un combustible elige su primera manguera y deja cambiarla', async () => {
     const { usuaria } = formulario();
     expect(await screen.findByText('Elige un combustible')).toBeInTheDocument();

@@ -28,7 +28,7 @@ class EmergenciaControllerTest extends PruebaWeb {
 
     private void emergencia(String precio) throws Exception {
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", precio, MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", precio, MOTIVO)))
                 .andExpect(status().isCreated());
     }
 
@@ -51,13 +51,13 @@ class EmergenciaControllerTest extends PruebaWeb {
     @Test
     void el_dueno_fija_un_precio_de_emergencia_de_un_combustible_automatico_y_queda_auditado() throws Exception {
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", "25.00", MOTIVO)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.origen").value("MANUAL_EMERGENCIA"))
                 .andExpect(jsonPath("$.precio").value(25.00))
                 .andExpect(jsonPath("$.precioAnterior").value(17.33))
                 .andExpect(jsonPath("$.advertencia").value(org.hamcrest.Matchers.containsString("máximo")));
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(jdbc.queryForMap("SELECT origen, motivo, publicado_por FROM precio_publicado ORDER BY version DESC LIMIT 1"))
                 .containsEntry("origen", "MANUAL_EMERGENCIA").containsEntry("motivo", MOTIVO)
                 .containsEntry("publicado_por", 7);
@@ -75,44 +75,44 @@ class EmergenciaControllerTest extends PruebaWeb {
     @Test
     void sin_advertencia_si_el_precio_esta_dentro_del_limite_y_el_gnv_tambien_vale() throws Exception {
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "17.80", MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", "17.80", MOTIVO)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.advertencia").doesNotExist());
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E02", "004", "2.30", MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E02", "GNV", "2.30", MOTIVO)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.precioAnterior").doesNotExist());
     }
 
     @Test
     void se_valida_el_motivo_el_precio_y_quien_pide() throws Exception {
-        for (String malo : new String[] {cuerpo("E01", "002", "25.00", "corto"),
-                cuerpo("E01", "002", "25.00", "x".repeat(201)), cuerpo("E01", "002", "0", MOTIVO),
-                cuerpo("E01", "002", "-3", MOTIVO), cuerpo("E01", "002", "25.005", MOTIVO),
-                "{\"sede\":\"E01\",\"producto\":\"002\",\"precio\":25.00}"}) {
+        for (String malo : new String[] {cuerpo("E01", "GASOHOL_REGULAR", "25.00", "corto"),
+                cuerpo("E01", "GASOHOL_REGULAR", "25.00", "x".repeat(201)), cuerpo("E01", "GASOHOL_REGULAR", "0", MOTIVO),
+                cuerpo("E01", "GASOHOL_REGULAR", "-3", MOTIVO), cuerpo("E01", "GASOHOL_REGULAR", "25.005", MOTIVO),
+                "{\"sede\":\"E01\",\"producto\":\"GASOHOL_REGULAR\",\"precio\":25.00}"}) {
             mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
                     .contentType(MediaType.APPLICATION_JSON).content(malo))
                     .andExpect(status().isBadRequest())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
         }
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", admin())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", "25.00", MOTIVO)))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E99", "002", "25.00", MOTIVO)))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E99", "GASOHOL_REGULAR", "25.00", MOTIVO)))
                 .andExpect(status().isNotFound());
         assertThat(contar("SELECT count(*) FROM precio_emergencia")).isZero();
-        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(8);
+        assertThat(contar("SELECT count(*) FROM precio_publicado")).isEqualTo(14);
     }
 
     @Test
     void recalcular_la_misma_lista_no_pisa_el_precio_de_emergencia() throws Exception {
         emergencia("25.00");
-        mvc.perform(put("/api/v1/parametros/E01/002").header("Authorization", dueno())
+        mvc.perform(put("/api/v1/parametros/E01/GASOHOL_REGULAR").header("Authorization", dueno())
                 .contentType(MediaType.APPLICATION_JSON).content(ParametrosControllerTest.cuerpo("1.80")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.calculo.resultado").value("RETENIDO"))
                 .andExpect(jsonPath("$.calculo.motivo").value(org.hamcrest.Matchers.containsString("emergencia")));
         servicio.publicarPendientes();
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
     }
 
@@ -123,12 +123,12 @@ class EmergenciaControllerTest extends PruebaWeb {
         servicio.calcularLista(nueva);
         assertThat(servicio.publicarPendientes()).isGreaterThanOrEqualTo(1);
 
-        // E01 002 volvió al cálculo de la lista nueva (17.43), sin intervención y sin tope de cambio frente a 25.00
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("17.43");
+        // E01 GASOHOL_REGULAR volvió al cálculo de la lista nueva (17.43), sin intervención y sin tope de cambio frente a 25.00
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.43");
         Map<String, Object> fila = jdbc.queryForMap("SELECT origen, motivo FROM precio_publicado"
                 + " ORDER BY version DESC LIMIT 1");
         assertThat(jdbc.queryForMap("SELECT p.origen, p.motivo FROM precio_publicado p JOIN sede s ON s.id = p.sede_id"
-                + " JOIN producto o ON o.id = p.producto_id WHERE s.codigo = 'E01' AND o.codigo = '002'"
+                + " JOIN producto o ON o.id = p.producto_id WHERE s.codigo = 'E01' AND o.codigo = 'GASOHOL_REGULAR'"
                 + " ORDER BY p.version DESC LIMIT 1")).containsEntry("origen", "AUTOMATICO")
                 .extracting(m -> (String) m.get("motivo")).asString().contains("Reanuda").contains("COMB-85-2026");
         Map<String, Object> auditoria = estadoDeEmergencia();
@@ -147,45 +147,45 @@ class EmergenciaControllerTest extends PruebaWeb {
         Long nueva = listaNueva("COMB-85-2026", "0", "1.5000");   // el costo sube 50 %: «Salto de la lista»
         servicio.calcularLista(nueva);
         servicio.publicarPendientes();
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
         assertThat(jdbc.queryForObject("SELECT c.motivo FROM calculo c JOIN sede s ON s.id = c.sede_id"
                 + " JOIN producto p ON p.id = c.producto_id WHERE c.lista_id = ? AND s.codigo = 'E01'"
-                + " AND p.codigo = '002'", String.class, nueva)).contains("Salto de la lista");
+                + " AND p.codigo = 'GASOHOL_REGULAR'", String.class, nueva)).contains("Salto de la lista");
     }
 
     @Test
     void el_dueno_puede_liberar_la_emergencia_y_el_automatico_vuelve_por_el_revisor() throws Exception {
         emergencia("17.50");   // cerca del calculado (17.33): el revisor lo deja pasar al liberar
-        mvc.perform(post("/api/v1/precios/emergencia/E01/002/liberar").header("Authorization", dueno()))
+        mvc.perform(post("/api/v1/precios/emergencia/E01/GASOHOL_REGULAR/liberar").header("Authorization", dueno()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.liberada").value(true))
                 .andExpect(jsonPath("$.calculo.resultado").value("PUBLICADO"));
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("17.33");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "LIBERADO");
 
         // sin emergencia en vigor no hay nada que liberar
-        mvc.perform(post("/api/v1/precios/emergencia/E01/002/liberar").header("Authorization", dueno()))
+        mvc.perform(post("/api/v1/precios/emergencia/E01/GASOHOL_REGULAR/liberar").header("Authorization", dueno()))
                 .andExpect(status().isUnprocessableContent());
-        mvc.perform(post("/api/v1/precios/emergencia/E01/002/liberar").header("Authorization", admin()))
+        mvc.perform(post("/api/v1/precios/emergencia/E01/GASOHOL_REGULAR/liberar").header("Authorization", admin()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void liberar_un_precio_lejano_deja_al_revisor_retener_y_la_pantalla_de_intervencion_lo_muestra() throws Exception {
         emergencia("25.00");
-        mvc.perform(post("/api/v1/precios/emergencia/E01/002/liberar").header("Authorization", dueno()))
+        mvc.perform(post("/api/v1/precios/emergencia/E01/GASOHOL_REGULAR/liberar").header("Authorization", dueno()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.calculo.resultado").value("RETENIDO"))
                 .andExpect(jsonPath("$.calculo.motivo").value(org.hamcrest.Matchers.containsString("Cambio por publicación")));
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
     }
 
     @Test
     void con_una_emergencia_en_vigor_no_se_fuerza_un_calculo_de_la_misma_lista() throws Exception {
         jdbc.update("UPDATE parametro SET margen = 3.00 WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
-        servicio.recalcular("E01", "002");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
+        servicio.recalcular("E01", "GASOHOL_REGULAR");
         emergencia("25.00");
         servicio.publicarPendientes();
         Long retenido = jdbc.queryForObject("SELECT max(c.id) FROM calculo c WHERE c.resultado = 'RETENIDO'", Long.class);
@@ -201,7 +201,7 @@ class EmergenciaControllerTest extends PruebaWeb {
         emergencia("24.00");
         assertThat(contar("SELECT count(*) FROM precio_emergencia WHERE estado = 'VIGENTE'")).isEqualTo(1);
         assertThat(contar("SELECT count(*) FROM precio_emergencia WHERE estado = 'REEMPLAZADO'")).isEqualTo(1);
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("24.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("24.00");
     }
 
     // ---------- N2: la reanudación sigue protegida por el revisor ----------
@@ -217,7 +217,7 @@ class EmergenciaControllerTest extends PruebaWeb {
     private Map<String, Object> calculoDe(Long lista) {
         return jdbc.queryForMap("SELECT c.resultado, c.motivo FROM calculo c JOIN sede s ON s.id = c.sede_id"
                 + " JOIN producto p ON p.id = c.producto_id WHERE c.lista_id = ? AND s.codigo = 'E01'"
-                + " AND p.codigo = '002' ORDER BY c.id DESC LIMIT 1", lista);
+                + " AND p.codigo = 'GASOHOL_REGULAR' ORDER BY c.id DESC LIMIT 1", lista);
     }
 
     @Test
@@ -228,7 +228,7 @@ class EmergenciaControllerTest extends PruebaWeb {
         servicio.calcularLista(nueva);
         servicio.publicarPendientes();
         assertThat(calculoDe(nueva)).containsEntry("resultado", "RETENIDO");
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
     }
 
@@ -245,7 +245,7 @@ class EmergenciaControllerTest extends PruebaWeb {
         servicio.publicarPendientes();
         assertThat(calculoDe(absurda)).containsEntry("resultado", "RETENIDO");
         assertThat((String) calculoDe(absurda).get("motivo")).contains("Salto de la lista");
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
     }
 
@@ -254,13 +254,13 @@ class EmergenciaControllerTest extends PruebaWeb {
         emergencia("25.00");
         jdbc.update("UPDATE precio_publicado SET origen = 'MANUAL' WHERE origen = 'AUTOMATICO'"
                 + " AND sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
         Long absurda = listaNueva("COMB-85-2026", "0", "1.4000");
         servicio.calcularLista(absurda);
         servicio.publicarPendientes();
         assertThat(calculoDe(absurda)).containsEntry("resultado", "RETENIDO");
         assertThat((String) calculoDe(absurda).get("motivo")).contains("Salto de la lista");
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
     }
 
     @Test
@@ -268,16 +268,16 @@ class EmergenciaControllerTest extends PruebaWeb {
         emergencia("25.00");
         jdbc.update("UPDATE precio_publicado SET origen = 'MANUAL' WHERE origen = 'AUTOMATICO'"
                 + " AND sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
         jdbc.update("UPDATE precio_publicado SET calculo_id = NULL WHERE calculo_id IS NOT NULL");
         jdbc.update("DELETE FROM calculo WHERE sede_id = (SELECT id FROM sede WHERE codigo = 'E01')"
-                + " AND producto_id = (SELECT id FROM producto WHERE codigo = '002')");
+                + " AND producto_id = (SELECT id FROM producto WHERE codigo = 'GASOHOL_REGULAR')");
         Long nueva = listaNueva("COMB-85-2026", "0.1000", "1");
         servicio.calcularLista(nueva);
         servicio.publicarPendientes();
         assertThat(calculoDe(nueva)).containsEntry("resultado", "RETENIDO")
                 .containsEntry("motivo", "Sin referencia para comparar tras una emergencia");
-        assertThat(publicado("E01", "002")).isEqualByComparingTo("25.00");
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("25.00");
         assertThat(estadoDeEmergencia()).containsEntry("estado", "VIGENTE");
         // El dueño ve que la lista nueva quedó retenida y por qué, aunque su emergencia siga en vigor.
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/intervencion")
@@ -291,12 +291,12 @@ class EmergenciaControllerTest extends PruebaWeb {
     void m4_el_motivo_se_valida_despues_de_recortar_los_espacios() throws Exception {
         for (String motivo : new String[] {"          x", "   corto    ", "                    "}) {
             mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                    .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", motivo)))
+                    .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", "25.00", motivo)))
                     .andExpect(status().isBadRequest());
         }
         assertThat(contar("SELECT count(*) FROM precio_emergencia")).isZero();
         mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
-                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "002", "25.00", "  " + MOTIVO + "  ")))
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo("E01", "GASOHOL_REGULAR", "25.00", "  " + MOTIVO + "  ")))
                 .andExpect(status().isCreated());
         assertThat(estadoDeEmergencia()).containsEntry("motivo", MOTIVO);
     }

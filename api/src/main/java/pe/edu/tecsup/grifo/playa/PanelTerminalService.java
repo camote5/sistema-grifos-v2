@@ -29,6 +29,7 @@ import pe.edu.tecsup.grifo.playa.PanelTerminal.MangueraDeSurtidor;
 import pe.edu.tecsup.grifo.playa.PanelTerminal.Operador;
 import pe.edu.tecsup.grifo.playa.PanelTerminal.Turno;
 import pe.edu.tecsup.grifo.playa.PanelTerminal.UltimoDespacho;
+import pe.edu.tecsup.grifo.producto.CatalogoDeCombustibles;
 import pe.edu.tecsup.grifo.producto.PrecioProducto;
 import pe.edu.tecsup.grifo.producto.PrecioProductoRepository;
 import pe.edu.tecsup.grifo.producto.Producto;
@@ -56,15 +57,18 @@ public class PanelTerminalService {
     private final PrecioProductoRepository precios;
     private final TurnoRepository turnos;
     private final JdbcTemplate jdbc;
+    private final CatalogoDeCombustibles catalogo;
 
     public PanelTerminalService(TerminalService terminales, CajaService cajas, IslaRepository islas,
-            PrecioProductoRepository precios, TurnoRepository turnos, JdbcTemplate jdbc) {
+            PrecioProductoRepository precios, TurnoRepository turnos, JdbcTemplate jdbc,
+            CatalogoDeCombustibles catalogo) {
         this.terminales = terminales;
         this.cajas = cajas;
         this.islas = islas;
         this.precios = precios;
         this.turnos = turnos;
         this.jdbc = jdbc;
+        this.catalogo = catalogo;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +92,7 @@ public class PanelTerminalService {
         Map<Integer, UltimoDespacho> ultimos = ultimosDespachos(islasDelPanel.stream()
                 .flatMap(i -> i.getSurtidores().stream()).map(Surtidor::getId).toList());
 
+        Map<String, String> nombresCortos = catalogo.nombresCortos();
         List<PanelTerminal.Surtidor> surtidores = new ArrayList<>();
         Map<Integer, Combustible> combustibles = new LinkedHashMap<>();
         for (Isla isla : islasDelPanel) {
@@ -103,7 +108,8 @@ public class PanelTerminalService {
                             operativa, m.getCodigo()));
                     if (operativa) {
                         combustibles.computeIfAbsent(producto.getId(), id -> new Combustible(id, producto.getCodigo(),
-                                producto.getNombre(), producto.getUnidad(), precio, new ArrayList<>()))
+                                producto.getNombre(), nombresCortos.getOrDefault(producto.getCombustibleClave(),
+                                        producto.getNombre()), producto.getUnidad(), precio, new ArrayList<>()))
                                 .mangueras().add(new MangueraDeCombustible(m.getId(), m.getNumero(),
                                         surtidor.getCodigo(), m.getCodigo()));
                     }

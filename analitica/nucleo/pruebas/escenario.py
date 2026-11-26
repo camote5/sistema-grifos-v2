@@ -41,7 +41,7 @@ class Escenario:
         for tipo, serie in (("01", f"F{P}90"), ("03", f"B{P}90"), ("07", f"B{P}91")):
             self.series[serie] = self.uno("INSERT INTO serie_comprobante (estacion_id, tipo, serie) "
                                           "VALUES (%s, %s, %s) RETURNING id", self.estacion, tipo, serie)
-        self.producto, self.tanque, self.manguera = self.combustible(f"{P}-G90", "Gasohol 90", "GAL", f"{P}-TQ")
+        self.producto, self.tanque, self.manguera = self.combustible(f"{P}-G90", "Gasohol Regular", "GAL", f"{P}-TQ")
         self.terminal = self.uno("INSERT INTO terminal (estacion_id, isla_id, codigo, nombre) VALUES (%s, %s, %s, "
                                  "'Playa 1') RETURNING id", self.estacion, self.isla, f"{P}-T1")
         self.caja = self.uno("INSERT INTO turno_caja (operador_id, turno_id, fecha, monto_inicial, estacion_id) "
