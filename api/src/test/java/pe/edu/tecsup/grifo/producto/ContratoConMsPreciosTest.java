@@ -58,12 +58,12 @@ class ContratoConMsPreciosTest {
 
         int aplicados = sincronizador.sincronizar();
 
-        // E01 existe en la API (V2) y E02 no: 4 combustibles de E01 aplicados, 4 de E02 anotados como desconocidos
+        // E01 existe en la API (V2) y E02 no: 4 combustibles de E01 aplicados (los otros 3 no estan habilitados), E02 anotada como desconocida
         assertThat(aplicados).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT pp.precio FROM precio_producto pp JOIN estacion e ON e.id = pp.estacion_id"
                 + " JOIN producto p ON p.id = pp.producto_id WHERE e.codigo = 'E01' AND p.combustible_clave = 'GASOHOL_REGULAR'"
                 + " AND pp.vigente_hasta IS NULL", BigDecimal.class)).isEqualByComparingTo("17.33");
         assertThat(jdbc.queryForObject("SELECT version FROM sincronizacion_precios WHERE id = 1", Long.class))
-                .isEqualTo(8);
+                .isEqualTo(14);
     }
 }
