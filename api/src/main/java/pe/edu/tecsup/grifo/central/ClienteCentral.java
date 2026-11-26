@@ -44,6 +44,14 @@ public class ClienteCentral {
         }
     }
 
+    /** Un lote de la bandeja de salida (contrato de eventos versión 1): el estado actual de cada fila que cambió. */
+    public record Lote(int version, long lote, List<BandejaDeSalida.Fila> filas) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Recibido(Integer recibidas, Integer ignoradas) {
+    }
+
     private final RestClient cliente;
     private final String url;
     private final String clave;
@@ -78,6 +86,12 @@ public class ClienteCentral {
     /** La dirección de ms-central, sin barra final; vacía si no hay. */
     public String url() {
         return url;
+    }
+
+    public Recibido enviar(Lote lote) {
+        return cliente.post().uri(url + "/api/v1/celdas/eventos").header("X-Grifo-Celda", sede)
+                .header("X-Grifo-Celda-Clave", clave).contentType(MediaType.APPLICATION_JSON).body(lote)
+                .retrieve().body(Recibido.class);
     }
 
     public Respuesta latir(Latido latido) {
