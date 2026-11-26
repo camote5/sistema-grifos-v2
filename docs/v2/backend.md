@@ -822,6 +822,7 @@ clave. El asistente de IA sigue reconociendo «regular», «premium», «diésel
 llamamos **celda**. Un administrador solo ve su sede porque su celda solo tiene los datos de su sede; una terminal
 nueva pide activarse en el enlace de su sede y la solicitud solo existe en esa base. Diseño completo y fases
 siguientes (centro para el dueño, sincronización): `docs/superpowers/specs/2026-11-26-reestructuracion-en-celdas-design.md`.
+Cómo se opera (sumar una sede, respaldos, alertas, qué pasa cuando algo cae): [`operacion-de-celdas.md`](operacion-de-celdas.md).
 
 **La celda es la API de siempre con `GRIFO_SEDE_CODIGO` definido.** Sin esa variable nada cambia (una API con varias
 estaciones). Con ella:
