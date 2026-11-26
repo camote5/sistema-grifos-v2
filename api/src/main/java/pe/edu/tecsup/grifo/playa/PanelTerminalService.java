@@ -81,8 +81,9 @@ public class PanelTerminalService {
                         .toList();
         List<Manguera> todas = islasDelPanel.stream().flatMap(i -> i.getSurtidores().stream())
                 .flatMap(s -> s.getMangueras().stream()).toList();
-        Map<Integer, BigDecimal> precioPorProducto = precios.findByProductoIdInAndVigenteHastaIsNull(
-                        todas.stream().map(m -> m.getTanque().getProducto().getId()).collect(Collectors.toSet()))
+        Map<Integer, BigDecimal> precioPorProducto = precios.vigentesDeEstacion(
+                        todas.stream().map(m -> m.getTanque().getProducto().getId()).collect(Collectors.toSet()),
+                        terminal.getEstacion().getId())
                 .stream().collect(Collectors.toMap(p -> p.getProducto().getId(), PrecioProducto::getPrecio));
         Map<Integer, UltimoDespacho> ultimos = ultimosDespachos(islasDelPanel.stream()
                 .flatMap(i -> i.getSurtidores().stream()).map(Surtidor::getId).toList());

@@ -13,6 +13,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     boolean existsByUsername(String username);
 
+    long countByUsernameNot(String username);
+
     boolean existsByEmail(String email);
 
     boolean existsByEmailAndIdNot(String email, Integer id);

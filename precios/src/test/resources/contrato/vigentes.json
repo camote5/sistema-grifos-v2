@@ -1,0 +1,60 @@
+{
+  "version" : 8,
+  "precios" : [ {
+    "sede" : "E01",
+    "producto" : "001",
+    "precio" : 7.72,
+    "version" : 1,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E01",
+    "producto" : "002",
+    "precio" : 17.33,
+    "version" : 2,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E01",
+    "producto" : "003",
+    "precio" : 18.05,
+    "version" : 3,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E01",
+    "producto" : "005",
+    "precio" : 21.81,
+    "version" : 4,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "001",
+    "precio" : 7.72,
+    "version" : 5,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "002",
+    "precio" : 17.33,
+    "version" : 6,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "003",
+    "precio" : 18.05,
+    "version" : 7,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  }, {
+    "sede" : "E02",
+    "producto" : "005",
+    "precio" : 21.81,
+    "version" : 8,
+    "vigenteDesde" : "2026-11-25T00:00:00-05:00",
+    "origen" : "AUTOMATICO"
+  } ]
+}

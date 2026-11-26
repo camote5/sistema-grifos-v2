@@ -17,6 +17,7 @@ y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v
 | `datos/` | Modelo y migraciones — PostgreSQL 17, Flyway | Anders Diaz |
 | `qa/` | Pruebas de integración | Lee Chau |
 | `ia/` | Asistente de IA del dueño — Python, Ollama local (4.12) | Manuel Vega |
+| `precios/` | ms-precios: calcula y publica los precios por sede — Spring Boot 4.2, Java 25 (4.17) | Manuel Vega |
 | `docs/` | Arquitectura, estándar, manual | Equipo |
 
 ## Reglas que nunca se rompen
@@ -24,7 +25,8 @@ y una **sola API que escribe** (Spring); la analítica y la IA solo leen (docs/v
 1. **No modifiques tablas desde el código.** El modelo vive en `datos/migraciones/`. Un cambio de
    modelo es una migración nueva `V<n>__descripcion.sql`; nunca edites una migración existente.
 2. **La lógica del negocio va solo en `api/`**, que es lo único que escribe en la base. `analitica/`
-   solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). El panel web se rehará en
+   solo lee, y solo el esquema `analitica` (vistas sin datos sensibles). `ms-precios` escribe solo en
+   su base `grifo_precios`, nunca en la de la API. El panel web se rehará en
    React; el Django anterior está en la etiqueta `v2-panel-django`. Diseño y convenciones del
    frontend: [`docs/v2/frontend.md`](docs/v2/frontend.md).
 3. **Trabaja solo en la carpeta de la tarea.** Si necesitas cambiar otra carpeta, detente y avisa.

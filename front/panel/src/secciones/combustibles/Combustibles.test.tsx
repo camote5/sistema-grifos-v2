@@ -27,6 +27,11 @@ const HISTORIAL = [
   { precio: 16, vigenteDesde: '2026-10-01T15:00:00Z', vigenteHasta: '2026-11-10T15:00:00Z', vigente: false },
 ];
 
+const POR_ESTACION = [
+  { estacionId: 1, estacionCodigo: 'E01', estacionNombre: 'Estación principal', precio: 17.33, vigenteDesde: '2026-11-25T05:00:00Z', origen: 'ESTACION' },
+  { estacionId: 2, estacionCodigo: 'E02', estacionNombre: 'Sede Norte', precio: 16.9, vigenteDesde: '2026-11-22T15:00:00Z', origen: 'EMPRESA' },
+];
+
 type Envio = { metodo: string; ruta: string; cuerpo: unknown };
 
 function preparar(rol = 'ADMIN', unico = producto(), enVivo = false) {
@@ -55,6 +60,7 @@ function preparar(rol = 'ADMIN', unico = producto(), enVivo = false) {
       return HttpResponse.json(unico);
     }),
     http.get(`${BASE}/api/v1/productos/5/precios`, () => HttpResponse.json(HISTORIAL)),
+    http.get(`${BASE}/api/v1/productos/5/precios-por-estacion`, () => HttpResponse.json(POR_ESTACION)),
   );
   return { envios, pedidos };
 }
@@ -156,6 +162,45 @@ describe('Detalle de un producto', () => {
     expect(historial.getByText('Vigente')).toBeInTheDocument();
     expect(historial.getAllByText('—')).toHaveLength(1);
     expect(screen.getByText(/Tipo: Combustible · Unidad: gal\. El código, el nombre y la unidad no se editan/)).toBeInTheDocument();
+  });
+
+  it('muestra el precio por estación en solo lectura, con su origen', async () => {
+    preparar();
+    montar('/combustibles/5');
+    const tabla = within(await screen.findByRole('table', { name: 'Precio por estación' }));
+    await waitFor(() => expect(tabla.getAllByRole('row')).toHaveLength(3));
+    const principal = tabla.getByRole('rowheader', { name: 'E01 · Estación principal' }).closest('tr')!;
+    expect(within(principal).getByText('S/ 17.33')).toBeInTheDocument();
+    expect(within(principal).getByText('Propio')).toBeInTheDocument();
+    const norte = tabla.getByRole('rowheader', { name: 'E02 · Sede Norte' }).closest('tr')!;
+    expect(within(norte).getByText('S/ 16.90')).toBeInTheDocument();
+    expect(within(norte).getByText('Empresa')).toBeInTheDocument();
+    expect(screen.getByText(/Solo lectura: estas estaciones cobran el precio que publica ms-precios/)).toBeInTheDocument();
+    // solo lectura: ningún botón de edición dentro de la tarjeta
+    const tarjeta = screen.getByRole('heading', { name: 'Precio por estación' }).closest('section')!;
+    expect(within(tarjeta).queryByRole('button', { name: /Cambiar|Editar|Guardar/ })).not.toBeInTheDocument();
+  });
+
+  it('si no se pudo cargar el precio por estación lo dice y ofrece reintentar', async () => {
+    preparar();
+    servidor.use(http.get(`${BASE}/api/v1/productos/5/precios-por-estacion`, () => HttpResponse.json({ title: 'Acceso denegado', detail: 'Sin permiso' }, { status: 403 })));
+    montar('/combustibles/5');
+    expect(await screen.findByText('Sin permiso')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('con ms-precios activo el cambio manual da 409 y el mensaje de la API se ve claro', async () => {
+    const { envios } = preparar();
+    aceptar(envios, 'put', '/productos/5/precio', () =>
+      HttpResponse.json({ title: 'Operación bloqueada', detail: 'Los precios los publica ms-precios' }, { status: 409 }),
+    );
+    montar('/combustibles/5');
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: 'Cambiar precio' }));
+    const dialogo = await screen.findByRole('dialog');
+    await usuario.type(within(dialogo).getByLabelText('Nuevo precio (S/)'), '17');
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Guardar precio' }));
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('Los precios los publica ms-precios');
   });
 
   it('cambiar precio valida lo escrito, envia texto con dos decimales y avisa con la respuesta', async () => {

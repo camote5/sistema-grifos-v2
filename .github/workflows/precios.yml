@@ -1,0 +1,36 @@
+name: ms-precios (Spring Boot)
+on:
+  push:
+    branches: [main, develop]
+    paths: ['precios/**', '.github/workflows/precios.yml']
+  pull_request:
+    paths: ['precios/**', '.github/workflows/precios.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Base vacia: Flyway crea el modelo de ms-precios al arrancar las pruebas.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: grifo_precios
+          POSTGRES_USER: grifo
+          POSTGRES_PASSWORD: grifo
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U grifo -d grifo_precios"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GRIFO_PRECIOS_DB_URL: jdbc:postgresql://localhost:5432/grifo_precios
+      GRIFO_PRECIOS_DB_USER: grifo
+      GRIFO_PRECIOS_DB_PASSWORD: grifo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+      - name: Compilar y probar
+        working-directory: precios
+        run: ./mvnw -B verify

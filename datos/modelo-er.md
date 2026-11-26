@@ -164,6 +164,13 @@ erDiagram
         numeric precio
         timestamptz vigente_desde
         timestamptz vigente_hasta "nulo = precio vigente"
+        smallint estacion_id FK "V29: nulo = toda la empresa"
+        bigint version_precios "V29: versión de ms-precios; nulo si fue manual"
+    }
+    sincronizacion_precios {
+        smallint id PK "siempre 1 (V29)"
+        bigint version "última versión de ms-precios aplicada"
+        timestamptz actualizado_en
     }
     tanque {
         int id PK
@@ -373,6 +380,7 @@ erDiagram
 |---|---|
 | Combustible y productos de tienda en una sola tabla `producto`, distinguidos por `tipo` | La venta (GRIFO-43 y 44) usa el mismo detalle para los dos |
 | El precio se guarda como historial en `precio_producto` | Una venta antigua debe conservar el precio de su momento. El vigente es el único con `vigente_hasta` nulo (índice único parcial) |
+| Precio por estación (V29, ms-precios) | `precio_producto.estacion_id` nulo = precio de toda la empresa; puede haber un vigente por producto y estación y uno de la empresa (índice único sobre `(producto_id, coalesce(estacion_id, 0))`). La venta toma el de la estación de su terminal y, si no hay, el de la empresa. `sincronizacion_precios` guarda hasta qué versión de ms-precios aplicó la API; la cuenta técnica `servicio.precios` (inactiva, sin clave usable) figura en `registrado_por` |
 | La manguera apunta al tanque, no al producto | El producto sale del tanque; así el stock por tanque (GRIFO-26) es recepciones − despachos de sus mangueras |
 | Lecturas de contómetro por **manguera**, no por surtidor | Cada manguera tiene su propio contómetro. GRIFO-32 dice "por surtidor"; confirmar con el equipo |
 | `despacho.uuid_dispositivo` único | La app genera el UUID al guardar sin conexión (GRIFO-40). Si reenvía el mismo despacho, la base lo rechaza en vez de duplicarlo |

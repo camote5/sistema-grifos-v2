@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdministradorInicial implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(AdministradorInicial.class);
+    /** Quien figura como registrador de los precios que trae ms-precios (V29). Inactiva, sin clave usable. */
+    public static final String CUENTA_DE_PRECIOS = "servicio.precios";
     private static final String CLAVE_DE_DESARROLLO = "admin12345";
 
     private final UsuarioRepository usuarios;
@@ -40,7 +42,8 @@ public class AdministradorInicial implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (usuarios.count() > 0) {
+        // La cuenta técnica de ms-precios (V29) existe desde la migración: no cuenta como «ya hay usuarios».
+        if (usuarios.countByUsernameNot(CUENTA_DE_PRECIOS) > 0) {
             return;
         }
         Rol admin = roles.findByCodigo("ADMIN")

@@ -57,6 +57,7 @@ public class UsuarioService {
     public List<UsuarioDetalle> listar(String rol, String q) {
         String filtro = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         return usuarios.findAll().stream()
+                .filter(u -> !AdministradorInicial.CUENTA_DE_PRECIOS.equals(u.getUsername()))   // cuenta técnica (V29)
                 .filter(u -> rol == null || u.getRol().getCodigo().equals(rol))
                 .map(this::detalle)
                 .filter(d -> filtro.isEmpty() || d.username().contains(filtro)
@@ -207,7 +208,9 @@ public class UsuarioService {
     }
 
     private Usuario obtener(Integer id) {
-        return usuarios.findById(id).orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario " + id));
+        // La cuenta técnica de ms-precios (V29) no se ve ni se cambia desde aquí: si se renombrara, los precios se congelarían.
+        return usuarios.findById(id).filter(u -> !AdministradorInicial.CUENTA_DE_PRECIOS.equals(u.getUsername()))
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario " + id));
     }
 
     private static String vacioANulo(String texto) {

@@ -7,5 +7,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
 
     boolean existsByCodigo(String codigo);
 
+    Optional<Producto> findByCodigo(String codigo);
+
     Optional<Producto> findByTipoAndLetraRamal(String tipo, String letraRamal);
 }
