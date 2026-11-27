@@ -64,6 +64,13 @@ comprobar "nombra la variable" "[[ \"\$salida\" == *IA_NUBE_CLAVE* ]]"
 comprobar "no muestra el valor" "[[ \"\$salida\" != *valor-super-secreto* ]]"
 comprobar "la máquina no cambió" "[[ \"\$(cat '$tmp/vm/compose.yml')\" == 'compose viejo' && ! -e '$tmp/vm/maquina.env' ]]"
 comprobar "una clave vacía sí se admite" "printf 'IA_NUBE_CLAVE=\n' > '$tmp/vacia.env' && sin_secretos '$tmp/vacia.env'"
+printf ' IA_NUBE_CLAVE=valor-super-secreto\n' > "$tmp/espacio.env"
+salida="$(sin_secretos "$tmp/espacio.env" 2>&1)"; codigo=$?
+comprobar "una clave con espacios delante también se rechaza" "[[ $codigo != 0 && \"\$salida\" == *IA_NUBE_CLAVE* && \"\$salida\" != *valor-super-secreto* ]]"
+printf 'export IA_NUBE_CLAVE = valor-super-secreto\n' > "$tmp/export.env"
+salida="$(sin_secretos "$tmp/export.env" 2>&1)"; codigo=$?
+comprobar "una clave con «export» y espacios junto al = también se rechaza" "[[ $codigo != 0 && \"\$salida\" == *IA_NUBE_CLAVE* && \"\$salida\" != *valor-super-secreto* ]]"
+comprobar "un comentario que nombra una clave se admite" "printf '# IA_NUBE_CLAVE=va en la máquina\n' > '$tmp/comentario.env' && sin_secretos '$tmp/comentario.env'"
 
 echo "5. Si el compose resultante no es válido, se repone lo anterior"
 nueva_vm; echo "compose viejo" > "$tmp/vm/compose.yml"; touch "$tmp/vm/COMPOSE_INVALIDO"

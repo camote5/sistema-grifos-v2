@@ -208,13 +208,33 @@ Hasta hacer estos pasos, fusionar un cambio de `celda/`, `centro/` o `maquinas/`
    ```
    La tabla de qué archivo va a qué máquina (`config_de`, en `scripts/vm.sh`) se dedujo de los `compose`; este paso
    también la confirma.
-2. **Usar los scripts del repositorio**: `mv scripts scripts.anterior && ln -s codigo/despliegue/scripts scripts`. El
-   cron no cambia. Desde ese momento la lista de máquinas también es la del repositorio (`vm/maquinas.txt`): si la de
-   `/proyectos/despliegue/vm` tiene algo distinto, se trae aquí antes.
+2. **Usar los scripts del repositorio**, enlazándolos **uno por uno**. No se enlaza la carpeta entera: la demo tiene
+   scripts propios que no están aquí (`historial-simulado.sh`, `alta-de-sede.sh`, el simulador de tanques del cron…)
+   y quedarían fuera de alcance.
+   ```bash
+   cp -a scripts scripts.anterior
+   for f in autodesplegar.sh vm.sh respaldo.sh estado.sh analitica-centro.sh; do ln -sfn ../codigo/despliegue/scripts/$f scripts/$f; done
+   ln -sfn ../codigo/despliegue/vm/maquinas.txt vm/maquinas.txt
+   ```
+   El cron no cambia. Desde ese momento la lista de máquinas también es la del repositorio (`vm/maquinas.txt`): si la
+   de `/proyectos/despliegue/vm` tiene algo distinto, se trae aquí antes. Un script nuevo en `scripts/` que la demo
+   deba usar necesita su enlace, una vez.
 3. **Encender**: agregar `GRIFO_CONFIG_DESDE_REPO=si` a `/proyectos/despliegue/.env`.
 4. **Probar**: `./scripts/autodesplegar.sh --forzar` y mirar `logs/autodespliegue.log` y `./scripts/estado.sh`.
 
 Para apagarlo: quitar la línea del paso 3. Cada máquina se queda con la última configuración que recibió.
+
+**Hecho en la demo el 27/11/26** (despliegue forzado de `70fc480`, sano; las seis máquinas quedaron con la configuración
+de este repositorio). Lo que sigue fuera del repositorio:
+
+- Las claves y contraseñas (`.env` de cada máquina), a propósito.
+- El `compose` con que se **construyen** las imágenes en el equipo de la demo (`/proyectos/despliegue/compose.yml` y
+  `compose.centro.yml`): es una copia de `celda/compose.yml`; solo importa si cambia cómo se construye una imagen
+  fuera de su `Dockerfile`.
+- Los scripts propios de la demo que no están en `scripts/`.
+
+Un `docker compose` **a mano** en una máquina lleva `--env-file maquina.env --env-file .env`; sin eso, el contenedor
+se recrea sin las opciones del repositorio.
 
 ### Pruebas
 
