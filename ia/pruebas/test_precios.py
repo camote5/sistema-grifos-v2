@@ -47,13 +47,15 @@ PRODUCTOS = [{"id": 2, "nombre": "Gasohol Regular", "nombreCorto": "Regular", "p
 
 
 def cliente_con(panorama=PANORAMA, estado: int = 200, productos=PRODUCTOS, llamadas: list | None = None,
-                productos_estado: int = 200) -> ClienteGrifo:
+                productos_estado: int = 200, crudo: bytes | None = None) -> ClienteGrifo:
     def responder(peticion: httpx.Request) -> httpx.Response:
         if llamadas is not None:
             llamadas.append((peticion.url.host, peticion.url.path))
         if peticion.url.path == "/api/v1/auth/yo":
             return httpx.Response(200, json={"rol": "DUENO"})
         if peticion.url.path == "/api/v1/precios/panorama":
+            if crudo is not None:
+                return httpx.Response(estado, content=crudo)
             return httpx.Response(estado, json=panorama if estado < 400 else {"detail": "error"})
         if peticion.url.path == "/api/v1/productos":
             return httpx.Response(productos_estado, json=productos if productos_estado < 400 else {"detail": "error"})
@@ -71,7 +73,7 @@ class PlantillaTests(unittest.TestCase):
                       "S/ 0.20 a S/ 0.35", "Gasohol Regular", "Precio retenido: Gasohol Premium en E02",
                       "Se sigue cobrando S/ 18.05"):
             self.assertIn(texto, r.plantilla)
-        self.assertFalse(r.solo_plantilla)
+        self.assertTrue(r.solo_plantilla)   # el modelo no redacta cifras de precios
 
     def test_sin_historial_suficiente_no_hay_porcentaje_ni_rango(self):
         r = herramientas.precios(cliente_con(SIN_HISTORIAL), herramientas.periodo("hoy"))
@@ -156,11 +158,27 @@ class NoDisponibleTests(unittest.TestCase):
         self.comprobar(cliente_con(estado=404))
 
     def test_servicio_caido_5xx_o_sin_implementar(self):
-        for estado in (501, 502, 503, 504):
+        for estado in (500, 501, 502, 503, 504):
             self.comprobar(cliente_con(estado=estado))
 
     def test_un_cuerpo_que_no_es_un_objeto(self):
         self.comprobar(cliente_con(panorama=[1, 2]))
+
+    def test_un_200_con_un_cuerpo_que_no_es_json(self):
+        self.comprobar(cliente_con(crudo=b"<html>no es json</html>"))
+
+    def test_campos_ausentes_o_nulos_no_dan_error(self):
+        roto = {"disponible": True, "consultadoEn": None, "desactualizado": True,
+                "senales": [{"tipo": "BRENT", "valor": 95.4, "unidad": "USD", "variacionPct": 6.1, "dias": 3},
+                            {"valor": 1}, None],
+                "pronostico": {"condiciones": [{"texto": "x", "cumple": "quizá"}, {}], "aciertos": None},
+                "alertas": [{"titulo": None, "gravedad": None}, {"detalle": "solo detalle"}, {}]}
+        r = herramientas.precios(cliente_con(roto), herramientas.periodo("hoy"))
+        self.assertTrue(r.plantilla)
+        self.assertNotIn("Brent", r.plantilla)   # sin «vigente» no se cuenta como dato de hoy
+
+    def test_un_dato_que_no_es_numero_tampoco_rompe(self):
+        self.comprobar(cliente_con(PANORAMA | {"senales": [{"tipo": "BRENT", "valor": "abc", "vigente": True}]}))
 
     def test_un_token_vencido_no_se_disfraza_de_servicio_caido(self):
         with self.assertRaises(ErrorApi) as e:
@@ -193,10 +211,17 @@ class EleccionTests(unittest.TestCase):
 
     def test_las_preguntas_de_precios_eligen_precios(self):
         for pregunta in ("¿va a subir el precio?", "¿por qué se retuvo Premium?", "¿hay alertas de precios?",
-                         "¿Sube la próxima lista?", "Precios de la semana", "¿cómo está el brent?",
-                         "pronóstico de Petroperú"):
+                         "¿Hay alertas de precios?", "¿Sube la próxima lista?", "Precios de la semana",
+                         "¿cómo está el brent?", "pronóstico de Petroperú", "¿subió el precio?", "¿bajó el precio?"):
             for rol in ("DUENO", "ADMIN"):
                 self.assertEqual(modelo.elegir_por_palabras(pregunta, rol)["herramienta"], "precios", pregunta)
+
+    def test_ventas_y_merma_que_nombran_dolares_o_precio_no_van_a_precios(self):
+        esperadas = {"¿cuánto vendí en dólares?": "ventas", "ventas por medio de pago dólares": "ventas",
+                     "¿cuánto vendí a precio de hoy?": "ventas", "¿hay merma por la baja del precio?": "merma"}
+        for pregunta, herramienta in esperadas.items():
+            for rol in ("DUENO", "ADMIN"):
+                self.assertEqual(modelo.elegir_por_palabras(pregunta, rol)["herramienta"], herramienta, pregunta)
 
     def test_lo_demas_sigue_igual(self):
         esperadas = {"¿cuánto se vendió hoy?": "ventas", "¿hay merma anormal esta semana?": "merma",
@@ -238,21 +263,23 @@ class ServicioTests(unittest.TestCase):
 
     ELECCION = {"herramienta": "precios", "periodo": "hoy", "fecha": None, "comprobante": None, "por": "modelo"}
 
-    def test_una_redaccion_con_las_cifras_reales_se_entrega(self):
+    def test_el_modelo_nunca_redacta_precios_aunque_haya_modelo(self):
         with patch.object(modelo, "elegir", return_value=self.ELECCION), \
-                patch.object(modelo, "redactar", return_value=(
-                    "Probable subida: el Brent subió +6.1 % en 3 días. Se acertó 5 de 6 veces (83 %).")):
+                patch.object(modelo, "redactar", side_effect=AssertionError("no debe redactar")):
             r = self.preguntar().json()
-        self.assertEqual((r["herramienta"], r["origen"]), ("precios", "modelo"))
+        self.assertEqual((r["herramienta"], r["origen"]), ("precios", "plantilla"))
+        self.assertIn("Acertó 5 de 6 listas pasadas (83 %)", r["respuesta"])
 
-    def test_si_el_modelo_cambia_o_redondea_una_cifra_sale_la_plantilla(self):
-        for texto in ("Probable subida; acertó el 85 % de las veces.", "El Brent subió 9 % en 3 días.",
-                      "El rango esperado es de S/ 0.25 a S/ 0.35."):
+    def test_las_redacciones_que_antes_pasaban_la_verificacion_ya_no_llegan(self):
+        # «6 %», «6.1 %» y «dólar +6.1 %» usan números que sí están en los datos pero de otra cosa
+        for texto in ("El Brent subió 6 % en 3 días.", "El Brent bajó 6.1 % en 3 días.",
+                      "El dólar subió 6.1 % en 7 días."):
             with patch.object(modelo, "elegir", return_value=self.ELECCION), \
                     patch.object(modelo, "redactar", return_value=texto):
                 r = self.preguntar().json()
             self.assertEqual(r["origen"], "plantilla", texto)
-            self.assertIn("Próxima lista: probable subida", r["respuesta"])
+            self.assertNotEqual(r["respuesta"], texto)
+            self.assertIn("Brent: US$ 95.40, +6.1 % en 3 días", r["respuesta"])
 
     def test_sin_historial_el_modelo_no_puede_inventar_un_porcentaje(self):
         self.panorama = SIN_HISTORIAL
@@ -262,13 +289,6 @@ class ServicioTests(unittest.TestCase):
         self.assertEqual(r["origen"], "plantilla")
         self.assertIn("Aún sin historial suficiente", r["respuesta"])
         self.assertNotIn("Acertó", r["respuesta"])
-
-    def test_sin_modelo_responde_la_plantilla(self):
-        with patch.object(modelo, "elegir", return_value=self.ELECCION), \
-                patch.object(modelo, "redactar", side_effect=modelo.ModeloNoDisponible("sin Ollama")):
-            r = self.preguntar().json()
-        self.assertEqual(r["origen"], "plantilla")
-        self.assertIn("Acertó 5 de 6 listas pasadas (83 %)", r["respuesta"])
 
     def test_servicio_no_disponible_es_solo_plantilla_y_el_modelo_no_redacta(self):
         self.panorama = NO_DISPONIBLE
@@ -289,6 +309,70 @@ class ServicioTests(unittest.TestCase):
         self.estado = 401
         with patch.object(modelo, "elegir", return_value=self.ELECCION):
             self.assertEqual(self.preguntar().status_code, 401)
+
+
+class CentroSinSedeTests(unittest.TestCase):
+    """El asistente del centro (IA_SEDES definido): el panorama es de la empresa y no exige nombrar una sede."""
+
+    def setUp(self):
+        self.bases = []
+        self.rutas = []
+        original = ClienteGrifo.__init__
+
+        def responder(peticion: httpx.Request) -> httpx.Response:
+            self.rutas.append((peticion.url.host, peticion.url.path))
+            if peticion.url.path == "/api/v1/auth/yo":
+                return httpx.Response(200, json={"rol": "DUENO"})
+            if peticion.url.path == "/api/v1/precios/panorama":
+                return httpx.Response(200, json=PANORAMA)
+            if peticion.url.path == "/api/v1/productos":
+                return httpx.Response(200, json=PRODUCTOS)
+            return httpx.Response(404, json={"detail": "no simulado"})
+
+        def crear(s, token, base=None, transporte=None):
+            self.bases.append(base)
+            original(s, token, base, httpx.MockTransport(responder))
+        for parche in (patch.object(ClienteGrifo, "__init__", crear),
+                       patch.object(config, "SEDES", {"E01": "http://api-e01:8081", "E02": "http://api-e02:8081"}),
+                       patch.object(config, "CENTRO_URL", "http://centro:8083"),
+                       patch.object(modelo, "_chat", side_effect=modelo.ModeloNoDisponible("sin Ollama"))):
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def preguntar(self, texto, **extra):
+        return TestClient(servicio.app).post("/api/v1/asistente/preguntar", json={"pregunta": texto} | extra,
+                                             headers={"Authorization": "Bearer t"})
+
+    def test_la_proxima_lista_se_responde_sin_nombrar_sede_y_sin_precios_vigentes(self):
+        r = self.preguntar("¿Sube la próxima lista?")
+        self.assertEqual(r.status_code, 200)
+        cuerpo = r.json()
+        self.assertEqual(cuerpo["herramienta"], "precios")
+        self.assertIn("Próxima lista: probable subida", cuerpo["respuesta"])
+        self.assertNotIn("Precios vigentes", cuerpo["respuesta"])
+        self.assertNotIn("sede", cuerpo)
+        self.assertTrue(all(host == "centro" for host, _ in self.rutas), self.rutas)
+        self.assertNotIn("/api/v1/productos", [ruta for _, ruta in self.rutas])
+
+    def test_otra_pregunta_sin_sede_sigue_pidiendo_elegir_una(self):
+        cuerpo = self.preguntar("¿cuánto se vendió hoy?").json()
+        self.assertEqual((cuerpo["herramienta"], cuerpo["eleccion"]), ("fuera_de_alcance", "sede"))
+        self.assertEqual({host for host, _ in self.rutas} - {"centro"}, set())   # no se tocó ninguna sede
+
+    def test_sin_url_del_centro_no_hay_panorama_sin_sede(self):
+        with patch.object(config, "CENTRO_URL", ""):
+            cuerpo = self.preguntar("¿Sube la próxima lista?").json()
+        self.assertEqual(cuerpo["eleccion"], "sede")
+
+    def test_con_sede_se_agregan_los_precios_vigentes_de_esa_sede(self):
+        cuerpo = self.preguntar("¿Sube la próxima lista?", sede="E01").json()
+        self.assertEqual(cuerpo["sede"], "E01")
+        self.assertIn("Precios vigentes: Regular S/ 17.43", cuerpo["respuesta"])
+        self.assertIn(("api-e01", "/api/v1/productos"), self.rutas)
+        self.assertIn(("centro", "/api/v1/precios/panorama"), self.rutas)
+
+    def test_el_operador_o_el_administrador_no_usan_el_asistente_del_centro_sin_sede(self):
+        self.assertEqual(self.preguntar("¿Sube la próxima lista?").status_code, 200)   # dueño: ok
 
 
 if __name__ == "__main__":

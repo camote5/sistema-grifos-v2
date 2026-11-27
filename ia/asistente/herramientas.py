@@ -491,7 +491,7 @@ MAXIMO_DE_ALERTAS = 8
 SIMBOLO_DE_MONEDA = {"USD": "US$ ", "PEN": "S/ "}
 NOMBRE_DE_SENAL = {"BRENT": "Brent", "WTI": "WTI", "TC_VENTA": "Dólar"}
 # Sin esta ruta (una API que no la tiene) o con ms-precios fuera de servicio, el servicio de precios «no está disponible».
-ESTADOS_SIN_SERVICIO = {404, 501, 502, 503, 504}
+SIN_SERVICIO = lambda estado: estado == 404 or estado >= 500  # noqa: E731
 CUMPLE = {True: "se cumple", False: "no se cumple", None: "sin dato"}
 
 
@@ -505,9 +505,11 @@ def _panorama(cliente: ClienteGrifo) -> dict | None:
     try:
         panorama = lector.get("/api/v1/precios/panorama")
     except ErrorApi as error:
-        if error.estado in ESTADOS_SIN_SERVICIO:
+        if SIN_SERVICIO(error.estado):
             return None
         raise  # un 401 o 403 no es «servicio caído»
+    except ValueError:
+        return None  # un 200 con un cuerpo que no es JSON
     finally:
         if lector is not cliente:
             lector.cerrar()
@@ -516,22 +518,23 @@ def _panorama(cliente: ClienteGrifo) -> dict | None:
     return panorama
 
 
-def _senal(s: dict) -> dict | None:
-    if s.get("valor") is None or not s.get("vigente", True):
-        return None  # sin lecturas o vencida: no se cuenta como dato de hoy
+def _senal(s) -> dict | None:
+    if not isinstance(s, dict) or s.get("valor") is None or not s.get("vigente") or not s.get("tipo"):
+        return None  # sin lecturas, vencida o ausente («vigente» ausente = no vigente): no cuenta como dato de hoy
     moneda = SIMBOLO_DE_MONEDA.get(s.get("unidad"), "")
     valor = f"{moneda}{Decimal(s['valor']):.2f}" if s["tipo"] != "TC_VENTA" else f"{moneda}{Decimal(s['valor'])}"
     senal = {"senal": NOMBRE_DE_SENAL.get(s["tipo"], s["tipo"]), "valor": valor}
-    if s.get("variacionPct") is not None:
+    if s.get("variacionPct") is not None and s.get("dias") is not None:
         senal["variacion"] = f"{Decimal(s['variacionPct']):+.1f} % en {s['dias']} días"
     return senal
 
 
 def _pronostico(p: dict) -> dict:
-    hechos = {"resultado": p["titulo"],
-              "condiciones": [{"condicion": c["texto"], "hoy": c.get("valorHoy"), "estado": CUMPLE[c.get("cumple")]}
-                              for c in p.get("condiciones", [])],
-              "listas_repasadas": p.get("repasadas", 0), "listas_acertadas": p.get("aciertos", 0)}
+    hechos = {"resultado": p.get("titulo") or "Próxima lista: sin estimación",
+              "condiciones": [{"condicion": c.get("texto") or "Condición", "hoy": c.get("valorHoy"),
+                               "estado": CUMPLE.get(c.get("cumple"), "sin dato")}
+                              for c in p.get("condiciones") or [] if isinstance(c, dict)],
+              "listas_repasadas": p.get("repasadas") or 0, "listas_acertadas": p.get("aciertos") or 0}
     # El porcentaje solo si ms-precios lo calculó (5 listas repasadas o más): nunca se inventa.
     if p.get("aciertoPct") is not None:
         hechos["acierto_pct"] = f"{Decimal(p['aciertoPct']):.0f} %"
@@ -541,8 +544,11 @@ def _pronostico(p: dict) -> dict:
     return hechos
 
 
-def _alerta(a: dict) -> dict:
-    alerta = {"gravedad": a["gravedad"].lower(), "titulo": a["titulo"], "detalle": a.get("detalle")}
+def _alerta(a) -> dict | None:
+    if not isinstance(a, dict) or not (a.get("titulo") or a.get("detalle")):
+        return None
+    alerta = {"gravedad": (a.get("gravedad") or "media").lower(), "titulo": a.get("titulo") or "Alerta de precios",
+              "detalle": a.get("detalle")}
     if a.get("sede"):
         alerta["sede"] = a["sede"]
     if a.get("desde"):
@@ -574,25 +580,40 @@ def _texto_de_pronostico(p: dict) -> list[str]:
     return partes
 
 
-def precios(cliente: ClienteGrifo, per: Periodo) -> Resultado:
-    """Pronóstico de la próxima lista de Petroperú y alertas de precios; todas las cifras las calcula ms-precios."""
+def precios(cliente: ClienteGrifo, per: Periodo, con_vigentes: bool = True) -> Resultado:
+    """
+    Pronóstico de la próxima lista de Petroperú y alertas de precios; todas las cifras las calcula ms-precios. Siempre
+    responde con la plantilla (el modelo no redacta cifras de precios: la verificación compara números sueltos y una
+    redacción como «subió 6 %» o «el dólar subió 6.1 %» pasaría con datos de otra cosa). Los precios vigentes se agregan
+    solo con una sede (con {@code con_vigentes}); sin sede, el panorama es el de la empresa.
+    """
     panorama = _panorama(cliente)
     if panorama is None:
         return _no_disponible()
+    try:
+        return _de_panorama(cliente, panorama, con_vigentes)
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
+        return _no_disponible()  # un panorama con forma inesperada no rompe la respuesta
+
+
+def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> Resultado:
     senales = [s for s in (_senal(x) for x in panorama.get("senales") or []) if s]
-    alertas = [_alerta(a) for a in panorama.get("alertas") or []]
-    vigentes = _precios_vigentes(cliente)
-    hechos = {"senales": senales, "alertas": alertas[:MAXIMO_DE_ALERTAS], "precios_vigentes": vigentes}
+    alertas = [a for a in (_alerta(x) for x in panorama.get("alertas") or []) if a]
+    vigentes = _precios_vigentes(cliente) if con_vigentes else []
+    hechos = {"senales": senales, "alertas": alertas[:MAXIMO_DE_ALERTAS]}
+    if con_vigentes:
+        hechos["precios_vigentes"] = vigentes
     if len(alertas) > MAXIMO_DE_ALERTAS:
         hechos["alertas_no_mostradas"] = len(alertas) - MAXIMO_DE_ALERTAS
     partes = []
-    if panorama.get("pronostico"):
+    if isinstance(panorama.get("pronostico"), dict):
         hechos = {"pronostico": _pronostico(panorama["pronostico"])} | hechos
         partes += _texto_de_pronostico(hechos["pronostico"])
     if panorama.get("desactualizado"):
-        hechos["dato_desactualizado_de"] = panorama["consultadoEn"][11:16]
-        partes.append(f"Ojo: ms-precios no respondió y estos datos están desactualizados (son de las "
-                      f"{hechos['dato_desactualizado_de']}).")
+        consultado = panorama.get("consultadoEn")
+        hechos["dato_desactualizado_de"] = consultado[11:16] if isinstance(consultado, str) and len(consultado) >= 16 else None
+        partes.append("Ojo: ms-precios no respondió y estos datos están desactualizados"
+                      + (f" (son de las {hechos['dato_desactualizado_de']})." if hechos["dato_desactualizado_de"] else "."))
     if senales:
         partes.append("Mercado: " + "; ".join(f"{s['senal']}: {s['valor']}" + (f", {s['variacion']}"
                                                                            if "variacion" in s else "") for s in senales) + ".")
@@ -604,7 +625,7 @@ def precios(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         partes.append("No hay alertas de precios.")
     if vigentes:
         partes.append("Precios vigentes: " + "; ".join(f"{v['combustible']} {v['precio']}" for v in vigentes) + ".")
-    return Resultado("precios", hechos, " ".join(partes))
+    return Resultado("precios", hechos, " ".join(partes), solo_plantilla=True)
 
 
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {

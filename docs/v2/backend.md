@@ -482,8 +482,11 @@ Consulta `precios` (dueño y administrador): si la próxima lista de Petroperú 
 de precios (por qué se retuvo un precio, saltos, fuentes sin datos) y los precios vigentes. Lee
 `GET /api/v1/precios/panorama` (4.17) —con el token de quien pregunta, de la misma URL que las demás consultas o, si
 se define `IA_CENTRO_URL`, de la puerta del dueño del centro, porque la API de una sede no lo tiene— y
-`GET /api/v1/productos`. Todas las cifras (variaciones, acierto, rango) las calcula ms-precios: el modelo solo
-redacta y la verificación descarta cualquier cifra distinta. Sin historial suficiente la respuesta no trae
+`GET /api/v1/productos`. Todas las cifras (variaciones, acierto, rango) las calcula ms-precios y **la respuesta es
+siempre la plantilla** (`solo_plantilla`): la verificación compara números sueltos y dejaría pasar «subió 6 %» con un
++6.1 % real, así que el modelo no redacta cifras de precios. En el centro (`IA_SEDES`) esta consulta no exige nombrar
+una sede, siempre que `IA_CENTRO_URL` esté definida (el panorama es de la empresa y se omiten los precios vigentes);
+con sede se agregan los precios vigentes de esa sede. Sin historial suficiente la respuesta no trae
 porcentaje («Aún sin historial suficiente»). Si el panorama no está disponible (`disponible=false`, 404, 501–504 o sin
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
