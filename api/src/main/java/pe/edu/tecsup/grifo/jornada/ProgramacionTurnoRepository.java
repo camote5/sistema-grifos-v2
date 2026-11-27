@@ -12,4 +12,8 @@ public interface ProgramacionTurnoRepository extends JpaRepository<ProgramacionT
 
     @Query("SELECT p FROM ProgramacionTurno p JOIN FETCH p.turno WHERE p.fecha BETWEEN :desde AND :hasta ORDER BY p.fecha")
     List<ProgramacionTurno> entre(LocalDate desde, LocalDate hasta);
+
+    @Query("SELECT p FROM ProgramacionTurno p JOIN FETCH p.turno WHERE p.trabajador.id = :trabajadorId "
+            + "AND p.fecha BETWEEN :desde AND :hasta ORDER BY p.fecha")
+    List<ProgramacionTurno> deTrabajador(Integer trabajadorId, LocalDate desde, LocalDate hasta);
 }

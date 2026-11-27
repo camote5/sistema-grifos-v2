@@ -1230,6 +1230,42 @@ combustible es el mismo en dos sedes si el número de su código coincide (`002`
 a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez. El panel web sigue
 siendo solo del administrador de cada sede.
 
+### 4.24 Contratos del personal e historial laboral (V33)
+Diseño: `docs/superpowers/specs/2026-11-27-contratos-del-personal-design.md`. Para llevar desde cuándo trabaja cada
+persona, con qué contrato, y cuántos días trabajó y faltó desde el primer día hasta el fin de su contrato.
+
+- **Contratos** (`contrato_trabajador`): un trabajador tiene contratos sucesivos que **no se cruzan** (el servicio lo
+  comprueba con la fila del trabajador bloqueada; 409 «Se cruza con el contrato del …»). Cada uno: `tipo`, `cargo`,
+  `fechaInicio`, `fechaFin` y `observacion`. No se editan: un contrato se **termina antes**
+  (`POST /trabajadores/{id}/contratos/{contratoId}/termino {fecha, motivo}`, la fecha dentro del contrato; 422 si ya
+  se terminó) y se registra otro. Registrar y terminar quedan en el historial de cambios (entidad `CONTRATO`).
+
+  | `tipo` | Fecha de fin | `planilla` (se deduce, no se elige) |
+  |---|---|---|
+  | `INDETERMINADO` | No lleva (422) | `PLANILLA` |
+  | `PLAZO_FIJO` | Obligatoria, menos de 5 años | `PLANILLA` |
+  | `TIEMPO_PARCIAL` | Opcional | `PLANILLA` |
+  | `LOCACION_SERVICIOS` | Obligatoria | `RECIBO_HONORARIOS` |
+  | `PRACTICAS` | Obligatoria | `CONVENIO_FORMATIVO` |
+
+- **Respuesta** (`ContratoResponse`): además `finEfectivo` (el término si se terminó antes; si no, el fin),
+  `duracionMeses` (del pactado; nulo sin fin), `estado` (`FUTURO`, `VIGENTE` —el último día todavía lo es—, `VENCIDO`
+  o `TERMINADO`), `venceEnDias` (solo vigente con fin), `vencePronto` (vence en 30 días o menos) y `registradoPor`.
+- **Rutas:** `GET /trabajadores/{id}/contratos` (ADMIN y DUENO; del más reciente al más antiguo) y
+  `POST /trabajadores/{id}/contratos` (ADMIN, 201). `TrabajadorResponse` gana `contratoVigente` (el que rige hoy o nulo).
+- **Fecha de ingreso** = el inicio del primer contrato: al registrar uno, `trabajador.fecha_ingreso` pasa a la fecha
+  de inicio más antigua.
+- **Historial laboral** (`GET /personal/{trabajadorId}/historial-laboral`, solo ADMIN, como el resto de las horas del
+  personal): `{fechaIngreso, desde, hasta, diasComoEmpleado, contratoVigente, total, porContrato: [{contrato, resumen}]}`.
+  Va desde la fecha de ingreso hasta hoy si hay un contrato vigente (o ninguno registrado); si no, hasta el último día
+  de su último contrato. `total` y cada `resumen` son un `ResumenDeTrabajador` con las mismas reglas del resumen por
+  período (4.14: días programados, trabajados y faltados, minutos, tardanzas, calificación), **sin su límite de 93
+  días**. Un contrato que todavía no empieza trae `resumen` nulo.
+- **Panel:** la ficha del trabajador muestra «Contrato y antigüedad» (ingreso, antigüedad en días, contrato vigente con
+  su planilla y su vigencia, «Vence en N días» en ámbar si vence pronto, o «Sin contrato vigente»), «Desde su ingreso»
+  y la tabla de contratos con lo trabajado y faltado en cada uno; desde ahí se registra y se termina un contrato.
+- No se guarda remuneración, régimen de pensión ni documentos (no se pidió).
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

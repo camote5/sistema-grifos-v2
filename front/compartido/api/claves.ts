@@ -93,6 +93,8 @@ export const claves = {
     jornadas: (trabajadorId: number, desde: string, hasta: string) =>
       ['personal', 'jornadas', trabajadorId, desde, hasta] as const,
     anomalias: (desde: string, hasta: string) => ['personal', 'anomalias', desde, hasta] as const,
+    contratos: (trabajadorId: number) => ['personal', 'contratos', trabajadorId] as const,
+    historialLaboral: (trabajadorId: number) => ['personal', 'historial-laboral', trabajadorId] as const,
   },
   programacion: {
     todo: () => ['programacion'] as const,

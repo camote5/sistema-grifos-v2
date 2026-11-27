@@ -34,8 +34,9 @@ class GrifoApiApplicationTests {
         // programacion_turno e ingreso_rechazado (V16), comprobante_archivo (V18), unidad_cliente,
         // unidad_cliente_producto, movimiento_credito, devolucion_credito, documento_adjunto,
         // historial_linea_credito y corte_credito (V19), intento_login (V23), sesion_renovacion (V26),
-        // sincronizacion_precios (V29), sincronizacion_central, evento_salida y orden_del_centro (V31).
-        assertThat(tablas).isEqualTo(55);
+        // sincronizacion_precios (V29), sincronizacion_central, evento_salida y orden_del_centro (V31),
+        // contrato_trabajador (V33).
+        assertThat(tablas).isEqualTo(56);
 
         Integer roles = jdbc.queryForObject("select count(*) from rol", Integer.class);
         assertThat(roles).isEqualTo(4);
