@@ -1,5 +1,7 @@
 # Modelo entidad-relación — GRIFO-12
 
+> Este es el modelo inicial (V1). El modelo vigente de la v2 está en [`modelo-er-v2.md`](modelo-er-v2.md) y el detalle de cada columna en [`diccionario-de-datos.md`](diccionario-de-datos.md).
+
 Modelo de datos compartido por la API (Spring Boot), el panel (Django) y la app (Kotlin, a través de la API).
 Base de datos: **PostgreSQL**. El script que crea las tablas es
 [`migraciones/V1__modelo_inicial.sql`](migraciones/V1__modelo_inicial.sql); este documento lo explica.

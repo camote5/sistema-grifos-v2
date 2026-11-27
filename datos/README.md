@@ -8,6 +8,8 @@ se basan en lo que está aquí; nadie define entidades por su cuenta.
 | Archivo | Contenido |
 |---|---|
 | `modelo-er.md` | Diagrama entidad-relación (GRIFO-12) |
+| `modelo-er-v2.md` | Modelo entidad-relación de la v2: base de cada sede, centro y ms-precios |
+| `diccionario-de-datos.md` | Diccionario de datos de las tres bases (tablas, columnas, claves y reglas) |
 | `migraciones/` | Scripts SQL versionados |
 | `semillas/` | Datos de prueba compartidos por el equipo |
 
