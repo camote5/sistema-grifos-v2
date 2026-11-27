@@ -8,6 +8,9 @@
 # Manual: ./scripts/autodesplegar.sh --forzar   (vuelve a desplegar aunque no haya cambios)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Entre llaves: bash lee el script entero antes de ejecutarlo. Así puede correr desde codigo/despliegue/scripts aunque
+# el propio despliegue cambie este archivo a mitad de camino.
+{
 
 exec 9>.autodespliegue.lock
 flock -n 9 || exit 0  # ya hay un despliegue en curso
@@ -16,6 +19,9 @@ log() { echo "$(date '+%F %T') $*"; }
 rama="$(grep '^GRIFO_RAMA=' .env | cut -d= -f2-)"
 rama="${rama:-develop}"
 forzar="${1:-}"
+# Con GRIFO_CONFIG_DESDE_REPO=si cada máquina recibe su compose, su nginx y sus opciones desde codigo/despliegue/
+# (README 8). Sin esa línea todo sigue como antes: se usa lo que ya está en /srv/grifo de cada máquina.
+config_desde_repo="$(grep '^GRIFO_CONFIG_DESDE_REPO=' .env | cut -d= -f2- || true)"
 
 timeout 60 git -C codigo fetch -q --prune origin
 nuevo="$(git -C codigo rev-parse "origin/$rama")"
@@ -47,14 +53,18 @@ fi
 ./scripts/respaldo.sh
 
 # Pasa las imágenes a una máquina y levanta ahí sus servicios. Los nodos de la base no llevan nada de esto.
-desplegar_en() {   # $1 ip  $2 tipo  $3 versión
-    local ip="$1" tipo="$2" version="$3" lista=""
+desplegar_en() {   # $1 ip  $2 tipo  $3 versión  $4 nombre
+    local ip="$1" tipo="$2" version="$3" lista="" entorno=""
     [[ "$tipo" == db ]] && return 0
     for imagen in $(imagenes_de "$tipo"); do lista="$lista $imagen:latest"; done
     # shellcheck disable=SC2086
     docker save $lista | en_vm "$ip" 'docker load' >/dev/null
     [[ "$tipo" == app ]] || "${VM_SSH[@]}" "grifo@$ip" 'cat > /srv/grifo/estado/version.json' < estado/version.json
-    en_vm "$ip" "cd /srv/grifo && GRIFO_VERSION=$version docker compose $(compose_de "$tipo") up -d --no-build --remove-orphans" >/dev/null 2>&1
+    if [[ "$config_desde_repo" == si ]]; then
+        enviar_config "$ip" "$tipo" "$4" codigo/despliegue || { log "!! $4: la configuración del repositorio no se pudo aplicar"; return 1; }
+        entorno="$(entorno_de_maquina)"
+    fi
+    en_vm "$ip" "cd /srv/grifo && GRIFO_VERSION=$version docker compose $entorno $(compose_de "$tipo") up -d --no-build --remove-orphans" >/dev/null 2>&1
     # Las dos máquinas de servicios se actualizan de a una: se espera a que esta quede sana antes de tocar la otra.
     if [[ "$tipo" == app ]]; then
         for _ in $(seq 1 40); do
@@ -101,7 +111,7 @@ print(json.dumps({"rama": os.environ["RAMA"], "commit": commit, "mensaje": mensa
 desplegar_todo() {
     local version; version="$(git -C codigo rev-parse --short HEAD)"
     while read -r nombre ip tipo prefijo; do
-        desplegar_en "$ip" "$tipo" "$version" </dev/null || return 1
+        desplegar_en "$ip" "$tipo" "$version" "$nombre" </dev/null || return 1
     done < <(maquinas)   # el centro va primero en vm/maquinas.txt
 }
 
@@ -121,3 +131,5 @@ else
     echo "$nuevo" > estado/fallido
     exit 1
 fi
+exit 0
+}

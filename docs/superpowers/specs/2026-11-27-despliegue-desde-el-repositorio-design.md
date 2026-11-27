@@ -1,6 +1,11 @@
 # Despliegue: la configuración sale del repositorio
 
-**Fecha:** 27/11/26 · **Estado:** propuesta, pendiente de aprobación
+**Fecha:** 27/11/26 · **Estado:** aprobado e implementado con el interruptor apagado
+
+> **Decisión del usuario (27/11/26):** «las claves nunca van en la repo, esa es una de las reglas». Se implementó el
+> enfoque A **sin** secretos cifrados: las claves siguen solo en el `.env` de cada máquina y las opciones por máquina
+> del repositorio no pueden llevarlas (el despliegue se detiene si las encuentra). Lo que este documento dice sobre
+> SOPS y `despliegue/secretos/` no se hizo. La guía vigente es `despliegue/README.md`, sección 8.
 
 ## Intención
 
