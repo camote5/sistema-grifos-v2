@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -20,7 +21,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * El panorama de precios para la app del dueño (docs/v2/backend.md 4.17 y 4.23): lo que calcula ms-precios, de solo
  * lectura. Caché de 60 s; si ms-precios falla, el último bueno de menos de 10 minutos con {@code desactualizado=true};
- * si no hay, {@code disponible=false} con listas vacías. Nunca lanza: el dueño no ve un error por esto. Lo que
+ * si no hay, {@code disponible=false} con listas vacías. Una sola petición en curso, fuera del candado, y 20 s sin
+ * reintentar tras una falla. Nunca lanza: el dueño no ve un error por esto. Lo que
  * ms-precios envíe y el centro no conozca pasa tal cual.
  */
 @Service
@@ -31,17 +33,31 @@ public class PanoramaDePrecios {
     static final Duration VIGENCIA_DE_LA_CACHE = Duration.ofSeconds(60);
     static final Duration MAXIMO_DEL_ULTIMO_BUENO = Duration.ofMinutes(10);
 
+    /** Lo más que se espera a ms-precios: la app corta a los 15 s y el dueño no debe esperar más de 6. */
+    static final Duration ESPERA_MAXIMA = Duration.ofSeconds(6);
+    /** Tras una falla no se vuelve a intentar durante este tiempo: no se reintenta en cada petición. */
+    static final Duration MEMORIA_DE_LA_FALLA = Duration.ofSeconds(20);
+
     private final ClienteDePrecios cliente;
     private final Duration espera;
     private final ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor();
+    private final Object candado = new Object();
     private Clock reloj = Clock.systemUTC();
+    // todo lo siguiente se toca solo con el candado, que NUNCA se mantiene mientras se espera a ms-precios
     private ObjectNode ultimo;
     private Instant ultimoEn;
+    private Instant noReintentarHasta;
+    private CompletableFuture<JsonNode> enCurso;
 
     public PanoramaDePrecios(ClienteDePrecios cliente,
             @Value("${grifo.central.precios.espera:5s}") Duration espera) {
         this.cliente = cliente;
-        this.espera = espera;
+        this.espera = espera.compareTo(ESPERA_MAXIMA) > 0 ? ESPERA_MAXIMA : espera;
+    }
+
+    /** La espera efectiva a ms-precios (nunca más de 6 s, aunque se configure más). */
+    public Duration espera() {
+        return espera;
     }
 
     /** Para las pruebas. */
@@ -49,33 +65,93 @@ public class PanoramaDePrecios {
         this.reloj = reloj;
     }
 
-    /** Para las pruebas: vacía la caché. */
-    public synchronized void olvidar() {
-        ultimo = null;
-        ultimoEn = null;
+    /** Para las pruebas: vacía la caché y la memoria de la falla. */
+    public void olvidar() {
+        synchronized (candado) {
+            ultimo = null;
+            ultimoEn = null;
+            noReintentarHasta = null;
+            enCurso = null;
+        }
     }
 
-    public synchronized ObjectNode consultar() {
+    /**
+     * Una sola petición a ms-precios a la vez, compartida. Quien la inicia la espera (como mucho {@code espera}); si ya
+     * hay una en curso, los demás reciben al instante el último bueno (con {@code desactualizado=true}) o, si no hay,
+     * esperan la misma petición. Tras una falla, 20 s sin reintentar: se sirve el último bueno o «no disponible».
+     */
+    public ObjectNode consultar() {
         if (!cliente.configurado()) {
             return noDisponible(ahora());
         }
-        Instant ahora = reloj.instant();
-        if (ultimo != null && Duration.between(ultimoEn, ahora).compareTo(VIGENCIA_DE_LA_CACHE) < 0) {
-            return respuesta(ultimo, ultimoEn, false);
+        CompletableFuture<JsonNode> espero;
+        synchronized (candado) {
+            Instant ahora = reloj.instant();
+            if (ultimo != null && Duration.between(ultimoEn, ahora).compareTo(VIGENCIA_DE_LA_CACHE) < 0) {
+                return respuesta(ultimo, ultimoEn, false);
+            }
+            if (noReintentarHasta != null && ahora.isBefore(noReintentarHasta)) {
+                return sinDatosNuevos(ahora);
+            }
+            if (enCurso != null) {
+                if (hayUltimoBueno(ahora)) {
+                    return respuesta(ultimo, ultimoEn, true);
+                }
+                espero = enCurso;
+            } else {
+                espero = iniciar();
+            }
         }
-        JsonNode nuevo = pedir();
-        if (nuevo instanceof ObjectNode objeto) {
-            ultimo = objeto;
-            ultimoEn = ahora;
-            return respuesta(objeto, ahora, false);
+        try {
+            espero.get(espera.toMillis() + 500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            // la petición ya anotó su falla; aquí solo se responde con lo que haya
         }
-        if (ultimo != null && Duration.between(ultimoEn, ahora).compareTo(MAXIMO_DEL_ULTIMO_BUENO) < 0) {
-            return respuesta(ultimo, ultimoEn, true);
+        synchronized (candado) {
+            Instant ahora = reloj.instant();
+            if (ultimo != null && Duration.between(ultimoEn, ahora).compareTo(VIGENCIA_DE_LA_CACHE) < 0) {
+                return respuesta(ultimo, ultimoEn, false);
+            }
+            return sinDatosNuevos(ahora);
         }
-        return noDisponible(ahora());
     }
 
-    /** Pide a ms-precios con un límite total de tiempo; cualquier falla (o un cuerpo vacío o ilegible) es {@code null}. */
+    /** Con el candado tomado: arranca la petición y anota su resultado al terminar. */
+    private CompletableFuture<JsonNode> iniciar() {
+        CompletableFuture<JsonNode> pedido = new CompletableFuture<>();
+        enCurso = pedido;
+        hilos.execute(() -> {
+            JsonNode nuevo = pedir();
+            synchronized (candado) {
+                Instant ahora = reloj.instant();
+                if (enCurso == pedido) {
+                    if (nuevo instanceof ObjectNode objeto) {
+                        ultimo = objeto;
+                        ultimoEn = ahora;
+                        noReintentarHasta = null;
+                    } else {
+                        noReintentarHasta = ahora.plus(MEMORIA_DE_LA_FALLA);
+                    }
+                    enCurso = null;
+                }
+            }
+            pedido.complete(nuevo);
+        });
+        return pedido;
+    }
+
+    private boolean hayUltimoBueno(Instant ahora) {
+        return ultimo != null && Duration.between(ultimoEn, ahora).compareTo(MAXIMO_DEL_ULTIMO_BUENO) < 0;
+    }
+
+    /** Con el candado tomado: el último bueno de menos de 10 minutos, marcado, o «no disponible». */
+    private ObjectNode sinDatosNuevos(Instant ahora) {
+        return hayUltimoBueno(ahora) ? respuesta(ultimo, ultimoEn, true) : noDisponible(ahora());
+    }
+
+    /** Pide a ms-precios con un límite de tiempo; cualquier falla (o un cuerpo vacío o ilegible) es {@code null}. */
     private JsonNode pedir() {
         Future<JsonNode> pedido = hilos.submit(cliente::panorama);
         try {

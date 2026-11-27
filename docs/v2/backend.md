@@ -775,8 +775,10 @@ rol) leyendo `GET /api/v1/interno/panorama` de ms-precios con la clave de servic
 Cuerpo: `disponible`, `consultadoEn`, `desactualizado` y los campos del panorama tal cual (`generadoEn`, `senales`,
 `pronostico`, `alertas`; lo que ms-precios agregue pasa). Caché de 60 s; si ms-precios falla, responde el último bueno
 de menos de 10 minutos con `desactualizado=true`; si no hay, `disponible=false` con listas vacías y `pronostico` nulo;
-nunca un error 5xx. Sin `GRIFO_CENTRAL_PRECIOS_URL`, `disponible=false` sin llamar a nadie. Espera total máxima de 5 s
-(`GRIFO_CENTRAL_PRECIOS_ESPERA`).
+nunca un error 5xx. Sin `GRIFO_CENTRAL_PRECIOS_URL`, `disponible=false` sin llamar a nadie. Una sola petición a
+ms-precios en curso, compartida y fuera de todo candado: mientras se refresca, los demás reciben al instante el último
+bueno (con `desactualizado=true`); tras una falla no se reintenta durante 20 s. Espera máxima 5 s
+(`GRIFO_CENTRAL_PRECIOS_ESPERA`, que se limita a 6 s).
 
 ### 4.18 Catálogo de combustibles (V30)
 **Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de

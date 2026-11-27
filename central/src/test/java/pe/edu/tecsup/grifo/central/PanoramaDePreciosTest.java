@@ -209,6 +209,104 @@ class PanoramaDePreciosTest extends PruebaCentral {
         assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(2));
     }
 
+    /** Un ms-precios que no contesta: cuenta las llamadas y tarda 3 s (más que la espera de estas pruebas). */
+    private java.util.concurrent.atomic.AtomicInteger colgado() {
+        var llamadas = new java.util.concurrent.atomic.AtomicInteger();
+        precios.reset();
+        precios.expect(org.springframework.test.web.client.ExpectedCount.manyTimes(), requestTo(RUTA)).andRespond(request -> {
+            llamadas.incrementAndGet();
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return withSuccess(PANORAMA, MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        return llamadas;
+    }
+
+    /** Lanza n peticiones a la vez; devuelve cuánto tardó cada una (ms) y deja sus cuerpos en {@code cuerpos}. */
+    private long[] enParalelo(int n, String dueno, java.util.List<String> cuerpos) throws Exception {
+        long[] tiempos = new long[n];
+        var hilos = new java.util.ArrayList<Thread>();
+        for (int i = 0; i < n; i++) {
+            int k = i;
+            Thread t = Thread.ofVirtual().unstarted(() -> {
+                long inicio = System.nanoTime();
+                try {
+                    String cuerpo = mvcGet(dueno).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    synchronized (cuerpos) {
+                        cuerpos.add(cuerpo);
+                    }
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                tiempos[k] = (System.nanoTime() - inicio) / 1_000_000;
+            });
+            hilos.add(t);
+        }
+        hilos.forEach(Thread::start);
+        for (Thread t : hilos) {
+            t.join();
+        }
+        return tiempos;
+    }
+
+    @Test
+    void con_ms_precios_colgado_las_peticiones_simultaneas_terminan_antes_de_6_s_con_una_sola_llamada() throws Exception {
+        String dueno = dueno();
+        var llamadas = colgado();
+        var cuerpos = new java.util.ArrayList<String>();
+        long[] tiempos = enParalelo(6, dueno, cuerpos);
+        assertThat(llamadas.get()).isEqualTo(1);
+        assertThat(java.util.Arrays.stream(tiempos).max().orElseThrow()).isLessThan(2500);   // no se encolan 5 s cada una
+        assertThat(cuerpos).hasSize(6).allSatisfy(c -> assertThat(json(c).get("disponible").asBoolean()).isFalse());
+    }
+
+    @Test
+    void la_espera_configurada_nunca_pasa_de_6_segundos() {
+        assertThat(new PanoramaDePrecios(cliente, Duration.ofSeconds(30)).espera()).isEqualTo(Duration.ofSeconds(6));
+        assertThat(new PanoramaDePrecios(cliente, Duration.ofSeconds(2)).espera()).isEqualTo(Duration.ofSeconds(2));
+    }
+
+    @Test
+    void tras_una_falla_no_se_reintenta_durante_20_segundos() throws Exception {
+        String dueno = dueno();
+        respondera(withServerError());
+        noDisponible(mvcGet(dueno));
+        reloj.avanzar(Duration.ofSeconds(19));
+        noDisponible(mvcGet(dueno));   // sin tocar a ms-precios: no hay otra expectativa y no falla
+        precios.verify();
+        reloj.avanzar(Duration.ofSeconds(2));   // ya pasaron 21 s: vuelve a intentar
+        respondera(withSuccess(PANORAMA, MediaType.APPLICATION_JSON));
+        mvcGet(dueno).andExpect(jsonPath("$.disponible").value(true));
+        precios.verify();
+    }
+
+    @Test
+    void mientras_se_refresca_los_demas_reciben_al_instante_el_ultimo_bueno_desactualizado() throws Exception {
+        String dueno = dueno();
+        respondera(withSuccess(PANORAMA, MediaType.APPLICATION_JSON));
+        mvcGet(dueno);
+        reloj.avanzar(Duration.ofSeconds(61));
+        var llamadas = colgado();
+        Thread refresca = Thread.ofVirtual().start(() -> {
+            try {
+                mvcGet(dueno);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        while (llamadas.get() == 0) {
+            Thread.sleep(10);
+        }
+        long inicio = System.nanoTime();
+        mvcGet(dueno).andExpect(jsonPath("$.disponible").value(true)).andExpect(jsonPath("$.desactualizado").value(true));
+        assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofMillis(400));
+        refresca.join();
+        assertThat(llamadas.get()).isEqualTo(1);
+    }
+
     private void noDisponible(org.springframework.test.web.servlet.ResultActions r) throws Exception {
         r.andExpect(status().isOk())
                 .andExpect(jsonPath("$.disponible").value(false))
