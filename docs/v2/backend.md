@@ -742,7 +742,7 @@ no puede fabricar tokens.
 2. La conexión de Django abre cada transacción en solo lectura y corta consultas de más de 15 s.
 3. DRF solo expone GET; Django no tiene modelos ni migraciones propias.
 
-**Sin datos sensibles.** El esquema `analitica` son 16 vistas con solo las columnas que leen los
+**Sin datos sensibles.** El esquema `analitica` son 18 vistas (V24, V31 y V32) con solo las columnas que leen los
 reportes (`estacion`, `usuario` con id, username, rol y activo, `operador` con su nombre, `terminal`,
 `turno`, `turno_caja`, `venta`, `venta_detalle`, `pago_venta`, `producto`, `despacho`, `manguera`,
 `surtidor`, `isla`, `serie_comprobante`, `comprobante`). Quedan fuera hashes de contraseña y PIN,
