@@ -28,13 +28,14 @@ def tanque(id_, codigo, producto, stock, minimo, unidad="GAL", activo=True) -> t
              "stockGal": stock, "porcentaje": 10, "nivel": "NORMAL", "unidad": unidad})
 
 
-def pronostico(id_, codigo, diario, *, metodo="arbol", dias=30, error=(7.226, 1.58)) -> dict:
+def pronostico(id_, codigo, diario, *, metodo="arbol", dias=30, error=(7.226, 1.58), hoy=0) -> dict:
     """Como responde la analítica: números JSON (el cliente los lee como Decimal)."""
     diario = float(diario)
     consumo = [] if metodo is None else [{"fecha": (HOY + timedelta(days=i)).isoformat(), "cantidad": diario}
                                          for i in range(dias)]
     return {"tanqueId": id_, "estacionId": 1, "tanque": codigo, "unidad": "GAL", "diasDeHistoria": 0 if metodo is None
             else 180, "metodo": metodo, "promedioDiario": None if metodo is None else diario, "consumo": consumo,
+            "consumoDeHoy": hoy,
             "error": None if metodo != "arbol" else {"diasEvaluados": 28, "errorMedio": error[0],
                                                      "errorMedioDelArbol": error[0], "errorMedioDelPromedio": 30,
                                                      "errorPorcentual": error[1]}}
@@ -126,10 +127,35 @@ class CalculoTests(unittest.TestCase):
                             pronostico(1, "T-REG", "120.250"), pronostico(2, "T-PRE", "50")])
         self.assertEqual([t["tanque"] for t in r.hechos["tanques"]], ["T-PRE", "T-REG", "T-DIE", "T-GLP"])
 
-    def test_con_varios_tanques_no_redacta_el_modelo(self):
-        varios = self.consultar([REGULAR, DIESEL], [pronostico(1, "T-REG", "120.250"), pronostico(3, "T-DIE", "100")])
-        self.assertTrue(varios.solo_plantilla)
-        self.assertFalse(self.consultar([REGULAR], [pronostico(1, "T-REG", "120.250")]).solo_plantilla)
+    def test_nunca_redacta_el_modelo(self):
+        # Ni con un tanque: «en 5 días» pasaría la verificación por el 5 de la fecha 05/12.
+        for tanques, pronosticos in (([REGULAR, DIESEL], [pronostico(1, "T-REG", "120.250"), pronostico(3, "T-DIE", "100")]),
+                                     ([REGULAR], [pronostico(1, "T-REG", "120.250")])):
+            self.assertTrue(self.consultar(tanques, pronosticos).solo_plantilla)
+
+    def test_lo_ya_vendido_hoy_no_se_descuenta_dos_veces(self):
+        # Stock 1600 (ya descontó los 140 vendidos hoy), mínimo 1500, 150 por día: hoy faltan 10 → toca el mínimo mañana.
+        r = self.consultar([tanque(1, "T-REG", "Gasohol Regular", 1600, 1500)], [pronostico(1, "T-REG", "150", hoy=140)])
+        self.assertIn("llega a su nivel mínimo mañana", r.plantilla)
+        sin_ventas_hoy = self.consultar([tanque(1, "T-REG", "Gasohol Regular", 1600, 1500)],
+                                        [pronostico(1, "T-REG", "150", hoy=0)])
+        self.assertIn("llega a su nivel mínimo hoy", sin_ventas_hoy.plantilla)
+        mas_de_lo_pronosticado = self.consultar([tanque(1, "T-REG", "Gasohol Regular", 1600, 1500)],
+                                                [pronostico(1, "T-REG", "150", hoy=400)])
+        self.assertIn("llega a su nivel mínimo mañana", mas_de_lo_pronosticado.plantilla)
+
+    def test_un_consumo_pronosticado_en_cero(self):
+        r = self.consultar([REGULAR], [pronostico(1, "T-REG", "0", metodo="promedio")])
+        self.assertEqual(r.hechos["tanques"][0]["estado"], "más de 30 días")
+
+    def test_un_stock_igual_al_minimo_ya_esta_bajo(self):
+        r = self.consultar([tanque(1, "T-REG", "Gasohol Regular", 1500, 1500)], [pronostico(1, "T-REG", "10")])
+        self.assertEqual(r.hechos["tanques"][0]["estado"], "ya bajo el mínimo")
+
+    def test_un_pronostico_mas_corto_no_se_anuncia_como_30_dias(self):
+        r = self.consultar([DIESEL], [pronostico(3, "T-DIE", "100", dias=5)])
+        self.assertEqual(r.hechos["tanques"][0]["estado"], "más de 5 días")
+        self.assertIn("no llega a su nivel mínimo en los próximos 5 días", r.plantilla)
 
     def test_un_tanque_inactivo_no_aparece(self):
         r = self.consultar([REGULAR, tanque(9, "T-VIEJO", "Gasohol Regular", 0, 100, activo=False)],
@@ -181,12 +207,10 @@ class ServicioTests(unittest.TestCase):
 
     @patch.object(modelo, "elegir", return_value={"herramienta": "quiebre_de_stock", "periodo": "hoy", "fecha": None,
                                                   "comprobante": None, "elemento": None, "por": "modelo"})
-    def test_el_servicio_responde_el_quiebre(self, _):
-        fecha = (HOY + timedelta(days=8)).strftime("%d/%m")
-        with patch.object(modelo, "redactar", return_value=Respuesta(
-                f"El tanque T-REG de Gasohol Regular llegaría a su mínimo en 8 días, el {fecha}.", "prueba")):
+    def test_el_servicio_responde_el_quiebre_sin_redactar(self, _):
+        with patch.object(modelo, "redactar", side_effect=AssertionError("no debe redactar")):
             r = self.preguntar("¿cuándo se acaba el Regular?")
-        self.assertEqual((r["herramienta"], r["origen"]), ("quiebre_de_stock", "modelo"))
+        self.assertEqual((r["herramienta"], r["origen"]), ("quiebre_de_stock", "plantilla"))
 
     @patch.object(modelo, "elegir", return_value={"herramienta": "quiebre_de_stock", "periodo": "hoy", "fecha": None,
                                                   "comprobante": None, "elemento": None, "por": "modelo"})
@@ -206,6 +230,23 @@ class ElegirTests(unittest.TestCase):
                          "¿cuándo tengo que pedir una cisterna?", "¿hay riesgo de quiebre de stock?"):
             for rol in ("DUENO", "ADMIN"):
                 self.assertEqual(modelo.elegir_por_palabras(pregunta, rol)["herramienta"], "quiebre_de_stock", pregunta)
+
+    def test_sin_combustible_ni_tanque_no_es_un_quiebre(self):
+        casos = {"¿Cuándo se acaba el certificado digital?": "envios_sunat",
+                 "¿cuándo se acaba el plazo para enviar la B001-123 a SUNAT?": "envios_sunat",
+                 "¿cuántos días le queda a la boleta B001-45 para enviarse?": "envios_sunat",
+                 "¿cuándo acaba el turno de Pedro?": "fuera_de_alcance"}
+        for pregunta, esperada in casos.items():
+            self.assertEqual(modelo.elegir_por_palabras(pregunta)["herramienta"], esperada, pregunta)
+        # «quedar» ya caía en «tanques» por «queda» antes de esta consulta; lo que importa es que no sea un pronóstico
+        self.assertNotEqual(modelo.elegir_por_palabras("¿me voy a quedar sin cambio en caja?")["herramienta"],
+                            "quiebre_de_stock")
+        self.assertEqual(modelo.elegir_por_palabras("¿se va a acabar el horario de Ana hoy?", "ADMIN")["herramienta"],
+                         "horario")
+        self.assertEqual(modelo.elegir_por_palabras("¿cuándo se acaba la quincena?", "ADMIN")["herramienta"],
+                         "asistencia")
+        self.assertNotEqual(modelo.elegir_por_palabras("¿cuándo se acabó el Premium la última vez?")["herramienta"],
+                            "quiebre_de_stock")
 
     def test_lo_de_antes_no_cambia(self):
         self.assertEqual(modelo.elegir_por_palabras("¿cuánto queda en los tanques?")["herramienta"], "tanques")

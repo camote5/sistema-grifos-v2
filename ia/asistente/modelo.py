@@ -109,6 +109,13 @@ QUIEBRE = re.compile(r"cu[aá]ndo\s+(?:se\s+)?(?:me\s+)?(?:va\s+a\s+)?acab|se\s+
                      r"|pron[oó]stico\s+de\s+(?:consumo|stock|inventario)|consumo\s+(?:esperado|pronosticado)")
 
 
+# Sin un combustible o un tanque en la pregunta no es un quiebre de stock («¿cuándo se acaba el certificado?», «¿cuándo
+# acaba el turno?»). Y en pasado («se acabó») no es un pronóstico.
+DE_COMBUSTIBLE = re.compile(r"combustible|tanques?\b|regular|premium|di[eé]sel|\bglp\b|\bgnv\b|gasohol|gasolina|cisterna"
+                            r"|stock|inventario")
+EN_PASADO = re.compile(r"acab[oó]\b|acabaron|qued[eé] sin|quedamos sin")
+
+
 def _de_quiebre(periodo: str, rol: str) -> dict:
     eleccion = {"herramienta": "quiebre_de_stock", "periodo": "mes" if periodo == "quincena" and rol != "ADMIN"
                 else periodo, "fecha": None, "por": "palabras"}
@@ -148,7 +155,8 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
-    if QUIEBRE.search(texto):
+    if (QUIEBRE.search(texto) and DE_COMBUSTIBLE.search(texto) and not EN_PASADO.search(texto)
+            and not COMPROBANTE.search(texto) and not SUNAT.search(texto)):
         return _de_quiebre(periodo, rol)
     if rol == "ADMIN":
         if operador := _operador_nombrado(texto):

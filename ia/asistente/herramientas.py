@@ -633,7 +633,7 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
 HORIZONTE = 30  # días que se pronostican
 NO_DISPONIBLE_PRONOSTICO = "El pronóstico no está disponible ahora."
 METODOS = {"arbol": "árboles de decisión", "promedio": "promedio de los mismos días de la semana"}
-URGENCIA = {"ya bajo el mínimo": 0, "llega al mínimo": 1, f"más de {HORIZONTE} días": 2, "sin datos suficientes": 3}
+URGENCIA = {"ya bajo el mínimo": 0, "llega al mínimo": 1, "más": 2, "sin datos suficientes": 3}
 
 
 def _pronostico_de_consumo(cliente: ClienteGrifo) -> dict | None:
@@ -695,16 +695,21 @@ def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         else:
             fila |= {"consumo diario": formato.cantidad(p["promedioDiario"], unidad), "método": _metodo(p)}
             queda = stock
+            vendido_hoy = Decimal(str(p.get("consumoDeHoy") or 0))
             for dias, dia in enumerate(p["consumo"]):
-                queda -= Decimal(dia["cantidad"])
+                esperado = Decimal(dia["cantidad"])
+                # El stock ya descontó lo vendido hoy: de hoy solo se resta lo que falta vender según el pronóstico.
+                queda -= max(esperado - vendido_hoy, Decimal(0)) if dias == 0 else esperado
                 if queda <= minimo:
                     fila |= {"estado": "llega al mínimo", "dias": dias,
                              "fecha": date.fromisoformat(dia["fecha"]).strftime("%d/%m")}
                     break
             else:
-                fila["estado"] = f"más de {HORIZONTE} días"
+                fila["estado"] = f"más de {len(p['consumo'])} días"
+                fila["horizonte"] = len(p["consumo"])
         lista.append(fila)
-    lista.sort(key=lambda f: (URGENCIA[f["estado"]], f.get("dias", 0)))
+    lista.sort(key=lambda f: (URGENCIA[f["estado"].split()[0] if f["estado"].startswith("más") else f["estado"]],
+                              f.get("dias", 0)))
     hechos = {"horizonte": f"{HORIZONTE} días", "tanques": lista}
     if not lista:
         return Resultado("quiebre_de_stock", hechos, "No hay tanques activos para pronosticar.", solo_plantilla=True)
@@ -719,11 +724,12 @@ def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
             lineas.append(f"{quien} llega a su nivel mínimo {_cuando(f['dias'])}, el {f['fecha']} (consume unos "
                           f"{f['consumo diario']} por día; {f['método']})")
         else:
-            lineas.append(f"{quien} no llega a su nivel mínimo en los próximos {HORIZONTE} días (consume unos "
+            lineas.append(f"{quien} no llega a su nivel mínimo en los próximos {f['horizonte']} días (consume unos "
                           f"{f['consumo diario']} por día; {f['método']})")
     plantilla = "Pronóstico (una estimación, no una certeza): " + ". ".join(lineas) + "."
-    # Con varios tanques la verificación no sabe de cuál es cada número: no se redacta.
-    return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=len(lista) > 1)
+    # Nunca redacta el modelo: la verificación compara números sueltos, y «en 5 días» pasaría por el 5 de «05/12».
+    # Una fecha de pedido equivocada que parece verificada es peor que una plantilla.
+    return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True)
 
 
 # ---------- equipamiento: el árbol de conocimiento de la playa ----------

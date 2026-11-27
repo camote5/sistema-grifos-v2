@@ -22,6 +22,19 @@ def tanques(estacion_id: int | None) -> list[dict]:
         return [{"id": f[0], "estacion_id": f[1], "codigo": f[2], "unidad": f[3]} for f in cursor.fetchall()]
 
 
+def de_hoy(estacion_id: int | None, hoy: date) -> dict[int, Decimal]:
+    """Lo despachado hoy por tanque: el stock de Spring ya lo descontó, y quien pronostica no debe restarlo dos veces."""
+    with connection.cursor() as cursor:
+        cursor.execute(f"""
+            SELECT d.tanque_id, SUM(d.galones)
+            FROM analitica.despacho_de_tanque d JOIN analitica.tanque t ON t.id = d.tanque_id
+            WHERE t.activo AND (%s::smallint IS NULL OR t.estacion_id = %s)
+              AND d.fecha_hora >= (%s::date)::timestamp AT TIME ZONE '{ZONA}'
+              AND d.fecha_hora < (%s::date + 1)::timestamp AT TIME ZONE '{ZONA}'
+            GROUP BY d.tanque_id""", [estacion_id, estacion_id, hoy, hoy])
+        return dict(cursor.fetchall())
+
+
 def diario(estacion_id: int | None, hasta: date) -> dict[int, list[tuple[date, Decimal]]]:
     """
     Por tanque activo, un valor por día desde su primer despacho (dentro del último año) hasta «hasta» inclusive. Un

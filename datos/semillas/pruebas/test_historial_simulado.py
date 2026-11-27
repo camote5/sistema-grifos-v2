@@ -28,8 +28,9 @@ def equipo() -> hs.Equipo:
                  hs.Tanque(2, "T-DIE", 5, Decimal("8000"), Decimal("2000"), Decimal("3000")),
                  hs.Tanque(3, "T-GLP", 1, Decimal("4000"), Decimal("800"), Decimal("0"))],
         mangueras=[hs.Manguera(1, 1, 101), hs.Manguera(2, 1, 101), hs.Manguera(3, 2, 101), hs.Manguera(4, 3, 102)],
-        precios={2: hs.Precio(Decimal("17.33"), vigente), 5: hs.Precio(Decimal("21.81"), vigente),
-                 1: hs.Precio(Decimal("7.72"), vigente)})
+        precios={2: [hs.PrecioExistente(Decimal("17.33"), vigente, None, True)],
+                 5: [hs.PrecioExistente(Decimal("21.81"), vigente, None, True)],
+                 1: [hs.PrecioExistente(Decimal("7.72"), vigente, None, True)]})
 
 
 class HistorialTests(unittest.TestCase):
@@ -116,15 +117,15 @@ class HistorialTests(unittest.TestCase):
         self.assertEqual(len(guias), len(set(guias)))
 
     def test_el_precio_cambia_por_tramos_y_termina_en_el_vigente(self):
-        for producto, precio in self.e.precios.items():
+        for producto, filas in self.e.precios.items():
             tramos = [t for t in self.h.precios if t.producto_id == producto]
             self.assertGreaterEqual(len(tramos), 3)
-            self.assertEqual(tramos[-1].hasta, precio.vigente_desde)
+            self.assertEqual(tramos[-1].hasta, filas[0].desde)
             for a, b in zip(tramos, tramos[1:]):
                 self.assertEqual(a.hasta, b.desde)
         for v in self.h.ventas:
-            if v.fecha_hora >= self.e.precios[v.producto_id].vigente_desde:
-                self.assertEqual(v.precio, self.e.precios[v.producto_id].precio)
+            if v.fecha_hora >= self.e.precios[v.producto_id][0].desde:
+                self.assertEqual(v.precio, self.e.precios[v.producto_id][0].precio)
             else:
                 tramo = next(t for t in self.h.precios if t.producto_id == v.producto_id
                              and t.desde <= v.fecha_hora < t.hasta)
@@ -144,3 +145,51 @@ class HistorialTests(unittest.TestCase):
         self.assertIn(f"UPDATE serie_comprobante SET ultimo_numero = {self.h.ventas[-1].numero} WHERE id = 4;", texto)
         self.assertIn("setval('turno_caja_id_seq'", texto)
         self.assertIn("Historial SIMULADO", texto)
+
+    def test_las_semillas_de_dos_sedes_no_repiten_uuid(self):
+        otra = equipo()
+        otra.estacion_id = 2
+        uuids = {v.uuid for v in self.h.ventas}
+        self.assertFalse(uuids & {v.uuid for v in hs.simular(otra, dias=90, hasta=HASTA, semilla=7).ventas})
+
+    def test_el_sql_se_niega_a_aplicarse_sobre_una_sede_con_operacion(self):
+        texto = "\n".join(hs.a_sql(self.h, self.e))
+        self.assertIn("RAISE EXCEPTION", texto)
+        self.assertIn("FROM turno_caja WHERE estacion_id = 1", texto)
+        self.assertLess(texto.index("RAISE EXCEPTION"), texto.index("INSERT INTO"))
+
+
+class PreciosQueYaExistenTests(unittest.TestCase):
+    """Una sede donde ms-precios ya publicó: los tramos simulados no pisan ningún precio que ya existe."""
+
+    def test_los_tramos_terminan_antes_del_primer_precio_existente_y_despues_se_usan_los_reales(self):
+        e = equipo()
+        hasta = datetime(2026, 11, 26, 23, 59, tzinfo=LIMA)
+        empresa = hs.PrecioExistente(Decimal("20.90"), hasta - timedelta(days=30), None, False)
+        v1 = hs.PrecioExistente(Decimal("17.99"), hasta - timedelta(days=10), hasta - timedelta(days=2), True)
+        v2 = hs.PrecioExistente(Decimal("17.33"), hasta - timedelta(days=2), None, True)
+        e.precios[2] = [empresa, v1, v2]
+        h = hs.simular(e, dias=60, hasta=HASTA, semilla=3)
+        tramos = [t for t in h.precios if t.producto_id == 2]
+        self.assertEqual(tramos[-1].hasta, empresa.desde)
+        for v in (v for v in h.ventas if v.producto_id == 2):
+            if v.fecha_hora >= v2.desde:
+                self.assertEqual(v.precio, Decimal("17.33"))
+            elif v.fecha_hora >= v1.desde:
+                self.assertEqual(v.precio, Decimal("17.99"))  # el de la sede manda sobre el de la empresa
+            elif v.fecha_hora >= empresa.desde:
+                self.assertEqual(v.precio, Decimal("20.90"))
+
+    def test_un_hueco_entre_precios_existentes_se_dice(self):
+        e = equipo()
+        hasta = datetime(2026, 11, 26, 23, 59, tzinfo=LIMA)
+        e.precios[2] = [hs.PrecioExistente(Decimal("17.99"), hasta - timedelta(days=10), hasta - timedelta(days=5), True),
+                        hs.PrecioExistente(Decimal("17.33"), hasta - timedelta(days=2), None, True)]
+        with self.assertRaisesRegex(ValueError, "sin precio"):
+            hs.simular(e, dias=30, hasta=HASTA, semilla=3)
+
+    def test_unos_turnos_que_no_cubren_el_dia_se_dicen(self):
+        e = equipo()
+        e.turnos = [hs.Turno(1, 6, 14), hs.Turno(2, 14, 22)]
+        with self.assertRaisesRegex(ValueError, "turnos no cubren las horas 0, 1, 2, 3, 4, 5, 22, 23"):
+            hs.simular(e, dias=5, hasta=HASTA, semilla=3)

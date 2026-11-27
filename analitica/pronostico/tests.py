@@ -74,6 +74,26 @@ class ModeloTests(SimpleTestCase):
         normales = [c for f, c in p.valores if f.day not in (14, 15, 16, 29, 30, 31, 1)]
         self.assertGreater(min(de_quincena), max(normales))
 
+    def test_en_el_borde_entre_promedio_y_arbol_no_falla(self):
+        for dias in (55, 56, 57, 83):
+            p = modelo.pronosticar(serie(dias, con_ruido), 7)
+            self.assertEqual((p.metodo, p.error), ("promedio", None), dias)
+        p = modelo.pronosticar(serie(84, con_ruido), 7)
+        self.assertEqual(p.error.dias, 28)
+
+    def test_un_pronostico_repetido_no_vuelve_a_entrenar(self):
+        from unittest.mock import patch
+        modelo.olvidar()
+        historia = serie(120, con_ruido)
+        with patch.object(modelo, "_por_arbol", wraps=modelo._por_arbol) as entrenar:
+            primero = modelo.pronosticar_con_cache(5, historia, 10)
+            segundo = modelo.pronosticar_con_cache(5, historia, 10)
+        self.assertEqual(primero, segundo)
+        self.assertEqual(entrenar.call_count, 2)  # una medición y un reentrenamiento, una sola vez
+        with patch.object(modelo, "_por_arbol", wraps=modelo._por_arbol) as entrenar:
+            modelo.pronosticar_con_cache(5, historia + [(HOY, Decimal("400"))], 10)  # otra historia: otro pronóstico
+        self.assertEqual(entrenar.call_count, 2)
+
     def test_el_mismo_historial_da_el_mismo_pronostico(self):
         self.assertEqual(modelo.pronosticar(serie(120, con_ruido), 10), modelo.pronosticar(serie(120, con_ruido), 10))
 
@@ -144,6 +164,7 @@ class ConsumoTests(SimpleTestCase):
                          ("P-TQ", "GAL", self.e.estacion))
         self.assertEqual((con_pocos["diasDeHistoria"], con_pocos["metodo"], con_pocos["consumo"], con_pocos["error"]),
                          (5, None, [], None))
+        self.assertEqual(con_pocos["consumoDeHoy"], 999)  # lo despachado hoy, para no descontarlo dos veces
         self.assertEqual(filas[self.otro_tanque]["diasDeHistoria"], 0)
 
     def test_las_cantidades_salen_con_tres_decimales(self):

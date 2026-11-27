@@ -85,9 +85,12 @@ class Manguera:
 
 
 @dataclass(frozen=True)
-class Precio:
+class PrecioExistente:
+    """Una fila de precio_producto que ya existe: de la sede o de toda la empresa, vigente (hasta None) o cerrada."""
     precio: Decimal
-    vigente_desde: datetime
+    desde: datetime
+    hasta: datetime | None
+    de_la_sede: bool
 
 
 @dataclass
@@ -100,7 +103,8 @@ class Equipo:
     serie: Serie
     tanques: list[Tanque]
     mangueras: list[Manguera]
-    precios: dict[int, Precio]  # por producto: el vigente de la sede
+    precios: dict[int, list[PrecioExistente]]  # por producto con precio vigente: todas sus filas, de la más antigua
+    escala: float = 1.0                        # más o menos ventas que un grifo típico
 
 
 @dataclass(frozen=True)
@@ -181,39 +185,56 @@ def _poisson(rng: random.Random, media: float) -> int:
         k += 1
 
 
-def _tramos(rng: random.Random, producto: int, precio: Precio, inicio: datetime) -> list[Tramo]:
-    """Precios de unas 4 semanas cada uno, del inicio del historial hasta donde empieza el vigente."""
-    if precio.vigente_desde <= inicio:
+def _tramos(rng: random.Random, producto: int, base: Decimal, hasta: datetime, inicio: datetime) -> list[Tramo]:
+    """
+    Precios de unas 4 semanas cada uno, del inicio del historial hasta donde empieza el primer precio que ya existe:
+    nunca pisan un precio real (la venta tomaría uno u otro según el orden de las filas).
+    """
+    if hasta <= inicio:
         return []
-    cortes, actual = [precio.vigente_desde], precio.vigente_desde
+    cortes, actual = [hasta], hasta
     while actual > inicio:
         actual -= timedelta(days=rng.randint(26, 34))
         cortes.append(max(actual, inicio))
     cortes.reverse()
-    return [Tramo(producto, (precio.precio * Decimal(str(1 + rng.uniform(-0.05, 0.03)))).quantize(CENTIMO), desde, hasta)
-            for desde, hasta in zip(cortes, cortes[1:])]
+    return [Tramo(producto, (base * Decimal(str(1 + rng.uniform(-0.05, 0.03)))).quantize(CENTIMO), desde, fin)
+            for desde, fin in zip(cortes, cortes[1:])]
 
 
 def _turno_de(turnos: list[Turno], hora: int) -> Turno:
     for t in turnos:
         if (t.inicio <= hora < t.fin) if t.inicio < t.fin else (hora >= t.inicio or hora < t.fin):
             return t
-    raise ValueError(f"Ningún turno cubre la hora {hora}")
+    raise ValueError(f"Los turnos no cubren las {hora}:00: el historial vende las 24 horas y cada venta va en la caja "
+                     "de su turno")
 
 
 def simular(equipo: Equipo, dias: int, hasta: date, semilla: int) -> Historia:
-    rng = random.Random(semilla)
+    # La sede entra en la semilla: dos sedes con el mismo equipamiento no generan los mismos uuid.
+    rng = random.Random(semilla * 100_003 + equipo.estacion_id)
+    sin_turno = [str(hora) for hora in range(24) if not any(
+        (t.inicio <= hora < t.fin) if t.inicio < t.fin else (hora >= t.inicio or hora < t.fin) for t in equipo.turnos)]
+    if sin_turno:
+        raise ValueError(f"Los turnos no cubren las horas {', '.join(sin_turno)}: el historial vende las 24 horas y "
+                         "cada venta va en la caja de su turno")
     h = Historia()
     primero = hasta - timedelta(days=dias - 1)
     inicio = datetime.combine(primero, time(0, 0), LIMA)
 
-    for producto, precio in sorted(equipo.precios.items()):
-        h.precios.extend(_tramos(rng, producto, precio, inicio - timedelta(days=1)))
+    primer_precio = {p: min(f.desde for f in filas) for p, filas in equipo.precios.items()}
+    for producto, filas in sorted(equipo.precios.items()):
+        vigente = next(f for f in filas if f.hasta is None)
+        h.precios.extend(_tramos(rng, producto, vigente.precio, primer_precio[producto], inicio - timedelta(days=1)))
 
     def precio_en(producto: int, instante: datetime) -> Decimal:
-        vigente = equipo.precios[producto]
-        if instante >= vigente.vigente_desde:
-            return vigente.precio
+        """El que cobra la venta: desde el primer precio real, la regla del sistema (el de la sede, si no el de la
+        empresa); antes, el tramo simulado."""
+        if instante >= primer_precio[producto]:
+            vigentes = [f for f in equipo.precios[producto] if f.desde <= instante and (f.hasta is None or instante < f.hasta)]
+            if not vigentes:
+                raise ValueError(f"El producto {producto} queda sin precio el {instante:%d/%m/%y %H:%M}: hay un hueco "
+                                 "entre sus precios; el historial no lo rellena")
+            return max(vigentes, key=lambda f: (f.de_la_sede, f.desde)).precio
         return next(t.precio for t in h.precios if t.producto_id == producto and t.desde <= instante < t.hasta)
 
     tanques = {t.id: t for t in equipo.tanques}
@@ -263,7 +284,7 @@ def simular(equipo: Equipo, dias: int, hasta: date, semilla: int) -> Historia:
         for tanque in equipo.tanques:  # la cisterna llega al empezar el día si el tanque está cerca de su mínimo
             if stock[tanque.id] <= tanque.minimo * Decimal("1.4"):
                 recibir(tanque, datetime.combine(dia, time(0, 0), LIMA))
-        factor = POR_DIA[dia.weekday()] * (1.2 if dia.day in QUINCENA else 1.0)
+        factor = POR_DIA[dia.weekday()] * (1.2 if dia.day in QUINCENA else 1.0) * equipo.escala
         consumo_del_dia = defaultdict(Decimal)
         for hora in range(24):
             # Desde el segundo 1: a las 00:00:00 en punto solo llegan cisternas, antes que cualquier venta del día.
@@ -318,8 +339,19 @@ def _filas(tabla: str, columnas: str, filas: list[str], tamano: int = 500):
 
 
 def a_sql(h: Historia, e: Equipo):
-    """El historial como un solo script: todo o nada."""
+    """El historial como un solo script: todo o nada. Al aplicarse vuelve a comprobar que la sede no opera todavía."""
     yield "BEGIN;"
+    primera_caja = h.cajas[0].id if h.cajas else e.siguiente_caja_id
+    yield (f"""DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM turno_caja WHERE estacion_id = {e.estacion_id})
+       OR EXISTS (SELECT 1 FROM turno_caja WHERE id >= {primera_caja})
+       OR EXISTS (SELECT 1 FROM recepcion_cisterna r JOIN tanque t ON t.id = r.tanque_id WHERE t.estacion_id = {e.estacion_id})
+       OR EXISTS (SELECT 1 FROM medicion_tanque m JOIN tanque t ON t.id = m.tanque_id
+                  WHERE t.estacion_id = {e.estacion_id} AND m.fecha_hora < {_t(h.mediciones[-1].fecha_hora if h.mediciones else datetime.now(LIMA))})
+    THEN
+        RAISE EXCEPTION 'La sede ya tiene cajas, recepciones o mediciones: el historial simulado solo va en una sede sin operación';
+    END IF;
+END $$;""")
     yield (f"-- Historial SIMULADO: {len(h.ventas)} ventas, {len(h.cajas)} cajas, {len(h.recepciones)} recepciones y "
            f"{len(h.mediciones)} mediciones. No son ventas reales.")
     yield from _filas("precio_producto", "producto_id, estacion_id, precio, vigente_desde, vigente_hasta, registrado_por",
@@ -377,21 +409,33 @@ class Base:
         return filas[0][0] if filas else None
 
 
-def leer_equipo(base: Base, sede: str) -> Equipo:
+def leer_equipo(base: Base, sede: str, excluir: list[str] = (), centro_aceptado: bool = False,
+                escala: float = 1.0) -> Equipo:
     estaciones = base.filas("SELECT id, codigo FROM estacion WHERE activo ORDER BY id")
     elegidas = [f for f in estaciones if not sede or f[1] == sede.upper()]
     if len(elegidas) != 1:
         raise SystemExit(f"Indica la sede con --sede (hay {len(estaciones)} estaciones activas)" if not sede
                          else f"No existe la sede {sede}")
     estacion = int(elegidas[0][0])
-    if int(base.uno(f"SELECT count(*) FROM venta v JOIN turno_caja c ON c.id = v.turno_caja_id "
-                    f"WHERE c.estacion_id = {estacion}")):
-        raise SystemExit("La sede ya tiene ventas: el historial simulado solo se carga en una sede sin ventas.")
+    operacion = base.filas(f"""
+        SELECT (SELECT count(*) FROM turno_caja WHERE estacion_id = {estacion}),
+               (SELECT count(*) FROM recepcion_cisterna r JOIN tanque t ON t.id = r.tanque_id WHERE t.estacion_id = {estacion}),
+               (SELECT count(*) FROM medicion_tanque m JOIN tanque t ON t.id = m.tanque_id WHERE t.estacion_id = {estacion})""")[0]
+    if any(int(n) for n in operacion):
+        raise SystemExit(f"La sede ya tiene operación ({operacion[0]} cajas, {operacion[1]} recepciones, {operacion[2]} "
+                         "mediciones): el historial simulado solo se carga en una sede sin operación. Vacíala antes "
+                         "(datos/semillas/vaciar_operacion.sql).")
+    con_centro = base.uno("SELECT activa FROM sincronizacion_central WHERE id = 1") == "t"
+    if con_centro and not centro_aceptado:
+        raise SystemExit("La sede envía su operación al centro: las ventas simuladas llegarían a los reportes del dueño. "
+                         "Si es una sede de demostración, vuelve a correrlo con --con-centro.")
     admin = base.uno("SELECT u.id FROM usuario u JOIN rol r ON r.id = u.rol_id WHERE r.codigo = 'ADMIN' AND u.activo "
                      "ORDER BY u.id LIMIT 1")
     operadores = [Operador(int(u), int(t)) for u, t in base.filas(
         "SELECT u.id, u.trabajador_id FROM usuario u JOIN rol r ON r.id = u.rol_id JOIN trabajador t ON "
-        "t.id = u.trabajador_id WHERE r.codigo = 'OPERADOR' AND u.activo AND t.activo ORDER BY u.id")]
+        "t.id = u.trabajador_id WHERE r.codigo = 'OPERADOR' AND u.activo AND t.activo ORDER BY u.id")
+        if not any(nombre and base.uno(f"SELECT username FROM usuario WHERE id = {u}").startswith(nombre)
+                   for nombre in excluir)]
     turnos = [Turno(int(i), int(a), int(b)) for i, a, b in base.filas(
         "SELECT id, extract(hour FROM hora_inicio)::int, extract(hour FROM hora_fin)::int FROM turno ORDER BY id")]
     serie = base.filas(f"SELECT id, serie, ultimo_numero FROM serie_comprobante WHERE estacion_id = {estacion} "
@@ -408,11 +452,17 @@ def leer_equipo(base: Base, sede: str) -> Equipo:
         JOIN isla i ON i.id = s.isla_id JOIN tanque t ON t.id = r.tanque_id
         WHERE i.estacion_id = {estacion} AND m.activo AND s.activo AND i.activo AND t.activo
           AND EXISTS (SELECT 1 FROM terminal x WHERE x.isla_id = s.isla_id AND x.activo) ORDER BY m.id""")]
-    precios = {int(p): Precio(Decimal(precio), datetime.fromisoformat(desde)) for p, precio, desde in base.filas(f"""
-        SELECT DISTINCT ON (producto_id) producto_id, precio, to_char(vigente_desde AT TIME ZONE 'America/Lima',
-               'YYYY-MM-DD"T"HH24:MI:SS') || '-05:00'
-        FROM precio_producto WHERE vigente_hasta IS NULL AND (estacion_id = {estacion} OR estacion_id IS NULL)
-        ORDER BY producto_id, estacion_id NULLS LAST""")}
+    fecha = "to_char({} AT TIME ZONE 'America/Lima', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '-05:00'"
+    precios: dict[int, list[PrecioExistente]] = defaultdict(list)
+    for p, precio, desde, hasta, de_la_sede in base.filas(f"""
+        SELECT producto_id, precio, {fecha.format("vigente_desde")}, COALESCE({fecha.format("vigente_hasta")}, ''),
+               (estacion_id IS NOT NULL)::text
+        FROM precio_producto WHERE (estacion_id = {estacion} OR estacion_id IS NULL)
+          AND producto_id IN (SELECT producto_id FROM precio_producto WHERE vigente_hasta IS NULL
+                              AND (estacion_id = {estacion} OR estacion_id IS NULL))
+        ORDER BY producto_id, vigente_desde"""):
+        precios[int(p)].append(PrecioExistente(Decimal(precio), datetime.fromisoformat(desde),
+                                               datetime.fromisoformat(hasta) if hasta else None, de_la_sede == "true"))
     faltan = [nombre for nombre, valor in (("un administrador", admin), ("operadores con trabajador", operadores),
                                            ("una serie de boletas", serie), ("tanques", tanques),
                                            ("mangueras con terminal en su isla", mangueras), ("precios", precios))
@@ -421,7 +471,7 @@ def leer_equipo(base: Base, sede: str) -> Equipo:
         raise SystemExit("A la sede le falta: " + ", ".join(faltan))
     siguiente = int(base.uno("SELECT COALESCE(max(id), 0) + 1 FROM turno_caja"))
     return Equipo(estacion, int(admin), siguiente, operadores, turnos,
-                  Serie(int(serie[0][0]), serie[0][1], int(serie[0][2])), tanques, mangueras, precios)
+                  Serie(int(serie[0][0]), serie[0][1], int(serie[0][2])), tanques, mangueras, dict(precios), escala)
 
 
 def main() -> int:
@@ -433,8 +483,13 @@ def main() -> int:
                         help="Último día del historial (por defecto, ayer)")
     parser.add_argument("--semilla", type=int, default=2711)
     parser.add_argument("--salida", required=True, help="Archivo .sql donde escribir el historial")
+    parser.add_argument("--excluir", default="", help="Usuarios que no atienden en el historial, por prefijo (coma)")
+    parser.add_argument("--escala", type=float, default=1.0, help="Más o menos ventas que un grifo típico")
+    parser.add_argument("--con-centro", action="store_true",
+                        help="La sede envía su operación al centro y se acepta que las ventas simuladas lleguen allí")
     args = parser.parse_args()
-    equipo = leer_equipo(Base(args.psql), args.sede)
+    equipo = leer_equipo(Base(args.psql), args.sede, [x.strip() for x in args.excluir.split(",") if x.strip()],
+                         args.con_centro, args.escala)
     historia = simular(equipo, args.dias, args.hasta, args.semilla)
     with open(args.salida, "w", encoding="utf-8") as archivo:
         for sentencia in a_sql(historia, equipo):

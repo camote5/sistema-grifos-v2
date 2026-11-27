@@ -5,5 +5,4 @@ CREATE VIEW analitica.despacho_de_tanque AS
     SELECT id, tanque_id, fecha_hora, galones FROM despacho;
 GRANT SELECT ON analitica.despacho_de_tanque TO grifo_analitica;
 
--- El pronóstico suma por tanque y día: sin este índice recorrería todos los despachos de la sede.
-CREATE INDEX despacho_tanque_fecha ON despacho (tanque_id, fecha_hora);
+-- La suma por tanque y día usa el índice ix_despacho_tanque_fecha de V15.

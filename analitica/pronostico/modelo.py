@@ -14,9 +14,11 @@ from decimal import Decimal
 from sklearn.ensemble import RandomForestRegressor
 
 MINIMO_PARA_PRONOSTICAR = 14   # días de historia; con menos no hay pronóstico
-MINIMO_PARA_EL_ARBOL = 56      # con menos, promedio por día de la semana y sin error medido
 DIAS_DE_EVALUACION = 28        # los últimos días, que el modelo no ve al medirse
 SEMANAS = 4
+# El árbol aprende desde el día 28 (antes no hay 4 semanas previas) y se mide con los últimos 28: necesita al menos 28
+# días para aprender. Con menos, promedio por día de la semana y sin error medido.
+MINIMO_PARA_EL_ARBOL = 7 * SEMANAS + DIAS_DE_EVALUACION + 28   # 84
 QUINCENA = {14, 15, 16, 29, 30, 31, 1}
 MILESIMA = Decimal("0.001")
 
@@ -77,6 +79,25 @@ def _por_arbol(fechas: list[date], valores: list[float], dias: int) -> list[floa
 
 def _error_medio(pronosticado: list[float], real: list[float]) -> float:
     return sum(abs(p - r) for p, r in zip(pronosticado, real)) / len(real)
+
+
+# El pronóstico solo cambia cuando cambia la historia (una vez al día): no se vuelve a entrenar en cada pregunta.
+_CACHE: dict[tuple, Pronostico] = {}
+MAXIMO_EN_CACHE = 512
+
+
+def olvidar() -> None:
+    _CACHE.clear()
+
+
+def pronosticar_con_cache(tanque_id: int, serie: list[tuple[date, Decimal]], dias: int) -> Pronostico:
+    """Como pronosticar, recordando el resultado por tanque, horizonte e historia exacta."""
+    clave = (tanque_id, dias, tuple(serie))
+    if clave not in _CACHE:
+        if len(_CACHE) >= MAXIMO_EN_CACHE:
+            _CACHE.clear()
+        _CACHE[clave] = pronosticar(serie, dias)
+    return _CACHE[clave]
 
 
 def pronosticar(serie: list[tuple[date, Decimal]], dias: int) -> Pronostico:
