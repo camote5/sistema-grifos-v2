@@ -7,8 +7,10 @@ Consultas:
 - "merma": merma, pérdidas, diferencias entre lo vendido y lo medido, evaporación, fugas, robos o hurto, mangueras descalibradas, anomalías.
 - "precios": precios de los combustibles, alertas de precios (por qué se retuvo un precio, saltos, fuentes sin datos), si la próxima lista de Petroperú va a subir o bajar y por qué (Brent, dólar).
 - "envios_sunat": envíos de comprobantes (boletas, facturas, notas) a SUNAT: cuántos están en cola, en duda o por vencer su plazo, rechazados y su motivo, el certificado digital, o el estado de un comprobante por su número (por ejemplo F001-312).
+- "equipamiento": cómo está armada la playa: qué mangueras o surtidores tiene una isla, de qué tanque, ramal o combustible sale una manguera, a qué manguera alimenta un ramal, cuántos ramales libres tiene un tanque, cuántas islas, surtidores o mangueras hay. Si preguntan cuánto combustible queda, usa "tanques"; si preguntan cuánto se vendió, usa "ventas".
 - "fuera_de_alcance": cualquier otra cosa.
 
 Periodo: "hoy", "ayer", "semana" (esta semana), "mes" (este mes) o "fecha" (un día concreto, en "fecha" con formato AAAA-MM-DD).
 Si no se menciona un periodo, usa "hoy".
 En "comprobante" pon el número del comprobante si la pregunta lo trae (por ejemplo "F001-312"); si no, null.
+En "elemento" pon la pieza de la playa por la que se pregunta, tal como la escriben: su código ("M-8-6", "S2-I6", "I-03", "P-R-2", el código de un tanque) o su descripción ("manguera 7 de la isla 1", "isla 2"); si la pregunta es de toda la sede o no es de "equipamiento", null.

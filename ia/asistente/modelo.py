@@ -7,18 +7,20 @@ import re
 from pathlib import Path
 
 from . import proveedores
-from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, PERIODOS, herramientas_de
+from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
 ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
-        "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, "fuera_de_alcance"]},
+        "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, *HERRAMIENTAS_ELEMENTO,
+                                                   "fuera_de_alcance"]},
         "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
         "comprobante": {"type": ["string", "null"]},
+        "elemento": {"type": ["string", "null"]},
     },
-    "required": ["herramienta", "periodo", "fecha", "comprobante"],
+    "required": ["herramienta", "periodo", "fecha", "comprobante", "elemento"],
 }
 
 
@@ -79,6 +81,21 @@ PRECIOS_SEGURO = re.compile(r"pron[oó]stic|pr[oó]xima lista|petroper|\bbrent\b
 PRECIOS_AMBIGUO = re.compile(r"\b(?:sub|baj)\w*\s+(?:el\s+|los\s+)?precios?\b|\bprecios?\s+(?:sube|baja|subi|baj)"
                              r"|\bd[oó]lar\b|\bprecios?\b")
 NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
+# Equipamiento (4.12). Un código de la playa («M-8-6», «S2-I6», «P-R-2», «I-03») o una pieza descrita con su isla
+# («manguera 7 de la isla 1») es inequívoco y se elige antes que todo. «Isla 2» a secas o «cuántas mangueras hay» solo
+# si la pregunta no es de ventas ni de merma.
+PIEZA_CON_CODIGO = re.compile(r"\b(m-\d+-\d+|s\d+-i\d+|[a-z]-r-\d+|i-\d+)\b")
+PIEZA_DESCRITA = re.compile(r"\b((?:manguera|surtidor)\s+\d+\s+(?:de\s+)?(?:la\s+)?isla\s+\d+)\b")
+ISLA_NOMBRADA = re.compile(r"\b(isla\s+\d+)\b")
+RESUMEN_DE_PIEZAS = re.compile(r"cu[aá]nt[oa]s\s+(?:mangueras|surtidores|islas|ramales|tanques)\b|equipamiento"
+                               r"|ramales?\s+libres?")
+DE_VENTAS_O_MERMA = re.compile(r"vend|venta|gal[oó]n|ingres|factur|recaud|merma|p[eé]rdid|fuga|descalibr")
+
+
+def _de_equipamiento(elemento: str | None, periodo: str, rol: str) -> dict:
+    eleccion = {"herramienta": "equipamiento", "periodo": "mes" if periodo == "quincena" and rol != "ADMIN" else periodo,
+                "fecha": None, "elemento": elemento, "por": "palabras"}
+    return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
 
 
 def _operador_nombrado(texto: str, patron: re.Pattern = OPERADOR) -> str | None:
@@ -95,6 +112,10 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
+    if pieza := PIEZA_DESCRITA.search(texto):
+        return _de_equipamiento(pieza.group(1), periodo, rol)
+    if (pieza := PIEZA_CON_CODIGO.search(texto)) and not COMPROBANTE.search(texto):
+        return _de_equipamiento(pieza.group(1).upper(), periodo, rol)
     if rol == "ADMIN":
         if operador := _operador_nombrado(texto):
             return {"herramienta": "ventas_operador", "periodo": periodo, "fecha": None, "trabajador": operador,
@@ -119,6 +140,11 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         return _de_precios(periodo, rol)
     if periodo == "quincena":
         periodo = "mes"
+    if not DE_VENTAS_O_MERMA.search(texto):
+        if isla := ISLA_NOMBRADA.search(texto):
+            return _de_equipamiento(isla.group(1), periodo, rol)
+        if RESUMEN_DE_PIEZAS.search(texto):
+            return _de_equipamiento(None, periodo, rol)
     if re.search(r"merma|p[eé]rdid|fuga|robo|hurto|evapora|anomal|descalibr|faltante", texto):
         herramienta = "merma"
     elif re.search(r"tanque|stock|nivel|queda|capacidad", texto):

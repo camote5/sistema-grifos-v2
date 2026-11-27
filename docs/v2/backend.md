@@ -491,6 +491,19 @@ porcentaje («Aún sin historial suficiente»). Si el panorama no está disponib
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
 
+Consulta `equipamiento` (dueño y administrador, 27/11/26): cómo está armada la playa. El asistente arma un **árbol de
+conocimiento** de la sede (`ia/asistente/conocimiento.py`) con el token de quien pregunta, desde `GET /islas`,
+`GET /tanques` y `GET /tanques/stock`: estación → isla → surtidor → manguera, y estación → tanque → ramal, con la
+manguera unida a su ramal. La elección trae además `elemento`: el código de una pieza (`M-8-6`, `S2-I6`, `I-03`,
+`P-R-2`, el código de un tanque) o su descripción («manguera 7 de la isla 1», «isla 2»); `null` es el resumen de la
+sede. La respuesta lleva **solo esa pieza**: sus datos, su camino (para una manguera, isla → surtidor → manguera →
+ramal → tanque → combustible), lo que contiene directamente y las reglas de su tipo (4.1 y 4.13, por ejemplo «Sus
+mangueras toman los números 7 a 12 de la isla»). El árbol nunca se envía entero al modelo. Una pieza que no existe
+responde «No encuentro «…» en esta sede» sin redactar: buscar nunca devuelve otra parecida (`M-1-11` no es `M-11-1`).
+Sin modelo, un código de la playa o una pieza descrita con su isla eligen esta consulta antes que cualquier otra;
+«isla 2» a secas o «cuántas mangueras hay», solo si la pregunta no es de ventas ni de merma. En el centro exige nombrar
+la sede, como las demás.
+
 **Qué modelo responde (27/11/26).** El asistente habla con el modelo a través de `ia/asistente/proveedores.py`. Sin más
 configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA_NUBE_URL`, `IA_NUBE_CLAVE` e
 `IA_NUBE_MODELO` definidos —un proveedor compatible con la API de OpenAI, por ejemplo Groq con

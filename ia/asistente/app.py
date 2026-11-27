@@ -15,14 +15,16 @@ from pydantic import BaseModel, Field
 
 from . import config, modelo, proveedores
 from .api_grifo import ClienteGrifo, ErrorApi
-from .herramientas import HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, LIMA, herramientas_de, periodo
+from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
+                           herramientas_de, periodo)
 from .verificacion import no_respaldados
 
 ROLES = {"DUENO", "ADMIN"}
-FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques y merma de combustible "
-                    "(tolerable, anomalía operativa o posible fuga). Pregúntame, por ejemplo: "
-                    "¿cuánto se vendió hoy? o ¿hay merma anormal esta semana?")
-FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma y el personal: horarios, asistencia, faltas, "
+FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
+                    "(tolerable, anomalía operativa o posible fuga) y el equipamiento de la playa. Pregúntame, por "
+                    "ejemplo: ¿cuánto se vendió hoy?, ¿hay merma anormal esta semana? o ¿de qué tanque sale la "
+                    "manguera M-1-1?")
+FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma, el equipamiento de la playa y el personal: horarios, asistencia, faltas, "
                           "tardanzas, horas extra y en falta, y anomalías. Pregúntame, por ejemplo: ¿cuántas horas "
                           "extra tiene Rosa en esta quincena?")
 
@@ -109,6 +111,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
         elif nombre in HERRAMIENTAS_COMPROBANTE:
             resultado = disponibles[nombre](cliente, per, eleccion.get("comprobante"))
+        elif nombre in HERRAMIENTAS_ELEMENTO:
+            resultado = disponibles[nombre](cliente, per, eleccion.get("elemento"))
         elif nombre == "precios":
             resultado = disponibles[nombre](cliente, per, con_vigentes=not sin_sede)  # sin sede no hay precios vigentes
         else:

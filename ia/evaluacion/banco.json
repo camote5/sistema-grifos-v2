@@ -346,5 +346,61 @@
   "rol": "DUENO",
   "herramienta": "fuera_de_alcance",
   "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿De qué tanque sale la manguera M-1-1?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "M-1-1"
+ },
+ {
+  "pregunta": "¿Qué mangueras tiene la isla 2?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "isla 2"
+ },
+ {
+  "pregunta": "¿Qué combustible vende la manguera 7 de la isla 1?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "manguera 7 de la isla 1"
+ },
+ {
+  "pregunta": "¿A qué manguera alimenta el ramal R-R-1?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "R-R-1"
+ },
+ {
+  "pregunta": "¿Cuántos surtidores y mangueras tiene la sede?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": null
+ },
+ {
+  "pregunta": "que tiene conectado el surtidor s2-i1",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "S2-I1"
+ },
+ {
+  "pregunta": "¿Cuántos ramales libres le quedan al tanque de Premium?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": null
+ },
+ {
+  "pregunta": "¿Cómo está armada la isla 3?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "isla 3"
  }
 ]
