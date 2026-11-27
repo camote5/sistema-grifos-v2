@@ -138,7 +138,7 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
         <h2 id="producto-historial" className="g-tarjeta__titulo">
           Historial de precios
         </h2>
-        <p className="combustibles-ayuda">Precio general de la empresa; el de cada estación está en «Precio por estación».</p>
+        <p className="combustibles-ayuda">El precio vigente y los anteriores. El de cada estación está en «Precio por estación».</p>
         {precios.isError ? (
           <div role="alert" className="panel-error">
             <p>{mensajeDeError(precios.error, 'No se pudo cargar el historial de precios')}</p>

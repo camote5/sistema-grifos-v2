@@ -148,27 +148,43 @@ describe('Arreglos de la revisión', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('M8: otro cambio del panel que no toca precios no deja el aviso de precio fijo para siempre', async () => {
+  it('el aviso de precio se queda hasta que el operador pulse «Entendido», aunque el panel cambie por otra cosa', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let precio = 20.9;
     let extra = false;
-    const { emitir } = await enVivo(() => ({
+    const { usuaria, emitir } = await enVivo(() => ({
       ...conPrecioDeRegular(precio),
       // Otra manguera cambia de surtidor: `combustibles` es otro objeto, pero ningún precio cambió.
       combustibles: conPrecioDeRegular(precio).combustibles.map((c) => ({ ...c, mangueras: c.mangueras.map((m) => ({ ...m, surtidor: extra ? 'S9' : m.surtidor })) })),
     }));
+    expect(screen.queryByRole('group', { name: 'Cambio de precio' })).not.toBeInTheDocument();
     precio = 21.5;
     emitir('precio');
     expect(await screen.findByText('Nuevo precio de Regular: S/ 21.50')).toBeInTheDocument();
     extra = true;
     emitir('bloqueo');
+    // Pasa de sobra el tiempo en que antes se borraba solo (15 s): el operador pudo estar atendiendo.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(60_000);
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(20_000);
-    });
-    await waitFor(() => expect(screen.queryByText('Nuevo precio de Regular: S/ 21.50')).not.toBeInTheDocument());
+    expect(screen.getByText('Nuevo precio de Regular: S/ 21.50')).toBeInTheDocument();
+
+    vi.useRealTimers();
+    await usuaria.click(within(screen.getByRole('group', { name: 'Cambio de precio' })).getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByText('Nuevo precio de Regular: S/ 21.50')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Cambio de precio' })).not.toBeInTheDocument();
+  });
+
+  it('dos cambios seguidos sin cerrar el aviso: se ve el último precio de cada combustible', async () => {
+    let precio = 20.9;
+    const { emitir } = await enVivo(() => conPrecioDeRegular(precio));
+    precio = 21.5;
+    emitir('precio');
+    expect(await screen.findByText('Nuevo precio de Regular: S/ 21.50')).toBeInTheDocument();
+    precio = 22;
+    emitir('precio');
+    expect(await screen.findByText('Nuevo precio de Regular: S/ 22.00')).toBeInTheDocument();
+    expect(screen.queryByText(/21\.50/)).not.toBeInTheDocument();
   });
 
   it('M7: la región viva del aviso de precio sigue en la página aunque esté vacía (sin display: none)', async () => {

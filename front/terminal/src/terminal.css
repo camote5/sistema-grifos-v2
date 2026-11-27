@@ -1368,7 +1368,13 @@ body {
   font-weight: 700;
   color: var(--g-ambar-texto);
 }
-.t-aviso-precio:not(:empty) {
+/* El aviso se queda hasta «Entendido»: la caja lleva el fondo y el botón; vacía no ocupa lugar. */
+.t-aviso-precio-caja:has(.t-aviso-precio:not(:empty)) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--g-ambar-fondo);

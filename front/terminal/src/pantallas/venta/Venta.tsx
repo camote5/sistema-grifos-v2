@@ -178,7 +178,11 @@ function VentaDelOperador() {
               <Boton onClick={cerrarAvisoDeRecarga}>Entendido</Boton>
             </div>
           )}
-          <p role="status" aria-live="polite" className="t-aviso-precio">{avisoDePrecio}</p>
+          {/* La región viva está siempre en la página y solo cambia su texto; el botón va fuera para que no se anuncie. */}
+          <div className="t-aviso-precio-caja" {...(avisoDePrecio.aviso !== '' && { role: 'group', 'aria-label': 'Cambio de precio' })}>
+            <p role="status" aria-live="polite" className="t-aviso-precio">{avisoDePrecio.aviso}</p>
+            {avisoDePrecio.aviso !== '' && <Boton onClick={avisoDePrecio.cerrar}>Entendido</Boton>}
+          </div>
           <p role="status" aria-live="polite" className="t-resultado">
             {caja == null && entregada !== null && `Caja #${entregada.cajaId} entregada · declaraste ${formatoSoles(entregada.efectivoDeclarado)}`}
           </p>
