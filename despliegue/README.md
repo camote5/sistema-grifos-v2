@@ -161,3 +161,62 @@ Probado el 26/11/26:
 tareas programadas de `ms-precios` (revisar la lista y publicar) corren solo en `app-a`.
 
 Pruebas de carga y sus resultados: `test-rendimiento/resultados/`.
+
+## 8. La configuración sale del repositorio
+
+Desde el 27/11/26 el autodespliegue puede llevar a cada máquina su `compose`, su nginx y sus opciones **desde el commit
+que despliega**, para que un cambio de configuración se haga con un PR desde cualquier equipo. Está apagado hasta que
+se encienda en el equipo de la demo (ver «Puesta en marcha»); apagado, todo sigue como en las secciones anteriores.
+
+### Qué viaja y qué no
+
+| Qué | De dónde sale | Se cambia con |
+|---|---|---|
+| `compose` y nginx de cada máquina | `celda/` y `centro/` de este repositorio | un PR |
+| Opciones por máquina que no son secretas | `maquinas/<nombre>.env` (el nombre de `vm/maquinas.txt`) | un PR |
+| El propio script de despliegue | `scripts/` | un PR |
+| **Claves y contraseñas** | el `/srv/grifo/.env` de cada máquina | **a mano, en la máquina. Nunca van en el repositorio** |
+
+- Las opciones de `maquinas/<nombre>.env` se pasan a `docker compose` **antes** que el `.env` de la máquina: si una
+  variable está en los dos, gana la de la máquina.
+- Un archivo de `maquinas/` con una línea que parezca una clave (`…CLAVE…`, `…PASSWORD…`, `…SECRET…`, `…TOKEN…`,
+  `…PRIVADA…`, `…_KEY…` con valor) **detiene el despliegue** de esa versión y se nombra la variable en el registro,
+  nunca su valor.
+- En cada máquina queda lo anterior en `/srv/grifo/.config-anterior`. Si el `compose` nuevo no es válido se repone en el
+  acto; si la versión no arranca sana, el autodespliegue vuelve al commit anterior, con su configuración.
+- El `.env` de la máquina no se lee, no se copia y no se sobrescribe.
+
+### Ejemplo: el modelo en la nube del asistente en una sede
+
+1. Una vez, en la máquina de la sede: agregar `IA_NUBE_CLAVE=<clave>` a `/srv/grifo/.env`.
+2. En el repositorio: `maquinas/sede-e02.env` con `IA_NUBE_URL` e `IA_NUBE_MODELO` (ya está). Cambiar de modelo o de
+   proveedor, o apagarlo borrando el archivo, es un PR.
+
+### Puesta en marcha (una sola vez, en el equipo de la demo)
+
+Hasta hacer estos pasos, fusionar un cambio de `celda/`, `centro/` o `maquinas/` no cambia nada en la demo.
+
+1. **Comparar** lo que corre con lo que hay aquí, máquina por máquina. Lo que difiera se trae al repositorio con un PR
+   antes de seguir: al encender, el repositorio manda.
+   ```bash
+   cd /proyectos/despliegue && source codigo/despliegue/scripts/vm.sh
+   while read -r nombre ip tipo _; do [[ $tipo == db ]] && continue
+     while read -r de a; do
+       en_vm "$ip" "cat /srv/grifo/$a" </dev/null | diff -q - "codigo/despliegue/$de" >/dev/null || echo "DIFIERE $nombre: $a"
+     done < <(config_de "$tipo")
+   done < <(maquinas)
+   ```
+   La tabla de qué archivo va a qué máquina (`config_de`, en `scripts/vm.sh`) se dedujo de los `compose`; este paso
+   también la confirma.
+2. **Usar los scripts del repositorio**: `mv scripts scripts.anterior && ln -s codigo/despliegue/scripts scripts`. El
+   cron no cambia. Desde ese momento la lista de máquinas también es la del repositorio (`vm/maquinas.txt`): si la de
+   `/proyectos/despliegue/vm` tiene algo distinto, se trae aquí antes.
+3. **Encender**: agregar `GRIFO_CONFIG_DESDE_REPO=si` a `/proyectos/despliegue/.env`.
+4. **Probar**: `./scripts/autodesplegar.sh --forzar` y mirar `logs/autodespliegue.log` y `./scripts/estado.sh`.
+
+Para apagarlo: quitar la línea del paso 3. Cada máquina se queda con la última configuración que recibió.
+
+### Pruebas
+
+`bash despliegue/scripts/pruebas/probar_config.sh` (sin máquinas ni Docker). Corren en el CI con cada cambio de
+`despliegue/`. No prueban el despliegue real: eso es el paso 4 de la puesta en marcha.

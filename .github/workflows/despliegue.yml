@@ -1,0 +1,18 @@
+name: Despliegue (scripts)
+
+on:
+  push:
+    branches: [develop]
+    paths: ['despliegue/**', '.github/workflows/despliegue.yml']
+  pull_request:
+    paths: ['despliegue/**', '.github/workflows/despliegue.yml']
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaxis de los scripts
+        run: for s in despliegue/scripts/*.sh despliegue/scripts/pruebas/*.sh; do bash -n "$s"; done
+      - name: La configuración sale del repositorio
+        run: bash despliegue/scripts/pruebas/probar_config.sh
