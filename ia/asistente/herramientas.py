@@ -632,12 +632,37 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
 
 def equipamiento(cliente: ClienteGrifo, per: Periodo, elemento: str | None = None) -> Resultado:
     """Una pieza de la playa con su vecindad (o el resumen de la sede sin «elemento»). El periodo no aplica."""
-    nodo = conocimiento.buscar(conocimiento.armar(cliente), elemento)
+    estaciones = conocimiento.armar_todas(cliente)
+    pedido = (elemento or "").strip()
+    encontrados = [n for n in (conocimiento.buscar(raiz, elemento) for raiz in estaciones) if n is not None]
+    if len(estaciones) > 1 and len(encontrados) > 1:
+        # Una API con varias estaciones repite los códigos: no se elige una por el usuario.
+        if all(n.tipo == "estacion" for n in encontrados):
+            resumenes = [equipamiento_de(n) for n in encontrados]
+            return Resultado("equipamiento", {"estaciones": [r.hechos for r in resumenes]},
+                             " ".join(r.plantilla for r in resumenes), solo_plantilla=True)
+        donde = " y ".join(raiz.codigo for raiz in estaciones if conocimiento.buscar(raiz, elemento) is not None)
+        return Resultado("equipamiento", {"elemento": pedido, "estaciones": donde},
+                         f"«{pedido}» existe en varias estaciones: {donde}. Respondo de una a la vez: pregunta desde "
+                         "la sede que quieras ver.", solo_plantilla=True)
+    nodo = encontrados[0] if encontrados else None
     if nodo is None:
-        pedido = (elemento or "").strip()
         return Resultado("equipamiento", {"elemento": pedido, "encontrado": False},
                          f"No encuentro «{pedido}» en esta sede. Dime el código de la manguera, el surtidor, la isla, "
                          "el ramal o el tanque, por ejemplo M-1-1 o «isla 2».", solo_plantilla=True)
+    resultado = equipamiento_de(nodo)
+    if len(estaciones) > 1 and nodo.tipo != "estacion":
+        estacion = nodo
+        while estacion.padre is not None:
+            estacion = estacion.padre
+        nombre = resultado.hechos["elemento"]
+        return Resultado("equipamiento", resultado.hechos | {"estacion": estacion.codigo},
+                         resultado.plantilla.replace(f"{nombre}:", f"{nombre} (estación {estacion.codigo}):", 1))
+    return resultado
+
+
+def equipamiento_de(nodo: conocimiento.Nodo) -> Resultado:
+    """La ficha de una pieza: sus datos, su camino y lo que contiene, armada en código."""
     hechos = conocimiento.vecindad(nodo)
     d = hechos["datos"]
     if nodo.tipo == "estacion":

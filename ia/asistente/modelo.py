@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from . import proveedores
+from . import config, proveedores
 from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -43,23 +43,43 @@ def nombre_del_modelo() -> str:
     return proveedores.descripcion()["principal"]
 
 
-def _chat(sistema: str, usuario: str, formato: dict | None = None) -> proveedores.Respuesta:
-    return proveedores.conversar(sistema, usuario, formato)
+def _chat(sistema: str, usuario: str, formato: dict | None = None, solo_local: bool = False) -> proveedores.Respuesta:
+    return proveedores.conversar(sistema, usuario, formato, solo_local=solo_local)
+
+
+TEXTOS_OPCIONALES = ("fecha", "comprobante", "elemento", "trabajador")
+
+
+def _valida(eleccion, esquema: dict) -> bool:
+    """Un modelo sin esquema estricto puede devolver cualquier JSON: solo vale un objeto con los tipos esperados."""
+    return (isinstance(eleccion, dict)
+            and eleccion.get("herramienta") in esquema["properties"]["herramienta"]["enum"]
+            and eleccion.get("periodo") in esquema["properties"]["periodo"]["enum"]
+            and all(eleccion.get(campo) is None or isinstance(eleccion[campo], str) for campo in TEXTOS_OPCIONALES))
 
 
 def elegir(pregunta: str, rol: str = "DUENO") -> dict:
-    """Qué consulta responde la pregunta. Si el modelo falla, se decide por palabras clave."""
+    """
+    Qué consulta responde la pregunta. Si la nube devuelve una elección que no vale se le pregunta al modelo local; si
+    ningún modelo da una elección válida, se decide por palabras clave.
+    """
     esquema = esquema_de_eleccion(rol)
     sistema = (PROMPTS / "elegir.md").read_text(encoding="utf-8")
     if rol == "ADMIN":
         sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
-    try:
-        eleccion = json.loads(_chat(sistema, pregunta, esquema).texto)
-        if (eleccion.get("herramienta") in esquema["properties"]["herramienta"]["enum"]
-                and eleccion.get("periodo") in esquema["properties"]["periodo"]["enum"]):
+    for solo_local in (False, True):
+        try:
+            respuesta = _chat(sistema, pregunta, esquema, solo_local)
+        except ModeloNoDisponible:
+            break  # ya se intentó con todos los modelos que había
+        try:
+            eleccion = json.loads(respuesta.texto)
+        except ValueError:
+            eleccion = None
+        if _valida(eleccion, esquema):
             return eleccion | {"por": "modelo"}
-    except (ModeloNoDisponible, ValueError, KeyError):
-        pass
+        if solo_local or not config.nube_activa() or respuesta.modelo == config.MODELO:
+            break  # quien respondió mal ya era el local
     return elegir_por_palabras(pregunta, rol)
 
 
@@ -81,15 +101,17 @@ PRECIOS_SEGURO = re.compile(r"pron[oó]stic|pr[oó]xima lista|petroper|\bbrent\b
 PRECIOS_AMBIGUO = re.compile(r"\b(?:sub|baj)\w*\s+(?:el\s+|los\s+)?precios?\b|\bprecios?\s+(?:sube|baja|subi|baj)"
                              r"|\bd[oó]lar\b|\bprecios?\b")
 NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
-# Equipamiento (4.12). Un código de la playa («M-8-6», «S2-I6», «P-R-2», «I-03») o una pieza descrita con su isla
-# («manguera 7 de la isla 1») es inequívoco y se elige antes que todo. «Isla 2» a secas o «cuántas mangueras hay» solo
-# si la pregunta no es de ventas ni de merma.
-PIEZA_CON_CODIGO = re.compile(r"\b(m-\d+-\d+|s\d+-i\d+|[a-z]-r-\d+|i-\d+)\b")
+# Equipamiento (4.12): un código de la playa («M-8-6», «S2-I6», «P-R-2», «I-03»), una pieza descrita con su isla
+# («manguera 7 de la isla 1»), «isla 2» o «cuántas mangueras hay». Se elige después del personal, SUNAT y precios, y
+# solo si la pregunta no trae palabras de ventas, merma, niveles o personal: «cuánto vendió la M-1-1» es de ventas.
+PIEZA_CON_CODIGO = re.compile(r"\b(m-\d+-\d+|s\d-i\d+|[a-z]-r-\d+|i-0?(?:[1-9]|1\d|20))\b")
 PIEZA_DESCRITA = re.compile(r"\b((?:manguera|surtidor)\s+\d+\s+(?:de\s+)?(?:la\s+)?isla\s+\d+)\b")
 ISLA_NOMBRADA = re.compile(r"\b(isla\s+\d+)\b")
 RESUMEN_DE_PIEZAS = re.compile(r"cu[aá]nt[oa]s\s+(?:mangueras|surtidores|islas|ramales|tanques)\b|equipamiento"
                                r"|ramales?\s+libres?")
-DE_VENTAS_O_MERMA = re.compile(r"vend|venta|gal[oó]n|ingres|factur|recaud|merma|p[eé]rdid|fuga|descalibr")
+OTRA_CONSULTA = re.compile(r"\bcu[aá]nto\b|vendi[oó]|\bventas?\b|vendid|ingres|factur|cobr|gal[oó]n|recaud|medio de pago"
+                           r"|despach|operari|merma|p[eé]rdid|fuga|robo|hurto|evapora|anomal|descalibr|faltante"
+                           r"|stock|nivel|queda|capacidad|cr[ií]tic|m[ií]nim|trabaj|sesi[oó]n|asistencia|falt[oó]|tard")
 
 
 def _de_equipamiento(elemento: str | None, periodo: str, rol: str) -> dict:
@@ -112,10 +134,6 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
-    if pieza := PIEZA_DESCRITA.search(texto):
-        return _de_equipamiento(pieza.group(1), periodo, rol)
-    if (pieza := PIEZA_CON_CODIGO.search(texto)) and not COMPROBANTE.search(texto):
-        return _de_equipamiento(pieza.group(1).upper(), periodo, rol)
     if rol == "ADMIN":
         if operador := _operador_nombrado(texto):
             return {"herramienta": "ventas_operador", "periodo": periodo, "fecha": None, "trabajador": operador,
@@ -140,7 +158,11 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         return _de_precios(periodo, rol)
     if periodo == "quincena":
         periodo = "mes"
-    if not DE_VENTAS_O_MERMA.search(texto):
+    if not OTRA_CONSULTA.search(texto):
+        if pieza := PIEZA_DESCRITA.search(texto):
+            return _de_equipamiento(pieza.group(1), periodo, rol)
+        if pieza := PIEZA_CON_CODIGO.search(texto):
+            return _de_equipamiento(pieza.group(1).upper(), periodo, rol)
         if isla := ISLA_NOMBRADA.search(texto):
             return _de_equipamiento(isla.group(1), periodo, rol)
         if RESUMEN_DE_PIEZAS.search(texto):

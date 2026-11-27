@@ -49,7 +49,9 @@ class ProveedoresTests(unittest.TestCase):
     def configurar(self, con_nube: bool):
         valores = {"NUBE_URL": NUBE if con_nube else "", "NUBE_CLAVE": CLAVE if con_nube else "",
                    "NUBE_MODELO": "modelo-grande" if con_nube else "", "NUBE_TIEMPO": 5.0,
-                   "OLLAMA_URL": "http://ollama.prueba:11434", "MODELO": "qwen3.5:9b"}
+                   "NUBE_PAUSA": 60.0, "OLLAMA_URL": "http://ollama.prueba:11434", "MODELO": "qwen3.5:9b"}
+        proveedores.olvidar_caida()  # la pausa tras un fallo no debe pasar de una prueba a otra
+        self.addCleanup(proveedores.olvidar_caida)
         for nombre, valor in valores.items():
             parche = patch.object(config, nombre, valor)
             parche.start()
@@ -121,6 +123,7 @@ class ProveedoresTests(unittest.TestCase):
                   "no es json": httpx.Response(200, text="<html>mantenimiento</html>")}
         for nombre, falla in fallas.items():
             with self.subTest(nombre), self.assertLogs("asistente", "WARNING"):
+                proveedores.olvidar_caida()
                 red = Red(nube=falla)
                 self.assertEqual(self.conversar(red), proveedores.Respuesta("hola local", "qwen3.5:9b"))
 

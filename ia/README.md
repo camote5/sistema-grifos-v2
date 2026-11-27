@@ -1,7 +1,8 @@
 # ia/ — Asistente de IA del dueño
 
 Servicio aparte (Python + FastAPI) que responde en el chat de la app del dueño con **los números
-reales del sistema**. Corre con un modelo local en Ollama (`qwen3.5:9b`, en la GPU del servidor).
+reales del sistema**. Corre con un modelo local en Ollama (`qwen3.5:9b`, en la GPU del servidor) y, opcionalmente,
+con un modelo en la nube como principal y el local de respaldo (`IA_NUBE_*` en `.env.example`).
 Diseño: [`../docs/v2/backend.md`](../docs/v2/backend.md), sección 4.12.
 
 ```
@@ -13,7 +14,8 @@ App ──POST /api/v1/asistente/preguntar (token del dueño)──▶ asistente
   5. verificacion.py    cada cifra debe estar en los datos; si no, se responde la plantilla
 ```
 
-Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `precios` (pronóstico de la próxima lista de Petroperú y alertas de
+Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `equipamiento` (cómo está armada la playa: el árbol de
+conocimiento de `conocimiento.py`, que responde una pieza con su vecindad), `precios` (pronóstico de la próxima lista de Petroperú y alertas de
 precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla) y, para el administrador, las del personal.
 
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).

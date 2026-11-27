@@ -30,6 +30,7 @@ NUBE_URL = os.getenv("IA_NUBE_URL", "").strip().rstrip("/")
 NUBE_CLAVE = os.getenv("IA_NUBE_CLAVE", "").strip()
 NUBE_MODELO = os.getenv("IA_NUBE_MODELO", "").strip()
 NUBE_TIEMPO = float(os.getenv("IA_NUBE_TIEMPO", "20"))        # segundos; pasado ese tiempo responde el local
+NUBE_PAUSA = float(os.getenv("IA_NUBE_PAUSA", "60"))          # tras un fallo, segundos sin volver a llamar a la nube
 
 
 def nube_activa() -> bool:

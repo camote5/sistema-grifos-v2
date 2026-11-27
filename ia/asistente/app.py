@@ -17,7 +17,7 @@ from . import config, modelo, proveedores
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
                            herramientas_de, periodo)
-from .verificacion import no_respaldados
+from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
 FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
@@ -132,7 +132,9 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
     texto = redaccion.texto
-    inventadas = no_respaldados(texto, resultado.hechos, cuerpo.pregunta)
+    # En equipamiento los datos son códigos y conteos pequeños: tiene su propia verificación, más estricta.
+    inventadas = (piezas_no_respaldadas(texto, resultado.hechos) if nombre in HERRAMIENTAS_ELEMENTO
+                  else no_respaldados(texto, resultado.hechos, cuerpo.pregunta))
     if inventadas or not texto:
         registro.warning("redacción descartada; cifras sin respaldo: %s", sorted(map(str, inventadas)))
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,

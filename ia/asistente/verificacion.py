@@ -36,3 +36,28 @@ def no_respaldados(respuesta: str, hechos: dict, pregunta: str = "") -> set[Deci
             inventadas.add(Decimal(total))
     permitidos = numeros(datos) | numeros(pregunta)
     return inventadas | (numeros(DURACION_LIBRE.sub(" ", respuesta)) - permitidos)
+
+
+# Un código de la playa: letras y números unidos por guiones («M-7-1», «S2-I1», «R-R-2», «T-REG-01»).
+CODIGO_DE_PIEZA = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+\b")
+
+
+def piezas_no_respaldadas(respuesta: str, hechos: dict) -> set:
+    """
+    La verificación de «equipamiento». Ahí casi todo son códigos y conteos pequeños, y la regla general dejaría pasar
+    «tiene 7 mangueras» por el 7 de «M-7-1» o «admite 12» por una regla. Aquí:
+    - cada código citado debe estar tal cual en los datos (no en las reglas);
+    - los números se comparan después de quitar los códigos de la respuesta y de los datos;
+    - una regla solo respalda sus números si se cita entera.
+    Devuelve los códigos y los números sin respaldo.
+    """
+    datos = json.dumps({k: v for k, v in hechos.items() if k != "reglas"}, ensure_ascii=False, default=str)
+    texto = respuesta
+    for regla in hechos.get("reglas", []):
+        texto = texto.replace(regla, " ").replace(regla.rstrip("."), " ")
+    conocidos = {c.upper() for c in CODIGO_DE_PIEZA.findall(datos)}
+    # solo cuentan como código los que llevan un dígito o una mayúscula: «anti-robo» es una palabra
+    citados = {c.upper() for c in CODIGO_DE_PIEZA.findall(texto) if re.search(r"[A-Z0-9]", c)}
+    sin_respaldo: set = citados - conocidos
+    numeros_de_los_datos = numeros(CODIGO_DE_PIEZA.sub(" ", datos))
+    return sin_respaldo | (numeros(CODIGO_DE_PIEZA.sub(" ", texto)) - numeros_de_los_datos)

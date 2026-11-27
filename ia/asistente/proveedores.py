@@ -8,6 +8,7 @@ entorno y nunca se registra; tampoco el texto de la pregunta.
 """
 import json
 import logging
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -34,13 +35,33 @@ def descripcion() -> dict:
     return {"principal": config.MODELO, "respaldo": None}
 
 
-def conversar(sistema: str, usuario: str, formato: dict | None = None, *,
+# Hasta cuándo no se llama a la nube. Cada pregunta habla dos veces con el modelo (elegir y redactar): sin esta pausa,
+# una nube colgada sumaría su espera en cada llamada y la respuesta no llegaría antes de que la entrada corte.
+_nube_en_pausa_hasta = 0.0
+
+
+def _ahora() -> float:
+    return time.monotonic()
+
+
+def olvidar_caida() -> None:
+    """Vuelve a intentar con la nube desde ya (pruebas, o tras cambiar la configuración)."""
+    global _nube_en_pausa_hasta
+    _nube_en_pausa_hasta = 0.0
+
+
+def conversar(sistema: str, usuario: str, formato: dict | None = None, *, solo_local: bool = False,
               transporte: httpx.BaseTransport | None = None) -> Respuesta:
-    """La respuesta del primer modelo que conteste algo útil: la nube si está configurada, luego el local."""
-    if config.nube_activa():
+    """
+    La respuesta del primer modelo que conteste algo útil: la nube si está configurada, luego el local. Tras un fallo de
+    la nube no se la vuelve a llamar durante IA_NUBE_PAUSA segundos. «solo_local» se salta la nube.
+    """
+    global _nube_en_pausa_hasta
+    if config.nube_activa() and not solo_local and _ahora() >= _nube_en_pausa_hasta:
         try:
             return Respuesta(_nube(sistema, usuario, formato, transporte), config.NUBE_MODELO)
         except ModeloNoDisponible as motivo:
+            _nube_en_pausa_hasta = _ahora() + config.NUBE_PAUSA
             # el motivo es un estado HTTP o un tipo de error: nunca la clave ni la pregunta
             registro.warning("el modelo en la nube no respondió (%s): paso al local", motivo)
     return Respuesta(_ollama(sistema, usuario, formato, transporte), config.MODELO)

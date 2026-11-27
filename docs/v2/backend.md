@@ -504,6 +504,19 @@ Sin modelo, un código de la playa o una pieza descrita con su isla eligen esta 
 «isla 2» a secas o «cuántas mangueras hay», solo si la pregunta no es de ventas ni de merma. En el centro exige nombrar
 la sede, como las demás.
 
+- **Su verificación es más estricta** (`verificacion.piezas_no_respaldadas`): aquí casi todo son códigos y conteos
+  pequeños, y la regla general dejaría pasar «tiene 7 mangueras» por el 7 de `M-7-1`. Cada código citado debe estar
+  tal cual en los datos; los números se comparan después de quitar los códigos; y una regla solo respalda sus números
+  si se cita entera. Los números de la pregunta no respaldan nada.
+- **Sin modelo, las palabras clave eligen `equipamiento` al final:** después del personal, SUNAT y precios, y solo si
+  la pregunta no trae palabras de ventas, merma, niveles o personal. «Cuánto vendió la M-1-1» es de ventas; «robo en la
+  isla 2», de merma; «cuántos tanques están en nivel crítico», de tanques.
+- **Un tanque también se encuentra por su combustible** («el tanque de Premium») si hay uno solo con ese combustible;
+  «la sede», «la playa» o «el grifo» son el resumen.
+- **Una API con varias estaciones** (sin modo celda) tiene un árbol por estación: una pieza que existe en una sola se
+  responde nombrando la estación; si existe en varias (cada estación tiene su `M-1-1`) lo dice y no elige una; el
+  resumen es por estación.
+
 **Qué modelo responde (27/11/26).** El asistente habla con el modelo a través de `ia/asistente/proveedores.py`. Sin más
 configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA_NUBE_URL`, `IA_NUBE_CLAVE` e
 `IA_NUBE_MODELO` definidos —un proveedor compatible con la API de OpenAI, por ejemplo Groq con
@@ -511,7 +524,10 @@ configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA
 respaldo**: si la nube no contesta en `IA_NUBE_TIEMPO` segundos (20 por defecto), devuelve un error (429 por cuota, 401
 o 403 por clave, 5xx), o responde vacío o con otro formato, la misma pregunta va al local; si tampoco responde, sale la
 plantilla. Para elegir la consulta se pide a la nube JSON con el esquema; si el modelo no admite esquemas (400) se
-reintenta pidiendo JSON simple, y lo que devuelva se valida igual. Nada de la verificación cambia: toda redacción,
+reintenta pidiendo JSON simple. La elección se valida siempre (un objeto, consulta y periodo conocidos, textos donde
+van textos): si la de la nube no vale se le pregunta al modelo local y, si tampoco, se decide por palabras clave. Tras
+un fallo, la nube no se vuelve a llamar durante `IA_NUBE_PAUSA` segundos (60): cada pregunta habla dos veces con el
+modelo y, sin esa pausa, una nube colgada sumaría su espera dos veces y la entrada (90 s) cortaría la respuesta. Nada de la verificación cambia: toda redacción,
 venga de donde venga, pasa por `verificacion.py`.
 
 - `POST /asistente/preguntar` devuelve además `modelo`: el nombre del modelo que redactó la respuesta, o `null` si es

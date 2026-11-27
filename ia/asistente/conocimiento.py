@@ -54,12 +54,25 @@ REGLAS: dict[str, list[str]] = {
 }
 
 
-def armar(cliente: ClienteGrifo) -> Nodo:
-    """El árbol de la sede con lo que la API devuelve ahora (islas con sus surtidores y mangueras, tanques y su stock)."""
+def armar_todas(cliente: ClienteGrifo) -> list[Nodo]:
+    """
+    Un árbol por estación, con lo que la API devuelve ahora. En una celda hay una sola; una API con varias estaciones
+    repite los códigos (cada una tiene su I-01 y su M-1-1), así que nunca se mezclan en un mismo árbol.
+    """
     islas = cliente.get("/api/v1/islas")
     tanques = cliente.get("/api/v1/tanques")
     stock = {s["tanqueId"]: s for s in cliente.get("/api/v1/tanques/stock")}
-    codigo = next((x["estacionCodigo"] for x in [*islas, *tanques] if x.get("estacionCodigo")), "sede")
+    codigos = list(dict.fromkeys(x.get("estacionCodigo") or "sede" for x in [*islas, *tanques])) or ["sede"]
+    return [_armar(codigo, [i for i in islas if (i.get("estacionCodigo") or "sede") == codigo],
+                   [t for t in tanques if (t.get("estacionCodigo") or "sede") == codigo], stock) for codigo in codigos]
+
+
+def armar(cliente: ClienteGrifo) -> Nodo:
+    """El árbol de la sede (el de la primera estación, si la API tuviera varias: ver armar_todas)."""
+    return armar_todas(cliente)[0]
+
+
+def _armar(codigo: str, islas: list[dict], tanques: list[dict], stock: dict) -> Nodo:
     raiz = Nodo("estacion", codigo, {})
     for isla in islas:
         nodo_isla = raiz.agregar("isla", isla["codigo"], {"numero": isla.get("numero"), "activo": isla["activo"]})
@@ -69,7 +82,7 @@ def armar(cliente: ClienteGrifo) -> Nodo:
             for m in surtidor.get("mangueras", []):
                 nodo_surtidor.agregar("manguera", m["codigo"], {
                     "numero": m["numero"], "activo": m["activo"], "combustible": m["productoNombre"],
-                    "ramal": m["ramalCodigo"], "tanque": m["tanqueCodigo"]})
+                    "ramal": m.get("ramalCodigo") or "sin ramal", "tanque": m.get("tanqueCodigo") or "sin tanque"})
     for tanque in tanques:
         nodo_tanque = raiz.agregar("tanque", tanque["codigo"], {
             "activo": tanque["activo"], "combustible": tanque["productoNombre"], "unidad": tanque.get("unidad"),
@@ -92,7 +105,11 @@ def _clave(texto: str) -> str:
     return re.sub(r"[\s\-]+", "-", _sin_tildes(texto).strip().upper())
 
 
-CODIGO_EN_FRASE = re.compile(r"\b(M[\s\-]+\d+[\s\-]+\d+|S\s*\d+[\s\-]+I\s*\d+|[A-Z][\s\-]+R[\s\-]+\d+|I[\s\-]+\d+)\b")
+# Un código seguido de más números («M-1-1-2») no es ese código: no se recorta para que coincida.
+CODIGO_EN_FRASE = re.compile(r"\b(M[\s\-]+\d+[\s\-]+\d+|S\s*\d+[\s\-]+I\s*\d+|[A-Z][\s\-]+R[\s\-]+\d+|I[\s\-]+\d+)\b"
+                             r"(?!-\d)")
+LA_SEDE = re.compile(r"^(?:TODA\s+)?(?:LA\s+|EL\s+)?(?:SEDE|ESTACION|PLAYA|GRIFO)$")
+NO_ES_COMBUSTIBLE = {"TANQUE", "TANQUES", "DE", "DEL", "EL", "LA", "LOS", "LAS", "AL", "QUE", "CUAL"}
 MANGUERA_DE_ISLA = re.compile(r"\bMANGUERA\s+(\d+)\s+(?:DE\s+)?(?:LA\s+)?ISLA\s+(\d+)\b")
 SURTIDOR_DE_ISLA = re.compile(r"\bSURTIDOR\s+(\d+)\s+(?:DE\s+)?(?:LA\s+)?ISLA\s+(\d+)\b")
 ISLA = re.compile(r"\bISLA\s+(\d+)\b")
@@ -107,6 +124,8 @@ def buscar(raiz: Nodo, elemento: str | None) -> Nodo | None:
     por_clave = {_clave(n.codigo): n for n in nodos}
     islas = {n.datos.get("numero"): n for n in nodos if n.tipo == "isla"}
     texto = _sin_tildes(elemento).upper()
+    if LA_SEDE.match(re.sub(r"[^A-Z\s]", " ", texto).strip()):
+        return raiz
 
     def por_codigo(escrito: str) -> Nodo | None:
         clave = _clave(escrito)
@@ -127,12 +146,21 @@ def buscar(raiz: Nodo, elemento: str | None) -> Nodo | None:
         return por_codigo(m.group(1))
     if m := ISLA.search(texto):
         return islas.get(int(m.group(1)))
-    # El código de un tanque es libre: se busca cada palabra (o par de palabras) de la frase entre los tanques.
+    # El código de un tanque es libre: se busca cada palabra (o par de palabras) de la frase entre los tanques. Un
+    # código que es una palabra común («DE», «GLP») solo vale si la frase dice «tanque».
     tanques = {_clave(n.codigo): n for n in nodos if n.tipo == "tanque"}
     palabras = re.findall(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", texto)
+    dice_tanque = "TANQUE" in palabras
     for candidato in [*palabras, *(f"{a}-{b}" for a, b in zip(palabras, palabras[1:]))]:
-        if candidato in tanques:
+        if candidato in tanques and (dice_tanque or "-" in candidato or any(c.isdigit() for c in candidato)):
             return tanques[candidato]
+    # «El tanque de Premium»: por su combustible, solo si hay un único tanque que lo tenga.
+    pedido = {p for p in re.findall(r"[A-Z0-9]+", texto) if p not in NO_ES_COMBUSTIBLE}
+    if dice_tanque and pedido:
+        con_ese = [n for n in tanques.values()
+                   if pedido <= set(re.findall(r"[A-Z0-9]+", _sin_tildes(n.datos["combustible"]).upper()))]
+        if len(con_ese) == 1:
+            return con_ese[0]
     return None
 
 
@@ -187,7 +215,8 @@ def _contiene(nodo: Nodo) -> list[str]:
     if nodo.tipo == "estacion":
         return [f"Isla {h.codigo}: {_plural(len(h.hijos), 'surtidor', 'surtidores')}, "
                 f"{_plural(_mangueras(h), 'manguera', 'mangueras')}" if h.tipo == "isla"
-                else f"Tanque {h.codigo}: {h.datos['combustible']}, {_plural(len(h.hijos), 'ramal', 'ramales')}"
+                else f"Tanque {h.codigo}: {h.datos['combustible']}, "
+                     f"{_plural(sum(1 for r in h.hijos if r.datos['activo']), 'ramal', 'ramales')}"
                 for h in nodo.hijos]
     if nodo.tipo == "isla":
         return [f"Surtidor {h.codigo}: {_plural(len(h.hijos), 'manguera', 'mangueras')}" for h in nodo.hijos]
