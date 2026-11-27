@@ -1,17 +1,17 @@
 # Evaluación del asistente: deepseek-flash
 
-**Fecha:** 27/11/26 14:59 · **Casos:** 70
+**Fecha:** 27/11/26 15:11 · **Casos:** 70
 
-> **Nota:** corrida contra la API directa de DeepSeek (`https://api.deepseek.com`, modelo `deepseek-flash`, DeepSeek-V4.1-Flash), sin pausas. DeepSeek responde 400 al formato `json_schema` y el asistente reintenta con `json_object`: los tiempos incluyen ese reintento. Tokens que reportó el proveedor en las 83 llamadas: 91 336 de entrada (71 168 desde caché) y 8 775 de salida (4 863 de razonamiento).
+> **Nota:** corrida contra la API directa de DeepSeek (`https://api.deepseek.com`, modelo `deepseek-flash`, DeepSeek-V4.1-Flash), sin pausas. DeepSeek responde 400 al formato `json_schema`; desde esta corrida el asistente lo recuerda y pide `json_object` de entrada, así que solo falló la primera llamada (antes fallaba una por pregunta y la mediana era de 1.58 s). Tokens que reportó el proveedor en las 83 llamadas: 91 336 de entrada (74 624 desde caché) y 9 312 de salida (5 456 de razonamiento); costo, cerca de un centavo de dólar.
 
 ## Elegir la consulta
 
 | Medida | Resultado |
 |---|---|
 | Consulta correcta | 70 de 70 (100.0 %) |
-| Consulta y periodo correctos | 68 de 70 (97.1 %) |
+| Consulta y periodo correctos | 69 de 70 (98.6 %) |
 | Decididas por palabras clave (el modelo no respondió algo válido) | 0 de 70 (0.0 %) |
-| Tiempo por pregunta | mediana 1.58 s · máximo 3.75 s |
+| Tiempo por pregunta | mediana 1.13 s · máximo 2.82 s |
 
 ### Por consulta
 
@@ -41,4 +41,4 @@ Ninguno.
 |---|---|
 | Redacciones descartadas por cifras sin respaldo | 0 de 13 (0.0 %) |
 | Sin respuesta del modelo | 0 de 13 (0.0 %) |
-| Tiempo por redacción | mediana 1.30 s · máximo 1.94 s |
+| Tiempo por redacción | mediana 1.56 s · máximo 2.21 s |
