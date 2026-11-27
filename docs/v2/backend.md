@@ -478,6 +478,16 @@ Consulta `envios_sunat` (dueño y administrador): comprobantes en cola, en duda,
 y rechazados con su motivo, el certificado, o el estado de uno por su número ("¿por qué rechazaron la
 F001-312?"), desde `GET /comprobantes/envios` y `GET /comprobantes?numero=`.
 
+Consulta `precios` (dueño y administrador): si la próxima lista de Petroperú va a subir o bajar y por qué, las alertas
+de precios (por qué se retuvo un precio, saltos, fuentes sin datos) y los precios vigentes. Lee
+`GET /api/v1/precios/panorama` (4.17) —con el token de quien pregunta, de la misma URL que las demás consultas o, si
+se define `IA_CENTRO_URL`, de la puerta del dueño del centro, porque la API de una sede no lo tiene— y
+`GET /api/v1/productos`. Todas las cifras (variaciones, acierto, rango) las calcula ms-precios: el modelo solo
+redacta y la verificación descarta cualquier cifra distinta. Sin historial suficiente la respuesta no trae
+porcentaje («Aún sin historial suficiente»). Si el panorama no está disponible (`disponible=false`, 404, 501–504 o sin
+conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
+propaga como en las demás consultas.
+
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 

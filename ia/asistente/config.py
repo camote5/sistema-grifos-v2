@@ -18,6 +18,9 @@ def _sedes(texto: str) -> dict[str, str]:
 # Solo en el centro (docs/v2/backend.md 4.22): la API de cada sede. Con esto el dueño elige de qué sede pregunta
 # («sede» en la petición) y API_URL no se usa. Vacío: el asistente es el de una sede y pregunta a API_URL.
 SEDES = _sedes(os.getenv("IA_SEDES", ""))
+# Solo en el centro: la URL del centro (ms-central), de donde el asistente lee el panorama de precios (4.17), porque
+# la API de una sede no lo tiene. Vacío: se lee de la misma URL que las demás consultas.
+CENTRO_URL = os.getenv("IA_CENTRO_URL", "").strip().rstrip("/")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODELO = os.getenv("IA_MODELO", "qwen3.5:9b")
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API

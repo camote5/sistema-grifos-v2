@@ -17,8 +17,14 @@ class ErrorApi(Exception):
 
 class ClienteGrifo:
     def __init__(self, token: str, base: str | None = None, transporte: httpx.BaseTransport | None = None):
+        self._token = token
+        self._transporte = transporte
         self._http = httpx.Client(base_url=base or config.API_URL, timeout=config.TIEMPO_API, transport=transporte,
                                   headers={"Authorization": f"Bearer {token}"})
+
+    def con_base(self, base: str) -> "ClienteGrifo":
+        """Otro cliente con el mismo token (y transporte) pero contra otra URL base."""
+        return ClienteGrifo(self._token, base, self._transporte)
 
     def get(self, ruta: str, **params):
         try:

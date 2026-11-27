@@ -81,6 +81,10 @@ SESION = re.compile(r"\b(?:sesi[oó]n(?:es)?|ingres[oó]|entr[oó]|conect[oó]|l
 # Un comprobante por su número: «F001-312», «b001-00000004». Se devuelve sin ceros: «F001-312».
 COMPROBANTE = re.compile(r"\b([fb][a-z0-9]{3})\s*-\s*0*(\d{1,8})\b")
 SUNAT = re.compile(r"sunat|comprobantes? (sin enviar|en cola|en duda|rechazad)|plazo de env|certificado digital")
+# Precios (4.12): pronóstico de la próxima lista de Petroperú, alertas de precios y por qué se retuvo un precio.
+PRECIOS = re.compile(r"pron[oó]stic|pr[oó]xima lista|petroper|brent|d[oó]lar|retuv|retenid|alertas? de precio"
+                     r"|\b(?:subir|subir[aá]n?|sube|bajar|bajar[aá]n?|baja)\b.*\bprecio|\bprecios?\b.*\b(?:subir|bajar|sube|baja|"
+                     r"cambi|salto|alerta)|precios? (?:de la semana|vigentes?|actuales?|de hoy)")
 NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
 
 
@@ -117,6 +121,9 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         eleccion = {"herramienta": "envios_sunat", "periodo": periodo, "fecha": None,
                     "comprobante": f"{numero.group(1).upper()}-{int(numero.group(2))}" if numero else None,
                     "por": "palabras"}
+        return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
+    if PRECIOS.search(texto):
+        eleccion = {"herramienta": "precios", "periodo": periodo, "fecha": None, "por": "palabras"}
         return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
     if periodo == "quincena":
         periodo = "mes"
