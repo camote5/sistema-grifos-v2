@@ -42,6 +42,13 @@ def no_respaldados(respuesta: str, hechos: dict, pregunta: str = "") -> set[Deci
 CODIGO_DE_PIEZA = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+\b")
 
 
+# Del dos al veinte: «un» y «una» son artículos casi siempre, así que el uno solo se verifica escrito en cifras.
+PALABRAS = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+            "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "dieciseis": 16,
+            "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20}
+EN_PALABRAS = re.compile(r"\b(?:" + "|".join(PALABRAS) + r")\b", re.IGNORECASE)
+
+
 def piezas_no_respaldadas(respuesta: str, hechos: dict) -> set:
     """
     La verificación de «equipamiento». Ahí casi todo son códigos y conteos pequeños, y la regla general dejaría pasar
@@ -60,4 +67,6 @@ def piezas_no_respaldadas(respuesta: str, hechos: dict) -> set:
     citados = {c.upper() for c in CODIGO_DE_PIEZA.findall(texto) if re.search(r"[A-Z0-9]", c)}
     sin_respaldo: set = citados - conocidos
     numeros_de_los_datos = numeros(CODIGO_DE_PIEZA.sub(" ", datos))
-    return sin_respaldo | (numeros(CODIGO_DE_PIEZA.sub(" ", texto)) - numeros_de_los_datos)
+    # «tiene siete mangueras» es la misma afirmación que «tiene 7»: los conteos en palabras se pasan a cifras
+    en_cifras = EN_PALABRAS.sub(lambda m: str(PALABRAS[m.group(0).lower()]), CODIGO_DE_PIEZA.sub(" ", texto))
+    return sin_respaldo | (numeros(en_cifras) - numeros_de_los_datos)

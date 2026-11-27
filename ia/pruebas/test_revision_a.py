@@ -287,3 +287,17 @@ class TanquesDelMismoCombustibleTests(unittest.TestCase):
     def test_las_instrucciones_de_redaccion_explican_el_camino(self):
         texto = (modelo.PROMPTS / "redactar.md").read_text(encoding="utf-8")
         self.assertIn("la manguera se conecta a un ramal y el ramal sale de un tanque", texto)
+
+
+class NumerosEnPalabrasTests(unittest.TestCase):
+
+    def test_un_conteo_escrito_en_palabras_tambien_se_verifica(self):
+        hechos = hechos_de("S2-I1")  # 1 manguera; sus reglas hablan de 6, 7 y 12
+        self.assertEqual(piezas_no_respaldadas("El surtidor S2-I1 tiene siete mangueras.", hechos), {7})
+        self.assertTrue(piezas_no_respaldadas("Admite hasta seis unidades.", hechos))
+        isla = hechos_de("isla 1")  # 2 surtidores, 3 mangueras
+        self.assertEqual(piezas_no_respaldadas("La isla I-01 tiene dos surtidores y tres mangueras.", isla), set())
+        self.assertTrue(piezas_no_respaldadas("La isla I-01 admite nueve surtidores más.", isla))
+
+    def test_un_articulo_no_es_un_numero(self):
+        self.assertEqual(piezas_no_respaldadas("Es una posición y tiene un surtidor.", hechos_de("isla 2")), set())
