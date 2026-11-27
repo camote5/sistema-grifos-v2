@@ -1,0 +1,13 @@
+# Lo que cambia al correr la celda en su máquina virtual: el centro está en otras máquinas, tras su entrada (10.10.50.40) y la entrada
+# de la sede se publica en la red del laboratorio para que el equipo anfitrión la saque a internet.
+services:
+  api:
+    environment:
+      GRIFO_PRECIOS_URL: http://10.10.50.40:8082
+      GRIFO_CENTRAL_URL: http://10.10.50.40:8083
+    ports: ["${GRIFO_VM_IP}:8081:8081"]
+  ia:
+    environment:
+      OLLAMA_URL: http://10.10.50.1:11434
+  nginx:
+    ports: ["${GRIFO_VM_IP}:8088:8080"]

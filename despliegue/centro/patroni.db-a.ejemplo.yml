@@ -1,0 +1,43 @@
+# Patroni: el clúster de PostgreSQL del centro. Tres nodos; uno es el principal y los otros dos lo siguen. Si el
+# principal cae, los demás eligen uno nuevo solos (el acuerdo lo guarda etcd).
+scope: grifo-centro
+namespace: /grifo/
+name: db-a
+restapi:
+  listen: 10.10.50.21:8008
+  connect_address: 10.10.50.21:8008
+etcd3:
+  hosts: [10.10.50.21:2379, 10.10.50.22:2379, 10.10.50.23:2379]
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    # Síncrono: una escritura confirmada ya está en dos nodos, así que un cambio de principal no pierde nada.
+    synchronous_mode: true
+    postgresql:
+      use_pg_rewind: true
+      parameters:
+        max_connections: 150
+        shared_buffers: 256MB
+        password_encryption: scram-sha-256
+        timezone: America/Lima
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+postgresql:
+  listen: 10.10.50.21,127.0.0.1:5432
+  connect_address: 10.10.50.21:5432
+  data_dir: /var/lib/postgresql/17/grifo
+  bin_dir: /usr/lib/postgresql/17/bin
+  pgpass: /var/lib/postgresql/.pgpass-patroni
+  authentication:
+    superuser: { username: postgres, password: "<secreto>" }
+    replication: { username: replicador, password: "<secreto>" }
+    rewind: { username: rewind, password: "<secreto>" }
+  pg_hba:
+    - local all all peer
+    - host all all 127.0.0.1/32 scram-sha-256
+    - host replication replicador 10.10.50.0/24 scram-sha-256
+    - host all all 10.10.50.0/24 scram-sha-256

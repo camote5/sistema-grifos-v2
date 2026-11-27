@@ -1,0 +1,23 @@
+<!-- Red propia del laboratorio: las VMs se ven entre sí y salen a internet por NAT; nada entra desde fuera.
+     Direcciones fijas por MAC, para que cada máquina tenga siempre la misma. -->
+<network>
+  <name>grifo</name>
+  <forward mode="nat"/>
+  <bridge name="virbr-grifo" stp="on" delay="0"/>
+  <domain name="grifo.lab" localOnly="yes"/>
+  <ip address="10.10.50.1" netmask="255.255.255.0">
+    <dhcp>
+      <range start="10.10.50.200" end="10.10.50.250"/>
+      <host mac="52:54:00:50:00:11" name="sede-e01" ip="10.10.50.11"/>
+      <host mac="52:54:00:50:00:12" name="sede-e02" ip="10.10.50.12"/>
+      <host mac="52:54:00:50:00:13" name="sede-e03" ip="10.10.50.13"/>
+      <host mac="52:54:00:50:00:21" name="db-a"     ip="10.10.50.21"/>
+      <host mac="52:54:00:50:00:22" name="db-b"     ip="10.10.50.22"/>
+      <host mac="52:54:00:50:00:23" name="db-c"     ip="10.10.50.23"/>
+      <host mac="52:54:00:50:00:31" name="app-a"    ip="10.10.50.31"/>
+      <host mac="52:54:00:50:00:32" name="app-b"    ip="10.10.50.32"/>
+      <host mac="52:54:00:50:00:40" name="borde"    ip="10.10.50.40"/>
+      <host mac="52:54:00:50:00:52" name="sede-e02-replica" ip="10.10.50.52"/>
+    </dhcp>
+  </ip>
+</network>

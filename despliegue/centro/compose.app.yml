@@ -1,0 +1,74 @@
+# Los servicios del centro en una de sus dos máquinas (app-a y app-b corren lo mismo). La base está en el clúster de
+# Patroni: cada servicio recibe los tres nodos y se conecta al que sea principal en ese momento.
+name: grifo
+
+x-endurecido: &endurecido
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  central:
+    <<: *endurecido
+    image: grifo-demo-central
+    container_name: grifo_centro_central
+    environment:
+      GRIFO_CENTRAL_DB_URL: jdbc:postgresql://10.10.50.21:5432,10.10.50.22:5432,10.10.50.23:5432/grifo_central?targetServerType=primary&connectTimeout=3&loginTimeout=8
+      GRIFO_CENTRAL_DB_USER: grifo_central_app
+      GRIFO_CENTRAL_DB_PASSWORD: ${GRIFO_CENTRAL_DB_PASSWORD:?}
+      GRIFO_CENTRAL_JWT_CLAVE_PRIVADA: ${GRIFO_CENTRAL_JWT_CLAVE_PRIVADA:?}
+      GRIFO_CENTRAL_DUENO_USERNAME: ${GRIFO_CENTRAL_DUENO_USERNAME:-}
+      GRIFO_CENTRAL_DUENO_PASSWORD: ${GRIFO_CENTRAL_DUENO_PASSWORD:-}
+      GRIFO_CENTRAL_DUENO_NOMBRE: ${GRIFO_CENTRAL_DUENO_NOMBRE:-Dueño}
+      GRIFO_CENTRAL_CELDAS: ${GRIFO_CENTRAL_CELDAS:-}
+      # El panorama de precios (4.17): ms-central lo lee de ms-precios, que corre en esta misma máquina.
+      GRIFO_CENTRAL_PRECIOS_URL: http://precios:8082
+      GRIFO_CENTRAL_PRECIOS_CLAVE_SERVICIO: ${GRIFO_PRECIOS_CLAVE_SERVICIO:?}
+    ports: ["${GRIFO_VM_IP:?}:8083:8083"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+
+  precios:
+    <<: *endurecido
+    image: grifo-demo-precios
+    container_name: grifo_centro_precios
+    environment:
+      GRIFO_PRECIOS_DB_URL: jdbc:postgresql://10.10.50.21:5432,10.10.50.22:5432,10.10.50.23:5432/grifo_precios?targetServerType=primary&connectTimeout=3&loginTimeout=8
+      GRIFO_PRECIOS_DB_USER: grifo_precios_app
+      GRIFO_PRECIOS_DB_PASSWORD: ${GRIFO_PRECIOS_DB_PASSWORD:?}
+      GRIFO_JWKS_URL: http://central:8083/api/v1/auth/jwks
+      GRIFO_JWT_EMISOR: grifo-central
+      GRIFO_API_URL: ${GRIFO_CELDAS_URL:?}
+      GRIFO_PRECIOS_CLAVE_SERVICIO: ${GRIFO_PRECIOS_CLAVE_SERVICIO:?}
+      # Las tareas programadas (revisar la lista, publicar, avisar) corren en UNA sola máquina: app-a. En app-b van
+      # apagadas hasta que ms-precios tenga un candado para repartirlas (plan HA, punto 4).
+      GRIFO_PRECIOS_PROGRAMACION: "${GRIFO_PRECIOS_PROGRAMACION:?}"
+      GRIFO_OILPRICE_CLAVE: ${GRIFO_OILPRICE_CLAVE:-}
+    ports: ["${GRIFO_VM_IP:?}:8082:8082"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+
+  analitica:
+    <<: *endurecido
+    image: grifo-demo-analitica
+    container_name: grifo_centro_analitica
+    environment:
+      GRIFO_ANALITICA_SECRET_KEY: ${GRIFO_CENTRO_ANALITICA_SECRET_KEY:?}
+      GRIFO_ANALITICA_ALLOWED_HOSTS: ${GRIFO_DOMINIO:?},analitica,localhost,127.0.0.1,${GRIFO_VM_IP:?},10.10.50.40
+      GRIFO_ANALITICA_DB_NAME: grifo_central
+      # Solo lee: le sirve cualquiera de los tres nodos (las réplicas atienden lecturas).
+      GRIFO_ANALITICA_DB_HOST: 10.10.50.21,10.10.50.22,10.10.50.23
+      GRIFO_ANALITICA_DB_PORT: "5432"
+      GRIFO_ANALITICA_DB_USER: grifo_analitica_centro_app
+      GRIFO_ANALITICA_DB_PASSWORD: ${GRIFO_CENTRO_ANALITICA_DB_PASSWORD:?}
+      GRIFO_ANALITICA_DB_SSLMODE: disable
+      GRIFO_JWKS_URL: http://central:8083/api/v1/auth/jwks
+      GRIFO_JWT_EMISOR: grifo-central
+    ports: ["${GRIFO_VM_IP:?}:8000:8000"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]

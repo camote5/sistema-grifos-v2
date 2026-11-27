@@ -1,0 +1,162 @@
+# Despliegue: una máquina por sede y el centro en alta disponibilidad
+
+**Fecha:** 26/11/26
+
+Cómo está desplegada la demo y **por dónde se conecta cada cosa**: máquinas, puertos, reglas de las entradas y cómo
+apuntar la app móvil. El porqué de la arquitectura está en `docs/v2/backend.md` (4.19 a 4.23) y la operación diaria en
+`docs/v2/operacion-de-celdas.md`. Aquí no hay ningún secreto: cada máquina tiene los suyos en su `/srv/grifo/.env`.
+
+## 1. Las máquinas
+
+Nueve máquinas virtuales (KVM/libvirt, Ubuntu Server 24.04) en una red privada, `10.10.50.0/24`. Las máquinas se ven
+entre sí y salen a internet; **nada entra desde fuera** salvo por los tres enlaces públicos.
+
+| Máquina | Dirección | Qué corre |
+|---|---|---|
+| `db-a`, `db-b`, `db-c` | 10.10.50.21, .22, .23 | La base del centro: PostgreSQL 17 con Patroni y etcd (una principal, una réplica síncrona, una réplica) |
+| `app-a`, `app-b` | 10.10.50.31, .32 | Los servicios del centro, por duplicado: `ms-central`, `ms-precios`, analítica |
+| `borde` | 10.10.50.40 | La entrada del centro (reparte entre `app-a` y `app-b`) y el asistente |
+| `sede-e01` | 10.10.50.11 | Celda E01: gateway con panel y terminal, API, analítica, asistente y su base |
+| `sede-e02` | 10.10.50.12 | Celda E02 |
+| `sede-e03` | 10.10.50.13 | Celda E03 (vacía) |
+
+El modelo de lenguaje del asistente corre en el equipo anfitrión (`10.10.50.1:11434`), donde está la tarjeta gráfica.
+
+## 2. Enlaces públicos
+
+Los publica Tailscale Funnel del equipo anfitrión (HTTPS; el certificado lo pone Tailscale).
+
+| Enlace | Va a | Para quién |
+|---|---|---|
+| `https://camo-system-product-name.tail89e92f.ts.net:10000` | `borde:8090` | **El dueño y su app móvil** (todas las sedes) |
+| `https://camo-system-product-name.tail89e92f.ts.net` | `sede-e01:8088` | Administrador y terminales de E01 |
+| `https://camo-system-product-name.tail89e92f.ts.net:8443` | `sede-e02:8088` | Administrador y terminales de E02 |
+
+E03 no tiene enlace público (Funnel solo admite los puertos 443, 8443 y 10000): `http://10.10.50.13:8088` desde el
+equipo anfitrión.
+
+## 3. Puertos internos
+
+Solo en la red privada. Ninguno se publica a internet.
+
+| Máquina | Puerto | Servicio | Quién lo usa |
+|---|---|---|---|
+| `sede-eNN` | 8088 | Gateway de la sede | El enlace público de la sede |
+| `sede-eNN` | 8081 | API de la sede, directa | El centro: avisos de precios, puerta del dueño y asistente |
+| `borde` | 8090 | Gateway del dueño | El enlace público `:10000` |
+| `borde` | 8083 | → `ms-central` | Las sedes: latido y envío de eventos |
+| `borde` | 8082 | → `ms-precios` | Las sedes: consulta de precios |
+| `app-a`, `app-b` | 8083, 8082, 8000 | `ms-central`, `ms-precios`, analítica | Solo `borde` |
+| `db-*` | 5432 | PostgreSQL | `app-a` y `app-b` (reciben los tres nodos y usan el principal) |
+| `db-*` | 8008, 2379, 2380 | Patroni y etcd | Los propios nodos de la base |
+| anfitrión | 11434 | Modelo de lenguaje | Los asistentes |
+
+## 4. Reglas de la entrada del dueño (`borde`, `centro/nginx.borde.conf`)
+
+### A dónde va cada ruta
+
+| Ruta | Va a | Notas |
+|---|---|---|
+| `POST /api/v1/auth/login` | `ms-central` | Límite de ingreso |
+| `GET /api/v1/reportes/diario`, `semanal`, `mensual` | Analítica del centro | Se reescribe a `/analitica/v1/reportes/…` |
+| `/api/v1/asistente/…` | Asistente | Espera hasta 90 s |
+| `/api/v1/…` (todo lo demás) | `ms-central` | Monitoreo, bloqueo, series, combustibles, precios por sede, panorama, sedes |
+| `/analitica/…` | Analítica del centro | |
+| `/central/api/…`, `/precios/api/…` | `ms-central`, `ms-precios` | Las mismas API con su prefijo, que se quita |
+| `/version.json` | Archivo | Qué commit está desplegado |
+
+### Qué se rechaza con 404
+
+`/api/v1/celdas/…` y `/central/api/v1/celdas/…` (lo que las sedes le dicen al centro va por la red privada),
+`/actuator`, `/analitica/salud`, `/api/v1/asistente/salud` y cualquier otra ruta.
+
+### Límites (por dirección IP; al pasarlos responde 429)
+
+| Qué | Límite | Ráfaga |
+|---|---|---|
+| Ingreso (`/api/v1/auth/login`) | 5 por minuto | 5 |
+| Asistente | 10 por minuto | 5 |
+| Todo lo demás | 20 por segundo | 40 |
+
+Además `ms-central` hace esperar 15 minutos a la cuenta del dueño tras 5 contraseñas fallidas seguidas.
+
+### Otras reglas
+
+- Cuerpo de hasta 1 MB. Espera de 30 s (90 s el asistente). Solo HTTPS hacia afuera.
+- Si `app-a` o `app-b` no responde, la entrada la aparta 10 s y usa la otra; una petición que falla por conexión se
+  reintenta sola en la otra.
+- Cabeceras de seguridad en todas las respuestas (`celda/nginx/seguridad.conf`).
+
+Las entradas de las sedes (`celda/nginx/nginx.conf`) tienen los mismos límites, con el ingreso por PIN y la activación
+de terminales dentro del límite de ingreso.
+
+## 5. Conectar la app móvil
+
+**En `movil/local.properties`** (no se sube al repositorio):
+
+```properties
+api.base.url=https://camo-system-product-name.tail89e92f.ts.net:10000/
+```
+
+**Cuenta:** la del dueño en el centro. La contraseña no está en el repositorio: está en el equipo de la demo, en
+`/proyectos/despliegue/estado/credenciales-centro.txt`. Se cambia con `POST /api/v1/auth/clave` `{actual, nueva}`.
+
+**Sesión:** `POST /api/v1/auth/login` responde `{token, tipo, expiraEnSegundos, usuario}`; el token dura 8 horas y va
+en `Authorization: Bearer`. Mientras siga vigente se cambia por uno nuevo con `POST /api/v1/auth/renovar`.
+
+### Las rutas que usa la app y qué responde el centro
+
+| Ruta | Responde | Lo que cambia respecto de hablar con una sede |
+|---|---|---|
+| `GET /api/v1/monitoreo/resumen` | Las sedes reunidas, en vivo | `estaciones` y `detalle` son las sedes |
+| `GET /api/v1/monitoreo/estaciones/{id}` | Una sede en vivo | `{id}` es el id de la sede |
+| `POST /api/v1/estaciones/{id}/bloqueo` | Bloquea o desbloquea | Queda como orden y además se aplica en el acto si la sede responde |
+| `GET /api/v1/reportes/diario`, `semanal`, `mensual` | Reportes | `estacionId` es el id de la sede; sin él, todas. Sin la sección `inventario` |
+| `GET /api/v1/reportes/serie`, `serie/dias` | Ventas por día | Hasta 92 días |
+| `GET /api/v1/productos` | Combustibles del catálogo | `id` es el número del código (`002` → 2); `precioVigente` va en nulo |
+| `GET /api/v1/productos/{id}/precios-por-estacion` | El precio en cada sede | Una fila por sede que responda |
+| `GET /api/v1/productos/{id}/precios` | Historial | **Vacío** en el centro |
+| `PUT /api/v1/productos/{id}/precio` | **409** | Los precios los publica `ms-precios` (`/precios/api/v1/precios/…`) |
+| `GET /api/v1/precios/panorama` | Señales, pronóstico y alertas de precios | Si `ms-precios` no responde: `disponible: false` |
+| `POST /api/v1/asistente/preguntar` | Respuesta del asistente | La sede va en `sede` o nombrada en la pregunta («…en E02») |
+
+**Ids de las sedes** (`estacionId`): los da `GET /central/api/v1/sedes` en el campo `id`. Hoy: E01 = 1, E02 = 2, E03 = 3.
+
+### Lo que la app debe tolerar
+
+- **Una sede sin conexión** no hace fallar el resumen: aparece con lo último que sincronizó, sus listas de islas,
+  cajas y últimas ventas vacías, y una alerta que empieza con «Sin conexión con la sede». En ese caso
+  `ayerMismaHora` y `variacion` del resumen van en nulo.
+- **429**: demasiadas peticiones desde esa IP. Reintentar con espera, no en bucle.
+- **El centro espera a las sedes 6 s como mucho**; la app corta a los 15 s.
+- **Tras un despliegue**, el centro puede tardar unos segundos en atender.
+- Los errores van en RFC 9457 (`title`, `status`, `detail`).
+
+## 6. Qué hay en esta carpeta
+
+| Carpeta | Contenido |
+|---|---|
+| `vm/` | La red (`red-grifo.xml`), crear y borrar una máquina, y la lista de máquinas |
+| `celda/` | Lo que corre en la máquina de una sede: `compose.yml`, `compose.vm.yml` (lo que cambia por estar en una máquina), su entrada (`nginx/`) y el script de su usuario de analítica |
+| `centro/` | `compose.app.yml` (`app-a` y `app-b`), `compose.borde.yml` y `nginx.borde.conf` (`borde`), y ejemplos de Patroni y etcd de un nodo de la base, sin contraseñas |
+| `imagenes/` | Los `Dockerfile` con que se construye cada servicio |
+| `scripts/` | Autodespliegue, respaldo, estado y las funciones comunes para hablar con las máquinas |
+
+Son una **copia de referencia** de lo que corre en la demo, tomada el 26/11/26. La demo se opera desde
+`/proyectos/despliegue` en su equipo; si se cambia allá, hay que traer el cambio aquí.
+
+## 7. Cómo aguanta una caída
+
+Probado el 26/11/26:
+
+| Se provocó | Resultado |
+|---|---|
+| Apagar de golpe la máquina con la base principal del centro | 26 s sin atender; otra pasó a principal sola; ningún dato perdido |
+| Apagar de golpe una máquina de servicios del centro | 2 de 50 peticiones fallaron; la otra siguió atendiendo |
+| Apagar los servicios del centro 2 minutos con las sedes vendiendo | 0 errores en ventas; al volver, cuadre exacto |
+| Reiniciar el equipo anfitrión | A los 2 minutos todo estaba en marcha solo |
+
+**Lo que no está duplicado:** `borde`, el asistente y, sobre todo, el equipo físico: todo corre en un solo PC. Las
+tareas programadas de `ms-precios` (revisar la lista y publicar) corren solo en `app-a`.
+
+Pruebas de carga y sus resultados: `test-rendimiento/resultados/`.
