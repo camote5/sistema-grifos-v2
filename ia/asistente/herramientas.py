@@ -628,6 +628,104 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
     return Resultado("precios", hechos, " ".join(partes), solo_plantilla=True)
 
 
+# ---------- quiebre de stock: cuándo llega cada tanque a su nivel mínimo ----------
+
+HORIZONTE = 30  # días que se pronostican
+NO_DISPONIBLE_PRONOSTICO = "El pronóstico no está disponible ahora."
+METODOS = {"arbol": "árboles de decisión", "promedio": "promedio de los mismos días de la semana"}
+URGENCIA = {"ya bajo el mínimo": 0, "llega al mínimo": 1, f"más de {HORIZONTE} días": 2, "sin datos suficientes": 3}
+
+
+def _pronostico_de_consumo(cliente: ClienteGrifo) -> dict | None:
+    """El consumo esperado por tanque que calcula la analítica, o None si no está disponible."""
+    if not config.ANALITICA_URL:
+        return None
+    lector = cliente.con_base(config.ANALITICA_URL)
+    try:
+        filas = lector.get("/analitica/v1/pronostico/consumo", dias=HORIZONTE)
+    except ErrorApi as error:
+        if SIN_SERVICIO(error.estado):
+            return None
+        raise  # un 401 o 403 no es «servicio caído»
+    except ValueError:
+        return None
+    finally:
+        lector.cerrar()
+    return {f["tanqueId"]: f for f in filas} if isinstance(filas, list) else None
+
+
+def _metodo(fila: dict) -> str:
+    texto = METODOS.get(fila["metodo"], fila["metodo"])
+    error = fila.get("error")
+    if not error:
+        return f"{texto}; aún sin error medido"
+    medida = f"{texto}; en los últimos {error['diasEvaluados']} días se equivocó en " \
+             f"{formato.cantidad(error['errorMedio'], fila.get('unidad'))} por día"
+    porcentual = formato.porcentaje(error.get("errorPorcentual"))
+    return medida + (f" ({porcentual})" if porcentual else "")
+
+
+def _cuando(dias: int) -> str:
+    return "hoy" if dias == 0 else "mañana" if dias == 1 else f"en {dias} días"
+
+
+def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
+    """
+    Cuándo llega cada tanque a su nivel mínimo. El stock y el mínimo los calcula la API; el consumo esperado de cada día,
+    la analítica. Aquí solo se resta, con Decimal: el primer día en que lo que queda toca el mínimo es la fecha.
+    """
+    pronosticos = _pronostico_de_consumo(cliente)
+    if pronosticos is None:
+        return Resultado("quiebre_de_stock", {"disponible": False}, NO_DISPONIBLE_PRONOSTICO, solo_plantilla=True)
+    minimos = {t["id"]: t for t in cliente.get("/api/v1/tanques")}
+    lista = []
+    for s in cliente.get("/api/v1/tanques/stock"):
+        tanque = minimos.get(s["tanqueId"])
+        if not s.get("activo", True) or tanque is None:
+            continue
+        unidad = s.get("unidad")
+        stock, minimo = Decimal(s["stockGal"]), Decimal(tanque["nivelMinimoGal"])
+        fila = {"tanque": s["tanque"], "combustible": s["producto"], "stock": formato.cantidad(stock, unidad),
+                "nivel mínimo": formato.cantidad(minimo, unidad)}
+        p = pronosticos.get(s["tanqueId"])
+        if stock <= minimo:
+            fila["estado"] = "ya bajo el mínimo"
+        elif not p or not p.get("metodo") or not p.get("consumo"):
+            fila["estado"] = "sin datos suficientes"
+        else:
+            fila |= {"consumo diario": formato.cantidad(p["promedioDiario"], unidad), "método": _metodo(p)}
+            queda = stock
+            for dias, dia in enumerate(p["consumo"]):
+                queda -= Decimal(dia["cantidad"])
+                if queda <= minimo:
+                    fila |= {"estado": "llega al mínimo", "dias": dias,
+                             "fecha": date.fromisoformat(dia["fecha"]).strftime("%d/%m")}
+                    break
+            else:
+                fila["estado"] = f"más de {HORIZONTE} días"
+        lista.append(fila)
+    lista.sort(key=lambda f: (URGENCIA[f["estado"]], f.get("dias", 0)))
+    hechos = {"horizonte": f"{HORIZONTE} días", "tanques": lista}
+    if not lista:
+        return Resultado("quiebre_de_stock", hechos, "No hay tanques activos para pronosticar.", solo_plantilla=True)
+    lineas = []
+    for f in lista:
+        quien = f"{f['tanque']} ({f['combustible']})"
+        if f["estado"] == "ya bajo el mínimo":
+            lineas.append(f"{quien} ya está bajo su nivel mínimo: {f['stock']} de un mínimo de {f['nivel mínimo']}")
+        elif f["estado"] == "sin datos suficientes":
+            lineas.append(f"{quien} aún no tiene historia suficiente para pronosticar")
+        elif f["estado"] == "llega al mínimo":
+            lineas.append(f"{quien} llega a su nivel mínimo {_cuando(f['dias'])}, el {f['fecha']} (consume unos "
+                          f"{f['consumo diario']} por día; {f['método']})")
+        else:
+            lineas.append(f"{quien} no llega a su nivel mínimo en los próximos {HORIZONTE} días (consume unos "
+                          f"{f['consumo diario']} por día; {f['método']})")
+    plantilla = "Pronóstico (una estimación, no una certeza): " + ". ".join(lineas) + "."
+    # Con varios tanques la verificación no sabe de cuál es cada número: no se redacta.
+    return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=len(lista) > 1)
+
+
 # ---------- equipamiento: el árbol de conocimiento de la playa ----------
 
 def equipamiento(cliente: ClienteGrifo, per: Periodo, elemento: str | None = None) -> Resultado:
@@ -701,7 +799,7 @@ def equipamiento_de(nodo: conocimiento.Nodo) -> Resultado:
 
 
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
-    "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios}
+    "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios, "quiebre_de_stock": quiebre_de_stock}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
     "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador,

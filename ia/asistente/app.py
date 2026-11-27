@@ -21,7 +21,8 @@ from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
 FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
-                    "(tolerable, anomalía operativa o posible fuga) y el equipamiento de la playa. Pregúntame, por "
+                    "(tolerable, anomalía operativa o posible fuga), cuándo se acabará cada tanque y el equipamiento de "
+                    "la playa. Pregúntame, por "
                     "ejemplo: ¿cuánto se vendió hoy?, ¿hay merma anormal esta semana? o ¿de qué tanque sale la "
                     "manguera M-1-1?")
 FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma, el equipamiento de la playa y el personal: horarios, asistencia, faltas, "

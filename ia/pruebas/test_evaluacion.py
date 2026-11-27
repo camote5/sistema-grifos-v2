@@ -62,6 +62,7 @@ class BancoTests(unittest.TestCase):
             self.assertGreaterEqual(veces[herramienta], 3, herramienta)
         self.assertEqual(len({c["pregunta"] for c in casos}), len(casos), "hay preguntas repetidas")
         self.assertGreaterEqual(veces["equipamiento"], 6)
+        self.assertGreaterEqual(veces["quiebre_de_stock"], 5)
 
     def test_un_caso_sin_pregunta_no_se_acepta(self):
         with tempfile.TemporaryDirectory() as carpeta:

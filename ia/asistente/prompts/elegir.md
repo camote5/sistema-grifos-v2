@@ -7,6 +7,7 @@ Consultas:
 - "merma": merma, pérdidas, diferencias entre lo vendido y lo medido, evaporación, fugas, robos o hurto, mangueras descalibradas, anomalías.
 - "precios": precios de los combustibles, alertas de precios (por qué se retuvo un precio, saltos, fuentes sin datos), si la próxima lista de Petroperú va a subir o bajar y por qué (Brent, dólar).
 - "envios_sunat": envíos de comprobantes (boletas, facturas, notas) a SUNAT: cuántos están en cola, en duda o por vencer su plazo, rechazados y su motivo, el certificado digital, o el estado de un comprobante por su número (por ejemplo F001-312).
+- "quiebre_de_stock": cuándo se acabará el combustible o un tanque llegará a su nivel mínimo, cuántos días le dura, cuándo pedir una cisterna, si se va a quedar sin un combustible, el pronóstico de consumo. Si preguntan cuánto queda hoy, usa "tanques".
 - "equipamiento": cómo está armada la playa: qué mangueras o surtidores tiene una isla, de qué tanque, ramal o combustible sale una manguera, a qué manguera alimenta un ramal, cuántos ramales libres tiene un tanque, cuántas islas, surtidores o mangueras hay. Si preguntan cuánto combustible queda, usa "tanques"; si preguntan cuánto se vendió, usa "ventas".
 - "fuera_de_alcance": cualquier otra cosa.
 

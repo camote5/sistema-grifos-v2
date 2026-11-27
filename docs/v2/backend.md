@@ -491,6 +491,20 @@ porcentaje («Aún sin historial suficiente»). Si el panorama no está disponib
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
 
+Consulta `quiebre_de_stock` (dueño y administrador, 27/11/26): cuándo llegará cada tanque a su nivel mínimo. El stock
+y el mínimo salen de la API (`GET /tanques/stock` y `GET /tanques`); el consumo esperado de los próximos 30 días, de la
+analítica de la sede (`GET /analitica/v1/pronostico/consumo?dias=30`, 4.16, en `IA_ANALITICA_URL` con el token de
+quien pregunta). **La fecha se calcula en código, con Decimal:** al stock se le resta el consumo pronosticado día a día
+y el primer día en que lo que queda toca el mínimo es la fecha («hoy», «mañana» o «en N días, el DD/MM»). Cada tanque
+queda en uno de cuatro estados, en este orden de urgencia: ya bajo el mínimo, llega al mínimo (por días), más de 30
+días, sin datos suficientes (menos de 14 días de historia). La respuesta dice que es una estimación, el consumo
+diario esperado, el método (árboles de decisión o promedio) y el error medido en los 28 días que el modelo no vio. Con
+más de un tanque responde la plantilla sin redactar (la verificación no sabe de qué tanque es cada número). Sin
+`IA_ANALITICA_URL`, con la analítica caída (404, 5xx, sin conexión) responde «El pronóstico no está disponible
+ahora.»; un 401 o 403 se propaga. Sin modelo, «cuándo se acaba», «cuántos días me dura», «cuándo pedir», «quedarme
+sin», «quiebre» o «pronóstico de consumo» eligen esta consulta antes que cualquier otra. **Pendiente:** en el centro
+(`IA_SEDES`) no hay una analítica por sede configurada, así que ahí responde «no disponible».
+
 Consulta `equipamiento` (dueño y administrador, 27/11/26): cómo está armada la playa. El asistente arma un **árbol de
 conocimiento** de la sede (`ia/asistente/conocimiento.py`) con el token de quien pregunta, desde `GET /islas`,
 `GET /tanques` y `GET /tanques/stock`: estación → isla → surtidor → manguera, y estación → tanque → ramal, con la
