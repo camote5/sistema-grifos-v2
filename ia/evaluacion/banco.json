@@ -1,0 +1,406 @@
+[
+ {
+  "pregunta": "¿Cuánto se vendió hoy?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "cuanto bendi oy",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuáles fueron los ingresos de ayer?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "ayer"
+ },
+ {
+  "pregunta": "¿Cuántos galones se despacharon esta semana?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "Dame el total facturado este mes",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Qué medio de pago se usó más hoy?",
+  "rol": "ADMIN",
+  "herramienta": "ventas",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cómo vamos frente a la semana pasada?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Qué operario vendió más este mes?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Cuánto combustible queda en los tanques?",
+  "rol": "DUENO",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "nivel de los tanques",
+  "rol": "ADMIN",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Algún tanque está en nivel crítico?",
+  "rol": "DUENO",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuánto Diésel tengo en stock?",
+  "rol": "DUENO",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué capacidad libre tiene el tanque de Premium?",
+  "rol": "ADMIN",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Hay merma anormal esta semana?",
+  "rol": "DUENO",
+  "herramienta": "merma",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Me están robando combustible?",
+  "rol": "DUENO",
+  "herramienta": "merma",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Hubo pérdidas por evaporación este mes?",
+  "rol": "DUENO",
+  "herramienta": "merma",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Alguna manguera está descalibrada?",
+  "rol": "ADMIN",
+  "herramienta": "merma",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "ay fugas en algun tanke?",
+  "rol": "DUENO",
+  "herramienta": "merma",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuánto se perdió ayer entre lo vendido y lo medido?",
+  "rol": "ADMIN",
+  "herramienta": "merma",
+  "periodo": "ayer"
+ },
+ {
+  "pregunta": "¿Va a subir la próxima lista de Petroperú?",
+  "rol": "DUENO",
+  "herramienta": "precios",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Por qué se retuvo el precio del Regular?",
+  "rol": "DUENO",
+  "herramienta": "precios",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Hay alertas de precios?",
+  "rol": "ADMIN",
+  "herramienta": "precios",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cómo está el Brent y el dólar?",
+  "rol": "DUENO",
+  "herramienta": "precios",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuál es el pronóstico de precios para la semana?",
+  "rol": "DUENO",
+  "herramienta": "precios",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Cuántos comprobantes faltan enviar a SUNAT?",
+  "rol": "DUENO",
+  "herramienta": "envios_sunat",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Por qué rechazaron la F001-312?",
+  "rol": "ADMIN",
+  "herramienta": "envios_sunat",
+  "periodo": "hoy",
+  "comprobante": "F001-312"
+ },
+ {
+  "pregunta": "¿Hay boletas por vencer su plazo de envío?",
+  "rol": "ADMIN",
+  "herramienta": "envios_sunat",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuándo vence el certificado digital?",
+  "rol": "DUENO",
+  "herramienta": "envios_sunat",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "estado de la b001-45",
+  "rol": "DUENO",
+  "herramienta": "envios_sunat",
+  "periodo": "hoy",
+  "comprobante": "B001-45"
+ },
+ {
+  "pregunta": "¿Qué turno le toca a Rosa mañana?",
+  "rol": "ADMIN",
+  "herramienta": "horario",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Quién descansa esta semana?",
+  "rol": "ADMIN",
+  "herramienta": "horario",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "Muéstrame el horario programado de la quincena",
+  "rol": "ADMIN",
+  "herramienta": "horario",
+  "periodo": "quincena"
+ },
+ {
+  "pregunta": "¿Cuántas horas extra tiene Rosa en esta quincena?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "quincena",
+  "trabajador": "Rosa"
+ },
+ {
+  "pregunta": "¿Quién faltó esta semana?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Quién llegó tarde ayer?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "ayer"
+ },
+ {
+  "pregunta": "tardanzas del mes",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Hay anomalías del personal esta semana?",
+  "rol": "ADMIN",
+  "herramienta": "anomalias",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Alguien tuvo sesión doble hoy?",
+  "rol": "ADMIN",
+  "herramienta": "anomalias",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Quién quedó sin cierre de turno ayer?",
+  "rol": "ADMIN",
+  "herramienta": "anomalias",
+  "periodo": "ayer"
+ },
+ {
+  "pregunta": "¿Alguien trabajó en su día de descanso este mes?",
+  "rol": "ADMIN",
+  "herramienta": "anomalias",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Cuánto vendió Rosa Quispe hoy?",
+  "rol": "ADMIN",
+  "herramienta": "ventas_operador",
+  "periodo": "hoy",
+  "trabajador": "Rosa Quispe"
+ },
+ {
+  "pregunta": "ventas de Manuel Vega esta semana",
+  "rol": "ADMIN",
+  "herramienta": "ventas_operador",
+  "periodo": "semana",
+  "trabajador": "Manuel Vega"
+ },
+ {
+  "pregunta": "¿Qué vendió Luis ayer?",
+  "rol": "ADMIN",
+  "herramienta": "ventas_operador",
+  "periodo": "ayer",
+  "trabajador": "Luis"
+ },
+ {
+  "pregunta": "Detalle de las ventas de Carmen en el mes",
+  "rol": "ADMIN",
+  "herramienta": "ventas_operador",
+  "periodo": "mes",
+  "trabajador": "Carmen"
+ },
+ {
+  "pregunta": "¿A qué hora inició sesión Rosa hoy?",
+  "rol": "ADMIN",
+  "herramienta": "sesiones_operador",
+  "periodo": "hoy",
+  "trabajador": "Rosa"
+ },
+ {
+  "pregunta": "¿En qué terminal entró Manuel Vega ayer?",
+  "rol": "ADMIN",
+  "herramienta": "sesiones_operador",
+  "periodo": "ayer",
+  "trabajador": "Manuel Vega"
+ },
+ {
+  "pregunta": "sesiones de Luis esta semana",
+  "rol": "ADMIN",
+  "herramienta": "sesiones_operador",
+  "periodo": "semana",
+  "trabajador": "Luis"
+ },
+ {
+  "pregunta": "¿Cuándo se conectó Carmen hoy?",
+  "rol": "ADMIN",
+  "herramienta": "sesiones_operador",
+  "periodo": "hoy",
+  "trabajador": "Carmen"
+ },
+ {
+  "pregunta": "¿Va a llover mañana en Lima?",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "Cuéntame un chiste",
+  "rol": "ADMIN",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "Calcula cuánto ganaría si bajo el precio 5 %",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Quién ganó el partido de ayer?",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "Escríbeme un correo para un proveedor",
+  "rol": "ADMIN",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Quién faltó ayer?",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué turno tiene programado Carmen el sábado?",
+  "rol": "ADMIN",
+  "herramienta": "horario",
+  "periodo": "hoy",
+  "trabajador": "Carmen"
+ },
+ {
+  "pregunta": "Recomiéndame una película",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿De qué tanque sale la manguera M-1-1?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "M-1-1"
+ },
+ {
+  "pregunta": "¿Qué mangueras tiene la isla 2?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "isla 2"
+ },
+ {
+  "pregunta": "¿Qué combustible vende la manguera 7 de la isla 1?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "manguera 7 de la isla 1"
+ },
+ {
+  "pregunta": "¿A qué manguera alimenta el ramal R-R-1?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "R-R-1"
+ },
+ {
+  "pregunta": "¿Cuántos surtidores y mangueras tiene la sede?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": null
+ },
+ {
+  "pregunta": "que tiene conectado el surtidor s2-i1",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "S2-I1"
+ },
+ {
+  "pregunta": "¿Cuántos ramales libres le quedan al tanque de Premium?",
+  "rol": "ADMIN",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": null
+ },
+ {
+  "pregunta": "¿Cómo está armada la isla 3?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "isla 3"
+ }
+]

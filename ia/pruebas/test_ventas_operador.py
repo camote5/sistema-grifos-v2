@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from asistente import app as servicio
 from asistente import herramientas, modelo
 from asistente.api_grifo import ClienteGrifo
+from asistente.proveedores import Respuesta
 
 HOY = date(2026, 10, 30)
 
@@ -132,7 +133,7 @@ class ServicioTests(unittest.TestCase):
         return TestClient(servicio.app).post("/api/v1/asistente/preguntar", json={"pregunta": texto},
                                              headers={"Authorization": "Bearer t"}).json()
 
-    @patch.object(modelo, "redactar", return_value="La última venta de Rosa Quispe fue de S/ 99.00.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("La última venta de Rosa Quispe fue de S/ 99.00.", "prueba"))
     @patch.object(modelo, "elegir", return_value={"herramienta": "ventas_operador", "periodo": "hoy", "fecha": None,
                                                   "trabajador": "Rosa", "por": "modelo"})
     def test_el_administrador_recibe_cifras_verificadas(self, *_):

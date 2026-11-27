@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from asistente import app as servicio
 from asistente import herramientas, modelo
 from asistente.api_grifo import ClienteGrifo
+from asistente.proveedores import Respuesta
 
 HOY = date(2026, 10, 30)
 
@@ -147,7 +148,7 @@ class ServicioTests(unittest.TestCase):
         return TestClient(servicio.app).post("/api/v1/asistente/preguntar", json={"pregunta": texto},
                                              headers={"Authorization": "Bearer t"}).json()
 
-    @patch.object(modelo, "redactar", return_value="Rosa Quispe inició sesión a las 07:15.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Rosa Quispe inició sesión a las 07:15.", "prueba"))
     @patch.object(modelo, "elegir", return_value={"herramienta": "sesiones_operador", "periodo": "hoy", "fecha": None,
                                                   "trabajador": "Rosa", "por": "modelo"})
     def test_el_administrador_recibe_la_hora_verificada(self, *_):

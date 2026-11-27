@@ -1,7 +1,8 @@
 # ia/ — Asistente de IA del dueño
 
 Servicio aparte (Python + FastAPI) que responde en el chat de la app del dueño con **los números
-reales del sistema**. Corre con un modelo local en Ollama (`qwen3.5:9b`, en la GPU del servidor).
+reales del sistema**. Corre con un modelo local en Ollama (`qwen3.5:9b`, en la GPU del servidor) y, opcionalmente,
+con un modelo en la nube como principal y el local de respaldo (`IA_NUBE_*` en `.env.example`).
 Diseño: [`../docs/v2/backend.md`](../docs/v2/backend.md), sección 4.12.
 
 ```
@@ -13,7 +14,8 @@ App ──POST /api/v1/asistente/preguntar (token del dueño)──▶ asistente
   5. verificacion.py    cada cifra debe estar en los datos; si no, se responde la plantilla
 ```
 
-Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `precios` (pronóstico de la próxima lista de Petroperú y alertas de
+Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `equipamiento` (cómo está armada la playa: el árbol de
+conocimiento de `conocimiento.py`, que responde una pieza con su vecindad), `precios` (pronóstico de la próxima lista de Petroperú y alertas de
 precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla) y, para el administrador, las del personal.
 
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).
@@ -25,3 +27,25 @@ cd ia && python -m venv .venv && source .venv/bin/activate && pip install -r req
 python -m unittest discover -s pruebas -t .
 API_URL=http://localhost:8081 uvicorn asistente.app:app --port 8099
 ```
+
+## Medir un modelo
+
+`evaluacion/banco.json` tiene preguntas reales del dueño y del administrador con la consulta y el periodo correctos de
+cada una. Para medir el modelo configurado (habla con el modelo de verdad; no corre en el CI):
+
+```bash
+cd ia
+.venv/bin/python -m evaluacion.evaluar --redactar --salida evaluacion/resultados/<AAAA-MM-DD>-<modelo>.md
+```
+
+Reporta cuántas veces elige bien la consulta y el periodo, cuántas veces el modelo no respondió algo válido y se
+decidió por palabras clave, cuántas redacciones se descartan por traer cifras que no están en los datos, y los tiempos.
+
+Para comparar con un modelo en la nube, define `IA_NUBE_URL`, `IA_NUBE_CLAVE` e `IA_NUBE_MODELO` (ver `.env.example`)
+y vuelve a correr con otra `--salida`. Los informes quedan en `evaluacion/resultados/`.
+
+Límite conocido: el puntaje mide la consulta y el periodo elegidos, todavía no si `trabajador`, `comprobante` o
+`elemento` se extrajeron bien.
+
+Una pregunta nueva que el asistente respondió mal se agrega al banco con su respuesta correcta: así no vuelve a pasar
+sin que se note.

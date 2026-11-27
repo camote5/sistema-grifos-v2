@@ -13,16 +13,18 @@ from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, modelo
+from . import config, modelo, proveedores
 from .api_grifo import ClienteGrifo, ErrorApi
-from .herramientas import HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, LIMA, herramientas_de, periodo
-from .verificacion import no_respaldados
+from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
+                           herramientas_de, periodo)
+from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
-FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques y merma de combustible "
-                    "(tolerable, anomalía operativa o posible fuga). Pregúntame, por ejemplo: "
-                    "¿cuánto se vendió hoy? o ¿hay merma anormal esta semana?")
-FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma y el personal: horarios, asistencia, faltas, "
+FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
+                    "(tolerable, anomalía operativa o posible fuga) y el equipamiento de la playa. Pregúntame, por "
+                    "ejemplo: ¿cuánto se vendió hoy?, ¿hay merma anormal esta semana? o ¿de qué tanque sale la "
+                    "manguera M-1-1?")
+FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma, el equipamiento de la playa y el personal: horarios, asistencia, faltas, "
                           "tardanzas, horas extra y en falta, y anomalías. Pregúntame, por ejemplo: ¿cuántas horas "
                           "extra tiene Rosa en esta quincena?")
 
@@ -62,12 +64,14 @@ def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
 
 def _elige_una_sede() -> dict:
     return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
-            "verificada": True, "datos": None, "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
+            "verificada": True, "datos": None, "modelo": None,
+            "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
 
 
 @app.get("/api/v1/asistente/salud")
 def salud() -> dict:
-    return {"estado": "OK", "modelo": config.MODELO}
+    modelos = proveedores.descripcion()
+    return {"estado": "OK", "modelo": modelos["principal"], "respaldo": modelos["respaldo"]}
 
 
 @app.post("/api/v1/asistente/preguntar")
@@ -93,7 +97,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
         if sin_sede and nombre != "precios":
             return _elige_una_sede()
-        base = {"herramienta": nombre, "eleccion": eleccion["por"],
+        # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
+        base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None,
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
         if nombre == "fuera_de_alcance":
             return base | {"respuesta": FUERA_DE_ALCANCE_ADMIN if rol == "ADMIN" else FUERA_DE_ALCANCE,
@@ -106,6 +111,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
         elif nombre in HERRAMIENTAS_COMPROBANTE:
             resultado = disponibles[nombre](cliente, per, eleccion.get("comprobante"))
+        elif nombre in HERRAMIENTAS_ELEMENTO:
+            resultado = disponibles[nombre](cliente, per, eleccion.get("elemento"))
         elif nombre == "precios":
             resultado = disponibles[nombre](cliente, per, con_vigentes=not sin_sede)  # sin sede no hay precios vigentes
         else:
@@ -124,9 +131,13 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         registro.warning("modelo no disponible: respondo con plantilla")
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
-    inventadas = no_respaldados(redaccion, resultado.hechos, cuerpo.pregunta)
-    if inventadas or not redaccion:
+    texto = redaccion.texto
+    # En equipamiento los datos son códigos y conteos pequeños: tiene su propia verificación, más estricta.
+    inventadas = (piezas_no_respaldadas(texto, resultado.hechos) if nombre in HERRAMIENTAS_ELEMENTO
+                  else no_respaldados(texto, resultado.hechos, cuerpo.pregunta))
+    if inventadas or not texto:
         registro.warning("redacción descartada; cifras sin respaldo: %s", sorted(map(str, inventadas)))
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
-    return base | {"respuesta": redaccion, "origen": "modelo", "verificada": True, "datos": resultado.hechos}
+    return base | {"respuesta": texto, "origen": "modelo", "verificada": True, "datos": resultado.hechos,
+                   "modelo": redaccion.modelo}

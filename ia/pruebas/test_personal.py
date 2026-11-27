@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from asistente import app as servicio
 from asistente import herramientas, modelo
 from asistente.api_grifo import ClienteGrifo
+from asistente.proveedores import Respuesta
 
 RESUMEN = [{"trabajadorId": 4, "nombre": "Rosa Quispe", "dni": "70000001", "usuario": "rosa.quispe",
             "diasProgramados": 10, "diasTrabajados": 9, "diasFaltados": 1, "minutosProgramados": 4800,
@@ -61,7 +62,7 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
                                              headers={"Authorization": "Bearer t"})
 
     @patch.object(modelo, "redactar",
-                  return_value="Rosa Quispe tiene 1 h 35 min de horas extra en la quincena y 1 falta.")
+                  return_value=Respuesta("Rosa Quispe tiene 1 h 35 min de horas extra en la quincena y 1 falta.", "prueba"))
     @patch.object(modelo, "elegir", return_value=eleccion("asistencia", trabajador="Rosa"))
     def test_el_administrador_obtiene_la_asistencia_con_cifras_del_resumen(self, *_):
         llamadas = self.usar("ADMIN")
@@ -72,7 +73,7 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
         resumen = next(p for ruta, p in llamadas if ruta == "/api/v1/personal/resumen")
         self.assertEqual(set(resumen), {"desde", "hasta"})
 
-    @patch.object(modelo, "redactar", return_value="Rosa Quispe tiene 3 h 10 min de horas extra.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Rosa Quispe tiene 3 h 10 min de horas extra.", "prueba"))
     @patch.object(modelo, "elegir", return_value=eleccion("asistencia", trabajador="rosa quispe"))
     def test_una_cifra_inventada_se_descarta_y_responde_la_plantilla(self, *_):
         self.usar("ADMIN")
@@ -99,7 +100,7 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
         self.assertIn("Rosa Quispe", r["respuesta"])
         self.assertIn("cerró sola", r["respuesta"])
 
-    @patch.object(modelo, "redactar", return_value="Pedro tiene 1 falta y 1 h 35 min de horas extra.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Pedro tiene 1 falta y 1 h 35 min de horas extra.", "prueba"))
     @patch.object(modelo, "elegir", return_value=eleccion("asistencia", trabajador="Pedro"))
     def test_si_no_hay_nadie_con_ese_nombre_no_se_le_atribuyen_cifras_de_otro(self, redactar, _):
         self.usar("ADMIN")
@@ -108,7 +109,7 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
         self.assertIn("No encontré a Pedro", r["respuesta"])
         self.assertNotIn("1 h 35 min", r["respuesta"])
 
-    @patch.object(modelo, "redactar", return_value="Rosa Quispe tiene 1 falta y Luis Pari 0 h 10 min extra.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Rosa Quispe tiene 1 falta y Luis Pari 0 h 10 min extra.", "prueba"))
     @patch.object(modelo, "elegir", return_value=eleccion("asistencia"))
     def test_con_varias_personas_responde_la_plantilla_sin_el_modelo(self, elegir, redactar):
         self.usar("ADMIN")
@@ -128,7 +129,8 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
     def test_el_esquema_de_eleccion_depende_del_rol(self):
         del_dueno = modelo.esquema_de_eleccion("DUENO")["properties"]["herramienta"]["enum"]
         del_admin = modelo.esquema_de_eleccion("ADMIN")["properties"]["herramienta"]["enum"]
-        self.assertEqual(set(del_dueno), {"ventas", "tanques", "merma", "precios", "envios_sunat", "fuera_de_alcance"})
+        self.assertEqual(set(del_dueno), {"ventas", "tanques", "merma", "precios", "envios_sunat", "equipamiento",
+                                         "fuera_de_alcance"})
         self.assertTrue({"horario", "asistencia", "anomalias"} <= set(del_admin))
         self.assertNotIn("quincena", modelo.esquema_de_eleccion("DUENO")["properties"]["periodo"]["enum"])
 

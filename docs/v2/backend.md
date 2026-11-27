@@ -491,6 +491,54 @@ porcentaje («Aún sin historial suficiente»). Si el panorama no está disponib
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
 
+Consulta `equipamiento` (dueño y administrador, 27/11/26): cómo está armada la playa. El asistente arma un **árbol de
+conocimiento** de la sede (`ia/asistente/conocimiento.py`) con el token de quien pregunta, desde `GET /islas`,
+`GET /tanques` y `GET /tanques/stock`: estación → isla → surtidor → manguera, y estación → tanque → ramal, con la
+manguera unida a su ramal. La elección trae además `elemento`: el código de una pieza (`M-8-6`, `S2-I6`, `I-03`,
+`P-R-2`, el código de un tanque) o su descripción («manguera 7 de la isla 1», «isla 2»); `null` es el resumen de la
+sede. La respuesta lleva **solo esa pieza**: sus datos, su camino (para una manguera, isla → surtidor → manguera →
+ramal → tanque → combustible), lo que contiene directamente y las reglas de su tipo (4.1 y 4.13, por ejemplo «Sus
+mangueras toman los números 7 a 12 de la isla»). El árbol nunca se envía entero al modelo. Una pieza que no existe
+responde «No encuentro «…» en esta sede» sin redactar: buscar nunca devuelve otra parecida (`M-1-11` no es `M-11-1`).
+Sin modelo, un código de la playa o una pieza descrita con su isla eligen esta consulta antes que cualquier otra;
+«isla 2» a secas o «cuántas mangueras hay», solo si la pregunta no es de ventas ni de merma. En el centro exige nombrar
+la sede, como las demás.
+
+- **Su verificación es más estricta** (`verificacion.piezas_no_respaldadas`): aquí casi todo son códigos y conteos
+  pequeños, y la regla general dejaría pasar «tiene 7 mangueras» por el 7 de `M-7-1`. Cada código citado debe estar
+  tal cual en los datos; los números se comparan después de quitar los códigos; y una regla solo respalda sus números
+  si se cita entera. Los números de la pregunta no respaldan nada.
+- **Sin modelo, las palabras clave eligen `equipamiento` al final:** después del personal, SUNAT y precios, y solo si
+  la pregunta no trae palabras de ventas, merma, niveles o personal. «Cuánto vendió la M-1-1» es de ventas; «robo en la
+  isla 2», de merma; «cuántos tanques están en nivel crítico», de tanques.
+- **Un tanque también se encuentra por su combustible** («el tanque de Premium») si hay uno solo con ese combustible;
+  «la sede», «la playa» o «el grifo» son el resumen.
+- **Una API con varias estaciones** (sin modo celda) tiene un árbol por estación: una pieza que existe en una sola se
+  responde nombrando la estación; si existe en varias (cada estación tiene su `M-1-1`) lo dice y no elige una; el
+  resumen es por estación.
+
+**Qué modelo responde (27/11/26).** El asistente habla con el modelo a través de `ia/asistente/proveedores.py`. Sin más
+configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA_NUBE_URL`, `IA_NUBE_CLAVE` e
+`IA_NUBE_MODELO` definidos —un proveedor compatible con la API de OpenAI, por ejemplo Groq con
+`https://api.groq.com/openai/v1` y `openai/gpt-oss-120b`— **la nube es el modelo principal y el local queda de
+respaldo**: si la nube no contesta en `IA_NUBE_TIEMPO` segundos (20 por defecto), devuelve un error (429 por cuota, 401
+o 403 por clave, 5xx), o responde vacío o con otro formato, la misma pregunta va al local; si tampoco responde, sale la
+plantilla. Para elegir la consulta se pide a la nube JSON con el esquema; si el modelo no admite esquemas (400) se
+reintenta pidiendo JSON simple. La elección se valida siempre (un objeto, consulta y periodo conocidos, textos donde
+van textos): si la de la nube no vale se le pregunta al modelo local y, si tampoco, se decide por palabras clave. Tras
+un fallo, la nube no se vuelve a llamar durante `IA_NUBE_PAUSA` segundos (60): cada pregunta habla dos veces con el
+modelo y, sin esa pausa, una nube colgada sumaría su espera dos veces y la entrada (90 s) cortaría la respuesta. Nada de la verificación cambia: toda redacción,
+venga de donde venga, pasa por `verificacion.py`.
+
+- `POST /asistente/preguntar` devuelve además `modelo`: el nombre del modelo que redactó la respuesta, o `null` si es
+  una plantilla. `GET /asistente/salud` devuelve `modelo` (el principal) y `respaldo` (`null` sin nube).
+- **Privacidad:** con la nube, cada pregunta y los datos con que se redacta (ventas, stock, merma, personal) salen a
+  ese proveedor. La clave vive solo en el `.env` de cada máquina; ni la clave ni el texto de la pregunta se registran.
+- **Medir un modelo:** `ia/evaluacion/` tiene un banco de preguntas con la consulta correcta de cada una.
+  `python -m evaluacion.evaluar --redactar --salida evaluacion/resultados/<fecha>-<modelo>.md` (desde `ia/`) mide
+  cuántas veces el modelo configurado elige bien la consulta y el periodo, cuántas redacciones se descartan por cifras
+  sin respaldo y cuánto tarda. No corre en el CI: habla con el modelo de verdad.
+
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 

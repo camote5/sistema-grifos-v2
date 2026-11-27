@@ -23,6 +23,20 @@ SEDES = _sedes(os.getenv("IA_SEDES", ""))
 CENTRO_URL = os.getenv("IA_CENTRO_URL", "").strip().rstrip("/")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODELO = os.getenv("IA_MODELO", "qwen3.5:9b")
+# Modelo en la nube, opcional (docs/v2/backend.md 4.12): un proveedor compatible con la API de OpenAI, por ejemplo
+# IA_NUBE_URL=https://api.groq.com/openai/v1. Con los tres definidos es el principal y el local queda de respaldo.
+# Con la nube, la pregunta y los datos con que se redacta salen a un tercero. La clave nunca va al repositorio.
+NUBE_URL = os.getenv("IA_NUBE_URL", "").strip().rstrip("/")
+NUBE_CLAVE = os.getenv("IA_NUBE_CLAVE", "").strip()
+NUBE_MODELO = os.getenv("IA_NUBE_MODELO", "").strip()
+NUBE_TIEMPO = float(os.getenv("IA_NUBE_TIEMPO", "20"))        # segundos; pasado ese tiempo responde el local
+NUBE_PAUSA = float(os.getenv("IA_NUBE_PAUSA", "60"))          # tras un fallo, segundos sin volver a llamar a la nube
+
+
+def nube_activa() -> bool:
+    return bool(NUBE_URL and NUBE_CLAVE and NUBE_MODELO)
+
+
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API
 TIEMPO_MODELO = float(os.getenv("IA_TIEMPO_MODELO", "60"))  # la primera carga del modelo tarda ~30 s
 

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import config, formato
+from . import conocimiento, config, formato
 from .api_grifo import ClienteGrifo, ErrorApi
 from .merma import Lectura, Movimiento, clasificar
 
@@ -628,6 +628,78 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
     return Resultado("precios", hechos, " ".join(partes), solo_plantilla=True)
 
 
+# ---------- equipamiento: el árbol de conocimiento de la playa ----------
+
+def equipamiento(cliente: ClienteGrifo, per: Periodo, elemento: str | None = None) -> Resultado:
+    """Una pieza de la playa con su vecindad (o el resumen de la sede sin «elemento»). El periodo no aplica."""
+    estaciones = conocimiento.armar_todas(cliente)
+    pedido = (elemento or "").strip()
+    encontrados = [n for n in (conocimiento.buscar(raiz, elemento) for raiz in estaciones) if n is not None]
+    if len(estaciones) > 1 and len(encontrados) > 1:
+        # Una API con varias estaciones repite los códigos: no se elige una por el usuario.
+        if all(n.tipo == "estacion" for n in encontrados):
+            resumenes = [equipamiento_de(n) for n in encontrados]
+            return Resultado("equipamiento", {"estaciones": [r.hechos for r in resumenes]},
+                             " ".join(r.plantilla for r in resumenes), solo_plantilla=True)
+        donde = " y ".join(raiz.codigo for raiz in estaciones if conocimiento.buscar(raiz, elemento) is not None)
+        return Resultado("equipamiento", {"elemento": pedido, "estaciones": donde},
+                         f"«{pedido}» existe en varias estaciones: {donde}. Respondo de una a la vez: pregunta desde "
+                         "la sede que quieras ver.", solo_plantilla=True)
+    nodo = encontrados[0] if encontrados else None
+    if nodo is None and len(estaciones) == 1 and len(varios := conocimiento.tanques_de(estaciones[0], elemento)) > 1:
+        codigos = [t.codigo for t in varios]
+        return Resultado("equipamiento", {"elemento": pedido, "tanques": codigos},
+                         f"Hay {len(codigos)} tanques de {varios[0].datos['combustible']}: "
+                         f"{', '.join(codigos[:-1])} y {codigos[-1]}. Dime el código del que quieres ver.",
+                         solo_plantilla=True)
+    if nodo is None:
+        return Resultado("equipamiento", {"elemento": pedido, "encontrado": False},
+                         f"No encuentro «{pedido}» en esta sede. Dime el código de la manguera, el surtidor, la isla, "
+                         "el ramal o el tanque, por ejemplo M-1-1 o «isla 2».", solo_plantilla=True)
+    resultado = equipamiento_de(nodo)
+    if len(estaciones) > 1 and nodo.tipo != "estacion":
+        estacion = nodo
+        while estacion.padre is not None:
+            estacion = estacion.padre
+        nombre = resultado.hechos["elemento"]
+        return Resultado("equipamiento", resultado.hechos | {"estacion": estacion.codigo},
+                         resultado.plantilla.replace(f"{nombre}:", f"{nombre} (estación {estacion.codigo}):", 1))
+    return resultado
+
+
+def equipamiento_de(nodo: conocimiento.Nodo) -> Resultado:
+    """La ficha de una pieza: sus datos, su camino y lo que contiene, armada en código."""
+    hechos = conocimiento.vecindad(nodo)
+    d = hechos["datos"]
+    if nodo.tipo == "estacion":
+        cabeza = (f"{d['islas']} {'isla' if d['islas'] == 1 else 'islas'}, "
+                  f"{d['surtidores']} {'surtidor' if d['surtidores'] == 1 else 'surtidores'}, "
+                  f"{d['mangueras']} {'manguera' if d['mangueras'] == 1 else 'mangueras'} y "
+                  f"{d['tanques']} {'tanque' if d['tanques'] == 1 else 'tanques'}")
+    elif nodo.tipo == "isla":
+        cabeza = (f"{d['surtidores']} {'surtidor' if d['surtidores'] == 1 else 'surtidores'}, "
+                  f"{d['mangueras']} {'manguera' if d['mangueras'] == 1 else 'mangueras'}, {d['estado']}")
+    elif nodo.tipo == "surtidor":
+        cabeza = f"{d['mangueras']} {'manguera' if d['mangueras'] == 1 else 'mangueras'}, {d['estado']}"
+    elif nodo.tipo == "manguera":
+        cabeza = f"combustible {d['combustible']}, ramal {d['ramal']}, tanque {d['tanque']}, {d['estado']}"
+    elif nodo.tipo == "ramal":
+        cabeza = (f"combustible {d['combustible']}, tanque {d['tanque']}, "
+                  + (f"alimenta la manguera {d['manguera']}" if d["estado"] == "en uso" else d["estado"]))
+    else:
+        nivel = (f"stock {d['stock']} de {d['capacidad']} ({d['porcentaje']}), nivel {d['nivel']}, "
+                 if "stock" in d else "")
+        cabeza = (f"combustible {d['combustible']}, {nivel}"
+                  f"{d['ramales']} {'ramal' if d['ramales'] == 1 else 'ramales'} "
+                  f"({d['ramales libres']} {'libre' if d['ramales libres'] == 1 else 'libres'}), {d['estado']}")
+    partes = [f"{hechos['elemento']}: {cabeza}."]
+    if len(hechos["camino"]) > 1:
+        partes.append("Camino: " + " → ".join(hechos["camino"]) + ".")
+    if hechos["contiene"]:
+        partes.append("Contiene: " + "; ".join(hechos["contiene"]) + ".")
+    return Resultado("equipamiento", hechos, " ".join(partes))
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
@@ -640,6 +712,10 @@ HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
 HERRAMIENTAS_COMPROBANTE: dict[str, Callable[..., Resultado]] = {"envios_sunat": envios_sunat}
 
 
+# Dueño y administrador. Reciben además la pieza de la playa por la que se pregunta, si se dijo.
+HERRAMIENTAS_ELEMENTO: dict[str, Callable[..., Resultado]] = {"equipamiento": equipamiento}
+
+
 def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:
-    return (HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE | HERRAMIENTAS_ADMIN if rol == "ADMIN"
-            else HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE)
+    comunes = HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE | HERRAMIENTAS_ELEMENTO
+    return comunes | HERRAMIENTAS_ADMIN if rol == "ADMIN" else comunes
