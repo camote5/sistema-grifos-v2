@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.AnulacionRequest;
 import pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.ContratoRequest;
 import pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.ContratoResponse;
 import pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.TerminoRequest;
@@ -38,6 +39,13 @@ public class ContratoController {
     public ContratoResponse registrar(@PathVariable Integer trabajadorId, @Valid @RequestBody ContratoRequest datos,
             @AuthenticationPrincipal Jwt token) {
         return servicio.registrar(trabajadorId, datos, Sesion.de(token).usuarioId());
+    }
+
+    /** Un contrato mal registrado (4.24): deja de contar, pero queda en la lista y en el historial. */
+    @PostMapping("/{contratoId}/anulacion")
+    public ContratoResponse anular(@PathVariable Integer trabajadorId, @PathVariable Integer contratoId,
+            @Valid @RequestBody AnulacionRequest datos, @AuthenticationPrincipal Jwt token) {
+        return servicio.anular(trabajadorId, contratoId, datos, Sesion.de(token).usuarioId());
     }
 
     @PostMapping("/{contratoId}/termino")

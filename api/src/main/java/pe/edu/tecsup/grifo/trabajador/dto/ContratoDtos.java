@@ -35,6 +35,12 @@ public final class ContratoDtos {
             String observacion) {
     }
 
+    public record AnulacionRequest(
+            @NotBlank(message = "Indica por qué se anula")
+            @Size(max = 200, message = "El motivo admite hasta 200 caracteres")
+            String motivo) {
+    }
+
     public record TerminoRequest(
             @NotNull(message = "Indica la fecha de término")
             LocalDate fecha,
@@ -44,10 +50,11 @@ public final class ContratoDtos {
             String motivo) {
     }
 
-    /** estado: FUTURO, VIGENTE, VENCIDO o TERMINADO. venceEnDias solo si está vigente y tiene fin. */
+    /** estado: FUTURO, VIGENTE, VENCIDO, TERMINADO o ANULADO. venceEnDias solo si está vigente y tiene fin. */
     public record ContratoResponse(Integer id, String tipo, String planilla, String cargo, LocalDate fechaInicio,
             LocalDate fechaFin, LocalDate termino, String motivoTermino, LocalDate finEfectivo, Integer duracionMeses,
-            String estado, Integer venceEnDias, boolean vencePronto, String observacion, String registradoPor) {
+            Integer duracionDias, String estado, Integer venceEnDias, boolean vencePronto, String observacion,
+            String registradoPor, String motivoAnulacion) {
 
         public static ContratoResponse de(Contrato c) {
             LocalDate hoy = LocalDate.now(Fechas.ZONA);
@@ -56,8 +63,9 @@ public final class ContratoDtos {
                     ? (int) ChronoUnit.DAYS.between(hoy, c.finEfectivo()) : null;
             return new ContratoResponse(c.getId(), c.getTipo(), Contrato.planillaDe(c.getTipo()), c.getCargo(),
                     c.getFechaInicio(), c.getFechaFin(), c.getTermino(), c.getMotivoTermino(), c.finEfectivo(),
-                    c.duracionMeses(), estado, vence, vence != null && vence <= Contrato.AVISO_DE_VENCIMIENTO,
-                    c.getObservacion(), c.getRegistradoPor().getUsername());
+                    c.duracionMeses(), c.duracionDias(), estado, vence,
+                    vence != null && vence <= Contrato.AVISO_DE_VENCIMIENTO, c.getObservacion(),
+                    c.getRegistradoPor().getUsername(), c.getMotivoAnulacion());
         }
     }
 }

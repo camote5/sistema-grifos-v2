@@ -215,3 +215,43 @@ describe('Personal', () => {
     Reflect.deleteProperty(URL, 'revokeObjectURL');
   });
 });
+
+describe('Contrato en la lista de Personal', () => {
+  beforeEach(() => {
+    fingirPantalla(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-23T15:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('el dueño ve el contrato de cada uno: su tipo, si vence pronto y quién no tiene contrato', async () => {
+    preparar('DUENO');
+    servidor.use(
+      http.get(`${BASE}/api/v1/trabajadores`, () =>
+        HttpResponse.json([
+          { ...TRABAJADORES[0], contratoVigente: { id: 41, tipo: 'PLAZO_FIJO', planilla: 'PLANILLA', estado: 'VIGENTE', venceEnDias: 1, vencePronto: true } },
+          TRABAJADORES[1],
+          { ...TRABAJADORES[2], contratoVigente: { id: 42, tipo: 'INDETERMINADO', planilla: 'PLANILLA', estado: 'VIGENTE', vencePronto: false } },
+        ])),
+    );
+    montar('/personal');
+    const tabla = within(await screen.findByRole('table', { name: 'Trabajadores' }));
+    const luis = within(tabla.getByRole('rowheader', { name: 'Luis Pérez' }).closest('tr')!);
+    expect(luis.getByText('Plazo fijo')).toBeInTheDocument();
+    expect(luis.getByText('Vence en 1 día')).toBeInTheDocument();
+    const ana = within(tabla.getByRole('rowheader', { name: 'Ana Quispe' }).closest('tr')!);
+    expect(ana.getByText('Plazo indeterminado')).toBeInTheDocument();
+    expect(ana.queryByText(/Vence/)).not.toBeInTheDocument();
+    expect(tabla.queryAllByText('Sin contrato vigente')).toHaveLength(0);   // Rosa está de baja: no se marca
+  });
+
+  it('un trabajador activo sin contrato se marca', async () => {
+    preparar();
+    montar('/personal');
+    const tabla = within(await screen.findByRole('table', { name: 'Trabajadores' }));
+    expect(tabla.getAllByText('Sin contrato vigente')).toHaveLength(2);
+  });
+});

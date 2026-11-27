@@ -70,6 +70,15 @@ export function FormularioContrato({ trabajadorId, onCancelar, onRegistrado }: P
         </select>
       </Campo>
       <p className="personal-ayuda">{`Planilla: ${planilla(elegido.planilla).largo}`}</p>
+      {tipo === 'LOCACION_SERVICIOS' && (
+        <p role="note" className="panel-aviso">
+          La locación de servicios es un contrato civil: no lleva horario, turnos ni control de asistencia. Programarle
+          turnos o registrarle faltas puede hacer que se considere un contrato de trabajo.
+        </p>
+      )}
+      {tipo === 'TIEMPO_PARCIAL' && (
+        <p className="personal-ayuda">Tiempo parcial es una jornada de menos de 4 horas diarias, con o sin fecha de fin.</p>
+      )}
       <Campo etiqueta="Cargo" {...mensaje('cargo')}>
         <input name="cargo" autoComplete="off" maxLength={60} value={cargo} onChange={(e) => { setCargo(e.target.value); limpiar('cargo'); }} />
       </Campo>
@@ -82,6 +91,7 @@ export function FormularioContrato({ trabajadorId, onCancelar, onRegistrado }: P
             type="date"
             name="fechaFin"
             required={elegido.fin === 'obligatoria'}
+            {...(fechaInicio !== '' && { min: fechaInicio })}
             value={fechaFin}
             onChange={(e) => { setFechaFin(e.target.value); limpiar('fechaFin'); }}
           />

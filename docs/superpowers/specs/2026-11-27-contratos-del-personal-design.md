@@ -14,15 +14,16 @@ también el tipo de contrato, por cuánto tiempo y la planilla».
    | Tipo | Fecha de fin | Planilla |
    |---|---|---|
    | Plazo indeterminado | No lleva | En planilla |
-   | Plazo fijo (sujeto a modalidad) | Obligatoria, hasta 5 años | En planilla |
+   | Plazo fijo (sujeto a modalidad) | Obligatoria; los plazos fijos seguidos suman hasta 5 años (art. 74) | En planilla |
    | Tiempo parcial | Opcional | En planilla |
    | Locación de servicios | Obligatoria | No: recibo por honorarios |
    | Prácticas (modalidad formativa) | Obligatoria | No: convenio de prácticas |
 
    **La planilla se deduce del tipo**, no se elige: así nunca se contradicen.
-3. **«Desde cuándo es empleado»** = el inicio de su primer contrato. La fecha de ingreso del trabajador se ajusta sola a
-   esa fecha.
-4. **Seguimiento:** desde la fecha de ingreso hasta el fin del contrato vigente (o hasta hoy, lo que llegue antes), y
+3. **«Desde cuándo es empleado»** = su fecha de ingreso, que solo se adelanta si un contrato empieza antes (un contrato
+   registrado hoy no borra los años que ya trabajó). Revisado tras la revisión independiente del 27/11/26.
+4. **Seguimiento** (solo días con vínculo; los huecos entre contratos no cuentan y se muestran; uno mal registrado se
+   anula y deja de contar): desde la fecha de ingreso hasta el fin del contrato vigente (o hasta hoy, lo que llegue antes), y
    también contrato por contrato: días como empleado, días programados, trabajados y faltados, tardanzas, minutos
    trabajados, extra y en falta, y la calificación. Se calcula con las mismas reglas del resumen por período (4.14),
    sin su límite de 93 días.

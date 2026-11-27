@@ -359,3 +359,79 @@ describe('Contrato y antigüedad en la ficha', () => {
     expect(screen.queryByRole('button', { name: 'Terminar el contrato del 03/03/2026' })).not.toBeInTheDocument();
   });
 });
+
+describe('Detalles del contrato en la ficha', () => {
+  beforeEach(() => {
+    fingirPantalla(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-23T15:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('el último día dice «Vence hoy», un contrato corto dice sus días y uno terminado dice lo pactado', async () => {
+    preparar();
+    const terminado = contrato({ id: 39, fechaInicio: '2025-06-01', fechaFin: '2025-11-30', termino: '2025-07-15', finEfectivo: '2025-07-15', estado: 'TERMINADO', vencePronto: false, venceEnDias: null });
+    const corto = contrato({ id: 38, tipo: 'LOCACION_SERVICIOS', planilla: 'RECIBO_HONORARIOS', fechaInicio: '2025-05-01', fechaFin: '2025-05-15', finEfectivo: '2025-05-15', duracionMeses: 0, duracionDias: 15, estado: 'VENCIDO', vencePronto: false, venceEnDias: null });
+    servidor.use(
+      http.get(`${BASE}/api/v1/personal/7/historial-laboral`, () =>
+        HttpResponse.json({ ...HISTORIAL, contratoVigente: contrato({ venceEnDias: 0 }) })),
+      http.get(`${BASE}/api/v1/trabajadores/7/contratos`, () => HttpResponse.json([contrato({ venceEnDias: 0 }), terminado, corto])),
+    );
+    montar('/personal/trabajadores/7/ficha');
+    const seccion = within(await screen.findByRole('region', { name: 'Contrato y antigüedad' }));
+    expect(await seccion.findByText('Vence hoy')).toBeInTheDocument();
+    const tabla = within(await screen.findByRole('table', { name: 'Contratos' }));
+    expect(tabla.getByText('Del 01/06/2025 al 15/07/2025 · terminado (pactado hasta el 30/11/2025)')).toBeInTheDocument();
+    expect(tabla.getByText('Del 01/05/2025 al 15/05/2025 · 15 días')).toBeInTheDocument();
+  });
+
+  it('informa los días antes del primer contrato y los huecos entre contratos', async () => {
+    preparar();
+    servidor.use(
+      http.get(`${BASE}/api/v1/personal/7/historial-laboral`, () =>
+        HttpResponse.json({
+          ...HISTORIAL,
+          antesDelPrimerContrato: { desde: '2024-01-02', hasta: '2026-03-01', dias: 790 },
+          huecos: [{ desde: '2026-06-01', hasta: '2026-06-30', dias: 30 }],
+        })),
+    );
+    montar('/personal/trabajadores/7/ficha');
+    expect(await screen.findByText('Incluye 790 días desde su ingreso hasta su primer contrato registrado.')).toBeInTheDocument();
+    expect(screen.getByText('Sin contrato del 01/06/2026 al 30/06/2026 (30 días): no se cuentan.')).toBeInTheDocument();
+  });
+
+  it('anula un contrato mal registrado con su motivo', async () => {
+    const pedidos = preparar();
+    servidor.use(
+      http.post(`${BASE}/api/v1/trabajadores/7/contratos/40/anulacion`, async ({ request }) => {
+        pedidos.envios.push({ ruta: 'anulacion', cuerpo: await request.json() });
+        return HttpResponse.json({ ...ANTERIOR, estado: 'ANULADO', motivoAnulacion: 'Tipo equivocado' });
+      }),
+    );
+    montar('/personal/trabajadores/7/ficha');
+    const usuaria = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await usuaria.click(await screen.findByRole('button', { name: 'Anular el contrato del 02/03/2026' }));
+    const dialogo = within(await screen.findByRole('dialog', { name: 'Anular contrato' }));
+    await usuaria.type(dialogo.getByLabelText('Motivo'), 'Tipo equivocado');
+    await usuaria.click(dialogo.getByRole('button', { name: 'Anular' }));
+    await waitFor(() => expect(pedidos.envios).toHaveLength(1));
+    expect(pedidos.envios[0]!.cuerpo).toEqual({ motivo: 'Tipo equivocado' });
+    expect(await screen.findByText('Contrato anulado.')).toBeInTheDocument();
+  });
+
+  it('la locación de servicios avisa que no lleva horario ni asistencia', async () => {
+    preparar();
+    montar('/personal/trabajadores/7/ficha');
+    const usuaria = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await usuaria.click(await screen.findByRole('button', { name: 'Registrar contrato' }));
+    const dialogo = within(await screen.findByRole('dialog', { name: 'Registrar contrato' }));
+    expect(dialogo.queryByRole('note')).not.toBeInTheDocument();
+    await usuaria.selectOptions(dialogo.getByLabelText('Tipo de contrato'), 'LOCACION_SERVICIOS');
+    expect(dialogo.getByRole('note')).toHaveTextContent('no lleva horario, turnos ni control de asistencia');
+    fireEvent.change(dialogo.getByLabelText('Fecha de inicio'), { target: { value: '2026-12-01' } });
+    expect(dialogo.getByLabelText('Fecha de fin')).toHaveAttribute('min', '2026-12-01');
+  });
+});

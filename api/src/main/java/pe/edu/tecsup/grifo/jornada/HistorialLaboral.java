@@ -3,6 +3,7 @@ package pe.edu.tecsup.grifo.jornada;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +12,7 @@ import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ContratoConResumen;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.HistorialLaboralResponse;
 import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ResumenDeTrabajador;
+import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.Tramo;
 import pe.edu.tecsup.grifo.trabajador.Contrato;
 import pe.edu.tecsup.grifo.trabajador.ContratoService;
 import pe.edu.tecsup.grifo.trabajador.Trabajador;
@@ -20,8 +22,10 @@ import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
 
 /**
- * Historial laboral de un trabajador (4.24): desde su ingreso hasta el fin de su contrato vigente o hasta hoy, lo que
- * llegue antes, y contrato por contrato. Días programados, trabajados y faltados con las reglas del resumen (4.14).
+ * Historial laboral de un trabajador (4.24). Cuenta solo los días con vínculo: los de cada contrato (los anulados no
+ * cuentan) y, si su fecha de ingreso es anterior a su primer contrato registrado, ese tramo (los trabajadores que ya
+ * estaban cuando se empezaron a registrar contratos). Los huecos entre contratos no cuentan y se informan. Días
+ * programados, trabajados y faltados con las reglas del resumen (4.14), sin su límite de 93 días.
  */
 @Service
 public class HistorialLaboral {
@@ -45,24 +49,57 @@ public class HistorialLaboral {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el trabajador " + trabajadorId));
         String usuario = usuarios.findByTrabajadorId(trabajadorId).map(Usuario::getUsername).orElse(null);
         LocalDate hoy = LocalDate.now(Fechas.ZONA);
-        List<Contrato> lista = contratos.de(trabajadorId);
+        List<Contrato> lista = contratos.de(trabajadorId);   // del más reciente al más antiguo, sin anulados
         ContratoResponse vigente = lista.stream().filter(c -> "VIGENTE".equals(c.estadoEn(hoy))).findFirst()
                 .map(ContratoResponse::de).orElse(null);
-        LocalDate desde = t.getFechaIngreso();
-        // Sin contrato vigente, el seguimiento llega hasta el último día de su último contrato (si ya pasó).
-        LocalDate hasta = vigente != null || lista.isEmpty() ? hoy
-                : lista.stream().map(c -> c.finEfectivo() == null ? hoy : c.finEfectivo()).max(LocalDate::compareTo)
-                        .filter(fin -> fin.isBefore(hoy)).orElse(hoy);
-        int dias = hasta.isBefore(desde) ? 0 : (int) ChronoUnit.DAYS.between(desde, hasta) + 1;
-        ResumenDeTrabajador total = resumenes.resumenDe(trabajadorId, t.nombreCompleto(), t.getDni(), usuario, desde, hasta);
+        LocalDate ingreso = t.getFechaIngreso();
+
+        List<ResumenDeTrabajador> partes = new ArrayList<>();
         List<ContratoConResumen> porContrato = new ArrayList<>();
+        List<Tramo> conVinculo = new ArrayList<>();
         for (Contrato c : lista) {
+            if (c.getFechaInicio().isAfter(hoy)) {
+                porContrato.add(new ContratoConResumen(ContratoResponse.de(c), null));
+                continue;
+            }
             LocalDate fin = c.finEfectivo() == null || c.finEfectivo().isAfter(hoy) ? hoy : c.finEfectivo();
-            ResumenDeTrabajador resumen = c.getFechaInicio().isAfter(hoy) ? null
-                    : resumenes.resumenDe(trabajadorId, t.nombreCompleto(), t.getDni(), usuario, c.getFechaInicio(), fin);
+            ResumenDeTrabajador resumen = resumenes.resumenDe(trabajadorId, t.nombreCompleto(), t.getDni(), usuario,
+                    c.getFechaInicio(), fin);
+            partes.add(resumen);
             porContrato.add(new ContratoConResumen(ContratoResponse.de(c), resumen));
+            conVinculo.add(tramo(c.getFechaInicio(), fin));
         }
-        return new HistorialLaboralResponse(trabajadorId, t.nombreCompleto(), t.getFechaIngreso(), desde, hasta, dias,
-                vigente, total, porContrato);
+        conVinculo.sort(Comparator.comparing(Tramo::desde));
+
+        Tramo antes = null;
+        LocalDate primero = conVinculo.isEmpty() ? null : conVinculo.get(0).desde();
+        LocalDate tope = primero == null ? hoy : primero.minusDays(1);
+        if (lista.isEmpty() || (primero != null && ingreso.isBefore(primero))) {
+            // Sin contratos registrados, todo desde su ingreso; con contratos, lo anterior al primero.
+            LocalDate hastaAntes = lista.isEmpty() ? hoy : tope;
+            if (!hastaAntes.isBefore(ingreso)) {
+                antes = tramo(ingreso, hastaAntes);
+                partes.add(resumenes.resumenDe(trabajadorId, t.nombreCompleto(), t.getDni(), usuario, ingreso, hastaAntes));
+            }
+        }
+        List<Tramo> huecos = new ArrayList<>();
+        for (int i = 1; i < conVinculo.size(); i++) {
+            LocalDate desde = conVinculo.get(i - 1).hasta().plusDays(1);
+            LocalDate hasta = conVinculo.get(i).desde().minusDays(1);
+            if (!hasta.isBefore(desde)) {
+                huecos.add(tramo(desde, hasta));
+            }
+        }
+        int dias = conVinculo.stream().mapToInt(Tramo::dias).sum() + (antes == null ? 0 : antes.dias());
+        LocalDate desde = antes != null ? antes.desde() : primero != null ? primero : ingreso;
+        LocalDate hasta = conVinculo.isEmpty() ? (antes != null ? antes.hasta() : hoy)
+                : conVinculo.get(conVinculo.size() - 1).hasta();
+        ResumenDeTrabajador total = ResumenDePersonal.sumar(trabajadorId, t.nombreCompleto(), t.getDni(), usuario, partes);
+        return new HistorialLaboralResponse(trabajadorId, t.nombreCompleto(), ingreso, desde, hasta, dias, vigente, total,
+                porContrato, lista.isEmpty() ? null : antes, huecos);
+    }
+
+    private static Tramo tramo(LocalDate desde, LocalDate hasta) {
+        return new Tramo(desde, hasta, (int) ChronoUnit.DAYS.between(desde, hasta) + 1);
     }
 }

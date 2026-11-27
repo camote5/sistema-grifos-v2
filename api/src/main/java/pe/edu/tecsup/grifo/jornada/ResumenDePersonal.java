@@ -126,6 +126,27 @@ public class ResumenDePersonal {
         return j.getEntrada().isBefore(fin) && salida.isAfter(inicio);
     }
 
+    /** La suma de resúmenes de rangos que no se cruzan (los contratos de un trabajador), con su calificación. */
+    public static ResumenDeTrabajador sumar(Integer id, String nombre, String dni, String usuario,
+            List<ResumenDeTrabajador> partes) {
+        int programados = 0, trabajados = 0, faltados = 0, minProgramados = 0, minTrabajados = 0, extra = 0, falta = 0,
+                minTardanza = 0, tardanzas = 0;
+        for (ResumenDeTrabajador r : partes) {
+            programados += r.diasProgramados();
+            trabajados += r.diasTrabajados();
+            faltados += r.diasFaltados();
+            minProgramados += r.minutosProgramados();
+            minTrabajados += r.minutosTrabajados();
+            extra += r.minutosExtra();
+            falta += r.minutosFalta();
+            minTardanza += r.minutosTardanza();
+            tardanzas += r.tardanzas();
+        }
+        return new ResumenDeTrabajador(id, nombre, dni, usuario, programados, trabajados, faltados, minProgramados,
+                minTrabajados, extra, falta, minTardanza, tardanzas, trabajados == 0 ? 0 : minTrabajados / trabajados,
+                calificar(faltados, tardanzas, minTrabajados, minProgramados));
+    }
+
     static String calificar(int faltas, int tardanzas, int trabajados, int programados) {
         if (faltas == 0 && tardanzas == 0 && trabajados >= programados) {
             return DESTACADO;

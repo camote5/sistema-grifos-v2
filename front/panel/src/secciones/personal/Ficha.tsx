@@ -14,7 +14,8 @@ import { useProgramacion } from '../../consultas/useProgramacion';
 import { useContratos, useHistorialLaboral, useJornadas, useResumenDePersonal, useTrabajador } from '../../consultas/usePersonal';
 import type { Contrato, HistorialLaboral, Jornada, ResumenDeTrabajador, Trabajador } from '../../consultas/usePersonal';
 import { CorregirJornada } from './CorregirJornada';
-import { calificacion, duracion, estadoDeContrato, planilla, tipoDeContrato } from './etiquetas';
+import { AnularContrato } from './AnularContrato';
+import { calificacion, duracion, estadoDeContrato, planilla, textoDeVencimiento, tipoDeContrato } from './etiquetas';
 import { FormularioContrato } from './FormularioContrato';
 import { TerminarContrato } from './TerminarContrato';
 import { VolverAPersonal, idDeRuta } from './vistas';
@@ -67,6 +68,7 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
   const [corrigiendo, setCorrigiendo] = useState<Jornada | undefined>();
   const [registrando, setRegistrando] = useState(false);
   const [terminando, setTerminando] = useState<Contrato | undefined>();
+  const [anulando, setAnulando] = useState<Contrato | undefined>();
   const historial = useHistorialLaboral(id);
   const contratos = useContratos(id);
 
@@ -109,6 +111,16 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
             {`Desde su ingreso (del ${fechaCorta(historial.data.desde ?? '')} al ${fechaCorta(historial.data.hasta ?? '')})`}
           </h2>
           {historial.data.total !== undefined && <DesdeSuIngreso fila={historial.data.total} />}
+          {historial.data.antesDelPrimerContrato != null && (
+            <p className="personal-ayuda">
+              {`Incluye ${historial.data.antesDelPrimerContrato.dias} días desde su ingreso hasta su primer contrato registrado.`}
+            </p>
+          )}
+          {(historial.data.huecos ?? []).map((h) => (
+            <p key={h.desde} className="personal-ayuda">
+              {`Sin contrato del ${fechaCorta(h.desde ?? '')} al ${fechaCorta(h.hasta ?? '')} (${h.dias} días): no se cuentan.`}
+            </p>
+          ))}
         </section>
       )}
 
@@ -145,12 +157,21 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
                 {
                   clave: 'acciones',
                   titulo: 'Acciones',
-                  celda: (c) =>
-                    (c.estado === 'VIGENTE' || c.estado === 'FUTURO') && c.termino == null ? (
-                      <Boton aria-label={`Terminar el contrato del ${fechaCorta(c.fechaInicio ?? '')}`} onClick={() => setTerminando(c)}>
-                        Terminar
-                      </Boton>
-                    ) : null,
+                  celda: (c) => (
+                    <div className="personal-botones">
+                      {(c.estado === 'VIGENTE' || c.estado === 'FUTURO') && c.termino == null && (
+                        <Boton aria-label={`Terminar el contrato del ${fechaCorta(c.fechaInicio ?? '')}`} onClick={() => setTerminando(c)}>
+                          Terminar
+                        </Boton>
+                      )}
+                      {c.estado !== 'ANULADO' && (
+                        <Boton aria-label={`Anular el contrato del ${fechaCorta(c.fechaInicio ?? '')}`} onClick={() => setAnulando(c)}>
+                          Anular
+                        </Boton>
+                      )}
+                      {c.estado === 'ANULADO' && <span className="personal-suave">{c.motivoAnulacion}</span>}
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -179,6 +200,20 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
             onTerminado={() => {
               setTerminando(undefined);
               fijarAviso({ tipo: 'ok', texto: 'Contrato terminado.' });
+            }}
+          />
+        )}
+      </Dialogo>
+
+      <Dialogo abierto={anulando !== undefined} titulo="Anular contrato" onCerrar={() => setAnulando(undefined)}>
+        {anulando !== undefined && (
+          <AnularContrato
+            trabajadorId={id}
+            contrato={anulando}
+            onCancelar={() => setAnulando(undefined)}
+            onAnulado={() => {
+              setAnulando(undefined);
+              fijarAviso({ tipo: 'ok', texto: 'Contrato anulado.' });
             }}
           />
         )}
@@ -289,12 +324,22 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
   );
 }
 
-/** «Del 01/06/2026 al 10/12/2026 · 6 meses», o «Desde el 01/06/2026, sin fecha de fin». */
+/**
+ * «Del 01/06/2026 al 10/12/2026 · 6 meses» (o en días si dura menos de un mes), «Desde el 01/06/2026, sin fecha de
+ * fin», o, si se terminó antes, «Del 01/06/2026 al 15/07/2026 · terminado (pactado hasta el 30/11/2026)».
+ */
 function vigencia(c: Contrato): string {
   const inicio = fechaCorta(c.fechaInicio ?? '');
   if (c.finEfectivo == null) return `Desde el ${inicio}, sin fecha de fin`;
-  const meses = c.duracionMeses == null ? '' : ` · ${c.duracionMeses} ${c.duracionMeses === 1 ? 'mes' : 'meses'}`;
-  return `Del ${inicio} al ${fechaCorta(c.finEfectivo)}${meses}`;
+  if (c.termino != null) {
+    const pactado = c.fechaFin == null ? 'sin fecha de fin' : `pactado hasta el ${fechaCorta(c.fechaFin)}`;
+    return `Del ${inicio} al ${fechaCorta(c.finEfectivo)} · terminado (${pactado})`;
+  }
+  const duracionTexto =
+    c.duracionMeses == null ? '' : c.duracionMeses >= 1
+      ? ` · ${c.duracionMeses} ${c.duracionMeses === 1 ? 'mes' : 'meses'}`
+      : ` · ${c.duracionDias} ${c.duracionDias === 1 ? 'día' : 'días'}`;
+  return `Del ${inicio} al ${fechaCorta(c.finEfectivo)}${duracionTexto}`;
 }
 
 const resumenDe = (historial: HistorialLaboral | undefined, c: Contrato) =>
@@ -334,9 +379,9 @@ function TarjetasDelContrato({ historial }: { historial: HistorialLaboral }) {
             <span className="personal-suave">{vigencia(vigente)}</span>
             {vigente.venceEnDias != null &&
               (vigente.vencePronto ? (
-                <Pastilla tono="ambar">{`Vence en ${vigente.venceEnDias} días`}</Pastilla>
+                <Pastilla tono="ambar">{textoDeVencimiento(vigente.venceEnDias)}</Pastilla>
               ) : (
-                <span className="personal-suave">{`Vence en ${vigente.venceEnDias} días`}</span>
+                <span className="personal-suave">{textoDeVencimiento(vigente.venceEnDias)}</span>
               ))}
           </>
         )}

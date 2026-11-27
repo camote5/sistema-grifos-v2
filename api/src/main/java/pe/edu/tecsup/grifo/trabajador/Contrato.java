@@ -55,6 +55,16 @@ public class Contrato {
     @Column(length = 200, updatable = false)
     private String observacion;
 
+    @Column(name = "anulado_en")
+    private OffsetDateTime anuladoEn;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "anulado_por")
+    private Usuario anuladoPor;
+
+    @Column(name = "motivo_anulacion", length = 200)
+    private String motivoAnulacion;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "registrado_por", nullable = false, updatable = false)
     private Usuario registradoPor;
@@ -85,6 +95,17 @@ public class Contrato {
         };
     }
 
+    /** Un contrato mal registrado: deja de contar para cruces, ingreso e historial, pero no se borra. */
+    public void anular(String motivo, Usuario quien, OffsetDateTime cuando) {
+        this.motivoAnulacion = motivo;
+        this.anuladoPor = quien;
+        this.anuladoEn = cuando;
+    }
+
+    public boolean estaAnulado() {
+        return anuladoEn != null;
+    }
+
     public void terminar(LocalDate fecha, String motivo) {
         this.termino = fecha;
         this.motivoTermino = motivo;
@@ -97,6 +118,9 @@ public class Contrato {
 
     /** FUTURO, VIGENTE, VENCIDO o TERMINADO, según hoy. El último día de un contrato todavía es vigente. */
     public String estadoEn(LocalDate hoy) {
+        if (estaAnulado()) {
+            return "ANULADO";
+        }
         if (fechaInicio.isAfter(hoy)) {
             return "FUTURO";
         }
@@ -107,12 +131,24 @@ public class Contrato {
     }
 
     public boolean seCruzaCon(LocalDate inicio, LocalDate fin) {
+        if (estaAnulado()) {
+            return false;
+        }
         LocalDate propioFin = finEfectivo();
         return (propioFin == null || !inicio.isAfter(propioFin)) && (fin == null || !fin.isBefore(fechaInicio));
     }
 
     public Integer duracionMeses() {
         return fechaFin == null ? null : (int) ChronoUnit.MONTHS.between(fechaInicio, fechaFin.plusDays(1));
+    }
+
+    /** La duración pactada en días (para un contrato de menos de un mes, «0 meses» no dice nada). */
+    public Integer duracionDias() {
+        return fechaFin == null ? null : (int) ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1;
+    }
+
+    public String getMotivoAnulacion() {
+        return motivoAnulacion;
     }
 
     public Integer getId() {

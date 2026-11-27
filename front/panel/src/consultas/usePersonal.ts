@@ -139,6 +139,14 @@ export function useAccionesDePersonal() {
     registrarContrato: (trabajadorId: number, datos: { tipo: string; cargo: string; fechaInicio: string; fechaFin?: string; observacion?: string }) =>
       conRefresco(async () =>
         exigir(await clienteApi().POST('/api/v1/trabajadores/{trabajadorId}/contratos', { params: { path: { trabajadorId } }, body: datos }))),
+    anularContrato: (trabajadorId: number, contratoId: number, motivo: string) =>
+      conRefresco(async () =>
+        exigir(
+          await clienteApi().POST('/api/v1/trabajadores/{trabajadorId}/contratos/{contratoId}/anulacion', {
+            params: { path: { trabajadorId, contratoId } },
+            body: { motivo },
+          }),
+        )),
     terminarContrato: (trabajadorId: number, contratoId: number, datos: { fecha: string; motivo: string }) =>
       conRefresco(async () =>
         exigir(

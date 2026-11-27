@@ -69,7 +69,12 @@ const ESTADOS_DE_CONTRATO: Readonly<Record<string, { texto: string; tono: Tono }
   FUTURO: { texto: 'Por empezar', tono: 'azul' },
   VENCIDO: { texto: 'Vencido', tono: 'gris' },
   TERMINADO: { texto: 'Terminado', tono: 'gris' },
+  ANULADO: { texto: 'Anulado', tono: 'gris' },
 };
+
+/** «Vence hoy», «Vence en 1 día», «Vence en 17 días». */
+export const textoDeVencimiento = (dias: number): string =>
+  dias === 0 ? 'Vence hoy' : `Vence en ${dias} ${dias === 1 ? 'día' : 'días'}`;
 
 export const estadoDeContrato = (codigo: string | undefined): { texto: string; tono: Tono } =>
   ESTADOS_DE_CONTRATO[codigo ?? ''] ?? { texto: codigo ?? '', tono: 'gris' };
