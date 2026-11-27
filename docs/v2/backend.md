@@ -725,6 +725,14 @@ por estación activa, `{estacionId, estacionCodigo, estacionNombre, precio, vige
 acepta `?estacionId=`: sin él es solo el historial de la empresa; con él, el de esa estación (ya no se mezclan). El
 panel lo muestra en «Precio por estación» y no lo edita; el cambio manual con ms-precios activo da 409 con su mensaje.
 
+**El precio vigente en modo celda.** Cuando la API es la instalación de una sede (4.19), `precioVigente` y
+`vigenteDesde` de `GET /productos` y `GET /productos/{id}` son los del **precio propio de la sede** —el que publica
+ms-precios y cobra la venta— y, solo si la sede no tiene uno, los de toda la empresa. `GET /productos/{id}/precios` sin
+`estacionId` devuelve el historial de la sede si tiene precios propios. Así el listado «Combustibles y precios» del
+panel muestra lo mismo que la terminal y que la app del dueño. Sin modo celda nada cambia: sigue siendo el de la
+empresa. Antes el listado mostraba el precio de la empresa, que en una celda nadie actualiza (un valor viejo, o «Sin
+precio» en una sede nueva).
+
 **Sincronización robusta.** Las filas y la versión de `vigentes` salen de una sola foto de la base
 (`REPEATABLE READ`), y la API solo avanza hasta la mayor versión que recibió. Además reconcilia al arrancar y cada
 10 min (`desdeVersion=0`, el precio actual de cada par), y de inmediato cuando aparece una sede o un combustible que

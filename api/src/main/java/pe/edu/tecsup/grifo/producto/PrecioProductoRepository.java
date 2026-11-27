@@ -19,6 +19,10 @@ public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, 
     /** Precios de toda la empresa de varios productos a la vez, para armar un listado sin N+1 consultas. */
     List<PrecioProducto> findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(Collection<Integer> productoIds);
 
+    /** Los precios vigentes propios de una estación (los que publica ms-precios), de varios productos a la vez. */
+    List<PrecioProducto> findByProductoIdInAndEstacionIdAndVigenteHastaIsNull(Collection<Integer> productoIds,
+            Short estacionId);
+
     List<PrecioProducto> findByProductoIdOrderByVigenteDesdeDesc(Integer productoId);
 
     /** Historial de toda la empresa (sin estación), del más reciente al más antiguo. */
