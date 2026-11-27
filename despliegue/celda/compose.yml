@@ -38,7 +38,7 @@ services:
     <<: *endurecido
     build:
       context: ./codigo
-      dockerfile: ../api/Dockerfile
+      dockerfile: despliegue/imagenes/api/Dockerfile
     image: grifo-demo-api
     container_name: grifo_${GRIFO_CELDA:-demo}_api
     depends_on:
@@ -89,7 +89,7 @@ services:
     <<: *endurecido
     build:
       context: ./codigo/analitica
-      dockerfile: ../../analitica/Dockerfile
+      dockerfile: ../despliegue/imagenes/analitica/Dockerfile
     image: grifo-demo-analitica
     container_name: grifo_${GRIFO_CELDA:-demo}_analitica
     depends_on:
@@ -115,7 +115,7 @@ services:
     <<: *endurecido
     build:
       context: ./codigo/ia
-      dockerfile: ../../ia/Dockerfile
+      dockerfile: ../despliegue/imagenes/ia/Dockerfile
     image: grifo-demo-ia
     container_name: grifo_${GRIFO_CELDA:-demo}_ia
     depends_on:
@@ -137,7 +137,7 @@ services:
     # nginx con el panel React compilado adentro (Node 26.13.1 + pnpm 12.21.0, ver nginx/Dockerfile).
     build:
       context: ./codigo
-      dockerfile: ../nginx/Dockerfile
+      dockerfile: despliegue/imagenes/nginx/Dockerfile
     image: grifo-demo-nginx
     container_name: grifo_${GRIFO_CELDA:-demo}_nginx
     depends_on: [api, analitica, ia]

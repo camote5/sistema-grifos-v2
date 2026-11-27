@@ -12,7 +12,7 @@ solo lee. La API puede desplegarse como **celda de una sede** (una instalación 
 | `movil/` | App de playeros — Kotlin + Compose | Mia Castillo (Móvil) |
 | `datos/` | Modelo ER, migraciones y datos de prueba | Anders Diaz (Datos) |
 | `qa/` | Pruebas de integración y casos de prueba | Lee Chau (QA) |
-| `ia/` | Asistente de IA del dueño — Python + Ollama local | Manuel Vega (Backend) |
+| `ia/` | Asistente de IA del dueño — Python + Ollama local (nube opcional); predice el quiebre de stock con la analítica | Manuel Vega (Backend) |
 | `precios/` | ms-precios: precios de combustible por sede — Spring Boot + Java 25 | Manuel Vega (Backend) |
 | `central/` | ms-central: sedes, cuenta del dueño y órdenes a las sedes — Spring Boot + Java 25 | Manuel Vega (Backend) |
 | `docs/` | Arquitectura, estándar de código, manual | Equipo |

@@ -139,10 +139,11 @@ en `Authorization: Bearer`. Mientras siga vigente se cambia por uno nuevo con `P
 | `vm/` | La red (`red-grifo.xml`), crear y borrar una máquina, y la lista de máquinas |
 | `celda/` | Lo que corre en la máquina de una sede: `compose.yml`, `compose.vm.yml` (lo que cambia por estar en una máquina), su entrada (`nginx/`) y el script de su usuario de analítica |
 | `centro/` | `compose.app.yml` (`app-a` y `app-b`), `compose.borde.yml` y `nginx.borde.conf` (`borde`), y ejemplos de Patroni y etcd de un nodo de la base, sin contraseñas |
-| `imagenes/` | Los `Dockerfile` con que se construye cada servicio |
+| `imagenes/` | Los `Dockerfile` con que se construye cada servicio. **Son los que usa la demo** (desde el 27/11/26): el autodespliegue construye con estos, no con copias propias, así que un cambio aquí se despliega al llegar a `develop` |
 | `scripts/` | Autodespliegue, respaldo, estado y las funciones comunes para hablar con las máquinas |
 
-Son una **copia de referencia** de lo que corre en la demo, tomada el 26/11/26. La demo se opera desde
+Salvo `imagenes/`, son una **copia de referencia** de lo que corre en la demo, tomada el 26/11/26 (`celda/compose.yml` y
+`scripts/autodesplegar.sh`, el 27/11/26). La demo se opera desde
 `/proyectos/despliegue` en su equipo; si se cambia allá, hay que traer el cambio aquí.
 
 ## 7. Cómo aguanta una caída
