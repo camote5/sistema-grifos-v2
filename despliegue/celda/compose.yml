@@ -122,6 +122,8 @@ services:
       api: { condition: service_healthy }
     environment:
       API_URL: http://api:8081
+      # La analítica de esta sede: de ahí sale el pronóstico de consumo («¿cuándo se acaba el diésel?»).
+      IA_ANALITICA_URL: http://analitica:8000
       # Ollama corre en este equipo (fuera de Docker) con la GPU.
       OLLAMA_URL: http://host.docker.internal:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
