@@ -1,14 +1,12 @@
 """
-El modelo local (Ollama) solo hace dos cosas: elegir la consulta y redactar con los datos dados.
+El modelo de lenguaje (proveedores.py: la nube si está configurada, el local si no) solo hace dos cosas: elegir la consulta y redactar con los datos dados.
 Temperatura 0 y sin "thinking": respuestas repetibles. La elección sale en JSON con esquema fijo.
 """
 import json
 import re
 from pathlib import Path
 
-import httpx
-
-from . import config
+from . import proveedores
 from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -35,27 +33,16 @@ def esquema_de_eleccion(rol: str) -> dict:
     return {"type": "object", "properties": propiedades, "required": [*ESQUEMA_ELECCION["required"], "trabajador"]}
 
 
-class ModeloNoDisponible(Exception):
-    pass
+ModeloNoDisponible = proveedores.ModeloNoDisponible
 
 
 def nombre_del_modelo() -> str:
-    """El modelo al que se le habla: para el informe de evaluación y para /salud."""
-    return config.MODELO
+    """El modelo al que se le habla primero: para el informe de evaluación."""
+    return proveedores.descripcion()["principal"]
 
 
-def _chat(sistema: str, usuario: str, formato: dict | None = None) -> str:
-    cuerpo = {"model": config.MODELO, "stream": False, "think": False, "keep_alive": "30m",
-              "options": {"temperature": 0, "num_ctx": 8192},
-              "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
-    if formato:
-        cuerpo["format"] = formato
-    try:
-        r = httpx.post(f"{config.OLLAMA_URL}/api/chat", json=cuerpo, timeout=config.TIEMPO_MODELO)
-        r.raise_for_status()
-    except httpx.HTTPError as error:
-        raise ModeloNoDisponible(str(error)) from error
-    return r.json()["message"]["content"].strip()
+def _chat(sistema: str, usuario: str, formato: dict | None = None) -> proveedores.Respuesta:
+    return proveedores.conversar(sistema, usuario, formato)
 
 
 def elegir(pregunta: str, rol: str = "DUENO") -> dict:
@@ -65,7 +52,7 @@ def elegir(pregunta: str, rol: str = "DUENO") -> dict:
     if rol == "ADMIN":
         sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
     try:
-        eleccion = json.loads(_chat(sistema, pregunta, esquema))
+        eleccion = json.loads(_chat(sistema, pregunta, esquema).texto)
         if (eleccion.get("herramienta") in esquema["properties"]["herramienta"]["enum"]
                 and eleccion.get("periodo") in esquema["properties"]["periodo"]["enum"]):
             return eleccion | {"por": "modelo"}
@@ -151,6 +138,7 @@ def _de_precios(periodo: str, rol: str) -> dict:
     return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
 
 
-def redactar(pregunta: str, hechos: dict) -> str:
+def redactar(pregunta: str, hechos: dict) -> proveedores.Respuesta:
+    """La redacción y el modelo que la escribió."""
     datos = json.dumps(hechos, ensure_ascii=False, indent=1, default=str)
     return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), f"PREGUNTA: {pregunta}\n\nDATOS:\n{datos}")

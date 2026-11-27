@@ -491,6 +491,25 @@ porcentaje («Aún sin historial suficiente»). Si el panorama no está disponib
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
 
+**Qué modelo responde (27/11/26).** El asistente habla con el modelo a través de `ia/asistente/proveedores.py`. Sin más
+configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA_NUBE_URL`, `IA_NUBE_CLAVE` e
+`IA_NUBE_MODELO` definidos —un proveedor compatible con la API de OpenAI, por ejemplo Groq con
+`https://api.groq.com/openai/v1` y `openai/gpt-oss-120b`— **la nube es el modelo principal y el local queda de
+respaldo**: si la nube no contesta en `IA_NUBE_TIEMPO` segundos (20 por defecto), devuelve un error (429 por cuota, 401
+o 403 por clave, 5xx), o responde vacío o con otro formato, la misma pregunta va al local; si tampoco responde, sale la
+plantilla. Para elegir la consulta se pide a la nube JSON con el esquema; si el modelo no admite esquemas (400) se
+reintenta pidiendo JSON simple, y lo que devuelva se valida igual. Nada de la verificación cambia: toda redacción,
+venga de donde venga, pasa por `verificacion.py`.
+
+- `POST /asistente/preguntar` devuelve además `modelo`: el nombre del modelo que redactó la respuesta, o `null` si es
+  una plantilla. `GET /asistente/salud` devuelve `modelo` (el principal) y `respaldo` (`null` sin nube).
+- **Privacidad:** con la nube, cada pregunta y los datos con que se redacta (ventas, stock, merma, personal) salen a
+  ese proveedor. La clave vive solo en el `.env` de cada máquina; ni la clave ni el texto de la pregunta se registran.
+- **Medir un modelo:** `ia/evaluacion/` tiene un banco de preguntas con la consulta correcta de cada una.
+  `python -m evaluacion.evaluar --redactar --salida evaluacion/resultados/<fecha>-<modelo>.md` (desde `ia/`) mide
+  cuántas veces el modelo configurado elige bien la consulta y el periodo, cuántas redacciones se descartan por cifras
+  sin respaldo y cuánto tarda. No corre en el CI: habla con el modelo de verdad.
+
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 

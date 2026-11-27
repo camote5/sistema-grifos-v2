@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from asistente import app as servicio
 from asistente import config, herramientas, modelo
 from asistente.api_grifo import ClienteGrifo, ErrorApi
+from asistente.proveedores import Respuesta
 
 PRONOSTICO = {
     "resultado": "SUBIDA_PROBABLE", "titulo": "Próxima lista: probable subida",
@@ -275,7 +276,7 @@ class ServicioTests(unittest.TestCase):
         for texto in ("El Brent subió 6 % en 3 días.", "El Brent bajó 6.1 % en 3 días.",
                       "El dólar subió 6.1 % en 7 días."):
             with patch.object(modelo, "elegir", return_value=self.ELECCION), \
-                    patch.object(modelo, "redactar", return_value=texto):
+                    patch.object(modelo, "redactar", return_value=Respuesta(texto, "prueba")):
                 r = self.preguntar().json()
             self.assertEqual(r["origen"], "plantilla", texto)
             self.assertNotEqual(r["respuesta"], texto)
@@ -284,7 +285,7 @@ class ServicioTests(unittest.TestCase):
     def test_sin_historial_el_modelo_no_puede_inventar_un_porcentaje(self):
         self.panorama = SIN_HISTORIAL
         with patch.object(modelo, "elegir", return_value=self.ELECCION), \
-                patch.object(modelo, "redactar", return_value="Hay un 90 % de probabilidad de subida."):
+                patch.object(modelo, "redactar", return_value=Respuesta("Hay un 90 % de probabilidad de subida.", "prueba")):
             r = self.preguntar().json()
         self.assertEqual(r["origen"], "plantilla")
         self.assertIn("Aún sin historial suficiente", r["respuesta"])

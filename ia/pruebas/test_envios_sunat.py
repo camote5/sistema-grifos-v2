@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from asistente import app as servicio
 from asistente import herramientas, modelo
 from asistente.api_grifo import ClienteGrifo
+from asistente.proveedores import Respuesta
 
 VACIO = {"enCola": 0, "colaDesde": None, "enDuda": 0, "sinFirmar": 0, "vencenPronto": [], "vencidos": [],
          "rechazadosRecientes": [], "rechazadosSinResolver": 0, "certificadoVence": None,
@@ -119,7 +120,7 @@ class ServicioTests(unittest.TestCase):
         parche.start()
         self.addCleanup(parche.stop)
 
-    @patch.object(modelo, "redactar", return_value="Hay 5 en cola.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hay 5 en cola.", "prueba"))
     @patch.object(modelo, "elegir", return_value={"herramienta": "envios_sunat", "periodo": "hoy", "fecha": None,
                                                   "comprobante": None, "por": "modelo"})
     def test_servicio_verifica_cifras(self, *_):

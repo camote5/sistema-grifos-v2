@@ -14,6 +14,7 @@ from asistente import app as servicio
 from asistente import modelo
 from asistente.api_grifo import ClienteGrifo
 from asistente.verificacion import no_respaldados
+from asistente.proveedores import Respuesta
 
 REPORTE = {"ventas": {"total": 1250.5, "cantidad": 12, "anuladas": 1, "porMedioDePago": {"EFECTIVO": 1000.5, "TARJETA": 250}},
            "comparacion": {"variacionTotal": 8.4, "periodoAnterior": "2026-10-22"},
@@ -47,20 +48,41 @@ class AsistenteTests(unittest.TestCase):
         return self.cliente.post("/api/v1/asistente/preguntar", json={"pregunta": texto},
                                  headers={"Authorization": "Bearer t"})
 
-    @patch.object(modelo, "redactar", return_value="Hoy se vendió S/ 1,250.50 en 12 ventas, 8.40 % más que el 2026-10-22.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hoy se vendió S/ 1,250.50 en 12 ventas, 8.40 % más que el 2026-10-22.", "prueba"))
     @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
     def test_una_redaccion_con_cifras_reales_se_entrega(self, *_):
         r = self.preguntar("¿cuánto vendí hoy?").json()
         self.assertEqual(r["origen"], "modelo")
         self.assertIn("S/ 1,250.50", r["respuesta"])
 
-    @patch.object(modelo, "redactar", return_value="Hoy se vendió S/ 1,900.00, un récord.")
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hoy se vendió S/ 1,900.00, un récord.", "prueba"))
     @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
     def test_una_cifra_inventada_se_descarta_y_se_usa_la_plantilla(self, *_):
         r = self.preguntar("¿cuánto vendí hoy?").json()
         self.assertEqual(r["origen"], "plantilla")
         self.assertNotIn("1,900", r["respuesta"])
         self.assertIn("S/ 1,250.50 en 12 ventas", r["respuesta"])
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hoy se vendió S/ 1,250.50 en 12 ventas.", "gpt-prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_la_respuesta_dice_que_modelo_la_redacto(self, *_):
+        r = self.preguntar("¿cuánto vendí hoy?").json()
+        self.assertEqual((r["origen"], r["modelo"]), ("modelo", "gpt-prueba"))
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hoy se vendió S/ 1,900.00, un récord.", "gpt-prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_una_plantilla_no_nombra_modelo(self, *_):
+        r = self.preguntar("¿cuánto vendí hoy?").json()
+        self.assertEqual((r["origen"], r["modelo"]), ("plantilla", None))
+
+    @patch.object(modelo, "elegir", return_value={"herramienta": "fuera_de_alcance", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_fuera_de_alcance_tampoco_nombra_modelo(self, *_):
+        self.assertIsNone(self.preguntar("¿va a llover?").json()["modelo"])
+
+    def test_salud_informa_principal_y_respaldo(self):
+        with patch.object(servicio.proveedores, "descripcion", return_value={"principal": "grande", "respaldo": "local"}):
+            r = self.cliente.get("/api/v1/asistente/salud").json()
+        self.assertEqual(r, {"estado": "OK", "modelo": "grande", "respaldo": "local"})
 
     @patch.object(modelo, "redactar", side_effect=modelo.ModeloNoDisponible("apagado"))
     @patch.object(modelo, "_chat", side_effect=modelo.ModeloNoDisponible("apagado"))
