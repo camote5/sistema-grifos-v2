@@ -58,6 +58,13 @@ ser el mismo en `ms-central`, en `ms-precios` y en `GRIFO_SEDE_CODIGO`.
   solo crecen: el centro entiende a una celda de la versión anterior, y lo que no conoce de una más nueva lo ignora.
 - Antes de actualizar: respaldo de todas las bases. Si la versión nueva no arranca sana, se vuelve a la imagen
   anterior. En la demo lo hace `scripts/autodesplegar.sh` (respalda, construye, levanta, comprueba y revierte).
+- **La demo se actualiza sola con lo que llega a `develop`**, venga de la computadora que venga: cada minuto compara
+  el último commit de GitHub con el desplegado. Construye con los `Dockerfile` del repositorio
+  (`despliegue/imagenes/`); hasta el 27/11/26 usaba copias propias, y una desactualizada (le faltaba `pronostico/`
+  en la analítica) hizo fallar dos despliegues, que se revirtieron solos. Lo que **no** viaja con el repositorio:
+  los `compose` de cada máquina, las variables de `.env` y la configuración de nginx; un cambio ahí se aplica a mano.
+- Si un despliegue falla, `logs/autodespliegue.log` dice qué servicio no quedó sano. Ese commit no se reintenta: se
+  espera al siguiente, o se fuerza con `scripts/autodesplegar.sh --forzar`.
 - Una migración de una celda corre al arrancar su API; mientras tanto esa sede no atiende (segundos). Las demás no se
   enteran.
 

@@ -61,6 +61,7 @@ desplegar_en() {   # $1 ip  $2 tipo  $3 versión
             [[ "$(en_vm "$ip" "docker ps --filter health=healthy --format '{{.Names}}' | wc -l" </dev/null 2>/dev/null)" == 3 ]] && return 0
             sleep 5
         done
+        log "!! $ip: sus servicios no quedaron sanos: $(en_vm "$ip" "docker ps -a --format '{{.Names}} {{.Status}}'" </dev/null 2>/dev/null | tr '\n' ';')"
         return 1
     fi
 }
@@ -68,22 +69,23 @@ desplegar_en() {   # $1 ip  $2 tipo  $3 versión
 # Todo sano: cada máquina con sus servicios y el centro respondiendo por su entrada.
 sano() {
     for _ in $(seq 1 36); do  # hasta 3 minutos: Flyway puede tardar si hay migraciones
-        todo=si
-        if db="$(nodo_db)"; then ./scripts/analitica-centro.sh >/dev/null 2>&1 || true; else todo=no; fi
-        curl -fsS -m 5 -o /dev/null "$CENTRO/central/api/v1/auth/jwks" || todo=no
-        curl -fsS -m 5 -o /dev/null "http://10.10.50.40:8082/actuator/health/readiness" || todo=no
+        todo=si; motivo=""
+        if db="$(nodo_db)"; then ./scripts/analitica-centro.sh >/dev/null 2>&1 || true; else todo=no; motivo="$motivo base-del-centro"; fi
+        curl -fsS -m 5 -o /dev/null "$CENTRO/central/api/v1/auth/jwks" || { todo=no; motivo="$motivo central"; }
+        curl -fsS -m 5 -o /dev/null "http://10.10.50.40:8082/actuator/health/readiness" || { todo=no; motivo="$motivo borde"; }
         while read -r nombre ip tipo prefijo; do
             case "$tipo" in
-                app) [[ "$(en_vm "$ip" "docker ps --filter health=healthy --format '{{.Names}}' | wc -l" </dev/null 2>/dev/null)" == 3 ]] || todo=no ;;
+                app) [[ "$(en_vm "$ip" "docker ps --filter health=healthy --format '{{.Names}}' | wc -l" </dev/null 2>/dev/null)" == 3 ]] || { todo=no; motivo="$motivo $nombre"; } ;;
                 celda)
                     en_vm "$ip" 'cd /srv/grifo && ./usuario-analitica.sh' >/dev/null 2>&1 </dev/null || true
-                    curl -fsS -m 5 -o /dev/null "http://$ip:8088/" && curl -fsS -m 5 -o /dev/null "http://$ip:8088/api/v1/auth/jwks" || todo=no
-                    [[ "$(en_vm "$ip" "docker inspect -f '{{.State.Health.Status}}' grifo_${prefijo}_analitica" </dev/null 2>/dev/null)" == healthy ]] || todo=no ;;
+                    curl -fsS -m 5 -o /dev/null "http://$ip:8088/" && curl -fsS -m 5 -o /dev/null "http://$ip:8088/api/v1/auth/jwks" || { todo=no; motivo="$motivo $nombre"; }
+                    [[ "$(en_vm "$ip" "docker inspect -f '{{.State.Health.Status}}' grifo_${prefijo}_analitica" </dev/null 2>/dev/null)" == healthy ]] || { todo=no; motivo="$motivo $nombre-analitica"; } ;;
             esac
         done < <(maquinas)
         [[ "$todo" == si ]] && return 0
         sleep 5
     done
+    log "!! sin responder sano:$motivo"
     return 1
 }
 
