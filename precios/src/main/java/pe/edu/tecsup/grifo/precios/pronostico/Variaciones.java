@@ -12,7 +12,7 @@ import pe.edu.tecsup.grifo.precios.comun.Fechas;
 
 /**
  * Las señales de contexto (Brent, WTI, dólar de venta) con su variación porcentual frente a hace N días. Se calcula
- * «a un momento»: solo cuentan los datos hasta ese momento, para poder repasar una lista pasada con lo que se sabía.
+ * «a un momento»: solo cuentan los datos fechados y leídos hasta ese momento, para poder repasar una lista pasada con lo que se sabía.
  */
 @Component
 public class Variaciones {
@@ -44,17 +44,19 @@ public class Variaciones {
 
     private Panorama.Senal senal(String tipo, String unidad, int dias, OffsetDateTime momento) {
         Fila ultima = jdbc.query("SELECT valor, coalesce(fecha_dato, leida_en) AS fecha FROM senal WHERE tipo = ?"
-                + " AND coalesce(fecha_dato, leida_en) <= ? ORDER BY fecha DESC, leida_en DESC, id DESC LIMIT 1",
+                + " AND coalesce(fecha_dato, leida_en) <= ? AND leida_en <= ?"
+                + " ORDER BY fecha DESC, leida_en DESC, id DESC LIMIT 1",
                 (rs, n) -> new Fila(rs.getBigDecimal("valor"), rs.getObject("fecha", OffsetDateTime.class)),
-                tipo, momento).stream().findFirst().orElse(null);
+                tipo, momento, momento).stream().findFirst().orElse(null);
         if (ultima == null) {
             return new Panorama.Senal(tipo, null, unidad, null, null, dias, false);
         }
         OffsetDateTime objetivo = ultima.fecha().minusDays(dias);
         List<Fila> ventana = jdbc.query("SELECT valor, coalesce(fecha_dato, leida_en) AS fecha FROM senal WHERE tipo = ?"
-                + " AND coalesce(fecha_dato, leida_en) BETWEEN ? AND ? ORDER BY fecha DESC, leida_en DESC, id DESC",
+                + " AND coalesce(fecha_dato, leida_en) BETWEEN ? AND ? AND leida_en <= ?"
+                + " ORDER BY fecha DESC, leida_en DESC, id DESC",
                 (rs, n) -> new Fila(rs.getBigDecimal("valor"), rs.getObject("fecha", OffsetDateTime.class)),
-                tipo, objetivo.minus(TOLERANCIA), objetivo.plus(TOLERANCIA));
+                tipo, objetivo.minus(TOLERANCIA), objetivo.plus(TOLERANCIA), momento);
         Fila referencia = ventana.stream().min(java.util.Comparator.comparing(
                 f -> Duration.between(f.fecha(), objetivo).abs())).orElse(null);
         BigDecimal variacion = null;

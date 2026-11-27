@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.precios.pronostico;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
@@ -14,15 +15,16 @@ class RepasoTest extends PruebaDePanorama {
     static final String REGULAR = "GASOHOL REGULAR";
 
     /** Siembra {@code n} listas, una por semana y la última 6 días antes de AHORA; el Brent sube 5 % antes de cada una. */
-    void listas(int n, double... cambioDeCadaLista) {
+    void listas(int n, String... cambioDeCadaLista) {
         for (int i = 0; i < n; i++) {
             OffsetDateTime vigente = AHORA.minusDays(6).minusWeeks(n - 1 - i);
             long l = lista("COMB-" + (80 + i) + "-2026", vigente);
-            double base = 10.0;
+            BigDecimal base = new BigDecimal("10.0");
             for (int k = 1; k <= i; k++) {
-                base *= 1 + (k - 1 < cambioDeCadaLista.length ? cambioDeCadaLista[k - 1] : 2.0) / 100;
+                BigDecimal cambio = new BigDecimal(k - 1 < cambioDeCadaLista.length ? cambioDeCadaLista[k - 1] : "2.0");
+                base = base.multiply(BigDecimal.ONE.add(cambio.movePointLeft(2)));
             }
-            valor(l, "ADENDA_1", "CALLAO", REGULAR, String.format(java.util.Locale.ROOT, "%.4f", base));
+            valor(l, "ADENDA_1", "CALLAO", REGULAR, base.setScale(4, java.math.RoundingMode.HALF_UP).toPlainString());
             valor(l, "ADENDA_1", "CALLAO", "GASOHOL PREMIUM", "20.0000");
             senal("BRENT", "100", vigente.minusDays(3).minusHours(1));
             senal("BRENT", "105", vigente.minusHours(1));
@@ -31,6 +33,16 @@ class RepasoTest extends PruebaDePanorama {
         senal("BRENT", "105", AHORA);
         senal("TC_VENTA", "3.700", AHORA.minusDays(7));
         senal("TC_VENTA", "3.705", AHORA);
+    }
+
+    @Test
+    void el_repaso_no_usa_senales_que_aun_no_se_conocian() {
+        listas(7);
+        // el Brent de la víspera de las listas se «leyó» recién ahora: el repaso no podía conocerlo entonces
+        jdbc.update("UPDATE senal SET leida_en = ? WHERE tipo = 'BRENT' AND fecha_dato < ?", AHORA.minusHours(2),
+                AHORA.minusDays(10));
+        Panorama.Pronostico f = hoy().pronostico();
+        assertThat(f.repasadas()).isLessThan(6);
     }
 
     @Test
@@ -58,7 +70,7 @@ class RepasoTest extends PruebaDePanorama {
 
     @Test
     void con_seis_repasadas_sale_el_porcentaje_real_con_su_fallo() {
-        listas(7, 2.0, 2.0, -2.0, 2.0, 2.0, 2.0);   // la lista 4 bajó: el árbol anunció subida y falló
+        listas(7, "2.0", "2.0", "-2.0", "2.0", "2.0", "2.0");   // la lista 4 bajó: el árbol anunció subida y falló
         Panorama.Pronostico f = hoy().pronostico();
         assertThat(f.repasadas()).isEqualTo(6);
         assertThat(f.aciertos()).isEqualTo(5);
@@ -67,7 +79,7 @@ class RepasoTest extends PruebaDePanorama {
 
     @Test
     void un_cambio_menor_al_minimo_cuenta_como_estable_y_el_arbol_que_anuncio_subida_falla() {
-        listas(7, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3);   // +0.3 % < 0.5 %: estable
+        listas(7, "0.3", "0.3", "0.3", "0.3", "0.3", "0.3");   // +0.3 % < 0.5 %: estable
         Panorama.Pronostico f = hoy().pronostico();
         assertThat(f.repasadas()).isEqualTo(6);
         assertThat(f.aciertos()).isZero();

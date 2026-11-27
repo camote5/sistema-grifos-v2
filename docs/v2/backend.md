@@ -761,7 +761,14 @@ ningún precio.
   sin ese combustible no hay rango. `Alerta.producto` es la clave del catálogo.
 - **Alertas** (ALTA antes que MEDIA, luego la más reciente): `CALCULO_RETENIDO` y `LISTA_ILEGIBLE` (ALTA, de
   `/intervencion`), `FUENTE_VENCIDA` (ALTA: señal vencida o ausente, o Petroperú sin revisar más de 24 h según
-  `revision_fuente`), `EMERGENCIA_VIGENTE`, `SENAL_BRUSCA` y `SALTO_DE_PRECIO` (MEDIA, más de `arbol.salto_pct` en 7 días).
+  `revision_fuente`; solo una lista nueva, sin cambios o ilegible pero guardada cuenta como revisión, y sin fila hay
+  alerta: la migración `V7` la siembra con la hora de migrar), `EMERGENCIA_VIGENTE`, `SENAL_BRUSCA` y `SALTO_DE_PRECIO`
+  (MEDIA, más de `arbol.salto_pct` en 7 días). Un WTI vencido avisa con gravedad MEDIA: el pronóstico no lo usa.
+- **Condiciones del árbol:** «Brent: sube o baja más de 4 % en 3 días» y «Dólar: sube o baja más de 1 % en 7 días»
+  (con los umbrales reales de `ajuste`); `valorHoy` trae el cambio con su signo. El repaso solo usa señales ya leídas
+  en la víspera de cada lista (`leida_en`).
+- **Quién lo ve hoy:** solo el dueño, por el centro. En una sede (API) la ruta no existe, y el administrador recibe
+  «no disponible» en el asistente.
 
 **Cómo llega al dueño.** El centro responde `GET /api/v1/precios/panorama` (solo DUENO; 401 sin token y 403 con otro
 rol) leyendo `GET /api/v1/interno/panorama` de ms-precios con la clave de servicio (no reenvía el token del dueño).

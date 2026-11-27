@@ -29,7 +29,7 @@ public class RevisionDeLista {
 
     public Resultado revisar() {
         ResultadoRevision r = petroperu.revisar();
-        anotarRevision(r.revision());
+        anotarRevision(r);
         if (r.revision() == Revision.NUEVA) {
             precios.calcularLista(r.listaId());
         }
@@ -37,9 +37,14 @@ public class RevisionDeLista {
         return new Resultado(r.revision(), precios.publicarPendientes());
     }
 
-    /** Anota cuándo se pudo leer la fuente (el panorama avisa si pasan más de 24 h); sin conexión no cuenta. */
-    private void anotarRevision(Revision revision) {
-        if (revision == Revision.SIN_CONEXION) {
+    /**
+     * Anota cuándo se pudo revisar la fuente (el panorama avisa si pasan más de 24 h): solo con una lista NUEVA, sin
+     * cambios, o ilegible pero guardada. Sin conexión o con una página sin enlace a PDF no cuenta.
+     */
+    private void anotarRevision(ResultadoRevision r) {
+        boolean revisada = r.revision() == Revision.NUEVA || r.revision() == Revision.SIN_CAMBIOS
+                || (r.revision() == Revision.ILEGIBLE && r.listaId() != null);
+        if (!revisada) {
             return;
         }
         try {

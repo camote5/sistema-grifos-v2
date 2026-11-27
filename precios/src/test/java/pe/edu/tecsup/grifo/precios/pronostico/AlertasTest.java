@@ -98,7 +98,11 @@ class AlertasTest extends PruebaDePanorama {
         jdbc.update("INSERT INTO revision_fuente (fuente, revisada_en) VALUES ('PETROPERU', ?)", AHORA);
         // TC_VENTA ausente por completo
         List<Panorama.Alerta> fuente = hoy().alertas().stream().filter(a -> a.tipo().equals("FUENTE_VENCIDA")).toList();
-        assertThat(fuente).hasSize(3).allSatisfy(a -> assertThat(a.gravedad()).isEqualTo("ALTA"));
+        assertThat(fuente).hasSize(3);
+        // el pronóstico no depende del WTI: su fuente vencida es MEDIA; la del Brent y la del dólar, ALTA
+        assertThat(fuente).filteredOn(a -> a.titulo().contains("WTI")).allSatisfy(a -> assertThat(a.gravedad()).isEqualTo("MEDIA"));
+        assertThat(fuente).filteredOn(a -> !a.titulo().contains("WTI")).hasSize(2)
+                .allSatisfy(a -> assertThat(a.gravedad()).isEqualTo("ALTA"));
         assertThat(fuente.stream().map(Panorama.Alerta::titulo)).containsExactlyInAnyOrder(
                 "Sin datos recientes del Brent", "Sin datos recientes del WTI", "Sin datos recientes del dólar");
     }
@@ -158,6 +162,43 @@ class AlertasTest extends PruebaDePanorama {
         assertThat(p.alertas().get(1).sede()).isEqualTo("E01");
         assertThat(p.alertas().get(2).tipo()).isEqualTo("SENAL_BRUSCA");        // hace 1 h
         assertThat(p.alertas().get(3).tipo()).isEqualTo("EMERGENCIA_VIGENTE");  // hace 2 días
+    }
+
+    @Test
+    void sin_ninguna_revision_anotada_de_petroperu_hay_alerta_de_fuente() {
+        senalesTranquilas();
+        jdbc.update("DELETE FROM revision_fuente");
+        Panorama.Alerta a = alerta(hoy(), "FUENTE_VENCIDA");
+        assertThat(a).isNotNull();
+        assertThat(a.gravedad()).isEqualTo("ALTA");
+        assertThat(a.titulo()).isEqualTo("Petroperú sin revisar");
+    }
+
+    @Test
+    void un_wti_vencido_no_cambia_el_pronostico() {
+        senalesTranquilas();
+        senal("WTI", "99", AHORA.minusHours(60));
+        assertThat(hoy().pronostico().resultado()).isEqualTo("SIN_CAMBIO");
+    }
+
+    @Test
+    void un_retenido_sin_motivo_no_rompe_el_panorama() {
+        senalesTranquilas();
+        var sinMotivo = new IntervencionDto.Requiere("CALCULO_RETENIDO", "E02", "GASOHOL_PREMIUM", "Gasohol Premium", 9L,
+                null, null, null, AHORA.minusHours(5), null, null);
+        Panorama p = con(new IntervencionDto(List.of(sinMotivo), List.of()));
+        assertThat(alerta(p, "CALCULO_RETENIDO").detalle()).isNotNull();
+    }
+
+    @Test
+    void un_salto_se_mide_contra_la_ultima_fila_anterior_aunque_sea_vieja() {
+        senalesTranquilas();
+        publicar("E02", "GASOHOL_PREMIUM", "10.00", AHORA.minusDays(90));
+        publicar("E02", "GASOHOL_PREMIUM", "15.00", AHORA.minusDays(60));   // la última fila anterior a los 8 días
+        publicar("E02", "GASOHOL_PREMIUM", "17.15", AHORA.minusDays(2));    // +14.3 % frente a la de hace 60 días
+        List<Panorama.Alerta> saltos = hoy().alertas().stream().filter(a -> a.tipo().equals("SALTO_DE_PRECIO")).toList();
+        assertThat(saltos).hasSize(1);
+        assertThat(saltos.get(0).detalle()).contains("Subió 14.3 %").contains("de S/ 15.00 a S/ 17.15");
     }
 
     private void publicar(String sede, String producto, String precio, OffsetDateTime vigente) {

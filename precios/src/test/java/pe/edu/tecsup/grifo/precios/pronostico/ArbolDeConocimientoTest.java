@@ -90,10 +90,10 @@ class ArbolDeConocimientoTest {
     void las_condiciones_traen_el_texto_el_valor_de_hoy_y_si_se_cumple() {
         Evaluacion e = evaluar("6.1", "0.4", 6L, SIETE);
         assertThat(e.condiciones()).hasSize(3);
-        assertThat(e.condiciones().get(0).texto()).isEqualTo("Brent en 3 días > 4 %");
+        assertThat(e.condiciones().get(0).texto()).isEqualTo("Brent: sube o baja más de 4 % en 3 días");
         assertThat(e.condiciones().get(0).valorHoy()).isEqualTo("+6.1 %");
         assertThat(e.condiciones().get(0).cumple()).isTrue();
-        assertThat(e.condiciones().get(1).texto()).isEqualTo("Dólar en 7 días > 1 %");
+        assertThat(e.condiciones().get(1).texto()).isEqualTo("Dólar: sube o baja más de 1 % en 7 días");
         assertThat(e.condiciones().get(1).valorHoy()).isEqualTo("+0.4 %");
         assertThat(e.condiciones().get(1).cumple()).isFalse();
         assertThat(e.condiciones().get(2).texto()).isEqualTo("Días desde la última lista ≥ 6");

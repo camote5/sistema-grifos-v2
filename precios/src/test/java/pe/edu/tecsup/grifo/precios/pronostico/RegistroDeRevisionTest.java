@@ -40,4 +40,25 @@ class RegistroDeRevisionTest extends PruebaDePanorama {
         revision.revisar();
         assertThat(anotada()).isEqualTo(primera);
     }
+
+    private void revisarCon(Revision revision, Long listaId) {
+        RecolectorPetroperu recolector = mock(RecolectorPetroperu.class);
+        when(recolector.revisar()).thenReturn(new ResultadoRevision(revision, listaId));
+        new RevisionDeLista(recolector, precios, jdbc).revisar();
+    }
+
+    @Test
+    void una_ilegible_que_no_guardo_lista_no_cuenta_como_revisada_y_la_que_si_guardo_si() {
+        revisarCon(Revision.ILEGIBLE, null);   // la página ni siquiera traía un enlace a PDF
+        assertThat(anotada()).isNull();
+        revisarCon(Revision.ILEGIBLE, 123L);   // se leyó la página y se guardó la lista (que no se pudo leer)
+        assertThat(anotada()).isNotNull();
+    }
+
+    @Test
+    void una_lista_nueva_tambien_anota_la_revision() {
+        long lista = lista("COMB-90-2026", AHORA);
+        revisarCon(Revision.NUEVA, lista);
+        assertThat(anotada()).isNotNull();
+    }
 }

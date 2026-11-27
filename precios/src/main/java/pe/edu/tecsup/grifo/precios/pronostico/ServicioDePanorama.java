@@ -142,7 +142,7 @@ public class ServicioDePanorama {
             return new Panorama.Alerta("LISTA_ILEGIBLE", ALTA, "Lista de Petroperú sin poder leerse", r.motivo(), null,
                     null, r.desde());
         }
-        String detalle = quitarPunto(r.motivo()) + "."
+        String detalle = (r.motivo() == null ? "Sin motivo registrado" : quitarPunto(r.motivo())) + "."
                 + (r.precioPublicado() == null ? "" : " Se sigue cobrando S/ " + dinero(r.precioPublicado()) + ".");
         return new Panorama.Alerta(r.tipo(), ALTA, "Precio retenido: " + r.nombreProducto() + " en " + r.sede(),
                 detalle, r.sede(), r.producto(), r.desde());
@@ -161,7 +161,8 @@ public class ServicioDePanorama {
             return;
         }
         if (!s.vigente()) {
-            alertas.add(new Panorama.Alerta("FUENTE_VENCIDA", ALTA, "Sin datos recientes " + de,
+            // el pronóstico no usa el WTI: su fuente vencida avisa, pero con menos gravedad
+            alertas.add(new Panorama.Alerta("FUENTE_VENCIDA", "WTI".equals(s.tipo()) ? MEDIA : ALTA, "Sin datos recientes " + de,
                     "El último dato " + de + " es del " + HORA.format(s.fechaDato()) + ": el pronóstico no lo usa.",
                     null, null, s.fechaDato()));
             return;
@@ -182,9 +183,15 @@ public class ServicioDePanorama {
                 + " se movió bruscamente", detalle, null, null, s.fechaDato()));
     }
 
+    /** Sin ninguna revisión anotada (la migración V7 siembra la fila al migrar) o con más de 24 h, hay alerta. */
     private java.util.Optional<Panorama.Alerta> alertaDePetroperu(OffsetDateTime ahora) {
-        return jdbc.query("SELECT revisada_en FROM revision_fuente WHERE fuente = 'PETROPERU'",
-                (rs, n) -> Fechas.enLima(rs.getObject("revisada_en", OffsetDateTime.class))).stream().findFirst()
+        List<OffsetDateTime> anotadas = jdbc.query("SELECT revisada_en FROM revision_fuente WHERE fuente = 'PETROPERU'",
+                (rs, n) -> Fechas.enLima(rs.getObject("revisada_en", OffsetDateTime.class)));
+        if (anotadas.isEmpty()) {
+            return java.util.Optional.of(new Panorama.Alerta("FUENTE_VENCIDA", ALTA, "Petroperú sin revisar",
+                    "Aún no se ha revisado la lista de Petroperú.", null, null, Fechas.enLima(ahora)));
+        }
+        return anotadas.stream().findFirst()
                 .filter(revisada -> Duration.between(revisada, ahora).compareTo(PETROPERU_SIN_REVISAR) > 0)
                 .map(revisada -> new Panorama.Alerta("FUENTE_VENCIDA", ALTA, "Petroperú sin revisar",
                         "La lista de Petroperú no se revisa desde el " + HORA.format(revisada) + ".", null, null,
@@ -196,17 +203,23 @@ public class ServicioDePanorama {
         record Salto(String sede, String producto, String nombre, BigDecimal anterior, BigDecimal precio,
                 OffsetDateTime desde) {
         }
+        // lo publicado en los últimos 8 días más la fila anterior de cada sede y producto (contra la que se mide)
         List<Salto> filas = jdbc.query("""
+                WITH recientes AS (
+                    SELECT pp.* FROM precio_publicado pp
+                    WHERE pp.vigente_desde <= ? AND (pp.vigente_desde >= ? OR pp.id IN (
+                        SELECT DISTINCT ON (x.sede_id, x.producto_id) x.id FROM precio_publicado x
+                        WHERE x.vigente_desde < ? ORDER BY x.sede_id, x.producto_id, x.version DESC))
+                )
                 SELECT * FROM (
                     SELECT s.codigo AS sede, p.codigo AS producto, p.nombre, pp.precio, pp.vigente_desde,
                            lag(pp.precio) OVER (PARTITION BY pp.sede_id, pp.producto_id ORDER BY pp.version) AS anterior
-                    FROM precio_publicado pp JOIN sede s ON s.id = pp.sede_id JOIN producto p ON p.id = pp.producto_id
-                    WHERE pp.vigente_desde <= ?) t
+                    FROM recientes pp JOIN sede s ON s.id = pp.sede_id JOIN producto p ON p.id = pp.producto_id) t
                 WHERE vigente_desde >= ? AND anterior > 0 ORDER BY vigente_desde DESC""",
                 (rs, n) -> new Salto(rs.getString("sede"), rs.getString("producto"), rs.getString("nombre"),
                         rs.getBigDecimal("anterior"), rs.getBigDecimal("precio"),
                         Fechas.enLima(rs.getObject("vigente_desde", OffsetDateTime.class))),
-                ahora, ahora.minusDays(7));
+                ahora, ahora.minusDays(8), ahora.minusDays(8), ahora.minusDays(7));
         return filas.stream().flatMap(f -> {
             BigDecimal pct = f.precio().subtract(f.anterior()).divide(f.anterior(), 10, RoundingMode.HALF_UP)
                     .multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP);

@@ -17,7 +17,8 @@ import java.util.List;
 
 /**
  * Quién puede qué. Usuarios: tokens RS256 de la API verificados con su JWKS (emisor grifo-api, rol en la claim
- * {@code rol}). La API: clave compartida en X-Grifo-Servicio, solo para leer los precios vigentes.
+ * {@code rol}). La API: clave compartida en X-Grifo-Servicio, solo para leer los precios vigentes y el panorama interno
+ * ({@code /interno/panorama}, que el centro retransmite al dueño).
  * Escritura solo DUENO; lectura DUENO y ADMIN.
  */
 @Configuration

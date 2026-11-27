@@ -59,9 +59,9 @@ public final class ArbolDeConocimiento {
         Boolean tocaLista = e.diasDesdeLista() == null || minimoDias == null ? null
                 : BigDecimal.valueOf(e.diasDesdeLista()).compareTo(minimoDias) >= 0;
         List<Panorama.Condicion> condiciones = List.of(
-                new Panorama.Condicion("Brent en 3 días > " + numero(u.brent3dPct()) + " %", pct(e.brent3dPct()),
+                new Panorama.Condicion("Brent: sube o baja más de " + numero(u.brent3dPct()) + " % en 3 días", pct(e.brent3dPct()),
                         brentFuera),
-                new Panorama.Condicion("Dólar en 7 días > " + numero(u.tc7dPct()) + " %", pct(e.tc7dPct()),
+                new Panorama.Condicion("Dólar: sube o baja más de " + numero(u.tc7dPct()) + " % en 7 días", pct(e.tc7dPct()),
                         dolarFuera),
                 new Panorama.Condicion(minimoDias == null ? "Días desde la última lista ≥ el intervalo habitual"
                         : "Días desde la última lista ≥ " + numero(minimoDias), dias(e), tocaLista));
