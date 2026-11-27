@@ -46,7 +46,7 @@ comprobar "nginx y plantillas llegaron" "[[ -f '$tmp/vm/nginx/nginx.conf' && -f 
 comprobar "maquina.env trae las opciones" "grep -q '^IA_NUBE_MODELO=modelo-de-prueba' '$tmp/vm/maquina.env'"
 comprobar "el .env de la máquina sigue igual" "[[ \"\$(cat '$tmp/vm/.env')\" == 'SECRETO_DE_LA_MAQUINA=no-tocar' ]]"
 comprobar "el compose anterior quedó guardado" "[[ \"\$(cat '$tmp/vm/.config-anterior/compose.yml')\" == 'compose viejo' ]]"
-comprobar "valida con las opciones primero y el .env después" "grep -q -- '--env-file maquina.env --env-file .env -p grifo -f compose.yml -f compose.vm.yml config -q' '$tmp/vm/docker.llamadas'"
+comprobar "valida con las opciones primero, las claves después y el .env al final" "grep -q -- '--env-file maquina.env --env-file secretos.env --env-file .env -p grifo -f compose.yml -f compose.vm.yml config -q' '$tmp/vm/docker.llamadas'"
 
 echo "3. Sin archivo de opciones, maquina.env queda vacío"
 nueva_vm
@@ -84,6 +84,100 @@ for archivo in "$repo"/maquinas/*.env; do
     [[ -e "$archivo" ]] || continue
     comprobar "$(basename "$archivo")" "sin_secretos '$archivo'"
 done
+
+echo "7. Las claves cifradas (secretos/**.age) llegan descifradas a secretos.env"
+if age="$(programa_age 2>/dev/null)"; then
+    generar="$(dirname "$age")/age-keygen"
+    "$generar" -o "$tmp/llave.txt" 2>/dev/null; publica="$("$generar" -y "$tmp/llave.txt")"
+    "$generar" -o "$tmp/otra-llave.txt" 2>/dev/null
+    cifrar() { mkdir -p "$(dirname "$1")"; printf '%s' "$2" | "$age" -r "$publica" -o "$1"; }
+    permiso() { ls -l "$1" | cut -c1-10; }
+    export GRIFO_LLAVE_SECRETOS="$tmp/llave.txt"
+    printf 'IA_NUBE_URL=https://ejemplo.prueba\n' > "$origen/maquinas/sede-x.env"
+    rm -rf "$origen/secretos"
+    cifrar "$origen/secretos/todas/IA_NUBE_CLAVE.age" 'clave-de-todas'
+    cifrar "$origen/secretos/todas/OTRA_CLAVE.age" 'va$lor #con espacio'
+    cifrar "$origen/secretos/sede-x/IA_NUBE_CLAVE.age" 'clave-de-la-sede'
+
+    nueva_vm
+    enviar_config 10.0.0.1 celda sede-x "$origen"; codigo=$?
+    comprobar "termina bien" "[[ $codigo == 0 ]]"
+    comprobar "la clave de la máquina gana a la de todas, en una sola línea" "[[ \"\$(grep '^IA_NUBE_CLAVE=' '$tmp/vm/secretos.env')\" == \"IA_NUBE_CLAVE='clave-de-la-sede'\" ]]"
+    comprobar "un valor con \$, # y espacios llega intacto" "grep -qF \"OTRA_CLAVE='va\\\$lor #con espacio'\" '$tmp/vm/secretos.env'"
+    comprobar "secretos.env solo lo lee su dueño" "[[ \"\$(permiso '$tmp/vm/secretos.env')\" == '-rw-------' ]]"
+    comprobar "no queda la copia de paso (.config-nueva)" "[[ ! -e '$tmp/vm/.config-nueva' ]]"
+    comprobar "el .env de la máquina sigue igual" "[[ \"\$(cat '$tmp/vm/.env')\" == 'SECRETO_DE_LA_MAQUINA=no-tocar' ]]"
+
+    nueva_vm
+    enviar_config 10.0.0.1 app app-x "$origen"; codigo=$?
+    comprobar "otra máquina recibe solo las de todas" "[[ $codigo == 0 ]] && grep -qx \"IA_NUBE_CLAVE='clave-de-todas'\" '$tmp/vm/secretos.env'"
+
+    nueva_vm; echo "compose viejo" > "$tmp/vm/compose.yml"
+    salida="$(GRIFO_LLAVE_SECRETOS="$tmp/otra-llave.txt" enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+    comprobar "con otra llave devuelve error y nombra el archivo" "[[ $codigo != 0 && \"\$salida\" == *IA_NUBE_CLAVE.age* ]]"
+    comprobar "la máquina no cambió" "[[ \"\$(cat '$tmp/vm/compose.yml')\" == 'compose viejo' && ! -e '$tmp/vm/secretos.env' ]]"
+    salida="$(GRIFO_LLAVE_SECRETOS="$tmp/no-existe.txt" enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+    comprobar "sin la llave devuelve error" "[[ $codigo != 0 && \"\$salida\" == *.age* ]]"
+
+    cifrar "$origen/secretos/todas/minuscula.age" 'valor-super-secreto'
+    salida="$(enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+    comprobar "un nombre que no es una variable se rechaza" "[[ $codigo != 0 && \"\$salida\" == *minuscula.age* && \"\$salida\" != *valor-super-secreto* ]]"
+    rm "$origen/secretos/todas/minuscula.age"
+
+    for caso in "$(printf 'valor-super-secreto\notra-linea')" "con'comilla-valor-super-secreto" "" \
+                "$(printf 'valor-super-secreto\r')" "valor-super-secreto " " valor-super-secreto"; do
+        cifrar "$origen/secretos/todas/MALA_CLAVE.age" "$caso"
+        salida="$(enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+        comprobar "un valor vacío, de dos líneas, con comilla, con retorno de carro o con espacios en los bordes se rechaza sin mostrarlo" "[[ $codigo != 0 && \"\$salida\" == *MALA_CLAVE.age* && \"\$salida\" != *valor-super-secreto* ]]"
+    done
+    rm "$origen/secretos/todas/MALA_CLAVE.age"
+
+    nueva_vm; echo "IA_NUBE_CLAVE=" >> "$tmp/vm/.env"
+    salida="$(enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+    comprobar "si la máquina ya trae la variable en su .env, avisa con el nombre y sin el valor" "[[ $codigo == 0 && \"\$salida\" == *aviso*IA_NUBE_CLAVE* && \"\$salida\" != *clave-de-la-sede* && \"\$salida\" != *OTRA_CLAVE* ]]"
+
+    nueva_vm; echo "viejo" > "$tmp/vm/secretos.env"; chmod 644 "$tmp/vm/secretos.env"
+    enviar_config 10.0.0.1 celda sede-x "$origen" && enviar_config 10.0.0.1 celda sede-x "$origen"; codigo=$?
+    comprobar "tras dos envíos, secretos.env y su copia anterior solo los lee su dueño" "[[ $codigo == 0 && \"\$(permiso '$tmp/vm/secretos.env')\" == '-rw-------' && \"\$(permiso '$tmp/vm/.config-anterior/secretos.env')\" == '-rw-------' ]]"
+
+    nueva_vm; touch "$tmp/vm/nginx"
+    enviar_config 10.0.0.1 celda sede-x "$origen" 2>/dev/null; codigo=$?
+    comprobar "si un archivo no se puede copiar en la máquina, devuelve error" "[[ $codigo != 0 ]]"
+
+    nueva_vm; echo "compose viejo" > "$tmp/vm/compose.yml"
+    salida="$( programa_age() { return 1; }; enviar_config 10.0.0.1 celda sede-x "$origen" 2>&1)"; codigo=$?
+    comprobar "sin age en el equipo devuelve error, lo dice y no toca la máquina" "[[ $codigo != 0 && \"\$salida\" == *age* && \"\$(cat '$tmp/vm/compose.yml')\" == 'compose viejo' ]]"
+
+    maquinas() { printf 'db-a 10.0.0.2 db -\nsede-x 10.0.0.1 celda x\napp-x 10.0.0.3 app centro\n'; }
+    comprobar "comprobar_secretos pasa con claves buenas" "comprobar_secretos '$origen' 2>/dev/null"
+    salida="$(GRIFO_LLAVE_SECRETOS="$tmp/otra-llave.txt" comprobar_secretos "$origen" 2>&1)"; codigo=$?
+    comprobar "comprobar_secretos falla antes de desplegar si una clave no se descifra" "[[ $codigo != 0 && \"\$salida\" == *.age* ]]"
+    unset -f maquinas; source "$aqui/../vm.sh"; en_vm() { shift; bash -c "$*"; }
+
+    rm -rf "$origen/secretos"; nueva_vm
+    GRIFO_LLAVE_SECRETOS="$tmp/no-existe.txt" enviar_config 10.0.0.1 celda sede-x "$origen"; codigo=$?
+    comprobar "sin claves cifradas no hace falta la llave y secretos.env queda vacío" "[[ $codigo == 0 && -f '$tmp/vm/secretos.env' && ! -s '$tmp/vm/secretos.env' ]]"
+    unset GRIFO_LLAVE_SECRETOS
+else
+    mal "falta age para probar las claves cifradas"
+fi
+
+echo "8. Las claves cifradas del repositorio están bien puestas, están cifradas y hay llave pública"
+comprobar "llave-publica.txt es una llave de age" "grep -q '^age1' '$repo/secretos/llave-publica.txt'"
+while read -r archivo; do
+    [[ -n "$archivo" ]] || continue
+    comprobar "${archivo#"$repo"/}" "[[ \"\$(basename '$archivo' .age)\" =~ ^[A-Z][A-Z0-9_]*\$ ]]"
+    comprobar "${archivo#"$repo"/} está cifrado con age" "[[ \"\$(head -n 1 '$archivo')\" == 'age-encryption.org/v1' ]]"
+done < <(find "$repo/secretos" -name '*.age' 2>/dev/null)
+comprobar "no hay claves cifradas sueltas en secretos/" "[[ -z \"\$(find '$repo/secretos' -maxdepth 1 -name '*.age')\" ]]"
+for carpeta in "$repo"/secretos/*/; do
+    [[ -d "$carpeta" ]] || continue
+    nombre="$(basename "$carpeta")"
+    comprobar "secretos/$nombre es «todas» o una máquina con servicios" "[[ '$nombre' == todas ]] || grep -vE '^[[:space:]]*#' '$repo/vm/maquinas.txt' | awk -v n='$nombre' '\$1 == n && \$3 != \"db\" { ok = 1 } END { exit !ok }'"
+done
+privada='AGE-SECRET''-KEY-'
+comprobar "ninguna llave privada de age en despliegue/" "! grep -rIlq -- \"\$privada\" '$repo'"
+comprobar "llave-secretos.txt está ignorado por git" "grep -qx 'llave-secretos.txt' '$repo/../.gitignore'"
 
 echo
 if [[ $fallos == 0 ]]; then echo "Todo bien."; else echo "$fallos comprobaciones fallaron."; exit 1; fi

@@ -22,6 +22,9 @@ forzar="${1:-}"
 # Con GRIFO_CONFIG_DESDE_REPO=si cada máquina recibe su compose, su nginx y sus opciones desde codigo/despliegue/
 # (README 8). Sin esa línea todo sigue como antes: se usa lo que ya está en /srv/grifo de cada máquina.
 config_desde_repo="$(grep '^GRIFO_CONFIG_DESDE_REPO=' .env | cut -d= -f2- || true)"
+# La llave privada de las claves cifradas (README 8): llave-secretos.txt en esta carpeta, u otra ruta en el .env.
+llave_secretos="$(grep '^GRIFO_LLAVE_SECRETOS=' .env | cut -d= -f2- || true)"
+[[ -n "$llave_secretos" ]] && export GRIFO_LLAVE_SECRETOS="$llave_secretos"
 
 timeout 60 git -C codigo fetch -q --prune origin
 nuevo="$(git -C codigo rev-parse "origin/$rama")"
@@ -36,6 +39,13 @@ log "== desplegando $rama: $(git -C codigo log --oneline -1 "$nuevo")"
 git -C codigo checkout -q --detach "$nuevo"
 
 source scripts/vm.sh
+# Antes de construir y de tocar ninguna máquina: que todas las claves cifradas de esta versión se puedan descifrar.
+if [[ "$config_desde_repo" == si ]] && ! comprobar_secretos codigo/despliegue; then
+    log "!! las claves cifradas de esta versión no sirven: la demo sigue con $(git -C codigo log --oneline -1 "$anterior")"
+    git -C codigo checkout -q --detach "$anterior"
+    echo "$nuevo" > estado/fallido
+    exit 1
+fi
 IMAGENES="grifo-demo-api grifo-demo-analitica grifo-demo-ia grifo-demo-nginx grifo-demo-precios grifo-demo-central"
 
 # Respaldo de las imágenes actuales, para volver atrás sin reconstruir.

@@ -1,4 +1,6 @@
 # --- General ---
+# La llave privada de las claves cifradas del despliegue (despliegue/README.md 8): nunca va al repositorio.
+llave-secretos.txt
 .DS_Store
 *.log
 .env

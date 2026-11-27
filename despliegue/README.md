@@ -175,7 +175,8 @@ se encienda en el equipo de la demo (ver «Puesta en marcha»); apagado, todo si
 | `compose` y nginx de cada máquina | `celda/` y `centro/` de este repositorio | un PR |
 | Opciones por máquina que no son secretas | `maquinas/<nombre>.env` (el nombre de `vm/maquinas.txt`) | un PR |
 | El propio script de despliegue | `scripts/` | un PR |
-| **Claves y contraseñas** | el `/srv/grifo/.env` de cada máquina | **a mano, en la máquina. Nunca van en el repositorio** |
+| Claves nuevas (hoy, la del modelo en la nube) | `secretos/`, **cifradas** (ver «Claves cifradas») | un PR |
+| Claves y contraseñas que ya tenía cada máquina | el `/srv/grifo/.env` de cada máquina | a mano, en la máquina. **Nunca van en claro en el repositorio** |
 
 - Las opciones de `maquinas/<nombre>.env` se pasan a `docker compose` **antes** que el `.env` de la máquina: si una
   variable está en los dos, gana la de la máquina.
@@ -184,13 +185,56 @@ se encienda en el equipo de la demo (ver «Puesta en marcha»); apagado, todo si
   nunca su valor.
 - En cada máquina queda lo anterior en `/srv/grifo/.config-anterior`. Si el `compose` nuevo no es válido se repone en el
   acto; si la versión no arranca sana, el autodespliegue vuelve al commit anterior, con su configuración.
-- El `.env` de la máquina no se lee, no se copia y no se sobrescribe.
+- El `.env` de la máquina no se copia ni se cambia; solo se mira qué variables trae, para avisar si alguna tapa a una
+  clave del repositorio.
 
 ### Ejemplo: el modelo en la nube del asistente en una sede
 
 1. Una vez, en la máquina de la sede: agregar `IA_NUBE_CLAVE=<clave>` a `/srv/grifo/.env`.
 2. En el repositorio: `maquinas/sede-e02.env` con `IA_NUBE_URL` e `IA_NUBE_MODELO` (ya está). Cambiar de modelo o de
    proveedor, o apagarlo borrando el archivo, es un PR.
+
+### Claves cifradas
+
+Una clave se sube **cifrada con [`age`](https://github.com/FiloSottile/age)**, un archivo por clave, y el
+autodespliegue la descifra y la deja en la máquina. La llave privada está solo en el equipo de la demo; para cifrar
+basta la pública, `secretos/llave-publica.txt`, así que se hace desde cualquier equipo.
+
+| Archivo | A qué máquinas llega |
+|---|---|
+| `secretos/todas/<VARIABLE>.age` | a todas las que tienen servicios (sedes, `app-a`, `app-b`, `borde`) |
+| `secretos/<nombre>/<VARIABLE>.age` | solo a esa (el nombre de `vm/maquinas.txt`); si está en los dos, gana este |
+
+**Agregar o cambiar una clave** (`age` se instala con `brew install age` o `apt install age`):
+
+```bash
+cd despliegue
+mkdir -p secretos/todas
+age -r "$(grep '^age1' secretos/llave-publica.txt)" -o secretos/todas/IA_NUBE_CLAVE.age
+# pegar el valor, Enter y Ctrl+D. Después: commit y PR.
+```
+
+**Quitarla:** borrar el archivo con un PR; en el siguiente despliegue los servicios dejan de recibirla. Una copia
+queda un despliegue más en `/srv/grifo/.config-anterior/secretos.env` de la máquina (permiso 600).
+
+- El nombre del archivo es la variable (`MAYUSCULAS_Y_GUIONES_BAJOS.age`) y el valor es una sola línea, sin comilla
+  simple, sin retorno de carro y sin espacios al inicio ni al final. El servicio solo la recibe si su `compose` nombra esa variable.
+- En la máquina queda `secretos.env` (permiso 600). `docker compose` lee `maquina.env`, después `secretos.env` y al
+  final el `.env`: **si la máquina ya tiene esa variable en su `.env`, gana la de la máquina, aunque esté vacía.** El
+  registro lo avisa con el nombre de la variable; para que mande el repositorio hay que quitar esa línea del `.env`.
+- Todas las claves se descifran **antes de construir y de tocar ninguna máquina**: si un archivo no se puede descifrar
+  o no cumple lo anterior, esa versión no se despliega y el registro nombra el archivo, nunca el valor.
+- Las pruebas del CI rechazan un `.age` que no esté cifrado, uno suelto en `secretos/` y una carpeta que no sea
+  `todas` ni una máquina con servicios.
+- La llave privada es `/proyectos/despliegue/llave-secretos.txt` (permiso 600; otra ruta con `GRIFO_LLAVE_SECRETOS`
+  en el `.env` de esa carpeta). git ignora ese nombre de archivo. **Hay que guardar una copia fuera de ese equipo**: si se pierde, se genera otra
+  (`age-keygen -o llave-secretos.txt`), se actualiza `secretos/llave-publica.txt` y se vuelve a cifrar todo.
+- **Al cambiar la llave privada no hay vuelta atrás automática**: el commit anterior tiene las claves cifradas para
+  la llave vieja. Conviene conservar la vieja hasta que un despliegue con la nueva quede sano.
+- Depurar con `bash -x` muestra los valores descifrados en la traza: no hacerlo con el registro compartido.
+- Los cifrados viejos quedan en el historial de git: si la llave privada se filtra, hay que cambiar la llave **y**
+  todas las claves. Quien tiene la llave privada y el repositorio lee todas las claves.
+- No reemplaza a un gestor de secretos: en un despliegue en la nube lo correcto es el del proveedor.
 
 ### Puesta en marcha (una sola vez, en el equipo de la demo)
 
@@ -227,13 +271,13 @@ Para apagarlo: quitar la línea del paso 3. Cada máquina se queda con la últim
 **Hecho en la demo el 27/11/26** (despliegue forzado de `70fc480`, sano; las seis máquinas quedaron con la configuración
 de este repositorio). Lo que sigue fuera del repositorio:
 
-- Las claves y contraseñas (`.env` de cada máquina), a propósito.
+- Las claves y contraseñas que ya estaban en el `.env` de cada máquina (las nuevas van cifradas, ver «Claves cifradas»).
 - El `compose` con que se **construyen** las imágenes en el equipo de la demo (`/proyectos/despliegue/compose.yml` y
   `compose.centro.yml`): es una copia de `celda/compose.yml`; solo importa si cambia cómo se construye una imagen
   fuera de su `Dockerfile`.
 - Los scripts propios de la demo que no están en `scripts/`.
 
-Un `docker compose` **a mano** en una máquina lleva `--env-file maquina.env --env-file .env`; sin eso, el contenedor
+Un `docker compose` **a mano** en una máquina lleva `--env-file maquina.env --env-file secretos.env --env-file .env`; sin eso, el contenedor
 se recrea sin las opciones del repositorio.
 
 ### Pruebas
