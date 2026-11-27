@@ -32,7 +32,8 @@ api.base.url=http://192.168.1.50:8081/
 
 **Contra el centro (todas las sedes).** Desde la reestructuración en celdas (docs/v2/backend.md 4.23) el dueño usa la
 app contra el **centro**, que responde las mismas rutas reuniendo todas las sedes: basta con poner su dirección,
-por ejemplo `api.base.url=https://<dominio>:10000/`. Ingresa con la cuenta del dueño del centro. Apuntando a la API
+por ejemplo `api.base.url=https://<dominio>:10000/` (la dirección de la demo, las rutas y sus reglas están en
+[`../despliegue/README.md`](../despliegue/README.md), sección 5). Ingresa con la cuenta del dueño del centro. Apuntando a la API
 de una sede, la app sigue funcionando como antes, solo con esa sede.
 
 **Android 17 (API 37) y la red local:** desde esta versión, una app necesita el permiso

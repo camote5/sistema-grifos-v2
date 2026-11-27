@@ -1,0 +1,5 @@
+# Contexto = codigo/ (todo el repo); al nginx solo le hace falta el front.
+*
+!front
+front/**/node_modules
+front/**/dist

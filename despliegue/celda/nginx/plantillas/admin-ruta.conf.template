@@ -1,0 +1,15 @@
+# URL secreta del administrador: marca este navegador con la cookie y lleva al ingreso del panel React.
+# Sin registro de acceso, para que el código no quede en los logs. add_header aquí reemplaza los
+# del server, así que se repiten.
+location = /${GRIFO_ADMIN_RUTA}/ {
+    access_log off;
+    # Location relativo: si no, nginx pondría su puerto interno (http://…:8080/ingreso).
+    absolute_redirect off;
+    add_header Set-Cookie "${GRIFO_ADMIN_COOKIE}=${GRIFO_ADMIN_RUTA}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Cache-Control "no-store" always;
+    return 302 /ingreso;
+}

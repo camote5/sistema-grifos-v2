@@ -1,0 +1,15 @@
+# Las máquinas virtuales de la demo: nombre, dirección, tipo y el prefijo de sus contenedores (grifo_<prefijo>_…).
+# La leen scripts/autodesplegar.sh, respaldo.sh y estado.sh. El orden es el del despliegue: primero el centro.
+#   db    = un nodo del clúster de base del centro (PostgreSQL 17 + Patroni + etcd, sin contenedores)
+#   app   = los servicios del centro (ms-central, ms-precios, analítica); hay dos iguales
+#   borde = la entrada del centro (reparte entre las dos «app») y el asistente
+#   celda = una sede completa
+db-a     10.10.50.21 db    -
+db-b     10.10.50.22 db    -
+db-c     10.10.50.23 db    -
+app-a    10.10.50.31 app   centro
+app-b    10.10.50.32 app   centro
+borde    10.10.50.40 borde centro
+sede-e01 10.10.50.11 celda demo
+sede-e02 10.10.50.12 celda e02
+sede-e03 10.10.50.13 celda e03

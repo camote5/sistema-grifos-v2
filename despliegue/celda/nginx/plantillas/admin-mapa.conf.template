@@ -1,0 +1,8 @@
+# Canal de cada petición (docs/v2/backend.md 4.1). Solo es administrador el navegador con la cookie
+# que deja la URL secreta (admin-ruta.conf); los demás, terminal. La clave "" está para que nginx no
+# arranque si GRIFO_ADMIN_RUTA llegara vacía: sin cookie, todos serían administrador.
+map $cookie_${GRIFO_ADMIN_COOKIE} $grifo_canal {
+    default                 terminal;
+    ""                      terminal;
+    "${GRIFO_ADMIN_RUTA}"   admin;
+}

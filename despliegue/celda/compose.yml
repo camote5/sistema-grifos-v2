@@ -1,0 +1,174 @@
+# UNA CELDA de la demo: la instalación completa de una sede (base, API, analítica, IA y gateway con los fronts).
+# Este mismo archivo levanta todas las celdas; cada una con su proyecto, su archivo de variables y su puerto:
+#   docker compose up -d                                              → celda E01 (proyecto grifo-demo, .env, 8088)
+#   docker compose -p grifo-e02 --env-file celdas/e02.env up -d       → celda E02 (8089)
+# El centro (ms-precios) va aparte: compose.centro.yml. Las celdas lo alcanzan por la red grifo-enlace.
+# Lo único que escucha en el equipo es el nginx de cada celda en 127.0.0.1, y Tailscale Funnel lo publica.
+name: grifo-demo
+
+x-endurecido: &endurecido
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    <<: *endurecido
+    image: postgres:17
+    container_name: grifo_${GRIFO_CELDA:-demo}_db
+    environment:
+      POSTGRES_DB: grifo_v2
+      POSTGRES_USER: grifo
+      POSTGRES_PASSWORD: ${GRIFO_DB_PASSWORD:?falta GRIFO_DB_PASSWORD}
+      TZ: America/Lima
+    # Sin "ports": la base no es accesible ni desde el equipo, solo desde la API.
+    volumes:
+      - datos:/var/lib/postgresql/data
+    networks: [datos]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grifo -d grifo_v2"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: *endurecido
+    build:
+      context: ./codigo
+      dockerfile: ../api/Dockerfile
+    image: grifo-demo-api
+    container_name: grifo_${GRIFO_CELDA:-demo}_api
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      GRIFO_DB_URL: jdbc:postgresql://db:5432/grifo_v2
+      GRIFO_DB_USER: grifo
+      GRIFO_DB_PASSWORD: ${GRIFO_DB_PASSWORD}
+      # Llave privada RSA que firma los tokens (RS256); la pública se publica en /api/v1/auth/jwks.
+      GRIFO_JWT_CLAVE_PRIVADA: ${GRIFO_JWT_CLAVE_PRIVADA:?falta GRIFO_JWT_CLAVE_PRIVADA}
+      GRIFO_ADMIN_USERNAME: ${GRIFO_ADMIN_USERNAME:-admin}
+      GRIFO_ADMIN_PASSWORD: ${GRIFO_ADMIN_PASSWORD:?falta GRIFO_ADMIN_PASSWORD}
+      GRIFO_PSE: ${GRIFO_PSE:-simulado}
+      GRIFO_DOCUMENTOS: ${GRIFO_DOCUMENTOS:-simulado}
+      GRIFO_DOCUMENTOS_TOKEN: ${GRIFO_DOCUMENTOS_TOKEN:-}
+      # El detalle de salud (base de datos, disco) no sale del contenedor.
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: never
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # ms-precios (en el centro) publica los precios por sede; la celda copia los suyos (aviso + consulta cada 30 s)
+      # y nunca lo llama al vender.
+      GRIFO_PRECIOS_URL: http://precios-centro:8082
+      GRIFO_PRECIOS_CLAVE_SERVICIO: ${GRIFO_PRECIOS_CLAVE_SERVICIO:?falta GRIFO_PRECIOS_CLAVE_SERVICIO}
+      # Modo celda: esta API es la instalación de UNA sede (docs/v2/backend.md 4.19).
+      GRIFO_SEDE_CODIGO: ${GRIFO_SEDE_CODIGO:?falta GRIFO_SEDE_CODIGO}
+      GRIFO_SEDE_SERIE: ${GRIFO_SEDE_SERIE:?falta GRIFO_SEDE_SERIE}
+      GRIFO_SEDE_NOMBRE: ${GRIFO_SEDE_NOMBRE:-}
+      GRIFO_SEDE_DIRECCION: ${GRIFO_SEDE_DIRECCION:-}
+      GRIFO_SEDE_ANEXO: ${GRIFO_SEDE_ANEXO:-}
+      # Solo las celdas que comparten el nombre de host con otra (E01 conserva los nombres de siempre).
+      GRIFO_COOKIES_SUFIJO: ${GRIFO_COOKIES_SUFIJO:-}
+      # El centro (backend 4.20): la celda acepta los tokens del dueño que firma ms-central y, con su clave, le late
+      # cada 30 s, ejecuta sus órdenes y le envía lo que pasa en la sede.
+      GRIFO_CENTRAL_URL: http://central-centro:8083
+      GRIFO_CELDA_CLAVE: ${GRIFO_CELDA_CLAVE:-}
+      GRIFO_VERSION: ${GRIFO_VERSION:-}
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    # datos: la base. interna: analítica, IA y nginx. salida: internet, para consultar DNI/RUC. enlace: el centro,
+    # donde esta API se llama api-<celda> (sin guion bajo: el servidor web rechaza los nombres de host que lo llevan).
+    networks:
+      datos: {}
+      interna: {}
+      salida: {}
+      enlace: { aliases: ["api-${GRIFO_CELDA:-demo}"] }
+
+  analitica:
+    <<: *endurecido
+    build:
+      context: ./codigo/analitica
+      dockerfile: ../../analitica/Dockerfile
+    image: grifo-demo-analitica
+    container_name: grifo_${GRIFO_CELDA:-demo}_analitica
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      GRIFO_ANALITICA_SECRET_KEY: ${GRIFO_ANALITICA_SECRET_KEY:?falta GRIFO_ANALITICA_SECRET_KEY}
+      GRIFO_ANALITICA_ALLOWED_HOSTS: ${GRIFO_DOMINIO:?falta GRIFO_DOMINIO},analitica,localhost,127.0.0.1
+      GRIFO_ANALITICA_DB_NAME: grifo_v2
+      GRIFO_ANALITICA_DB_HOST: db
+      GRIFO_ANALITICA_DB_PORT: "5432"
+      # Usuario de SOLO LECTURA (rol grifo_analitica, V24); lo crea scripts/usuario-analitica.sh.
+      GRIFO_ANALITICA_DB_USER: grifo_analitica_app
+      GRIFO_ANALITICA_DB_PASSWORD: ${GRIFO_ANALITICA_DB_PASSWORD:?falta GRIFO_ANALITICA_DB_PASSWORD}
+      GRIFO_ANALITICA_DB_SSLMODE: disable
+      GRIFO_JWKS_URL: http://api:8081/api/v1/auth/jwks
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    # datos: la base (con su usuario de solo lectura). interna: la API (JWKS) y nginx.
+    networks: [datos, interna]
+
+  ia:
+    <<: *endurecido
+    build:
+      context: ./codigo/ia
+      dockerfile: ../../ia/Dockerfile
+    image: grifo-demo-ia
+    container_name: grifo_${GRIFO_CELDA:-demo}_ia
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      API_URL: http://api:8081
+      # Ollama corre en este equipo (fuera de Docker) con la GPU.
+      OLLAMA_URL: http://host.docker.internal:11434
+      IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    # interna: la API y nginx. ollama: solo para llegar al Ollama del equipo.
+    networks: [interna, ollama]
+
+  nginx:
+    <<: *endurecido
+    # nginx con el panel React compilado adentro (Node 26.13.1 + pnpm 12.21.0, ver nginx/Dockerfile).
+    build:
+      context: ./codigo
+      dockerfile: ../nginx/Dockerfile
+    image: grifo-demo-nginx
+    container_name: grifo_${GRIFO_CELDA:-demo}_nginx
+    depends_on: [api, analitica, ia]
+    environment:
+      # URL secreta del administrador (nginx/plantillas); el entrypoint escribe la config en /tmp.
+      GRIFO_ADMIN_RUTA: ${GRIFO_ADMIN_RUTA:?falta GRIFO_ADMIN_RUTA}
+      # La cookie que deja esa URL: cada celda la suya si comparten nombre de host.
+      GRIFO_ADMIN_COOKIE: ${GRIFO_ADMIN_COOKIE:-grifo_admin}
+      NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+      NGINX_ENVSUBST_FILTER: ^GRIFO_ADMIN_(RUTA|COOKIE)$$
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/plantillas:/etc/nginx/templates:ro
+      - ./nginx/seguridad.conf:/etc/nginx/grifo/seguridad.conf:ro
+      - ./estado/version.json:/estado/version.json:ro
+    ports:
+      # Solo este equipo: sin 127.0.0.1 quedaría abierto a toda la red local.
+      - "127.0.0.1:${GRIFO_PUERTO:-8088}:8080"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    networks: [interna, publica]
+
+networks:
+  datos: { internal: true }
+  interna: { internal: true }
+  salida: {}
+  ollama: {}
+  publica: {}
+  # Compartida con el centro (docker network create grifo-enlace): por aquí la API llega a ms-precios y recibe su aviso.
+  enlace: { name: grifo-enlace, external: true }
+
+volumes:
+  datos:

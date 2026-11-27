@@ -1,0 +1,42 @@
+# La entrada del centro: reparte entre app-a y app-b (lo que usa el dueño por :8090 y lo que usan las sedes por :8082
+# y :8083) y corre el asistente, que es uno solo porque usa la tarjeta gráfica del equipo anfitrión.
+name: grifo
+
+x-endurecido: &endurecido
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  ia:
+    <<: *endurecido
+    image: grifo-demo-ia
+    container_name: grifo_centro_ia
+    environment:
+      IA_SEDES: ${GRIFO_CENTRAL_CELDAS:?}
+      # De dónde lee el asistente el panorama de precios: ms-central, por la entrada de las sedes de esta máquina.
+      IA_CENTRO_URL: http://10.10.50.40:8083
+      OLLAMA_URL: http://10.10.50.1:11434
+      IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+
+  nginx:
+    <<: *endurecido
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    container_name: grifo_centro_nginx
+    depends_on: [ia]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/seguridad.conf:/etc/nginx/grifo/seguridad.conf:ro
+      - ./estado/version.json:/estado/version.json:ro
+    ports:
+      - "10.10.50.40:8090:8080"   # el dueño (lo publica Tailscale Funnel del equipo)
+      - "10.10.50.40:8082:8082"   # las sedes → ms-precios
+      - "10.10.50.40:8083:8083"   # las sedes → ms-central
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]

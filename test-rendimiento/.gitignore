@@ -1,0 +1,4 @@
+# Credenciales de terminales y operadores de carga, y salidas crudas de las corridas: nunca al repositorio.
+.estado/
+salidas/
+__pycache__/

@@ -80,6 +80,8 @@ La demo corre en el servidor del equipo y **se actualiza sola desde GitHub**: lo
 reinicia; si un commit no compila o no arranca sano, la demo sigue con la versión anterior).
 
 - Qué versión está publicada: `/version.json` en la URL de la demo (commit, mensaje y hora).
+- Máquinas, puertos, reglas de las entradas y cómo conectar la app móvil: [`despliegue/README.md`](despliegue/README.md).
+- Pruebas de rendimiento y sus resultados: [`test-rendimiento/`](test-rendimiento/).
 - El flujo de trabajo no cambia: rama → PR a `develop` → CI en verde → merge. Con el merge, a la demo.
 - Antes de fusionar, el CI debe estar en verde: un commit que rompe la compilación no se publica,
   pero bloquea los siguientes hasta que se corrija.
