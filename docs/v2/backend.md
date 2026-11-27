@@ -734,7 +734,8 @@ panel muestra lo mismo que la terminal y que la app del dueño. Sin modo celda n
 empresa. Antes el listado mostraba el precio de la empresa, que en una celda nadie actualiza (un valor viejo, o «Sin
 precio» en una sede nueva). Una sede con precio propio tampoco admite el cambio manual (`PUT /productos/{id}/precio` →
 409 «Esta sede cobra el precio que publica el centro: no se cambia aquí»), aunque ms-precios no esté configurado: el
-cambio tocaría el precio de la empresa, que esa sede no cobra. Límite: en esa sede el historial de la empresa deja de
+cambio tocaría el precio de la empresa, que esa sede no cobra. El panel ni lo ofrece: si todas las estaciones de
+«Precio por estación» son de origen `ESTACION`, en vez del botón dice «Lo publica el centro: no se cambia desde aquí». Límite: en esa sede el historial de la empresa deja de
 verse desde el panel.
 
 **Aviso de precio en la terminal.** Al llegar el aviso en vivo `precio`, la pantalla de venta muestra «Nuevo precio de

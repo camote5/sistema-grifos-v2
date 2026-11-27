@@ -206,6 +206,22 @@ describe('Detalle de un producto', () => {
     expect(within(tarjeta).queryByRole('button', { name: /Cambiar|Editar|Guardar/ })).not.toBeInTheDocument();
   });
 
+  it('si todas las estaciones cobran su precio propio, no se ofrece «Cambiar precio» y se explica por qué', async () => {
+    preparar();
+    servidor.use(http.get(`${BASE}/api/v1/productos/5/precios-por-estacion`, () => HttpResponse.json([POR_ESTACION[0]])));
+    montar('/combustibles/5');
+    expect(await screen.findByText('Lo publica el centro: no se cambia desde aquí.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cambiar precio' })).not.toBeInTheDocument();
+  });
+
+  it('si alguna estación cobra el precio de la empresa, «Cambiar precio» sigue disponible', async () => {
+    preparar();
+    montar('/combustibles/5');
+    expect(await screen.findByRole('rowheader', { name: 'E02 · Sede Norte' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cambiar precio' })).toBeInTheDocument();
+    expect(screen.queryByText('Lo publica el centro: no se cambia desde aquí.')).not.toBeInTheDocument();
+  });
+
   it('si no se pudo cargar el precio por estación lo dice y ofrece reintentar', async () => {
     preparar();
     servidor.use(http.get(`${BASE}/api/v1/productos/5/precios-por-estacion`, () => HttpResponse.json({ title: 'Acceso denegado', detail: 'Sin permiso' }, { status: 403 })));

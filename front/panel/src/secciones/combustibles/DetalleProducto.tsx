@@ -12,7 +12,7 @@ import { Dinero } from '../../componentes/Dinero';
 import { decimal, etiqueta, simboloDeUnidad } from '../../componentes/texto';
 import { useCampoEditable } from '../../componentes/useCampoEditable';
 import { useCatalogoDeCombustibles } from '../../consultas/useCatalogoDeCombustibles';
-import { useAccionesDeProductos, usePrecios, useProducto } from '../../consultas/useProductos';
+import { useAccionesDeProductos, usePrecios, usePreciosPorEstacion, useProducto } from '../../consultas/useProductos';
 import type { Producto } from '../../consultas/useProductos';
 import { CambiarPrecio } from './CambiarPrecio';
 import { ElegirCombustible, hayPorHabilitar } from './ElegirCombustible';
@@ -84,6 +84,10 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
   const acciones = useAccionesDeProductos();
   const precios = usePrecios(producto.id ?? 0);
   const vigente = decimal(producto.precioVigente);
+  // Si todas las estaciones cobran su precio propio (una sede, o todas con el de ms-precios), el cambio manual no
+  // tendría efecto: toca el precio de la empresa, que nadie cobra. Comparte la consulta con «Precio por estación».
+  const porEstacion = usePreciosPorEstacion(producto.id ?? 0);
+  const soloPreciosPropios = (porEstacion.data?.length ?? 0) > 0 && porEstacion.data!.every((p) => p.origen === 'ESTACION');
   const unidad = simboloDeUnidad(producto.unidad);
 
   return (
@@ -105,9 +109,13 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
               {formatoSoles(vigente)} <span className="combustibles-ayuda">por {unidad}</span>
             </p>
           )}
-          <div>
-            <CambiarPrecio producto={producto} alCambiar={(texto) => avisar({ tipo: 'ok', texto })} />
-          </div>
+          {soloPreciosPropios ? (
+            <p className="combustibles-ayuda">Lo publica el centro: no se cambia desde aquí.</p>
+          ) : (
+            <div>
+              <CambiarPrecio producto={producto} alCambiar={(texto) => avisar({ tipo: 'ok', texto })} />
+            </div>
+          )}
         </section>
 
         {esAdmin && (
