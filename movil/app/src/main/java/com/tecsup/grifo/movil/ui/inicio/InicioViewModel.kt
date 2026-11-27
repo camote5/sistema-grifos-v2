@@ -75,7 +75,7 @@ class InicioViewModel(
             resumen.refrescar()
             refrescarSemana()
             val ultimo = ultimoIntentoDelPanorama
-            val vencido = ultimo == null || Duration.between(ultimo, ahora()) > VIGENCIA_DE_PRECIOS
+            val vencido = ultimo == null || Duration.between(ultimo, ahora()) >= PULSO_DEL_PANORAMA
             if (vencido && cargaDelPanorama?.isActive != true) cargarPanorama()
             // No se interrumpe una carga en curso (en una red lenta nunca terminaría) y, si la última falló, se
             // reintenta al minuto y no en cada refresco de 10 s.
@@ -183,6 +183,8 @@ class InicioViewModel(
     private companion object {
         const val SEDE = "sede"
         val VIGENCIA_DE_PRECIOS: Duration = Duration.ofSeconds(60)
+        // Un minuto, con 5 s de margen: con el pulso de 10 s, 60 exactos harían la consulta a los 70.
+        val PULSO_DEL_PANORAMA: Duration = Duration.ofSeconds(55)
         val LIMA: java.time.ZoneId = java.time.ZoneId.of("America/Lima")
     }
 }

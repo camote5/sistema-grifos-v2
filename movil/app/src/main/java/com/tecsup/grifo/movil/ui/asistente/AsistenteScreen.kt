@@ -17,21 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import com.tecsup.grifo.movil.datos.remoto.dto.AlertaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PronosticoDto
 import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
-import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.theme.Aviso
 import com.tecsup.grifo.movil.ui.theme.AvisoBorde
 import com.tecsup.grifo.movil.ui.theme.AvisoFondo
 import com.tecsup.grifo.movil.ui.theme.Peligro
 import com.tecsup.grifo.movil.ui.theme.PeligroSuave
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
-import java.math.BigDecimal
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,9 +96,10 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
         CabeceraOscura(stringResource(R.string.seccion_asistente), subtitulo = stringResource(R.string.asistente_subtitulo), acciones = { perfil() })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = lista, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (hayPanel) item { PanelDePrecios(estado.precios, alAbrirEmergencia) }
-            item { Burbuja(Mensaje(false, stringResource(R.string.asistente_bienvenida))) }
-            items(estado.mensajes) { Burbuja(it) }
+            if (hayPanel) item(key = "panel-de-precios") { PanelDePrecios(estado.precios, alAbrirEmergencia) }
+            item(key = "bienvenida") { Burbuja(Mensaje(false, stringResource(R.string.asistente_bienvenida))) }
+            // Los mensajes solo se agregan al final: su posición es una clave estable y el chat no salta al llegar el panel.
+            itemsIndexed(estado.mensajes, key = { i, _ -> "mensaje-$i" }) { _, m -> Burbuja(m) }
             if (estado.pensando) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,16 +143,14 @@ private fun PanelDePrecios(precios: EstadoDePrecios, alAbrirEmergencia: () -> Un
             style = MaterialTheme.typography.bodyMedium)
         is EstadoDePrecios.Disponible -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val panorama = precios.panorama
-            if (panorama.desactualizado) {
-                horaDeLima(panorama.generadoEn)?.let {
-                    Text(stringResource(R.string.precios_dato_de, it), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
-                }
+            avisoDeDesactualizado(panorama)?.let {
+                Text(it.resolver(LocalContext.current.resources), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
             }
             panorama.pronostico?.let { TarjetaDePronostico(it) }
             if (panorama.alertas.isNotEmpty()) {
                 val cantidad = panorama.alertas.size
                 Text(LocalContext.current.resources.getQuantityString(R.plurals.precios_alertas_titulo, cantidad, cantidad),
-                    color = Tinta, style = MaterialTheme.typography.titleSmall)
+                    color = Tinta, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                 panorama.alertas.forEach { TarjetaDeAlerta(it, alAbrirEmergencia) }
             }
         }
@@ -164,32 +164,17 @@ private fun TarjetaDePronostico(pronostico: PronosticoDto) {
     Column(Modifier.fillMaxWidth().background(Tarjeta, forma).border(1.dp, BordeTarjeta, forma).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tituloDelPronostico(pronostico), color = Tinta, style = MaterialTheme.typography.titleMedium)
-        when (val historial = pronostico.historial) {
-            is HistorialDelArbol.Suficiente -> Text(
-                recursos.getQuantityString(R.plurals.pronostico_acierto, historial.repasadas, historial.aciertos,
-                    historial.repasadas, historial.porcentaje.stripTrailingZeros().toPlainString()),
-                color = TextoSecundario, style = MaterialTheme.typography.labelLarge)
-            HistorialDelArbol.Insuficiente -> Text(stringResource(R.string.pronostico_sin_historial), color = TextoSecundario,
-                style = MaterialTheme.typography.labelLarge)
-        }
+        Text(lineaDeHistorial(pronostico).resolver(recursos), color = TextoSecundario, style = MaterialTheme.typography.labelLarge)
         pronostico.condiciones.forEach { condicion ->
-            val veredicto = stringResource(when (condicion.cumple) {
-                true -> R.string.pronostico_se_cumple
-                false -> R.string.pronostico_no_se_cumple
-                null -> R.string.pronostico_sin_dato
-            })
+            val veredicto = stringResource(estadoDeCondicion(condicion.cumple))
             Column {
                 Text(condicion.texto.orEmpty(), color = Tinta, style = MaterialTheme.typography.bodyMedium)
                 val hoy = condicion.valorHoy?.let { stringResource(R.string.pronostico_condicion_hoy, it) }
-                Text(listOfNotNull(hoy, veredicto).joinToString(" · "), color = TextoSecundario, style = MaterialTheme.typography.bodySmall)
+                Text(listOfNotNull(hoy, veredicto).joinToString(stringResource(R.string.separador_de_datos)), color = TextoSecundario,
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
-        val minimo = pronostico.rangoMin
-        val maximo = pronostico.rangoMax
-        if (minimo != null && maximo != null) {
-            Text(stringResource(R.string.pronostico_rango, pronostico.productoDelRango.orEmpty(), conSigno(minimo), conSigno(maximo)).trim(),
-                color = Tinta, style = MaterialTheme.typography.bodyMedium)
-        }
+        textoDelRango(pronostico)?.let { Text(it.resolver(recursos), color = Tinta, style = MaterialTheme.typography.bodyMedium) }
         Text(stringResource(R.string.pronostico_nota), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -204,31 +189,24 @@ private fun tituloDelPronostico(p: PronosticoDto): String = p.titulo?.takeIf { i
     else -> R.string.pronostico_titulo_no_estimable
 })
 
-/** «+ S/ 0.30»: solo el signo y el formato; el monto llega calculado. */
-private fun conSigno(monto: BigDecimal): String =
-    (if (monto.signum() > 0) "+ " else if (monto.signum() < 0) "− " else "") + Formato.soles(monto.abs())
-
 @Composable
 private fun TarjetaDeAlerta(alerta: AlertaDto, alAbrirEmergencia: () -> Unit) {
     val alta = alerta.gravedad.equals("ALTA", ignoreCase = true)
-    val etiqueta = stringResource(when {
-        alta -> R.string.alerta_etiqueta_alta
-        alerta.gravedad.equals("MEDIA", ignoreCase = true) -> R.string.alerta_etiqueta_media
-        else -> R.string.alerta_etiqueta_baja
-    })
+    val etiqueta = stringResource(etiquetaDeGravedad(alerta.gravedad))
     val hora = horaDeLima(alerta.desde)
     val encabezado = if (hora != null) stringResource(R.string.alerta_etiqueta_con_hora, etiqueta, hora) else etiqueta
+    val separadorDeFrases = stringResource(R.string.separador_de_frases)
     val forma = RoundedCornerShape(16.dp)
     val (fondo, borde, texto) = if (alta) Triple(PeligroSuave, Peligro, Peligro) else Triple(AvisoFondo, AvisoBorde, Aviso)
     Column(Modifier.fillMaxWidth().background(fondo, forma).border(1.dp, borde, forma).padding(14.dp)
-        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(encabezado, alerta.titulo, alerta.detalle).joinToString(". ") },
+        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(encabezado, alerta.titulo, alerta.detalle).joinToString(separadorDeFrases) },
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(encabezado, color = texto, style = MaterialTheme.typography.labelLarge)
         alerta.titulo?.let { Text(it, color = Tinta, style = MaterialTheme.typography.titleSmall) }
         alerta.detalle?.let { Text(it, color = Tinta, style = MaterialTheme.typography.bodyMedium) }
         if (alerta.requiereIntervencion) {
             Box(Modifier.padding(top = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(50)).border(1.dp, texto, RoundedCornerShape(50))
-                .clickable(onClick = alAbrirEmergencia).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                .clickable(onClick = alAbrirEmergencia).semantics { role = Role.Button }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.alerta_revisar_emergencia), color = texto, style = MaterialTheme.typography.labelLarge)
             }
         }

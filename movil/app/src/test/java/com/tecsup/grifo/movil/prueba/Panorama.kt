@@ -12,11 +12,11 @@ import kotlinx.coroutines.CompletableDeferred
 /** API del panorama de precios simulada: cuenta las consultas y responde lo que diga cada prueba. */
 class PanoramaApiFalsa : PanoramaApi {
     var consultas = 0
-    var respuesta: () -> PanoramaDto = { panoramaDePrueba() }
+    var respuesta: () -> PanoramaDto? = { panoramaDePrueba() }
     /** Si una prueba pone una compuerta, la consulta espera a que se complete. */
     var compuerta: CompletableDeferred<Unit>? = null
 
-    override suspend fun panorama(): PanoramaDto {
+    override suspend fun panorama(): PanoramaDto? {
         consultas++
         compuerta?.await()
         return respuesta()
@@ -43,5 +43,5 @@ fun panoramaDePrueba(
 ) = PanoramaDto(disponible = disponible, consultadoEn = "2026-11-26T09:30:00-05:00", desactualizado = desactualizado,
     generadoEn = "2026-11-26T09:29:00-05:00", senales = emptyList(), pronostico = pronostico, alertas = alertas)
 
-/** Lo que llega por la red: el JSON se lee con el mismo Gson que usa Retrofit. */
+/** Lee el JSON con un Gson por defecto, como el convertidor de Retrofit. No pasa por Retrofit: no prueba cuerpo vacío ni 204. */
 fun panoramaDeJson(json: String): PanoramaDto = Gson().fromJson(json, PanoramaDto::class.java)

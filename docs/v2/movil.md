@@ -46,7 +46,8 @@ mensaje y deja de ofrecer el cambio a mano.
   la API lo manda, condiciones del árbol con su valor de hoy y «se cumple / no se cumple / sin dato», rango en S/ si
   viene y la nota «No cambia ningún precio: solo te avisa») y las alertas con su gravedad en texto y color, la hora de
   Lima y «Revisar en Emergencia» en las que retuvieron algo. Tres sugerencias nuevas envían su pregunta al chat.
-- **Inicio:** la campana suma las alertas de gravedad ALTA del panorama; si el panorama falla queda como antes.
+- **Inicio:** la campana suma las alertas de gravedad ALTA del panorama y hay un aviso «N alertas de precios» que lleva al
+  Asistente (la campana también, si solo cuenta alertas de precios); si el panorama falla queda como antes.
 - **Datos:** `GET /api/v1/precios/panorama` (rol DUENO). Con 404, 501, cuerpo ilegible, error de red o
   `disponible=false` no hay tarjetas y se ve «Alertas de precios no disponibles», sin error. Con `desactualizado` se
   dice la hora del dato. Se refresca al entrar y cada minuto mientras se ve, sin cancelar una carga en curso.

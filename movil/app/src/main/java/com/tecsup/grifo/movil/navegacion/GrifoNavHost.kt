@@ -114,6 +114,7 @@ fun GrifoNavHost(
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
                         alAbrirVentas = { irA(nav, Seccion.VENTAS) },
+                        alAbrirAsistente = { irA(nav, Seccion.ASISTENTE) },
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }

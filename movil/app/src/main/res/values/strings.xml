@@ -71,6 +71,16 @@
     </plurals>
     <string name="alerta_etiqueta_alta">Alerta de precios · gravedad alta</string>
     <string name="alerta_etiqueta_media">Aviso · gravedad media</string>
+    <string name="alerta_etiqueta_neutra">Aviso</string>
+    <string name="precios_dato_desactualizado">Dato desactualizado</string>
+    <string name="pronostico_rango_sin_producto">Rango esperado entre %1$s y %2$s</string>
+    <string name="separador_de_datos">" · "</string>
+    <string name="separador_de_frases">". "</string>
+    <string name="aviso_precios_detalle">Revísalas en el Asistente.</string>
+    <plurals name="aviso_precios_titulo">
+        <item quantity="one">%1$d alerta de precios</item>
+        <item quantity="other">%1$d alertas de precios</item>
+    </plurals>
     <string name="alerta_etiqueta_baja">Aviso · gravedad baja</string>
     <string name="alerta_etiqueta_con_hora">%1$s · %2$s</string>
     <string name="alerta_revisar_emergencia">Revisar en Emergencia</string>

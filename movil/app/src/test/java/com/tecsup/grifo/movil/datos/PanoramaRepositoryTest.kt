@@ -7,6 +7,7 @@ import com.tecsup.grifo.movil.prueba.errorHttp
 import com.tecsup.grifo.movil.prueba.panoramaDeJson
 import java.io.IOException
 import java.math.BigDecimal
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,12 @@ class PanoramaRepositoryTest {
     }
 
     @Test
+    fun unCuerpoVacioONuloEsUnFalloYNoCierraLaApp() = runTest {
+        api.respuesta = { null }
+        assertEquals(ErrorCarga.DESCONOCIDO, (repositorio.panorama() as Resultado.Fallo).error)
+    }
+
+    @Test
     fun unCuerpoIlegibleEsUnFallo() = runTest {
         api.respuesta = { throw JsonSyntaxException("no es JSON") }
         assertEquals(ErrorCarga.DESCONOCIDO, (repositorio.panorama() as Resultado.Fallo).error)
@@ -83,5 +90,31 @@ class PanoramaRepositoryTest {
         api.respuesta = { throw errorHttp(401) }
         assertEquals(ErrorCarga.SESION_VENCIDA, (repositorio.panorama() as Resultado.Fallo).error)
         assertNull(almacen.sesion)
+    }
+
+    private fun leer(json: String) = runBlocking {
+        api.respuesta = { panoramaDeJson(json) }
+        (repositorio.panorama() as Resultado.Exito).dato
+    }
+
+    @Test
+    fun losElementosNulosDentroDeLasListasSeDescartan() {
+        val p = leer("""{"disponible":true,"alertas":[null,{"tipo":"X","gravedad":"ALTA"}],"senales":[null],
+            "pronostico":{"condiciones":[null,{"texto":"a","cumple":true}]}}""")
+        assertEquals(1, p.alertas.size)
+        assertTrue(p.senales.isEmpty())
+        assertEquals(1, p.pronostico!!.condiciones.size)
+    }
+
+    @Test
+    fun laListaDeAlertasSoloConNulosQuedaVacia() {
+        assertTrue(leer("""{"disponible":true,"alertas":[null]}""").alertas.isEmpty())
+    }
+
+    @Test
+    fun senalesNulasYCondicionesNulasQuedanVacias() {
+        val p = leer("""{"disponible":true,"senales":null,"pronostico":{"condiciones":null}}""")
+        assertTrue(p.senales.isEmpty())
+        assertTrue(p.pronostico!!.condiciones.isEmpty())
     }
 }

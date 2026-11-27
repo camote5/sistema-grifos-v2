@@ -84,6 +84,7 @@ fun InicioScreen(
     alAbrirPrecios: () -> Unit,
     alAbrirVentas: () -> Unit,
     perfil: @Composable () -> Unit,
+    alAbrirAsistente: () -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     ActualizarCada10Segundos(viewModel::refrescar)
@@ -93,6 +94,7 @@ fun InicioScreen(
         alElegirSede = viewModel::elegirSede, alActualizar = viewModel::actualizar,
         alAbrirEstacion = alAbrirEstacion, alAbrirEstaciones = alAbrirEstaciones,
         alAbrirEmergencia = alAbrirEmergencia, alAbrirPrecios = alAbrirPrecios, alAbrirVentas = alAbrirVentas, perfil = perfil,
+        alAbrirAsistente = alAbrirAsistente,
     )
 }
 
@@ -110,6 +112,7 @@ fun InicioContenido(
     alAbrirPrecios: () -> Unit,
     alAbrirVentas: () -> Unit,
     perfil: @Composable () -> Unit,
+    alAbrirAsistente: () -> Unit = {},
 ) {
     val nombre = estado.nombre.substringBefore(' ')
     val sedes = estado.sedes
@@ -120,7 +123,7 @@ fun InicioContenido(
             titulo = stringResource(R.string.inicio_titulo),
             encima = stringResource(saludoDe(hora), nombre).trimEnd(' ', ','),
             acciones = {
-                Campana(estado.alertas, alAbrirEstaciones)
+                Campana(estado.alertas, if (estado.campanaLlevaAPrecios) alAbrirAsistente else alAbrirEstaciones)
                 perfil()
             },
         )
@@ -136,7 +139,7 @@ fun InicioContenido(
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios, alAbrirVentas, selector)
+                Cuerpo(estado, alActualizar, alAbrirEstacion, alAbrirEstaciones, alAbrirEmergencia, alAbrirPrecios, alAbrirVentas, alAbrirAsistente, selector)
             }
         }
     }
@@ -151,6 +154,7 @@ private fun Cuerpo(
     alAbrirEmergencia: () -> Unit,
     alAbrirPrecios: () -> Unit,
     alAbrirVentas: () -> Unit,
+    alAbrirAsistente: () -> Unit,
     selector: (@Composable () -> Unit)?,
 ) {
     val indicadores = estado.indicadores ?: return
@@ -165,6 +169,7 @@ private fun Cuerpo(
             AvisoCard(estado.avisos[i]) { aviso ->
                 when (aviso) {
                     is AvisoDeInicio.Bloqueo -> alAbrirEmergencia()
+                    is AvisoDeInicio.Precios -> alAbrirAsistente()
                     is AvisoDeInicio.Alertas -> if (aviso.estacionId != null) alAbrirEstacion(aviso.estacionId) else alAbrirEstaciones()
                 }
             }
@@ -214,6 +219,8 @@ private fun AvisoCard(aviso: AvisoDeInicio, alTocar: (AvisoDeInicio) -> Unit) {
             (aviso.motivo?.let { stringResource(R.string.aviso_bloqueo_detalle, it) } ?: stringResource(R.string.aviso_bloqueo_sin_motivo))
         is AvisoDeInicio.Alertas -> androidx.compose.ui.platform.LocalContext.current.resources
             .getQuantityString(R.plurals.aviso_alertas_titulo, aviso.cantidad.toInt(), aviso.cantidad.toInt()) to stringResource(R.string.aviso_alertas_detalle)
+        is AvisoDeInicio.Precios -> androidx.compose.ui.platform.LocalContext.current.resources
+            .getQuantityString(R.plurals.aviso_precios_titulo, aviso.cantidad.toInt(), aviso.cantidad.toInt()) to stringResource(R.string.aviso_precios_detalle)
     }
     TarjetaGrifo(Modifier.fillMaxWidth(), fondo = AvisoFondo, borde = AvisoBorde, alTocar = { alTocar(aviso) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {

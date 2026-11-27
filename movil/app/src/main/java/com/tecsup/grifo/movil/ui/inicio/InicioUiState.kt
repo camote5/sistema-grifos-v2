@@ -23,6 +23,8 @@ data class DiaDeLaSemana(val fecha: LocalDate, val total: BigDecimal, val propor
 sealed interface AvisoDeInicio {
     data class Bloqueo(val codigo: String, val motivo: String?) : AvisoDeInicio
     data class Alertas(val cantidad: Long, val estacionId: Int?) : AvisoDeInicio
+    /** Alertas ALTA del panorama de precios; llevan al Asistente, donde se ven. */
+    data class Precios(val cantidad: Long) : AvisoDeInicio
 }
 
 data class InicioUiState(
@@ -82,13 +84,17 @@ data class InicioUiState(
     /** Lo que cuenta la campana: las alertas de las estaciones y las ALTAS de precios. */
     val alertas: Long get() = (resumen?.alertas ?: 0) + alertasDePrecios
 
+    /** La campana solo cuenta alertas de precios: no hay nada que ver en Estaciones, y al tocarla se abre el Asistente. */
+    val campanaLlevaAPrecios: Boolean get() = (resumen?.alertas ?: 0) == 0L && alertasDePrecios > 0
+
     val avisos: List<AvisoDeInicio>
         get() {
             val r = resumen ?: return emptyList()
             val bloqueos = r.detalle.filter { it.bloqueada }.map { AvisoDeInicio.Bloqueo(it.codigo, it.bloqueoMotivo) }
             val conAlertas = r.detalle.filter { it.alertas.isNotEmpty() }
             val alertasAviso = if (r.alertas > 0) listOf(AvisoDeInicio.Alertas(r.alertas, conAlertas.singleOrNull()?.estacionId)) else emptyList()
-            return bloqueos + alertasAviso
+            val preciosAviso = if (alertasDePrecios > 0) listOf(AvisoDeInicio.Precios(alertasDePrecios)) else emptyList()
+            return bloqueos + alertasAviso + preciosAviso
         }
 
     /** La sede cuyos precios se muestran: la elegida o, con "Todas", la primera. */

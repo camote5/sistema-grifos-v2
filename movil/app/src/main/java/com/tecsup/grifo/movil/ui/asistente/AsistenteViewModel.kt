@@ -40,7 +40,7 @@ class AsistenteViewModel(
     fun refrescar() {
         val intento = ultimoIntento
         if (cargaDelPanorama?.isActive == true) return
-        if (intento != null && Duration.between(intento, ahora()) <= VIGENCIA_DEL_PANORAMA) return
+        if (intento != null && Duration.between(intento, ahora()) < PULSO_DEL_PANORAMA) return
         ultimoIntento = ahora()
         cargaDelPanorama = viewModelScope.launch {
             val nuevo = when (val r = panorama.panorama()) {
@@ -75,6 +75,7 @@ class AsistenteViewModel(
 
     private companion object {
         const val MAXIMO = 500  // lo que acepta el servicio
-        val VIGENCIA_DEL_PANORAMA: Duration = Duration.ofSeconds(60)
+        // Un minuto, con 5 s de margen: el pulso de la pantalla es de 10 s y con 60 exactos la consulta se haría a los 70.
+        val PULSO_DEL_PANORAMA: Duration = Duration.ofSeconds(55)
     }
 }

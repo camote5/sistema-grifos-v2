@@ -17,7 +17,7 @@ class PanoramaRepository(
 
     suspend fun panorama(): Resultado<PanoramaDto> = try {
         when (val r = llamarApi(almacen, control) { api.panorama() }) {
-            is Resultado.Exito -> Resultado.Exito(r.dato.normalizado())
+            is Resultado.Exito -> r.dato?.let { Resultado.Exito(it.normalizado()) } ?: Resultado.Fallo(ErrorCarga.DESCONOCIDO)
             is Resultado.Fallo -> r
         }
     } catch (error: JsonParseException) {
@@ -25,12 +25,12 @@ class PanoramaRepository(
     }
 }
 
-/** Gson deja en null los campos que faltan, aunque el tipo no lo permita: las listas ausentes quedan vacías. */
+/** Gson deja en null los campos que faltan y los elementos nulos de las listas, aunque el tipo no lo permita. */
 private fun PanoramaDto.normalizado(): PanoramaDto = copy(
-    senales = senales.omitirNulo(),
-    alertas = alertas.omitirNulo(),
-    pronostico = pronostico?.let { it.copy(condiciones = it.condiciones.omitirNulo()) },
+    senales = senales.sinNulos(),
+    alertas = alertas.sinNulos(),
+    pronostico = pronostico?.let { it.copy(condiciones = it.condiciones.sinNulos()) },
 )
 
 @Suppress("USELESS_CAST", "KotlinConstantConditions")
-private fun <T> List<T>.omitirNulo(): List<T> = (this as List<T>?) ?: emptyList()
+private fun <T> List<T>.sinNulos(): List<T> = (this as List<T?>?)?.filterNotNull().orEmpty()

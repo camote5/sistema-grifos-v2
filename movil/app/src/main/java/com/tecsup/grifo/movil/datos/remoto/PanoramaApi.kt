@@ -7,5 +7,6 @@ import retrofit2.http.GET
 interface PanoramaApi {
 
     @GET("api/v1/precios/panorama")
-    suspend fun panorama(): PanoramaDto
+    /** Nulo si el cuerpo viene vacío (204 o `null`): Retrofit lo permite solo con un tipo que admite nulo. */
+    suspend fun panorama(): PanoramaDto?
 }

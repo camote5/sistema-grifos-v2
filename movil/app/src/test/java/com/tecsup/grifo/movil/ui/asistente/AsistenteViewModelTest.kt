@@ -3,6 +3,7 @@ package com.tecsup.grifo.movil.ui.asistente
 import com.google.gson.JsonSyntaxException
 import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.PanoramaRepository
+import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
@@ -119,27 +120,30 @@ class AsistenteViewModelTest {
         assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
     }
 
-    @Test
-    fun unaRutaAusenteOSinImplementarEsLoMismoQueNoDisponible() {
-        for (codigo in listOf(404, 501)) {
-            panorama.respuesta = { throw errorHttp(codigo) }
-            ahora = ahora.plusSeconds(120)
-            viewModel.refrescar()
-            assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
-        }
-    }
-
-    @Test
-    fun unCuerpoIlegibleOUnErrorDeRedTambienEsNoDisponible() {
-        panorama.respuesta = { throw JsonSyntaxException("basura") }
+    /** Parte de un panorama bueno (así se ve que el fallo lo cambia) y hace fallar la siguiente consulta. */
+    private fun fallaDespuesDeUnPanoramaBueno(falla: () -> PanoramaDto?) {
+        panorama.respuesta = { panoramaDePrueba() }
+        ahora = ahora.plusSeconds(120)
         viewModel.refrescar()
-        assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
-        panorama.respuesta = { throw IOException("sin red") }
+        assertTrue(viewModel.estado.value.precios is EstadoDePrecios.Disponible)
+        panorama.respuesta = falla
         ahora = ahora.plusSeconds(120)
         viewModel.refrescar()
         assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
         assertFalse(viewModel.estado.value.sesionVencida)
     }
+
+    @Test
+    fun unaRutaAusenteOSinImplementarEsLoMismoQueNoDisponible() {
+        fallaDespuesDeUnPanoramaBueno { throw errorHttp(404) }
+        fallaDespuesDeUnPanoramaBueno { throw errorHttp(501) }
+    }
+
+    @Test
+    fun unCuerpoIlegibleEsNoDisponible() = fallaDespuesDeUnPanoramaBueno { throw JsonSyntaxException("basura") }
+
+    @Test
+    fun unErrorDeRedEsNoDisponible() = fallaDespuesDeUnPanoramaBueno { throw IOException("sin red") }
 
     @Test
     fun unPanoramaDesactualizadoSeMarcaConLaHoraDelDato() {
@@ -191,6 +195,17 @@ class AsistenteViewModelTest {
         viewModel.refrescar()
         assertEquals(1, panorama.consultas)
         ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertEquals(2, panorama.consultas)
+    }
+
+    @Test
+    fun conElPulsoDeDiezSegundosLaConsultaSeRepiteALosSesentaYNoALosSetenta() {
+        viewModel.refrescar()
+        ahora = ahora.plusSeconds(50)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(10)
         viewModel.refrescar()
         assertEquals(2, panorama.consultas)
     }
