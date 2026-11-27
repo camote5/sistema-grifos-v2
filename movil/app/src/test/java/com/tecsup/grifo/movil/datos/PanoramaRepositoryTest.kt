@@ -73,6 +73,13 @@ class PanoramaRepositoryTest {
         assertEquals(ErrorCarga.DESCONOCIDO, (repositorio.panorama() as Resultado.Fallo).error)
     }
 
+    /** Visto en el teléfono con un 204: Retrofit no entrega null, lanza esta excepción aunque el tipo admita nulo. */
+    @Test
+    fun el204DeRetrofitEsUnFalloYNoCierraLaApp() = runTest {
+        api.respuesta = { throw KotlinNullPointerException("Response from PanoramaApi.panorama was null") }
+        assertEquals(ErrorCarga.DESCONOCIDO, (repositorio.panorama() as Resultado.Fallo).error)
+    }
+
     @Test
     fun unCuerpoIlegibleEsUnFallo() = runTest {
         api.respuesta = { throw JsonSyntaxException("no es JSON") }

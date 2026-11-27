@@ -22,6 +22,9 @@ class PanoramaRepository(
         }
     } catch (error: JsonParseException) {
         Resultado.Fallo(ErrorCarga.DESCONOCIDO)
+    } catch (error: NullPointerException) {
+        // Con un 204 o un cuerpo «null», Retrofit lanza KotlinNullPointerException aunque el tipo admita nulo.
+        Resultado.Fallo(ErrorCarga.DESCONOCIDO)
     }
 }
 
