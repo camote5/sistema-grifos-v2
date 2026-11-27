@@ -1,12 +1,23 @@
 package com.tecsup.grifo.movil.ui.asistente
 
+import com.google.gson.JsonSyntaxException
 import com.tecsup.grifo.movil.datos.AsistenteRepository
+import com.tecsup.grifo.movil.datos.PanoramaRepository
+import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
+import com.tecsup.grifo.movil.prueba.PanoramaApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
+import com.tecsup.grifo.movil.prueba.alertaDePrueba
+import com.tecsup.grifo.movil.prueba.panoramaDePrueba
+import com.tecsup.grifo.movil.prueba.pronosticoDePrueba
+import java.math.BigDecimal
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertSame
 import com.tecsup.grifo.movil.prueba.errorHttp
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -33,7 +44,11 @@ class AsistenteViewModelTest {
         }
     }
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE))
-    private val viewModel by lazy { AsistenteViewModel(AsistenteRepository(api, almacen), "sin conexión", "falló") }
+    private val panorama = PanoramaApiFalsa()
+    private var ahora = Instant.parse("2026-11-26T14:30:00Z")
+    private val viewModel by lazy {
+        AsistenteViewModel(AsistenteRepository(api, almacen), PanoramaRepository(panorama, almacen), "sin conexión", "falló") { ahora }
+    }
 
     @Test
     fun laPreguntaYLaRespuestaVerificadaQuedanEnElChat() {
@@ -77,5 +92,150 @@ class AsistenteViewModelTest {
         viewModel.enviar("¿ventas?")
         assertTrue(viewModel.estado.value.sesionVencida)
         assertNull(almacen.sesion)
+    }
+
+    // ---- Alertas de precios y pronóstico ----
+
+    private fun disponible() = viewModel.estado.value.precios as EstadoDePrecios.Disponible
+
+    @Test
+    fun antesDeConsultarNoSeDibujaNada() {
+        assertSame(EstadoDePrecios.Cargando, viewModel.estado.value.precios)
+        assertEquals(0, panorama.consultas)
+    }
+
+    @Test
+    fun conElPanoramaDisponibleSeVenElPronosticoYLasAlertas() {
+        viewModel.refrescar()
+        val d = disponible()
+        assertEquals("SUBIDA_PROBABLE", d.panorama.pronostico!!.resultado)
+        assertEquals(2, d.panorama.alertas.size)
+        assertFalse(d.panorama.desactualizado)
+    }
+
+    @Test
+    fun conDisponibleFalsoNoHayTarjetasYSeDiceQueNoEstaDisponible() {
+        panorama.respuesta = { panoramaDePrueba(disponible = false, pronostico = null, alertas = emptyList()) }
+        viewModel.refrescar()
+        assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
+    }
+
+    /** Parte de un panorama bueno (así se ve que el fallo lo cambia) y hace fallar la siguiente consulta. */
+    private fun fallaDespuesDeUnPanoramaBueno(falla: () -> PanoramaDto?) {
+        panorama.respuesta = { panoramaDePrueba() }
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertTrue(viewModel.estado.value.precios is EstadoDePrecios.Disponible)
+        panorama.respuesta = falla
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertSame(EstadoDePrecios.NoDisponible, viewModel.estado.value.precios)
+        assertFalse(viewModel.estado.value.sesionVencida)
+    }
+
+    @Test
+    fun unaRutaAusenteOSinImplementarEsLoMismoQueNoDisponible() {
+        fallaDespuesDeUnPanoramaBueno { throw errorHttp(404) }
+        fallaDespuesDeUnPanoramaBueno { throw errorHttp(501) }
+    }
+
+    @Test
+    fun unCuerpoIlegibleEsNoDisponible() = fallaDespuesDeUnPanoramaBueno { throw JsonSyntaxException("basura") }
+
+    @Test
+    fun unErrorDeRedEsNoDisponible() = fallaDespuesDeUnPanoramaBueno { throw IOException("sin red") }
+
+    @Test
+    fun unPanoramaDesactualizadoSeMarcaConLaHoraDelDato() {
+        panorama.respuesta = { panoramaDePrueba(desactualizado = true) }
+        viewModel.refrescar()
+        val d = disponible()
+        assertTrue(d.panorama.desactualizado)
+        assertEquals("2026-11-26T09:29:00-05:00", d.panorama.generadoEn)
+    }
+
+    @Test
+    fun sinHistorialSuficienteNoSeDibujaPorcentaje() {
+        panorama.respuesta = { panoramaDePrueba(pronostico = pronosticoDePrueba(aciertos = 2, repasadas = 3, aciertoPct = null)) }
+        viewModel.refrescar()
+        assertSame(HistorialDelArbol.Insuficiente, disponible().panorama.pronostico!!.historial)
+    }
+
+    @Test
+    fun conHistorialSeDicenLosAciertosYElPorcentajeQueLlegan() {
+        viewModel.refrescar()
+        assertEquals(HistorialDelArbol.Suficiente(9, 12, BigDecimal("75.0")), disponible().panorama.pronostico!!.historial)
+    }
+
+    @Test
+    fun sinPronosticoSoloSeVenLasAlertas() {
+        panorama.respuesta = { panoramaDePrueba(pronostico = null) }
+        viewModel.refrescar()
+        assertNull(disponible().panorama.pronostico)
+        assertEquals(2, disponible().panorama.alertas.size)
+    }
+
+    @Test
+    fun elRefrescoNoCancelaUnaCargaEnCursoNiRepiteLaConsultaAntesDelMinuto() {
+        val compuerta = CompletableDeferred<Unit>()
+        panorama.compuerta = compuerta
+        viewModel.refrescar()
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        compuerta.complete(Unit)
+        assertEquals(1, panorama.consultas)
+        assertTrue(viewModel.estado.value.precios is EstadoDePrecios.Disponible)
+    }
+
+    @Test
+    fun elPanoramaSePideUnaVezPorMinutoMientrasSeVeLaPantalla() {
+        viewModel.refrescar()
+        ahora = ahora.plusSeconds(30)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertEquals(2, panorama.consultas)
+    }
+
+    @Test
+    fun conElPulsoDeDiezSegundosLaConsultaSeRepiteALosSesentaYNoALosSetenta() {
+        viewModel.refrescar()
+        ahora = ahora.plusSeconds(50)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(10)
+        viewModel.refrescar()
+        assertEquals(2, panorama.consultas)
+    }
+
+    @Test
+    fun conLaSesionVencidaEnElPanoramaSeVuelveAlIngreso() {
+        panorama.respuesta = { throw errorHttp(401) }
+        viewModel.refrescar()
+        assertTrue(viewModel.estado.value.sesionVencida)
+        assertNull(almacen.sesion)
+    }
+
+    @Test
+    fun laSugerenciaDeAlertasSeEnviaComoPreguntaDelChat() {
+        viewModel.enviar("¿Hay alertas de precios?")
+        assertEquals(listOf("¿Hay alertas de precios?"), api.preguntas)
+    }
+
+    @Test
+    fun lasAlertasDeIntervencionLlevanAEmergenciaYElRestoNo() {
+        assertTrue(alertaDePrueba("ALTA", "CALCULO_RETENIDO").requiereIntervencion)
+        assertTrue(alertaDePrueba("ALTA", "LISTA_ILEGIBLE").requiereIntervencion)
+        assertFalse(alertaDePrueba("MEDIA", "SENAL_BRUSCA").requiereIntervencion)
+    }
+
+    @Test
+    fun laHoraDeLasAlertasEsLaDeLima() {
+        assertEquals("06:10", horaDeLima("2026-11-26T06:10:00-05:00"))
+        assertEquals("06:10", horaDeLima("2026-11-26T11:10:00Z"))
+        assertNull(horaDeLima("no es una fecha"))
+        assertNull(horaDeLima(null))
     }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
+import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.ResumenCompartido
@@ -13,7 +14,10 @@ import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.AuthApiFalsa
 import com.tecsup.grifo.movil.prueba.EstacionesApiFalsa
 import com.tecsup.grifo.movil.prueba.MonitoreoApiFalsa
+import com.tecsup.grifo.movil.prueba.PanoramaApiFalsa
 import com.tecsup.grifo.movil.prueba.ProductosApiFalsa
+import com.tecsup.grifo.movil.prueba.alertaDePrueba
+import com.tecsup.grifo.movil.prueba.panoramaDePrueba
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
 import com.tecsup.grifo.movil.prueba.ReportesApiFalsa
 import com.tecsup.grifo.movil.prueba.puntoDeSerie
@@ -47,12 +51,14 @@ class InicioViewModelTest {
         }
     }
     private val reportes = ReportesApiFalsa()
+    // Por defecto el panorama no está disponible: Inicio se comporta como antes de las alertas de precios.
+    private val panorama = PanoramaApiFalsa().apply { respuesta = { panoramaDePrueba(disponible = false) } }
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria.vargas", "DUENO", Long.MAX_VALUE, "María Vargas"))
     private var guardado = SavedStateHandle()
     private var ahora = java.time.Instant.parse("2026-11-25T20:00:00Z")
     private val compartido by lazy { ResumenCompartido(MonitoreoRepository(monitoreo, EstacionesApiFalsa(), almacen)) }
     private val viewModel by lazy {
-        InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado) { ahora }
+        InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), PanoramaRepository(panorama, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado) { ahora }
     }
 
     @Test
@@ -82,7 +88,7 @@ class InicioViewModelTest {
     @Test
     fun laSedeElegidaSeConservaAlRecrearElViewModel() {
         viewModel.elegirSede(2)
-        val nuevo = InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado)
+        val nuevo = InicioViewModel(compartido, PreciosRepository(productos, almacen), ReportesRepository(reportes, almacen), PanoramaRepository(panorama, almacen), AuthRepository(AuthApiFalsa(), almacen), guardado)
         assertEquals(2, nuevo.estado.value.sedeId)
     }
 
@@ -378,5 +384,87 @@ class InicioViewModelTest {
         assertEquals(1f, dias.last().proporcion, 0.0001f)
         viewModel.elegirSede(2)
         assertEquals(BigDecimal("4000.00"), viewModel.estado.value.ventasDeLaSemana!!.last().total)
+    }
+
+    // ---- Campana con las alertas de precios ----
+
+    @Test
+    fun laCampanaSumaLasAlertasAltasDelPanoramaALasDeLasEstaciones() {
+        monitoreo.resumen = { resumenConDosSedes(e1 = estacionConVentas(1, "E01", "9000.00", alertas = listOf("Stock crítico")), alertas = 1) }
+        panorama.respuesta = { panoramaDePrueba(alertas = listOf(alertaDePrueba("ALTA"), alertaDePrueba("alta"), alertaDePrueba("MEDIA"))) }
+        val estado = viewModel.estado.value
+        assertEquals(3L, estado.alertas)
+        assertEquals(listOf(AvisoDeInicio.Alertas(1, estacionId = 1), AvisoDeInicio.Precios(2)), estado.avisos)
+        assertFalse(estado.campanaLlevaAPrecios)
+    }
+
+    @Test
+    fun sinPanoramaDisponibleLaCampanaQuedaComoHoy() {
+        monitoreo.resumen = { resumenConDosSedes(alertas = 1) }
+        for (falla in listOf<() -> com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto>(
+            { panoramaDePrueba(disponible = false, alertas = listOf(alertaDePrueba("ALTA"))) },
+            { throw com.tecsup.grifo.movil.prueba.errorHttp(404) },
+            { throw IOException() })) {
+            // Con un panorama bueno la campana suma su alerta ALTA; al fallar vuelve a lo de las estaciones.
+            panorama.respuesta = { panoramaDePrueba() }
+            ahora = ahora.plusSeconds(120)
+            viewModel.actualizar()
+            assertEquals(2L, viewModel.estado.value.alertas)
+            panorama.respuesta = falla
+            viewModel.actualizar()
+            assertEquals(1L, viewModel.estado.value.alertas)
+        }
+    }
+
+    @Test
+    fun elPanoramaSePideAlEntrarYElRefrescoNoCancelaUnaCargaEnCurso() {
+        val compuerta = kotlinx.coroutines.CompletableDeferred<Unit>()
+        panorama.compuerta = compuerta
+        panorama.respuesta = { panoramaDePrueba() }
+        viewModel.estado.value
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(120)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        compuerta.complete(Unit)
+        assertEquals(1L, viewModel.estado.value.alertas)
+    }
+
+    @Test
+    fun conElPulsoDeDiezSegundosElPanoramaSeRepiteALosSesentaYNoALosSetenta() {
+        viewModel.estado.value
+        ahora = ahora.plusSeconds(50)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(10)
+        viewModel.refrescar()
+        assertEquals(2, panorama.consultas)
+    }
+
+    @Test
+    fun elPanoramaSeVuelveAPedirPasadoUnMinuto() {
+        viewModel.estado.value
+        ahora = ahora.plusSeconds(30)
+        viewModel.refrescar()
+        assertEquals(1, panorama.consultas)
+        ahora = ahora.plusSeconds(31)
+        viewModel.refrescar()
+        assertEquals(2, panorama.consultas)
+    }
+
+    @Test
+    fun conAlertasDePreciosAparecenComoAvisoYLaCampanaSoloCuentaEsas() {
+        panorama.respuesta = { panoramaDePrueba(alertas = listOf(alertaDePrueba("ALTA"), alertaDePrueba("MEDIA"))) }
+        val estado = viewModel.estado.value
+        assertEquals(listOf<AvisoDeInicio>(AvisoDeInicio.Precios(1)), estado.avisos)
+        assertEquals(1L, estado.alertas)
+        assertTrue(estado.campanaLlevaAPrecios)
+    }
+
+    @Test
+    fun sinAlertasDePreciosNoHayAvisoNiCampanaDePrecios() {
+        val estado = viewModel.estado.value
+        assertTrue(estado.avisos.isEmpty())
+        assertFalse(estado.campanaLlevaAPrecios)
     }
 }

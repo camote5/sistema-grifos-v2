@@ -107,13 +107,14 @@ fun GrifoNavHost(
                     val panel = resumenDelPanel(nav, pantalla)
                     InicioScreen(
                         viewModel = viewModel(factory = fabricaConEstado { c, guardado ->
-                            InicioViewModel(panel.resumen, c.preciosRepository, c.reportesRepository, c.authRepository, guardado)
+                            InicioViewModel(panel.resumen, c.preciosRepository, c.reportesRepository, c.panoramaRepository, c.authRepository, guardado)
                         }),
                         alAbrirEstacion = { nav.navigate(RutaEstacion(it)) },
                         alAbrirEstaciones = { nav.navigate(RutaEstaciones) },
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         alAbrirPrecios = { irA(nav, Seccion.PRECIOS) },
                         alAbrirVentas = { irA(nav, Seccion.VENTAS) },
+                        alAbrirAsistente = { irA(nav, Seccion.ASISTENTE) },
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }
@@ -149,7 +150,8 @@ fun GrifoNavHost(
                     val sinConexion = stringResource(R.string.asistente_sin_conexion)
                     val fallo = stringResource(R.string.asistente_fallo)
                     AsistenteScreen(
-                        viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, sinConexion, fallo) }),
+                        viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, it.panoramaRepository, sinConexion, fallo) }),
+                        alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }

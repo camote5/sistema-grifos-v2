@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.grifo.movil.datos.AuthRepository
+import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.Resultado
@@ -28,6 +29,7 @@ class InicioViewModel(
     private val resumen: ResumenCompartido,
     private val precios: PreciosRepository,
     private val reportes: ReportesRepository,
+    private val panorama: PanoramaRepository,
     auth: AuthRepository,
     private val guardado: SavedStateHandle = SavedStateHandle(),
     private val ahora: () -> Instant = Instant::now,
@@ -40,6 +42,8 @@ class InicioViewModel(
     private var cargaDeLaSemana: Job? = null
     private var ultimoIntentoDeLaSemana: java.time.Instant? = null
     private var ultimoIntentoDePrecios: java.time.Instant? = null
+    private var cargaDelPanorama: Job? = null
+    private var ultimoIntentoDelPanorama: java.time.Instant? = null
 
     init {
         viewModelScope.launch {
@@ -54,6 +58,7 @@ class InicioViewModel(
             cargarPrecios()
         }
         cargarSemana()
+        cargarPanorama()
     }
 
     fun elegirSede(id: Int?) {
@@ -69,6 +74,9 @@ class InicioViewModel(
         viewModelScope.launch {
             resumen.refrescar()
             refrescarSemana()
+            val ultimo = ultimoIntentoDelPanorama
+            val vencido = ultimo == null || Duration.between(ultimo, ahora()) >= PULSO_DEL_PANORAMA
+            if (vencido && cargaDelPanorama?.isActive != true) cargarPanorama()
             // No se interrumpe una carga en curso (en una red lenta nunca terminaría) y, si la última falló, se
             // reintenta al minuto y no en cada refresco de 10 s.
             val intento = ultimoIntentoDePrecios
@@ -83,8 +91,10 @@ class InicioViewModel(
             _estado.update { it.copy(actualizando = true) }
             resumen.refrescar(forzar = true)
             val semana = cargarSemana()
+            val alertas = cargarPanorama()
             cargarPrecios().join()
             semana.join()
+            alertas.join()
             _estado.update { it.copy(actualizando = false) }
         }
     }
@@ -129,6 +139,24 @@ class InicioViewModel(
         return trabajo
     }
 
+    /**
+     * Las alertas ALTAS de precios para la campana. Si el panorama no está disponible o falla, la campana queda como
+     * sin él (solo las alertas de las estaciones) y no se muestra ningún error.
+     */
+    private fun cargarPanorama(): Job {
+        cargaDelPanorama?.cancel()
+        ultimoIntentoDelPanorama = ahora()
+        val trabajo = viewModelScope.launch {
+            val altas = when (val r = panorama.panorama()) {
+                is Resultado.Exito -> if (r.dato.disponible) r.dato.alertas.count { it.gravedad.equals("ALTA", ignoreCase = true) }.toLong() else 0L
+                is Resultado.Fallo -> 0L
+            }
+            _estado.update { it.copy(alertasDePrecios = altas) }
+        }
+        cargaDelPanorama = trabajo
+        return trabajo
+    }
+
     /** Una sola carga de precios a la vez: pedir otra cancela la anterior. Si falla, se conservan los anteriores. */
     private fun cargarPrecios(): Job {
         cargaDePrecios?.cancel()
@@ -155,6 +183,8 @@ class InicioViewModel(
     private companion object {
         const val SEDE = "sede"
         val VIGENCIA_DE_PRECIOS: Duration = Duration.ofSeconds(60)
+        // Un minuto, con 5 s de margen: con el pulso de 10 s, 60 exactos harían la consulta a los 70.
+        val PULSO_DEL_PANORAMA: Duration = Duration.ofSeconds(55)
         val LIMA: java.time.ZoneId = java.time.ZoneId.of("America/Lima")
     }
 }

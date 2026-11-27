@@ -6,6 +6,7 @@ import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.AuthRepository
 import com.tecsup.grifo.movil.datos.ControlDeSesion
 import com.tecsup.grifo.movil.datos.MonitoreoRepository
+import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.ReportesRepository
 import com.tecsup.grifo.movil.datos.local.DataStoreAlmacenSesion
@@ -13,6 +14,7 @@ import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.AuthApi
 import com.tecsup.grifo.movil.datos.remoto.EstacionesApi
 import com.tecsup.grifo.movil.datos.remoto.MonitoreoApi
+import com.tecsup.grifo.movil.datos.remoto.PanoramaApi
 import com.tecsup.grifo.movil.datos.remoto.ProductosApi
 import com.tecsup.grifo.movil.datos.remoto.ReportesApi
 import com.tecsup.grifo.movil.datos.remoto.TokenInterceptor
@@ -44,6 +46,7 @@ class Contenedor(contexto: Context) {
         retrofit.create(MonitoreoApi::class.java), retrofit.create(EstacionesApi::class.java), almacen, controlDeSesion)
     val preciosRepository = PreciosRepository(retrofit.create(ProductosApi::class.java), almacen, controlDeSesion)
     val reportesRepository = ReportesRepository(retrofit.create(ReportesApi::class.java), almacen, controlDeSesion)
+    val panoramaRepository = PanoramaRepository(retrofit.create(PanoramaApi::class.java), almacen, controlDeSesion)
 
     // El asistente consulta varios datos y redacta con la IA: puede tardar más que el resto.
     val asistenteRepository = AsistenteRepository(

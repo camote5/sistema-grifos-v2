@@ -16,8 +16,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import com.tecsup.grifo.movil.datos.remoto.dto.AlertaDto
+import com.tecsup.grifo.movil.datos.remoto.dto.PronosticoDto
+import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
+import com.tecsup.grifo.movil.ui.theme.Aviso
+import com.tecsup.grifo.movil.ui.theme.AvisoBorde
+import com.tecsup.grifo.movil.ui.theme.AvisoFondo
+import com.tecsup.grifo.movil.ui.theme.Peligro
+import com.tecsup.grifo.movil.ui.theme.PeligroSuave
+import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,26 +73,33 @@ import com.tecsup.grifo.movil.ui.theme.Tinta
 
 /** Pestaña Asistente: chat con la IA local, que responde con los números reales del sistema. */
 @Composable
-fun AsistenteScreen(viewModel: AsistenteViewModel, perfil: @Composable () -> Unit) {
+fun AsistenteScreen(viewModel: AsistenteViewModel, alAbrirEmergencia: () -> Unit, perfil: @Composable () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar)
+    ActualizarCada10Segundos(viewModel::refrescar)
+    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia)
 }
 
 /** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. */
 @Composable
-fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit, alEscribir: (String) -> Unit, alEnviar: (String) -> Unit) {
+fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit, alEscribir: (String) -> Unit, alEnviar: (String) -> Unit,
+    alAbrirEmergencia: () -> Unit = {}) {
     val lista = rememberLazyListState()
+    val hayPanel = estado.precios !is EstadoDePrecios.Cargando
     LaunchedEffect(estado.mensajes.size, estado.pensando) {
-        if (estado.mensajes.isNotEmpty()) lista.animateScrollToItem(estado.mensajes.size)
+        // Antes de los mensajes van el panel de precios (si se dibuja) y la bienvenida.
+        if (estado.mensajes.isNotEmpty()) lista.animateScrollToItem(estado.mensajes.size + if (hayPanel) 1 else 0)
     }
     val sugerencias = listOf(R.string.asistente_sugerencia_ventas, R.string.asistente_sugerencia_tanques,
-        R.string.asistente_sugerencia_merma, R.string.asistente_sugerencia_semana).map { stringResource(it) }
+        R.string.asistente_sugerencia_merma, R.string.asistente_sugerencia_semana, R.string.asistente_sugerencia_subida,
+        R.string.asistente_sugerencia_alertas, R.string.asistente_sugerencia_precios).map { stringResource(it) }
     Column(Modifier.fillMaxSize().imePadding()) {
         CabeceraOscura(stringResource(R.string.seccion_asistente), subtitulo = stringResource(R.string.asistente_subtitulo), acciones = { perfil() })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = lista, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Burbuja(Mensaje(false, stringResource(R.string.asistente_bienvenida))) }
-            items(estado.mensajes) { Burbuja(it) }
+            if (hayPanel) item(key = "panel-de-precios") { PanelDePrecios(estado.precios, alAbrirEmergencia) }
+            item(key = "bienvenida") { Burbuja(Mensaje(false, stringResource(R.string.asistente_bienvenida))) }
+            // Los mensajes solo se agregan al final: su posición es una clave estable y el chat no salta al llegar el panel.
+            itemsIndexed(estado.mensajes, key = { i, _ -> "mensaje-$i" }) { _, m -> Burbuja(m) }
             if (estado.pensando) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -107,6 +129,85 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
                     disabledContainerColor = BordeTarjeta, disabledContentColor = TextoSecundario),
                 shape = RoundedCornerShape(14.dp)) {
                 Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.asistente_enviar))
+            }
+        }
+    }
+}
+
+/** Pronóstico de la próxima lista y alertas de precios; sin panorama, una sola línea. */
+@Composable
+private fun PanelDePrecios(precios: EstadoDePrecios, alAbrirEmergencia: () -> Unit) {
+    when (precios) {
+        EstadoDePrecios.Cargando -> Unit
+        EstadoDePrecios.NoDisponible -> Text(stringResource(R.string.precios_no_disponibles), color = TextoTenue,
+            style = MaterialTheme.typography.bodyMedium)
+        is EstadoDePrecios.Disponible -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val panorama = precios.panorama
+            avisoDeDesactualizado(panorama)?.let {
+                Text(it.resolver(LocalContext.current.resources), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
+            }
+            panorama.pronostico?.let { TarjetaDePronostico(it) }
+            if (panorama.alertas.isNotEmpty()) {
+                val cantidad = panorama.alertas.size
+                Text(LocalContext.current.resources.getQuantityString(R.plurals.precios_alertas_titulo, cantidad, cantidad),
+                    color = Tinta, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                panorama.alertas.forEach { TarjetaDeAlerta(it, alAbrirEmergencia) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaDePronostico(pronostico: PronosticoDto) {
+    val recursos = LocalContext.current.resources
+    val forma = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().background(Tarjeta, forma).border(1.dp, BordeTarjeta, forma).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tituloDelPronostico(pronostico), color = Tinta, style = MaterialTheme.typography.titleMedium)
+        Text(lineaDeHistorial(pronostico).resolver(recursos), color = TextoSecundario, style = MaterialTheme.typography.labelLarge)
+        pronostico.condiciones.forEach { condicion ->
+            val veredicto = stringResource(estadoDeCondicion(condicion.cumple))
+            Column {
+                Text(condicion.texto.orEmpty(), color = Tinta, style = MaterialTheme.typography.bodyMedium)
+                val hoy = condicion.valorHoy?.let { stringResource(R.string.pronostico_condicion_hoy, it) }
+                Text(listOfNotNull(hoy, veredicto).joinToString(stringResource(R.string.separador_de_datos)), color = TextoSecundario,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        textoDelRango(pronostico)?.let { Text(it.resolver(recursos), color = Tinta, style = MaterialTheme.typography.bodyMedium) }
+        Text(stringResource(R.string.pronostico_nota), color = TextoTenue, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun tituloDelPronostico(p: PronosticoDto): String = p.titulo?.takeIf { it.isNotBlank() } ?: stringResource(when (p.resultado) {
+    "SUBIDA_PROBABLE" -> R.string.pronostico_titulo_subida_probable
+    "SUBIDA_POSIBLE" -> R.string.pronostico_titulo_subida_posible
+    "BAJADA_PROBABLE" -> R.string.pronostico_titulo_bajada_probable
+    "BAJADA_POSIBLE" -> R.string.pronostico_titulo_bajada_posible
+    "SIN_CAMBIO" -> R.string.pronostico_titulo_sin_cambio
+    else -> R.string.pronostico_titulo_no_estimable
+})
+
+@Composable
+private fun TarjetaDeAlerta(alerta: AlertaDto, alAbrirEmergencia: () -> Unit) {
+    val alta = alerta.gravedad.equals("ALTA", ignoreCase = true)
+    val etiqueta = stringResource(etiquetaDeGravedad(alerta.gravedad))
+    val hora = horaDeLima(alerta.desde)
+    val encabezado = if (hora != null) stringResource(R.string.alerta_etiqueta_con_hora, etiqueta, hora) else etiqueta
+    val separadorDeFrases = stringResource(R.string.separador_de_frases)
+    val forma = RoundedCornerShape(16.dp)
+    val (fondo, borde, texto) = if (alta) Triple(PeligroSuave, Peligro, Peligro) else Triple(AvisoFondo, AvisoBorde, Aviso)
+    Column(Modifier.fillMaxWidth().background(fondo, forma).border(1.dp, borde, forma).padding(14.dp)
+        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(encabezado, alerta.titulo, alerta.detalle).joinToString(separadorDeFrases) },
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(encabezado, color = texto, style = MaterialTheme.typography.labelLarge)
+        alerta.titulo?.let { Text(it, color = Tinta, style = MaterialTheme.typography.titleSmall) }
+        alerta.detalle?.let { Text(it, color = Tinta, style = MaterialTheme.typography.bodyMedium) }
+        if (alerta.requiereIntervencion) {
+            Box(Modifier.padding(top = 4.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(50)).border(1.dp, texto, RoundedCornerShape(50))
+                .clickable(onClick = alAbrirEmergencia).semantics { role = Role.Button }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.alerta_revisar_emergencia), color = texto, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

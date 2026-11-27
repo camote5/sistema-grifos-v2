@@ -40,8 +40,21 @@ mensaje y deja de ofrecer el cambio a mano.
   nodo estable en la lista de Ventas mientras llegan los datos.
 - No entra «Precio y volumen» del prototipo (cruza precios y ventas): se evalúa en la M4.
 
+## Rediseño M4 (parte de la app, hecha): alertas de precios y pronóstico en el Asistente
+
+- **Asistente:** sobre el chat, la tarjeta «Próxima lista» (título del resultado, «Acertó a de n» y porcentaje solo si
+  la API lo manda, condiciones del árbol con su valor de hoy y «se cumple / no se cumple / sin dato», rango en S/ si
+  viene y la nota «No cambia ningún precio: solo te avisa») y las alertas con su gravedad en texto y color, la hora de
+  Lima y «Revisar en Emergencia» en las que retuvieron algo. Tres sugerencias nuevas envían su pregunta al chat.
+- **Inicio:** la campana suma las alertas de gravedad ALTA del panorama y hay un aviso «N alertas de precios» que lleva al
+  Asistente (la campana también, si solo cuenta alertas de precios); si el panorama falla queda como antes.
+- **Datos:** `GET /api/v1/precios/panorama` (rol DUENO). Con 404, 501, cuerpo ilegible, error de red o
+  `disponible=false` no hay tarjetas y se ve «Alertas de precios no disponibles», sin error. Con `desactualizado` se
+  dice la hora del dato. Se refresca al entrar y cada minuto mientras se ve, sin cancelar una carga en curso.
+- La ruta la publica el otro equipo (ms-precios, centro e IA); mientras no exista la app se ve como sin panorama.
+
 ## Partes siguientes (no están en la app)
 
 - **M3:** precio de emergencia, «requieren intervención», fuentes y desglose planta/flete/margen de `ms-precios`
   (necesita una ruta del gateway hacia el servicio).
-- **M4:** alertas y predicción del asistente (árbol de conocimiento).
+- **M4 (resto):** panorama en `precios/`, `central/` e `ia/` (el chat responde sobre alertas y pronóstico).
