@@ -39,6 +39,11 @@ class ModeloNoDisponible(Exception):
     pass
 
 
+def nombre_del_modelo() -> str:
+    """El modelo al que se le habla: para el informe de evaluación y para /salud."""
+    return config.MODELO
+
+
 def _chat(sistema: str, usuario: str, formato: dict | None = None) -> str:
     cuerpo = {"model": config.MODELO, "stream": False, "think": False, "keep_alive": "30m",
               "options": {"temperature": 0, "num_ctx": 8192},
