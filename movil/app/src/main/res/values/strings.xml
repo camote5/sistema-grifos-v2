@@ -43,6 +43,37 @@
     <string name="asistente_sugerencia_tanques">¿Cómo están los tanques?</string>
     <string name="asistente_sugerencia_merma">¿Hay merma anormal hoy?</string>
     <string name="asistente_sugerencia_semana">Ventas de esta semana</string>
+    <string name="asistente_sugerencia_subida">¿Sube la próxima lista?</string>
+    <string name="asistente_sugerencia_alertas">¿Hay alertas de precios?</string>
+    <string name="asistente_sugerencia_precios">Precios de la semana</string>
+    <string name="precios_no_disponibles">Alertas de precios no disponibles</string>
+    <string name="precios_dato_de">Dato de las %1$s</string>
+    <string name="pronostico_titulo_subida_probable">Próxima lista: probable subida</string>
+    <string name="pronostico_titulo_subida_posible">Próxima lista: posible subida</string>
+    <string name="pronostico_titulo_bajada_probable">Próxima lista: probable bajada</string>
+    <string name="pronostico_titulo_bajada_posible">Próxima lista: posible bajada</string>
+    <string name="pronostico_titulo_sin_cambio">Próxima lista: sin cambio esperado</string>
+    <string name="pronostico_titulo_no_estimable">Próxima lista: no se puede estimar</string>
+    <string name="pronostico_nota">Estimación del árbol de conocimiento con las señales de hoy. No cambia ningún precio: solo te avisa.</string>
+    <string name="pronostico_sin_historial">Aún sin historial suficiente</string>
+    <string name="pronostico_condicion_hoy">Hoy: %1$s</string>
+    <string name="pronostico_se_cumple">se cumple</string>
+    <string name="pronostico_no_se_cumple">no se cumple</string>
+    <string name="pronostico_sin_dato">sin dato</string>
+    <string name="pronostico_rango">%1$s entre %2$s y %3$s</string>
+    <plurals name="pronostico_acierto">
+        <item quantity="one">Acertó %1$d de la última lista · %3$s %%</item>
+        <item quantity="other">Acertó %1$d de las últimas %2$d listas · %3$s %%</item>
+    </plurals>
+    <plurals name="precios_alertas_titulo">
+        <item quantity="one">%1$d alerta de precios</item>
+        <item quantity="other">%1$d alertas de precios</item>
+    </plurals>
+    <string name="alerta_etiqueta_alta">Alerta de precios · gravedad alta</string>
+    <string name="alerta_etiqueta_media">Aviso · gravedad media</string>
+    <string name="alerta_etiqueta_baja">Aviso · gravedad baja</string>
+    <string name="alerta_etiqueta_con_hora">%1$s · %2$s</string>
+    <string name="alerta_revisar_emergencia">Revisar en Emergencia</string>
     <string name="seccion_auditoria">Auditoría</string>
     <string name="seccion_ajustes">Cuenta</string>
 

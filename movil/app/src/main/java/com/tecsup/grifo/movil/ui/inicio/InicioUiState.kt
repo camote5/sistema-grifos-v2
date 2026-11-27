@@ -44,6 +44,8 @@ data class InicioUiState(
     /** El total de cada día entre todas las sedes, como lo da la API (para «Todas»). */
     val diasDeLaSemana: List<TotalDeDiaDto> = emptyList(),
     val hoy: LocalDate = LocalDate.now(java.time.ZoneId.of("America/Lima")),
+    /** Alertas de gravedad ALTA del panorama de precios; 0 si no hay panorama o falló. */
+    val alertasDePrecios: Long = 0,
 ) {
 
     /**
@@ -77,7 +79,8 @@ data class InicioUiState(
 
     val indicadores: IndicadoresDeHoy? get() = indicadoresDe(resumen, sedeId)
 
-    val alertas: Long get() = resumen?.alertas ?: 0
+    /** Lo que cuenta la campana: las alertas de las estaciones y las ALTAS de precios. */
+    val alertas: Long get() = (resumen?.alertas ?: 0) + alertasDePrecios
 
     val avisos: List<AvisoDeInicio>
         get() {

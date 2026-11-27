@@ -48,6 +48,10 @@ di/
   propio rótulo. La app no suma dinero: el total por día lo da `/reportes/serie/dias` y la variación y el volumen
   anterior por unidad vienen de `comparacion` (solo se dibujan razones y proporciones).
 - Inicio, Ventas, Emergencia, Estaciones y Auditoría comparten un solo resumen en memoria (`ResumenCompartido`).
+- Asistente: sobre el chat se dibuja el panorama de precios (`GET /api/v1/precios/panorama`, `PanoramaRepository`):
+  tarjeta «Próxima lista» y alertas. 404, 501, cuerpo ilegible, error de red o `disponible=false` son lo mismo: una
+  línea «Alertas de precios no disponibles», sin error. El porcentaje de acierto solo se dibuja si la API lo manda. Se
+  pide como mucho una vez por minuto y nunca se cancela una carga en curso. La campana de Inicio suma las alertas ALTA.
 - Un 401 en cualquier pantalla vuelve al ingreso una sola vez (`ControlDeSesion`).
 - v2: la app es del **dueño** (roles DUENO y ADMIN). Solo consulta y hace dos cambios remotos:
   precio y bloqueo de emergencia. No vende ni guarda datos sin conexión.
