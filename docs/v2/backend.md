@@ -740,6 +740,27 @@ merma son cálculos del negocio). Roles: ADMIN, DUENO y REPORTES; el token debe 
 activo y sin ingreso pendiente. Un periodo mal escrito responde 422. Los reportes de Spring siguen
 hasta que la IA y React lean de la analítica.
 
+**Pronóstico de consumo por tanque (27/11/26, V32).** `GET /analitica/v1/pronostico/consumo?estacionId=&dias=`
+(mismos roles que los reportes; `dias` de 1 a 30, 14 por defecto) responde, por tanque activo:
+`{tanqueId, estacionId, tanque, unidad, diasDeHistoria, metodo, promedioDiario, consumo: [{fecha, cantidad}],
+error: {diasEvaluados, errorMedio, errorMedioDelArbol, errorMedioDelPromedio, errorPorcentual} | null}`.
+
+- **Datos:** la vista nueva `analitica.despacho_de_tanque (id, tanque_id, fecha_hora, galones)` (V32, con un índice por
+  tanque y fecha). Se suma por día en hora de Lima, hasta ayer: el día en curso va a medias y no entra. **Un día sin
+  ventas vale cero**, no se salta. La historia mira un año hacia atrás.
+- **Método** (`pronostico/modelo.py`): con menos de 14 días de historia no hay pronóstico (`metodo: null`, `consumo: []`).
+  De 14 a 55 días, el promedio del mismo día de la semana en las 4 semanas previas, sin error medido. Desde 56 días se
+  apartan los últimos 28, se entrena un **bosque de árboles de decisión** (scikit-learn, 200 árboles, semilla fija) con
+  el día de la semana, el día del mes, si es quincena o fin de semana, el promedio del mismo día en las 4 semanas previas
+  y el de los 7 días previos, y se pronostican esos 28 días paso a paso. Se hace lo mismo con el promedio simple y **se
+  usa el que tuvo menor error absoluto medio**, reentrenado con toda la historia. La respuesta dice cuál fue
+  (`"arbol"` o `"promedio"`) y trae los dos errores: un modelo que no le gana al promedio no se usa.
+- **`errorPorcentual`** es el error medio del método elegido sobre el consumo medio real de esos 28 días (`null` si no
+  hubo consumo). Un pronóstico nunca es negativo. El mismo historial da siempre el mismo pronóstico.
+- **Lo que no hace:** no calcula stock ni cuándo se acaba un tanque. Eso lo arma el asistente (4.12) con el stock y los
+  niveles que calcula Spring.
+- La imagen de la analítica debe copiar `pronostico/` (ver `despliegue/imagenes/analitica/Dockerfile`).
+
 ### 4.17 Precios: ms-precios
 **Reparto (25/11/26).** Los precios de combustible dejan de escribirse a mano en la API. `ms-precios` (`precios/`,
 Spring Boot 4.2, puerto 8082, base propia `grifo_precios`) los calcula, los revisa y los publica por sede. Es el
