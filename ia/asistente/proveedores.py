@@ -38,6 +38,9 @@ def descripcion() -> dict:
 # Hasta cuándo no se llama a la nube. Cada pregunta habla dos veces con el modelo (elegir y redactar): sin esta pausa,
 # una nube colgada sumaría su espera en cada llamada y la respuesta no llegaría antes de que la entrada corte.
 _nube_en_pausa_hasta = 0.0
+# Proveedores (URL y modelo) que rechazaron json_schema y sí respondieron con JSON simple: se les pide así de entrada,
+# sin repetir la llamada fallida en cada pregunta (DeepSeek, 27/11/26).
+_sin_esquema: set[tuple[str, str]] = set()
 
 
 def _ahora() -> float:
@@ -48,6 +51,7 @@ def olvidar_caida() -> None:
     """Vuelve a intentar con la nube desde ya (pruebas, o tras cambiar la configuración)."""
     global _nube_en_pausa_hasta
     _nube_en_pausa_hasta = 0.0
+    _sin_esquema.clear()
 
 
 def conversar(sistema: str, usuario: str, formato: dict | None = None, *, solo_local: bool = False,
@@ -85,22 +89,31 @@ def _ollama(sistema: str, usuario: str, formato: dict | None, transporte: httpx.
     return texto.strip()
 
 
+def _a_json_simple(cuerpo: dict, sistema: str, formato: dict) -> None:
+    cuerpo["response_format"] = {"type": "json_object"}
+    cuerpo["messages"][0] = {"role": "system", "content": sistema + "\n\nResponde solo con un objeto JSON "
+                             "que cumpla este esquema: " + json.dumps(formato, ensure_ascii=False)}
+
+
 def _nube(sistema: str, usuario: str, formato: dict | None, transporte: httpx.BaseTransport | None) -> str:
     cuerpo = {"model": config.NUBE_MODELO, "temperature": 0,
               "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
-    if formato:
+    proveedor = (config.NUBE_URL, config.NUBE_MODELO)
+    if formato and proveedor in _sin_esquema:
+        _a_json_simple(cuerpo, sistema, formato)
+    elif formato:
         cuerpo["response_format"] = {"type": "json_schema", "json_schema": {"name": "eleccion", "schema": formato}}
     try:
         with httpx.Client(timeout=config.NUBE_TIEMPO, transport=transporte,
                           headers={"Authorization": f"Bearer {config.NUBE_CLAVE}"}) as http:
             r = http.post(f"{config.NUBE_URL}/chat/completions", json=cuerpo)
-            if r.status_code == 400 and formato:
+            if r.status_code == 400 and formato and proveedor not in _sin_esquema:
                 # No todos los modelos admiten un esquema: se pide JSON simple y el esquema va en las instrucciones.
                 # Lo que devuelva se valida igual al elegir.
-                cuerpo["response_format"] = {"type": "json_object"}
-                cuerpo["messages"][0] = {"role": "system", "content": sistema + "\n\nResponde solo con un objeto JSON "
-                                         "que cumpla este esquema: " + json.dumps(formato, ensure_ascii=False)}
+                _a_json_simple(cuerpo, sistema, formato)
                 r = http.post(f"{config.NUBE_URL}/chat/completions", json=cuerpo)
+                if r.status_code < 400:
+                    _sin_esquema.add(proveedor)
             if r.status_code >= 400:
                 raise ModeloNoDisponible(f"estado {r.status_code}")
             texto = r.json()["choices"][0]["message"]["content"]

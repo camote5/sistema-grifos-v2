@@ -110,6 +110,27 @@ class ProveedoresTests(unittest.TestCase):
         self.assertIn('"herramienta"', segundo["messages"][0]["content"])
         self.assertEqual(red.a("ollama.prueba"), [])
 
+    def test_tras_un_rechazo_del_esquema_la_siguiente_vez_pide_json_simple_de_entrada(self):
+        """DeepSeek responde 400 a json_schema: no se repite esa llamada fallida en cada pregunta."""
+        self.configurar(con_nube=True)
+        red = Red(nube=[httpx.Response(400, json={"error": {"message": "This response_format type is unavailable now"}}),
+                        de_nube('{"herramienta": "ventas"}'), de_nube('{"herramienta": "tanques"}')])
+        self.conversar(red, ESQUEMA)
+        self.conversar(red, ESQUEMA)
+        self.assertEqual(len(red.a("nube.prueba")), 3)  # rechazo, reintento y una sola llamada la segunda vez
+        tercero = json.loads(red.a("nube.prueba")[2].content)
+        self.assertEqual(tercero["response_format"], {"type": "json_object"})
+        self.assertIn('"herramienta"', tercero["messages"][0]["content"])
+
+    def test_un_400_que_el_json_simple_no_arregla_no_cambia_el_formato(self):
+        self.configurar(con_nube=True)
+        red = Red(nube=[httpx.Response(400), httpx.Response(400), de_nube('{"herramienta": "ventas"}')])
+        self.conversar(red, ESQUEMA)          # falla dos veces y responde el local
+        proveedores.olvidar_caida()           # se acabó la pausa
+        self.conversar(red, ESQUEMA)
+        tercero = json.loads(red.a("nube.prueba")[2].content)
+        self.assertEqual(tercero["response_format"]["type"], "json_schema")
+
     def test_la_nube_caida_cae_a_ollama(self):
         self.configurar(con_nube=True)
         fallas = {"sin conexión": httpx.ConnectError("sin red"), "tiempo agotado": httpx.ReadTimeout("lento"),

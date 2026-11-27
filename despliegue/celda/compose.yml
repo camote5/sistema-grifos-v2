@@ -125,6 +125,10 @@ services:
       # Ollama corre en este equipo (fuera de Docker) con la GPU.
       OLLAMA_URL: http://host.docker.internal:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
+      # Modelo en la nube, opcional (ia/.env.example): con las tres en el .env es el principal y Ollama el respaldo.
+      IA_NUBE_URL: ${IA_NUBE_URL:-}
+      IA_NUBE_CLAVE: ${IA_NUBE_CLAVE:-}
+      IA_NUBE_MODELO: ${IA_NUBE_MODELO:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     read_only: true
     tmpfs: ["/tmp"]
