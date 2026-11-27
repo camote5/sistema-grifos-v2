@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, Integer> {
 
-    /** El precio vigente de toda la empresa (sin estación). El panel de productos muestra este. */
+    /** El precio vigente de toda la empresa (sin estación). El panel lo muestra salvo en modo celda (ProductoService). */
     Optional<PrecioProducto> findByProductoIdAndEstacionIdIsNullAndVigenteHastaIsNull(Integer productoId);
 
     /** El vigente de una estación concreta, para que el sincronizador lo cierre al llegar uno nuevo. */
@@ -18,10 +18,6 @@ public interface PrecioProductoRepository extends JpaRepository<PrecioProducto, 
 
     /** Precios de toda la empresa de varios productos a la vez, para armar un listado sin N+1 consultas. */
     List<PrecioProducto> findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(Collection<Integer> productoIds);
-
-    /** Los precios vigentes propios de una estación (los que publica ms-precios), de varios productos a la vez. */
-    List<PrecioProducto> findByProductoIdInAndEstacionIdAndVigenteHastaIsNull(Collection<Integer> productoIds,
-            Short estacionId);
 
     List<PrecioProducto> findByProductoIdOrderByVigenteDesdeDesc(Integer productoId);
 

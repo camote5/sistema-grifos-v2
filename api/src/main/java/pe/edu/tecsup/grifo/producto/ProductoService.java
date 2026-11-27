@@ -3,7 +3,6 @@ package pe.edu.tecsup.grifo.producto;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,13 +73,12 @@ public class ProductoService {
                 .sorted(Comparator.comparing(Producto::getNombre))
                 .toList();
         List<Integer> ids = lista.stream().map(Producto::getId).toList();
-        Map<Integer, PrecioProducto> vigentes = new HashMap<>(precios
-                .findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(ids).stream()
-                .collect(Collectors.toMap(p -> p.getProducto().getId(), Function.identity())));
-        // En modo celda manda el precio propio de la sede, que es el que se cobra.
-        estacionDeLaCelda().ifPresent(estacion -> precios
-                .findByProductoIdInAndEstacionIdAndVigenteHastaIsNull(ids, estacion)
-                .forEach(p -> vigentes.put(p.getProducto().getId(), p)));
+        // En modo celda, el precio que cobra la sede (el suyo o, si no tiene, el de la empresa): la misma regla de la
+        // terminal. Sin modo celda, el de toda la empresa.
+        Map<Integer, PrecioProducto> vigentes = estacionDeLaCelda()
+                .map(estacion -> precios.vigentesDeEstacion(ids, estacion))
+                .orElseGet(() -> precios.findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(ids))
+                .stream().collect(Collectors.toMap(p -> p.getProducto().getId(), Function.identity()));
         Map<String, String> nombresCortos = catalogo.nombresCortos();
         return lista.stream().map(p -> ProductoResponse.de(p, vigentes.get(p.getId()),
                 nombresCortos.get(p.getCombustibleClave()))).toList();
@@ -224,6 +222,11 @@ public class ProductoService {
             throw new OperacionBloqueadaException("Los precios los publica ms-precios");
         }
         Producto producto = obtener(id);
+        // Una sede con precio propio cobra ese: cambiar el de la empresa diría «nuevo precio» sin que nada cambie.
+        if (estacionDeLaCelda().flatMap(estacion -> precios
+                .findByProductoIdAndEstacionIdAndVigenteHastaIsNull(id, estacion)).isPresent()) {
+            throw new OperacionBloqueadaException("Esta sede cobra el precio que publica el centro: no se cambia aquí");
+        }
         OffsetDateTime momento = Fechas.ahora();
 
         PrecioProducto anterior = precioVigente(id);
@@ -238,7 +241,10 @@ public class ProductoService {
         return respuesta(producto, nuevo);
     }
 
-    /** Sin estación, el historial de toda la empresa; con estación, el de ella (ya no se mezclan). */
+    /**
+     * Con estación, el historial de ella. Sin estación, el de toda la empresa; en modo celda, el de la sede si tiene
+     * precios propios. No se mezclan.
+     */
     @Transactional(readOnly = true)
     public List<PrecioResponse> historial(Integer id, Short estacionId) {
         obtener(id);
