@@ -722,8 +722,25 @@ internet.
 **Precio por estación en el panel (solo lectura).** `GET /productos/{id}/precios-por-estacion` (ADMIN, DUENO) devuelve,
 por estación activa, `{estacionId, estacionCodigo, estacionNombre, precio, vigenteDesde, origen}` con `origen` `ESTACION`
 (precio propio, el de ms-precios) o `EMPRESA` (no tiene propio y cobra el de toda la empresa). `GET /productos/{id}/precios`
-acepta `?estacionId=`: sin él es solo el historial de la empresa; con él, el de esa estación (ya no se mezclan). El
+acepta `?estacionId=`: sin él es solo el historial de la empresa (salvo en modo celda, párrafo siguiente); con él, el
+de esa estación (ya no se mezclan). El
 panel lo muestra en «Precio por estación» y no lo edita; el cambio manual con ms-precios activo da 409 con su mensaje.
+
+**El precio vigente en modo celda.** Cuando la API es la instalación de una sede (4.19), `precioVigente` y
+`vigenteDesde` de `GET /productos` y `GET /productos/{id}` son los del **precio propio de la sede** —el que publica
+ms-precios y cobra la venta— y, solo si la sede no tiene uno, los de toda la empresa. `GET /productos/{id}/precios` sin
+`estacionId` devuelve el historial de la sede si tiene precios propios. Así el listado «Combustibles y precios» del
+panel muestra lo mismo que la terminal y que la app del dueño. Sin modo celda nada cambia: sigue siendo el de la
+empresa. Antes el listado mostraba el precio de la empresa, que en una celda nadie actualiza (un valor viejo, o «Sin
+precio» en una sede nueva). Una sede con precio propio tampoco admite el cambio manual (`PUT /productos/{id}/precio` →
+409 «Esta sede cobra el precio que publica el centro: no se cambia aquí»), aunque ms-precios no esté configurado: el
+cambio tocaría el precio de la empresa, que esa sede no cobra. El panel ni lo ofrece: si todas las estaciones de
+«Precio por estación» son de origen `ESTACION`, en vez del botón dice «Lo publica el centro: no se cambia desde aquí». Límite: en esa sede el historial de la empresa deja de
+verse desde el panel.
+
+**Aviso de precio en la terminal.** Al llegar el aviso en vivo `precio`, la pantalla de venta muestra «Nuevo precio de
+{combustible}: S/ {precio}» y lo deja a la vista **hasta que el operador pulsa «Entendido»** (antes se borraba solo a
+los 15 s y podía perderse mientras atendía). Si el mismo combustible cambia otra vez antes de cerrarlo, se ve el último.
 
 **Sincronización robusta.** Las filas y la versión de `vigentes` salen de una sola foto de la base
 (`REPEATABLE READ`), y la API solo avanza hasta la mayor versión que recibió. Además reconcilia al arrancar y cada

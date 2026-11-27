@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -23,6 +24,7 @@ import pe.edu.tecsup.grifo.correccion.Correcciones;
 import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
+import pe.edu.tecsup.grifo.estacion.ModoCelda;
 import pe.edu.tecsup.grifo.producto.dto.PrecioPorEstacionResponse;
 import pe.edu.tecsup.grifo.producto.dto.PrecioResponse;
 import pe.edu.tecsup.grifo.producto.dto.ProductoActualizacion;
@@ -40,6 +42,7 @@ public class ProductoService {
     private final Correcciones correcciones;
     private final HistorialConfiguracion historial;
     private final ApplicationEventPublisher eventos;
+    private final ModoCelda celda;
     private final EstacionRepository estaciones;
     private final CatalogoDeCombustibles catalogo;
     /** Con ms-precios activo (el mismo criterio del sincronizador: URL y clave), los precios los publica él. */
@@ -49,7 +52,8 @@ public class ProductoService {
     public ProductoService(ProductoRepository productos, PrecioProductoRepository precios, Correcciones correcciones,
             HistorialConfiguracion historial, ApplicationEventPublisher eventos, EstacionRepository estaciones,
             CatalogoDeCombustibles catalogo, ClientePrecios clientePrecios,
-            SincronizadorDePrecios sincronizador) {
+            SincronizadorDePrecios sincronizador, ModoCelda celda) {
+        this.celda = celda;
         this.estaciones = estaciones;
         this.catalogo = catalogo;
         this.clientePrecios = clientePrecios;
@@ -68,10 +72,13 @@ public class ProductoService {
                 .filter(p -> !soloActivos || p.estaActivo())
                 .sorted(Comparator.comparing(Producto::getNombre))
                 .toList();
-        Map<Integer, PrecioProducto> vigentes = precios
-                .findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(lista.stream().map(Producto::getId).toList())
-                .stream()
-                .collect(Collectors.toMap(p -> p.getProducto().getId(), Function.identity()));
+        List<Integer> ids = lista.stream().map(Producto::getId).toList();
+        // En modo celda, el precio que cobra la sede (el suyo o, si no tiene, el de la empresa): la misma regla de la
+        // terminal. Sin modo celda, el de toda la empresa.
+        Map<Integer, PrecioProducto> vigentes = estacionDeLaCelda()
+                .map(estacion -> precios.vigentesDeEstacion(ids, estacion))
+                .orElseGet(() -> precios.findByProductoIdInAndEstacionIdIsNullAndVigenteHastaIsNull(ids))
+                .stream().collect(Collectors.toMap(p -> p.getProducto().getId(), Function.identity()));
         Map<String, String> nombresCortos = catalogo.nombresCortos();
         return lista.stream().map(p -> ProductoResponse.de(p, vigentes.get(p.getId()),
                 nombresCortos.get(p.getCombustibleClave()))).toList();
@@ -80,7 +87,7 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public ProductoResponse buscar(Integer id) {
         Producto producto = obtener(id);
-        return respuesta(producto, precioVigente(id));
+        return respuesta(producto, precioQueSeCobra(id));
     }
 
     @Transactional
@@ -175,7 +182,7 @@ public class ProductoService {
         producto.cambiarActivo(cambios.activo());
         historial.registrarSiCambio(usuarioId, PRODUCTO, id, "Producto " + codigo + " modificado", antes,
                 datos(producto));
-        return respuesta(producto, precioVigente(id));
+        return respuesta(producto, precioQueSeCobra(id));
     }
 
     /** Solo un producto recién registrado, sin movimientos ni tanques; su historial de precios se va con él (4.11). */
@@ -215,6 +222,11 @@ public class ProductoService {
             throw new OperacionBloqueadaException("Los precios los publica ms-precios");
         }
         Producto producto = obtener(id);
+        // Una sede con precio propio cobra ese: cambiar el de la empresa diría «nuevo precio» sin que nada cambie.
+        if (estacionDeLaCelda().flatMap(estacion -> precios
+                .findByProductoIdAndEstacionIdAndVigenteHastaIsNull(id, estacion)).isPresent()) {
+            throw new OperacionBloqueadaException("Esta sede cobra el precio que publica el centro: no se cambia aquí");
+        }
         OffsetDateTime momento = Fechas.ahora();
 
         PrecioProducto anterior = precioVigente(id);
@@ -229,7 +241,10 @@ public class ProductoService {
         return respuesta(producto, nuevo);
     }
 
-    /** Sin estación, el historial de toda la empresa; con estación, el de ella (ya no se mezclan). */
+    /**
+     * Con estación, el historial de ella. Sin estación, el de toda la empresa; en modo celda, el de la sede si tiene
+     * precios propios. No se mezclan.
+     */
     @Transactional(readOnly = true)
     public List<PrecioResponse> historial(Integer id, Short estacionId) {
         obtener(id);
@@ -237,7 +252,7 @@ public class ProductoService {
             throw new RecursoNoEncontradoException("No existe la estación " + estacionId);
         }
         List<PrecioProducto> historial = estacionId == null
-                ? precios.findByProductoIdAndEstacionIdIsNullOrderByVigenteDesdeDesc(id)
+                ? historialSinEstacion(id)
                 : precios.findByProductoIdAndEstacionIdOrderByVigenteDesdeDesc(id, estacionId);
         return historial.stream().map(PrecioResponse::de).toList();
     }
@@ -271,7 +286,34 @@ public class ProductoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el producto " + id));
     }
 
+    /** El precio de toda la empresa: el que cambia el administrador cuando no hay ms-precios. */
     private PrecioProducto precioVigente(Integer productoId) {
         return precios.findByProductoIdAndEstacionIdIsNullAndVigenteHastaIsNull(productoId).orElse(null);
+    }
+
+    /**
+     * El precio que se muestra: en modo celda, el propio de la sede (el que publica ms-precios y cobra la venta) y,
+     * si no lo tiene, el de toda la empresa. Sin modo celda, el de toda la empresa, como siempre.
+     */
+    private PrecioProducto precioQueSeCobra(Integer productoId) {
+        return estacionDeLaCelda()
+                .flatMap(estacion -> precios.findByProductoIdAndEstacionIdAndVigenteHastaIsNull(productoId, estacion))
+                .orElseGet(() -> precioVigente(productoId));
+    }
+
+    /**
+     * Sin estación en el pedido: en modo celda, el historial de la sede si tiene precios propios. Si no los
+     * tiene, el de la empresa.
+     */
+    private List<PrecioProducto> historialSinEstacion(Integer productoId) {
+        List<PrecioProducto> propios = estacionDeLaCelda()
+                .map(estacion -> precios.findByProductoIdAndEstacionIdOrderByVigenteDesdeDesc(productoId, estacion))
+                .orElse(List.of());
+        return propios.isEmpty() ? precios.findByProductoIdAndEstacionIdIsNullOrderByVigenteDesdeDesc(productoId) : propios;
+    }
+
+    /** La estación de esta instalación cuando corre como celda de una sede. */
+    private Optional<Short> estacionDeLaCelda() {
+        return celda.activo() ? estaciones.findByCodigo(celda.codigo()).map(Estacion::getId) : Optional.empty();
     }
 }

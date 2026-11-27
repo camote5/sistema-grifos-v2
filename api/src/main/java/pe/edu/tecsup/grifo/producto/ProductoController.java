@@ -76,8 +76,8 @@ public class ProductoController {
     }
 
     /**
-     * Historial de precios, del más reciente al más antiguo. Sin {@code estacionId}, el de toda la empresa; con él, el
-     * de esa estación.
+     * Historial de precios, del más reciente al más antiguo. Con {@code estacionId}, el de esa estación; sin él, el
+     * de toda la empresa o, en modo celda, el de la sede si tiene precios propios.
      */
     @GetMapping("/{id}/precios")
     public List<PrecioResponse> historial(@PathVariable Integer id, @RequestParam(required = false) Short estacionId) {
