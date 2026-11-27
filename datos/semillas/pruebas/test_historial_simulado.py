@@ -193,3 +193,63 @@ class PreciosQueYaExistenTests(unittest.TestCase):
         e.turnos = [hs.Turno(1, 6, 14), hs.Turno(2, 14, 22)]
         with self.assertRaisesRegex(ValueError, "turnos no cubren las horas 0, 1, 2, 3, 4, 5, 22, 23"):
             hs.simular(e, dias=5, hasta=HASTA, semilla=3)
+
+
+class PersonalTests(unittest.TestCase):
+    """La programación y las jornadas del año: de ahí salen los días trabajados, las faltas y las tardanzas."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.e = equipo()
+        cls.h = hs.simular(cls.e, dias=120, hasta=HASTA, semilla=11)
+
+    def test_cada_caja_tiene_la_jornada_de_su_operador(self):
+        jornadas = {(j.trabajador_id, j.fecha, j.turno_id): j for j in self.h.jornadas}
+        trabajador = {o.usuario_id: o.trabajador_id for o in self.e.operadores}
+        for c in self.h.cajas:
+            j = jornadas[(trabajador[c.operador_id], c.fecha, c.turno_id)]
+            self.assertLessEqual(j.entrada, c.cerrado_en)
+            self.assertGreaterEqual(j.salida, j.entrada)
+
+    def test_un_trabajador_tiene_a_lo_sumo_un_turno_programado_por_dia(self):
+        claves = [(p.trabajador_id, p.fecha) for p in self.h.programacion]
+        self.assertEqual(len(claves), len(set(claves)))
+
+    def test_hay_faltas_y_quien_cubre_trabaja_sin_programacion(self):
+        programado = {(p.trabajador_id, p.fecha, p.turno_id) for p in self.h.programacion}
+        trabajado = {(j.trabajador_id, j.fecha, j.turno_id) for j in self.h.jornadas}
+        faltas = programado - trabajado
+        self.assertTrue(0.01 < len(faltas) / len(programado) < 0.08, len(faltas) / len(programado))
+        coberturas = [j for j in self.h.jornadas if not j.programada]
+        self.assertGreaterEqual(len(coberturas), len(faltas))
+        for j in coberturas:
+            self.assertEqual((j.minutos_extra, j.minutos_falta, j.minutos_tardanza), (j.minutos_trabajados, 0, 0))
+
+    def test_los_minutos_siguen_las_reglas_de_la_jornada(self):
+        for j in (j for j in self.h.jornadas if j.programada):
+            trabajados = int((j.salida - j.entrada).total_seconds() // 60)
+            self.assertEqual(j.minutos_trabajados, trabajados)
+            tarde = int((j.entrada - j.programado_inicio).total_seconds() // 60)
+            self.assertEqual(j.minutos_tardanza, tarde if tarde > 15 else 0)
+            self.assertEqual(j.minutos_falta, tarde if tarde > 15 else 0)
+            self.assertEqual(j.minutos_extra, max(int((j.salida - j.programado_fin).total_seconds() // 60), 0))
+        tardanzas = sum(1 for j in self.h.jornadas if j.minutos_tardanza)
+        self.assertTrue(0.02 < tardanzas / len(self.h.jornadas) < 0.15)
+
+    def test_el_sql_trae_programacion_jornadas_y_la_fecha_de_ingreso(self):
+        texto = "\n".join(hs.a_sql(self.h, self.e))
+        self.assertIn("INSERT INTO programacion_turno", texto)
+        self.assertIn("INSERT INTO asistencia", texto)
+        self.assertIn("'CERRADA', 'TRABAJADOR'", texto)
+        # el primer turno es la noche anterior al primer día: cubre las ventas de 00:00 a 06:00
+        primero = min(p.fecha for p in self.h.programacion)
+        self.assertEqual(primero, HASTA - timedelta(days=120))
+        self.assertIn(f"UPDATE trabajador SET fecha_ingreso = LEAST(fecha_ingreso, '{primero}')", texto)
+
+    def test_con_tres_operadores_alguien_dobla_turno_en_vez_de_fallar(self):
+        e = equipo()
+        e.operadores = e.operadores[:3]
+        h = hs.simular(e, dias=200, hasta=HASTA, semilla=5)
+        self.assertEqual(len(h.cajas), len(h.jornadas))
+        claves = [(p.trabajador_id, p.fecha) for p in h.programacion]
+        self.assertEqual(len(claves), len(set(claves)))

@@ -99,7 +99,18 @@ Por eso respeta a mano las mismas reglas, y una prueba con base real lo comprueb
 | Recepciones | Una cisterna llena el tanque al 90 % cuando baja cerca de su mínimo: ningún tanque queda negativo |
 | Mediciones | Una por tanque y día (telemetría), con una merma pequeña |
 
-La misma semilla da el mismo SQL. **Se niega a correr si la sede ya tiene ventas.** Lee el equipamiento de la base
+También genera la **programación de turnos y las jornadas** del personal (una por caja; un 3.5 % de faltas, que cubre
+alguien que descansaba, y un 7 % de tardanzas fuera de la tolerancia de 15 min) y adelanta la fecha de ingreso de los
+operadores al primer día del historial.
+
+La misma semilla da el mismo SQL (la sede entra en la semilla: dos sedes no repiten `uuid`). **Se niega a correr si la
+sede ya tiene cajas, recepciones o mediciones**, y el SQL lo vuelve a comprobar al aplicarse. Si la sede envía su
+operación al centro exige `--con-centro`: **las ventas simuladas llegan a los reportes consolidados del dueño** (solo la
+observación de las cajas y el mensaje de los comprobantes dicen que son simuladas). Los tramos de precio simulados
+terminan donde empieza el primer precio que ya existe, y desde ahí se cobra el precio real (el de la sede o, si no hay,
+el de la empresa). `--excluir carga.` deja fuera a los operadores de las pruebas de carga y `--escala` sube o baja el
+volumen. Para preparar una sede de demostración que ya opera, `vaciar_operacion.sql` borra solo su operación (sacar
+antes un respaldo y borrar en el centro sus filas de operación). Lee el equipamiento de la base
 (mangueras con terminal en su isla, tanques, operadores con trabajador, la serie de boletas y los precios vigentes) y
 dice qué falta si algo falta. No contiene credenciales: la conexión va en `--psql`.
 

@@ -165,9 +165,40 @@ class Medicion:
     fecha_hora: datetime
 
 
+@dataclass(frozen=True)
+class Programado:
+    trabajador_id: int
+    fecha: date
+    turno_id: int
+
+
+@dataclass(frozen=True)
+class Jornada:
+    """Un turno trabajado (tabla asistencia), con los minutos que calcula CalculoDeJornada (docs/v2/backend.md 4.14)."""
+    trabajador_id: int
+    fecha: date
+    turno_id: int
+    entrada: datetime
+    salida: datetime
+    programada: bool
+    programado_inicio: datetime | None
+    programado_fin: datetime | None
+    minutos_trabajados: int
+    minutos_extra: int
+    minutos_falta: int
+    minutos_tardanza: int
+
+
+TOLERANCIA_MINUTOS = 15
+PROBABILIDAD_DE_FALTA = 0.035
+PROBABILIDAD_DE_TARDANZA = 0.07
+
+
 @dataclass
 class Historia:
     precios: list[Tramo] = field(default_factory=list)
+    programacion: list[Programado] = field(default_factory=list)
+    jornadas: list[Jornada] = field(default_factory=list)
     cajas: list[Caja] = field(default_factory=list)
     ventas: list[Venta] = field(default_factory=list)
     recepciones: list[Recepcion] = field(default_factory=list)
@@ -264,17 +295,59 @@ def simular(equipo: Equipo, dias: int, hasta: date, semilla: int) -> Historia:
         stock[tanque.id] += cantidad
         real[tanque.id] += cantidad
 
+    ocupados: dict[date, set[int]] = defaultdict(set)  # quién ya tiene turno (programado o cubriendo) esa fecha
+    rotacion = 0
+
+    def minutos(desde: datetime, hasta_: datetime) -> int:
+        return int((hasta_ - desde).total_seconds() // 60)
+
     def caja_de(instante: datetime) -> Caja:
+        nonlocal rotacion
         turno = _turno_de(equipo.turnos, instante.hour)
         fecha = instante.date() - timedelta(days=1) if turno.inicio > turno.fin and instante.hour < turno.fin \
             else instante.date()
         clave = (fecha, turno.id)
         if clave not in cajas:
-            operador = equipo.operadores[len(cajas) % len(equipo.operadores)]
+            libres = [o for o in equipo.operadores if o.trabajador_id not in ocupados[fecha]]
             abierto = datetime.combine(fecha, time(turno.inicio), LIMA)
             cerrado = datetime.combine(fecha + timedelta(days=1) if turno.inicio > turno.fin else fecha,
                                        time(turno.fin), LIMA)
-            cajas[clave] = Caja(equipo.siguiente_caja_id + len(cajas), operador.usuario_id, turno.id, fecha, abierto,
+            salida = cerrado + timedelta(minutes=rng.randint(0, 12))
+            if not libres:
+                # Nadie libre ese día (pocos operadores y una falta): alguien dobla turno, sin programación; todo es extra.
+                quien = equipo.operadores[rotacion % len(equipo.operadores)]
+                rotacion += 1
+                entrada = abierto + timedelta(minutes=rng.randint(0, 10))
+                trabajados = minutos(entrada, salida)
+                h.jornadas.append(Jornada(quien.trabajador_id, fecha, turno.id, entrada, salida, False, None, None,
+                                          trabajados, trabajados, 0, 0))
+                cajas[clave] = Caja(equipo.siguiente_caja_id + len(cajas), quien.usuario_id, turno.id, fecha, abierto,
+                                    cerrado)
+                h.cajas.append(cajas[clave])
+                return cajas[clave]
+            programado = libres[rotacion % len(libres)]
+            rotacion += 1
+            ocupados[fecha].add(programado.trabajador_id)
+            h.programacion.append(Programado(programado.trabajador_id, fecha, turno.id))
+            quien = programado
+            otros = [o for o in libres if o.trabajador_id not in ocupados[fecha]]
+            if otros and rng.random() < PROBABILIDAD_DE_FALTA:
+                # Falta: el programado no vino y lo cubre alguien que descansaba; su jornada no es programada.
+                quien = rng.choice(otros)
+                ocupados[fecha].add(quien.trabajador_id)
+                entrada = abierto + timedelta(minutes=rng.randint(5, 25))
+                trabajados = minutos(entrada, salida)
+                h.jornadas.append(Jornada(quien.trabajador_id, fecha, turno.id, entrada, salida, False, None, None,
+                                          trabajados, trabajados, 0, 0))
+            else:
+                tarde = (rng.randint(TOLERANCIA_MINUTOS + 1, 45) if rng.random() < PROBABILIDAD_DE_TARDANZA
+                         else rng.randint(0, 10))
+                entrada = abierto + timedelta(minutes=tarde)
+                fuera_de_tolerancia = tarde if tarde > TOLERANCIA_MINUTOS else 0
+                h.jornadas.append(Jornada(quien.trabajador_id, fecha, turno.id, entrada, salida, True, abierto, cerrado,
+                                          minutos(entrada, salida), max(minutos(cerrado, salida), 0),
+                                          fuera_de_tolerancia, fuera_de_tolerancia))
+            cajas[clave] = Caja(equipo.siguiente_caja_id + len(cajas), quien.usuario_id, turno.id, fecha, abierto,
                                 cerrado)
             h.cajas.append(cajas[clave])
         return cajas[clave]
@@ -346,14 +419,36 @@ def a_sql(h: Historia, e: Equipo):
     IF EXISTS (SELECT 1 FROM turno_caja WHERE estacion_id = {e.estacion_id})
        OR EXISTS (SELECT 1 FROM turno_caja WHERE id >= {primera_caja})
        OR EXISTS (SELECT 1 FROM recepcion_cisterna r JOIN tanque t ON t.id = r.tanque_id WHERE t.estacion_id = {e.estacion_id})
+       OR EXISTS (SELECT 1 FROM programacion_turno WHERE fecha BETWEEN '{min((p.fecha for p in h.programacion), default=date.today())}'
+                  AND '{max((p.fecha for p in h.programacion), default=date.today())}'
+                  AND trabajador_id IN ({", ".join(str(o.trabajador_id) for o in e.operadores) or "NULL"}))
+       OR EXISTS (SELECT 1 FROM asistencia WHERE fecha BETWEEN '{min((p.fecha for p in h.programacion), default=date.today())}'
+                  AND '{max((p.fecha for p in h.programacion), default=date.today())}'
+                  AND trabajador_id IN ({", ".join(str(o.trabajador_id) for o in e.operadores) or "NULL"}))
        OR EXISTS (SELECT 1 FROM medicion_tanque m JOIN tanque t ON t.id = m.tanque_id
                   WHERE t.estacion_id = {e.estacion_id} AND m.fecha_hora < {_t(h.mediciones[-1].fecha_hora if h.mediciones else datetime.now(LIMA))})
     THEN
-        RAISE EXCEPTION 'La sede ya tiene cajas, recepciones o mediciones: el historial simulado solo va en una sede sin operación';
+        RAISE EXCEPTION 'La sede ya tiene cajas, recepciones, mediciones, programación o jornadas en esas fechas: el historial simulado solo va en una sede sin operación';
     END IF;
 END $$;""")
-    yield (f"-- Historial SIMULADO: {len(h.ventas)} ventas, {len(h.cajas)} cajas, {len(h.recepciones)} recepciones y "
-           f"{len(h.mediciones)} mediciones. No son ventas reales.")
+    yield (f"-- Historial SIMULADO: {len(h.ventas)} ventas, {len(h.cajas)} cajas, {len(h.jornadas)} jornadas, "
+           f"{len(h.recepciones)} recepciones y {len(h.mediciones)} mediciones. No son ventas reales.")
+    yield from _filas("programacion_turno", "trabajador_id, fecha, turno_id, registrado_por",
+                      [f"({p.trabajador_id}, '{p.fecha}', {p.turno_id}, {e.admin_id})" for p in h.programacion])
+    nulo = "NULL"
+    yield from _filas(
+        "asistencia", "trabajador_id, fecha, turno_id, hora_entrada, hora_salida, programada, programado_inicio, "
+                      "programado_fin, estado, cierre, minutos_trabajados, minutos_extra, minutos_falta, minutos_tardanza",
+        [f"({j.trabajador_id}, '{j.fecha}', {j.turno_id}, {_t(j.entrada)}, {_t(j.salida)}, {str(j.programada).lower()}, "
+         f"{_t(j.programado_inicio) if j.programado_inicio else nulo}, "
+         f"{_t(j.programado_fin) if j.programado_fin else nulo}, 'CERRADA', 'TRABAJADOR', {j.minutos_trabajados}, "
+         f"{j.minutos_extra}, {j.minutos_falta}, {j.minutos_tardanza})" for j in h.jornadas])
+    if h.jornadas:
+        trabajadores = ", ".join(str(t) for t in sorted({j.trabajador_id for j in h.jornadas}
+                                                        | {p.trabajador_id for p in h.programacion}))
+        primero = min(p.fecha for p in h.programacion) if h.programacion else min(j.fecha for j in h.jornadas)
+        yield (f"UPDATE trabajador SET fecha_ingreso = LEAST(fecha_ingreso, '{primero}') "
+               f"WHERE id IN ({trabajadores});")
     yield from _filas("precio_producto", "producto_id, estacion_id, precio, vigente_desde, vigente_hasta, registrado_por",
                       [f"({t.producto_id}, {e.estacion_id}, {t.precio}, {_t(t.desde)}, {_t(t.hasta)}, {e.admin_id})"
                        for t in h.precios])
