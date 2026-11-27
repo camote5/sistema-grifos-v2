@@ -1,0 +1,2 @@
+# Llave pública de age del equipo de la demo (despliegue/README.md 8). Con ella se cifra; no descifra nada.
+age1xyrjkwemfx5l0sa5eapt5fzzu5wfhrpu35luj0txwaqpdz4vrgasw2j7q4
