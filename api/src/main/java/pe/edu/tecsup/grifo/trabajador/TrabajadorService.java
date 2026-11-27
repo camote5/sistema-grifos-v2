@@ -4,12 +4,14 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.comun.DatoDuplicadoException;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.terminal.TerminalService;
+import pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.ContratoResponse;
 import pe.edu.tecsup.grifo.trabajador.dto.TrabajadorDtos.TrabajadorActualizacion;
 import pe.edu.tecsup.grifo.trabajador.dto.TrabajadorDtos.TrabajadorRequest;
 import pe.edu.tecsup.grifo.trabajador.dto.TrabajadorDtos.TrabajadorResponse;
@@ -26,9 +28,11 @@ public class TrabajadorService {
     private final TrabajadorRepository trabajadores;
     private final UsuarioRepository usuarios;
     private final TerminalService terminales;
+    private final ContratoService contratos;
 
     public TrabajadorService(TrabajadorRepository trabajadores, UsuarioRepository usuarios,
-            TerminalService terminales) {
+            TerminalService terminales, ContratoService contratos) {
+        this.contratos = contratos;
         this.trabajadores = trabajadores;
         this.usuarios = usuarios;
         this.terminales = terminales;
@@ -38,12 +42,16 @@ public class TrabajadorService {
     @Transactional(readOnly = true)
     public List<TrabajadorResponse> listar(String q, boolean soloActivos) {
         String filtro = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
-        return trabajadores.findAll().stream()
+        List<Trabajador> lista = trabajadores.findAll().stream()
                 .filter(t -> !soloActivos || t.estaActivo())
                 .filter(t -> filtro.isEmpty() || t.getDni().startsWith(filtro)
                         || t.nombreCompleto().toLowerCase(Locale.ROOT).contains(filtro))
                 .sorted(Comparator.comparing(Trabajador::getApellidos).thenComparing(Trabajador::getNombres))
-                .map(this::respuesta)
+                .toList();
+        Map<Integer, ContratoResponse> vigentes = contratos.vigentes(lista.stream().map(Trabajador::getId).toList());
+        return lista.stream()
+                .map(t -> TrabajadorResponse.de(t, usuarios.findByTrabajadorId(t.getId()).orElse(null),
+                        vigentes.get(t.getId())))
                 .toList();
     }
 
@@ -78,7 +86,8 @@ public class TrabajadorService {
 
     private TrabajadorResponse respuesta(Trabajador trabajador) {
         Usuario cuenta = usuarios.findByTrabajadorId(trabajador.getId()).orElse(null);
-        return TrabajadorResponse.de(trabajador, cuenta);
+        return TrabajadorResponse.de(trabajador, cuenta,
+                contratos.vigentes(List.of(trabajador.getId())).get(trabajador.getId()));
     }
 
     private Trabajador obtener(Integer id) {

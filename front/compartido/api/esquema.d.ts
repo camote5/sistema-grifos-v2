@@ -356,6 +356,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trabajadores/{trabajadorId}/contratos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listar_4"];
+        put?: never;
+        post: operations["registrar_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trabajadores/{trabajadorId}/contratos/{contratoId}/termino": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["terminar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trabajadores/{trabajadorId}/contratos/{contratoId}/anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["anular"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/terminales/{id}/desvincular": {
         parameters: {
             query?: never;
@@ -459,7 +507,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_4"];
+        get: operations["listar_5"];
         put?: never;
         post: operations["crear_2"];
         delete?: never;
@@ -475,9 +523,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_5"];
+        get: operations["listar_6"];
         put?: never;
-        post: operations["registrar_1"];
+        post: operations["registrar_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,7 +555,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_6"];
+        get: operations["listar_7"];
         put?: never;
         post: operations["crear_3"];
         delete?: never;
@@ -523,9 +571,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_7"];
+        get: operations["listar_8"];
         put?: never;
-        post: operations["registrar_2"];
+        post: operations["registrar_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -539,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_8"];
+        get: operations["listar_9"];
         put?: never;
         post: operations["abrir"];
         delete?: never;
@@ -571,7 +619,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_9"];
+        get: operations["listar_10"];
         put?: never;
         post: operations["crear_4"];
         delete?: never;
@@ -619,7 +667,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_10"];
+        get: operations["listar_11"];
         put?: never;
         post: operations["crear_5"];
         delete?: never;
@@ -669,7 +717,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["anular"];
+        post: operations["anular_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -683,7 +731,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_11"];
+        get: operations["listar_12"];
         put?: never;
         post: operations["crear_6"];
         delete?: never;
@@ -699,7 +747,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_12"];
+        get: operations["listar_13"];
         put?: never;
         post: operations["crear_7"];
         delete?: never;
@@ -749,7 +797,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["anular_1"];
+        post: operations["anular_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -811,7 +859,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_13"];
+        get: operations["listar_14"];
         put?: never;
         post: operations["abrir_1"];
         delete?: never;
@@ -957,7 +1005,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["registrar_3"];
+        post: operations["registrar_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1035,9 +1083,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_14"];
+        get: operations["listar_15"];
         put?: never;
-        post: operations["registrar_4"];
+        post: operations["registrar_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1099,7 +1147,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_15"];
+        get: operations["listar_16"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1243,7 +1291,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_16"];
+        get: operations["listar_17"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1259,7 +1307,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_17"];
+        get: operations["listar_18"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1371,7 +1419,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_18"];
+        get: operations["listar_19"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1436,6 +1484,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["jornadas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personal/{trabajadorId}/historial-laboral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["historialLaboral"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1547,7 +1611,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_19"];
+        get: operations["listar_20"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1579,7 +1643,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_20"];
+        get: operations["listar_21"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1611,7 +1675,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listar_21"];
+        get: operations["listar_22"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1934,6 +1998,33 @@ export interface components {
             telefono?: string;
             activo: boolean;
         };
+        ContratoResponse: {
+            /** Format: int32 */
+            id?: number;
+            tipo?: string;
+            planilla?: string;
+            cargo?: string;
+            /** Format: date */
+            fechaInicio?: string;
+            /** Format: date */
+            fechaFin?: string;
+            /** Format: date */
+            termino?: string;
+            motivoTermino?: string;
+            /** Format: date */
+            finEfectivo?: string;
+            /** Format: int32 */
+            duracionMeses?: number;
+            /** Format: int32 */
+            duracionDias?: number;
+            estado?: string;
+            /** Format: int32 */
+            venceEnDias?: number;
+            vencePronto?: boolean;
+            observacion?: string;
+            registradoPor?: string;
+            motivoAnulacion?: string;
+        };
         TrabajadorResponse: {
             /** Format: int32 */
             id?: number;
@@ -1948,6 +2039,7 @@ export interface components {
             /** Format: int32 */
             usuarioId?: number;
             username?: string;
+            contratoVigente?: components["schemas"]["ContratoResponse"];
         };
         TerminalActualizacion: {
             nombre: string;
@@ -2433,6 +2525,23 @@ export interface components {
             telefono?: string;
             /** Format: date */
             fechaIngreso?: string;
+        };
+        ContratoRequest: {
+            tipo: string;
+            cargo: string;
+            /** Format: date */
+            fechaInicio: string;
+            /** Format: date */
+            fechaFin?: string;
+            observacion?: string;
+        };
+        TerminoRequest: {
+            /** Format: date */
+            fecha: string;
+            motivo: string;
+        };
+        AnulacionRequest: {
+            motivo: string;
         };
         RechazoRequest: {
             motivo?: string;
@@ -3245,6 +3354,28 @@ export interface components {
             vigenteDesde?: string;
             origen?: string;
         };
+        ContratoConResumen: {
+            contrato?: components["schemas"]["ContratoResponse"];
+            resumen?: components["schemas"]["ResumenDeTrabajador"];
+        };
+        HistorialLaboralResponse: {
+            /** Format: int32 */
+            trabajadorId?: number;
+            nombre?: string;
+            /** Format: date */
+            fechaIngreso?: string;
+            /** Format: date */
+            desde?: string;
+            /** Format: date */
+            hasta?: string;
+            /** Format: int32 */
+            diasComoEmpleado?: number;
+            contratoVigente?: components["schemas"]["ContratoResponse"];
+            total?: components["schemas"]["ResumenDeTrabajador"];
+            porContrato?: components["schemas"]["ContratoConResumen"][];
+            antesDelPrimerContrato?: components["schemas"]["Tramo"];
+            huecos?: components["schemas"]["Tramo"][];
+        };
         ResumenDeTrabajador: {
             /** Format: int32 */
             trabajadorId?: number;
@@ -3272,6 +3403,14 @@ export interface components {
             /** Format: int32 */
             promedioMinutosPorDia?: number;
             calificacion?: string;
+        };
+        Tramo: {
+            /** Format: date */
+            desde?: string;
+            /** Format: date */
+            hasta?: string;
+            /** Format: int32 */
+            dias?: number;
         };
         Anomalia: {
             tipo?: string;
@@ -4532,6 +4671,108 @@ export interface operations {
             };
         };
     };
+    listar_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trabajadorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContratoResponse"][];
+                };
+            };
+        };
+    };
+    registrar_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trabajadorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContratoRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContratoResponse"];
+                };
+            };
+        };
+    };
+    terminar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trabajadorId: number;
+                contratoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerminoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContratoResponse"];
+                };
+            };
+        };
+    };
+    anular: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trabajadorId: number;
+                contratoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnulacionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContratoResponse"];
+                };
+            };
+        };
+    };
     desvincular: {
         parameters: {
             query?: never;
@@ -4674,7 +4915,7 @@ export interface operations {
             };
         };
     };
-    listar_4: {
+    listar_5: {
         parameters: {
             query?: {
                 soloActivos?: boolean;
@@ -4721,7 +4962,7 @@ export interface operations {
             };
         };
     };
-    listar_5: {
+    listar_6: {
         parameters: {
             query?: {
                 desde?: string;
@@ -4745,7 +4986,7 @@ export interface operations {
             };
         };
     };
-    registrar_1: {
+    registrar_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -4793,7 +5034,7 @@ export interface operations {
             };
         };
     };
-    listar_6: {
+    listar_7: {
         parameters: {
             query?: {
                 tipo?: string;
@@ -4840,7 +5081,7 @@ export interface operations {
             };
         };
     };
-    listar_7: {
+    listar_8: {
         parameters: {
             query?: {
                 desde?: string;
@@ -4864,7 +5105,7 @@ export interface operations {
             };
         };
     };
-    registrar_2: {
+    registrar_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -4888,7 +5129,7 @@ export interface operations {
             };
         };
     };
-    listar_8: {
+    listar_9: {
         parameters: {
             query?: {
                 fecha?: string;
@@ -4956,7 +5197,7 @@ export interface operations {
             };
         };
     };
-    listar_9: {
+    listar_10: {
         parameters: {
             query?: {
                 soloActivas?: boolean;
@@ -5052,7 +5293,7 @@ export interface operations {
             };
         };
     };
-    listar_10: {
+    listar_11: {
         parameters: {
             query?: {
                 soloActivas?: boolean;
@@ -5146,7 +5387,7 @@ export interface operations {
             };
         };
     };
-    anular: {
+    anular_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -5172,7 +5413,7 @@ export interface operations {
             };
         };
     };
-    listar_11: {
+    listar_12: {
         parameters: {
             query?: {
                 q?: string;
@@ -5220,7 +5461,7 @@ export interface operations {
             };
         };
     };
-    listar_12: {
+    listar_13: {
         parameters: {
             query?: never;
             header?: never;
@@ -5324,7 +5565,7 @@ export interface operations {
             };
         };
     };
-    anular_1: {
+    anular_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -5456,7 +5697,7 @@ export interface operations {
             };
         };
     };
-    listar_13: {
+    listar_14: {
         parameters: {
             query?: {
                 fecha?: string;
@@ -5709,7 +5950,7 @@ export interface operations {
             };
         };
     };
-    registrar_3: {
+    registrar_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -5833,7 +6074,7 @@ export interface operations {
             };
         };
     };
-    listar_14: {
+    listar_15: {
         parameters: {
             query?: {
                 tipoPeriodo?: string;
@@ -5857,7 +6098,7 @@ export interface operations {
             };
         };
     };
-    registrar_4: {
+    registrar_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -5957,7 +6198,7 @@ export interface operations {
             };
         };
     };
-    listar_15: {
+    listar_16: {
         parameters: {
             query?: {
                 estacionId?: number;
@@ -6159,7 +6400,7 @@ export interface operations {
             };
         };
     };
-    listar_16: {
+    listar_17: {
         parameters: {
             query?: {
                 soloActivos?: boolean;
@@ -6182,7 +6423,7 @@ export interface operations {
             };
         };
     };
-    listar_17: {
+    listar_18: {
         parameters: {
             query?: {
                 fecha?: string;
@@ -6344,7 +6585,7 @@ export interface operations {
             };
         };
     };
-    listar_18: {
+    listar_19: {
         parameters: {
             query?: {
                 estacionId?: number;
@@ -6454,6 +6695,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["JornadaResponse"][];
+                };
+            };
+        };
+    };
+    historialLaboral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trabajadorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HistorialLaboralResponse"];
                 };
             };
         };
@@ -6586,7 +6849,7 @@ export interface operations {
             };
         };
     };
-    listar_19: {
+    listar_20: {
         parameters: {
             query?: {
                 entidad?: string;
@@ -6634,7 +6897,7 @@ export interface operations {
             };
         };
     };
-    listar_20: {
+    listar_21: {
         parameters: {
             query?: {
                 fecha?: string;
@@ -6680,7 +6943,7 @@ export interface operations {
             };
         };
     };
-    listar_21: {
+    listar_22: {
         parameters: {
             query?: {
                 fecha?: string;

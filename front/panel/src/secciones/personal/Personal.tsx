@@ -13,7 +13,7 @@ import { guardar } from '../../consultas/guardar';
 import { useCuentas, useResumenDePersonal, useTrabajadores } from '../../consultas/usePersonal';
 import type { Cuenta, Trabajador } from '../../consultas/usePersonal';
 import { resumenACsv } from './csv';
-import { calificacion, duracion, estadoDeHoy, textoDelRol } from './etiquetas';
+import { calificacion, duracion, estadoDeHoy, textoDeVencimiento, textoDelRol, tipoDeContrato } from './etiquetas';
 import './personal.css';
 
 /** La lista de personal la ven ADMIN y DUENO; todo lo demás (período, cuentas, escritura, ficha) es del ADMIN. */
@@ -131,6 +131,11 @@ export function Personal() {
               { clave: 'dni', titulo: 'DNI', celda: (t) => t.dni },
               { clave: 'telefono', titulo: 'Teléfono', celda: (t) => t.telefono ?? '—' },
               { clave: 'ingreso', titulo: 'Ingreso', celda: (t) => (t.fechaIngreso == null ? '—' : fechaCorta(t.fechaIngreso)) },
+              {
+                clave: 'contrato',
+                titulo: 'Contrato',
+                celda: (t) => <CeldaDeContrato trabajador={t} />,
+              },
               { clave: 'cuenta', titulo: 'Cuenta', celda: (t) => t.username ?? '—' },
               {
                 clave: 'estado',
@@ -285,5 +290,17 @@ function CuentasDeAcceso({ consulta }: { consulta: ReturnType<typeof useCuentas>
         )}
       </div>
     </section>
+  );
+}
+
+/** El contrato que rige hoy: el tipo y, si vence en 30 días o menos, el aviso. Lo ven el administrador y el dueño. */
+function CeldaDeContrato({ trabajador }: { trabajador: Trabajador }) {
+  const contrato = trabajador.contratoVigente;
+  if (contrato == null) return trabajador.activo ? <Pastilla tono="rojo">Sin contrato vigente</Pastilla> : <>—</>;
+  return (
+    <div className="personal-calificacion">
+      <span>{tipoDeContrato(contrato.tipo)}</span>
+      {contrato.vencePronto && contrato.venceEnDias != null && <Pastilla tono="ambar">{textoDeVencimiento(contrato.venceEnDias)}</Pastilla>}
+    </div>
   );
 }

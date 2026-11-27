@@ -40,6 +40,28 @@ public final class PersonalDtos {
             String calificacion) {
     }
 
+    /** Un contrato y lo que pasó durante él (null si todavía no empieza). */
+    public record ContratoConResumen(pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.ContratoResponse contrato,
+            ResumenDeTrabajador resumen) {
+    }
+
+    /** Un tramo de días, ambos extremos incluidos. */
+    public record Tramo(java.time.LocalDate desde, java.time.LocalDate hasta, int dias) {
+    }
+
+    /**
+     * Desde su ingreso hasta el fin del contrato vigente o hoy (4.24). diasComoEmpleado y total cuentan solo los días con
+     * vínculo: los de cada contrato y, si su ingreso es anterior al primer contrato registrado, ese tramo
+     * (antesDelPrimerContrato). Los huecos entre contratos no cuentan y se listan aparte. porContrato va del más
+     * reciente al más antiguo.
+     */
+    public record HistorialLaboralResponse(Integer trabajadorId, String nombre, java.time.LocalDate fechaIngreso,
+            java.time.LocalDate desde, java.time.LocalDate hasta, int diasComoEmpleado,
+            pe.edu.tecsup.grifo.trabajador.dto.ContratoDtos.ContratoResponse contratoVigente,
+            ResumenDeTrabajador total, java.util.List<ContratoConResumen> porContrato, Tramo antesDelPrimerContrato,
+            java.util.List<Tramo> huecos) {
+    }
+
     /** tipo: SIN_CIERRE, JORNADA_LARGA, DESCANSO_CORTO, NO_PROGRAMADA o SESION_DOBLE. */
     public record Anomalia(String tipo, Integer trabajadorId, String trabajador, LocalDate fecha, String detalle) {
     }

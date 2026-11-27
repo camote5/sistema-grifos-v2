@@ -50,6 +50,11 @@ public class Trabajador {
         this.fechaIngreso = fechaIngreso;
     }
 
+    /** La fecha de ingreso es el inicio de su primer contrato (4.24). */
+    public void ingresarDesde(LocalDate fecha) {
+        this.fechaIngreso = fecha;
+    }
+
     public void actualizar(String nombres, String apellidos, String telefono, boolean activo) {
         this.nombres = nombres;
         this.apellidos = apellidos;

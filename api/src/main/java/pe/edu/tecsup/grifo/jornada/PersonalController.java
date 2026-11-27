@@ -20,9 +20,18 @@ import pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.ResumenDeTrabajador;
 public class PersonalController {
 
     private final ResumenDePersonal servicio;
+    private final HistorialLaboral historial;
 
-    public PersonalController(ResumenDePersonal servicio) {
+    public PersonalController(ResumenDePersonal servicio, HistorialLaboral historial) {
         this.servicio = servicio;
+        this.historial = historial;
+    }
+
+    /** Desde su ingreso hasta el fin de su contrato vigente (4.24). */
+    @GetMapping("/{trabajadorId}/historial-laboral")
+    public pe.edu.tecsup.grifo.jornada.dto.PersonalDtos.HistorialLaboralResponse historialLaboral(
+            @PathVariable Integer trabajadorId) {
+        return historial.de(trabajadorId);
     }
 
     @GetMapping("/resumen")

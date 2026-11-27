@@ -56,6 +56,28 @@ export function useAnomalias(desde: string, hasta: string, habilitada: boolean) 
 }
 
 export type Jornada = Esquemas['JornadaResponse'];
+export type Contrato = Esquemas['ContratoResponse'];
+export type HistorialLaboral = Esquemas['HistorialLaboralResponse'];
+
+/** Los contratos de un trabajador, del más reciente al más antiguo (ADMIN y DUENO). */
+export function useContratos(trabajadorId: number) {
+  return useQuery({
+    queryKey: claves.personal.contratos(trabajadorId),
+    queryFn: async () =>
+      exigir(await clienteApi().GET('/api/v1/trabajadores/{trabajadorId}/contratos', { params: { path: { trabajadorId } } })),
+    retry: sinReintentar4xx,
+  });
+}
+
+/** Desde su ingreso hasta el fin de su contrato vigente: días trabajados y faltados (ADMIN). */
+export function useHistorialLaboral(trabajadorId: number) {
+  return useQuery({
+    queryKey: claves.personal.historialLaboral(trabajadorId),
+    queryFn: async () =>
+      exigir(await clienteApi().GET('/api/v1/personal/{trabajadorId}/historial-laboral', { params: { path: { trabajadorId } } })),
+    retry: sinReintentar4xx,
+  });
+}
 
 /** Las jornadas de un trabajador en un período (ADMIN). */
 export function useJornadas(trabajadorId: number, desde: string, hasta: string, habilitada: boolean) {
@@ -114,6 +136,25 @@ export function useAccionesDePersonal() {
     }
   };
   return {
+    registrarContrato: (trabajadorId: number, datos: { tipo: string; cargo: string; fechaInicio: string; fechaFin?: string; observacion?: string }) =>
+      conRefresco(async () =>
+        exigir(await clienteApi().POST('/api/v1/trabajadores/{trabajadorId}/contratos', { params: { path: { trabajadorId } }, body: datos }))),
+    anularContrato: (trabajadorId: number, contratoId: number, motivo: string) =>
+      conRefresco(async () =>
+        exigir(
+          await clienteApi().POST('/api/v1/trabajadores/{trabajadorId}/contratos/{contratoId}/anulacion', {
+            params: { path: { trabajadorId, contratoId } },
+            body: { motivo },
+          }),
+        )),
+    terminarContrato: (trabajadorId: number, contratoId: number, datos: { fecha: string; motivo: string }) =>
+      conRefresco(async () =>
+        exigir(
+          await clienteApi().POST('/api/v1/trabajadores/{trabajadorId}/contratos/{contratoId}/termino', {
+            params: { path: { trabajadorId, contratoId } },
+            body: datos,
+          }),
+        )),
     crearTrabajador: (datos: DatosDeTrabajador & { dni: string; fechaIngreso?: string }) =>
       conRefresco(async () => exigir(await clienteApi().POST('/api/v1/trabajadores', { body: datos }))),
     actualizarTrabajador: (id: number, datos: DatosDeTrabajador & { activo: boolean }) =>

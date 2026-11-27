@@ -60,40 +60,58 @@ public class ResumenDePersonal {
         List<ResumenDeTrabajador> filas = new ArrayList<>();
         for (Usuario u : usuarios.personalConHorario()) {
             Integer id = u.getTrabajadorId();
-            List<Jornada> propias = porTrabajador.getOrDefault(id, List.of());
-            int diasFaltados = 0;
-            int minutosProgramados = 0;
-            int minutosDeFaltas = 0;
-            List<ProgramacionTurno> dias = programadas.getOrDefault(id, List.of());
-            for (ProgramacionTurno p : dias) {
-                OffsetDateTime fin = JornadaService.finDe(p.getFecha(), p.getTurno());
-                OffsetDateTime inicio = JornadaService.inicioDe(p.getFecha(), p.getTurno());
-                if (fin.isAfter(ahora)) {
-                    // En curso: cuenta lo programado hasta ahora (como la falta en vivo); aún no es falta.
-                    if (inicio.isBefore(ahora)) {
-                        minutosProgramados += (int) Duration.between(inicio, ahora).toMinutes();
-                    }
-                    continue;
-                }
-                int minutos = (int) Duration.between(inicio, fin).toMinutes();
-                minutosProgramados += minutos;
-                if (propias.stream().noneMatch(j -> cubre(j, inicio, fin, ahora))) {
-                    diasFaltados++;
-                    minutosDeFaltas += minutos;
-                }
-            }
-            int diasTrabajados = (int) propias.stream().map(Jornada::getFecha).distinct().count();
-            int trabajados = propias.stream().mapToInt(Jornada::getMinutosTrabajados).sum();
-            int tardanzas = (int) propias.stream().filter(j -> j.getMinutosTardanza() > 0).count();
-            filas.add(new ResumenDeTrabajador(id, u.nombreVisible(), u.getTrabajador().getDni(), u.getUsername(),
-                    dias.size(), diasTrabajados, diasFaltados, minutosProgramados, trabajados,
-                    propias.stream().mapToInt(Jornada::getMinutosExtra).sum(),
-                    propias.stream().mapToInt(Jornada::getMinutosFalta).sum() + minutosDeFaltas,
-                    propias.stream().mapToInt(Jornada::getMinutosTardanza).sum(), tardanzas,
-                    diasTrabajados == 0 ? 0 : trabajados / diasTrabajados,
-                    calificar(diasFaltados, tardanzas, trabajados, minutosProgramados)));
+            filas.add(fila(id, u.nombreVisible(), u.getTrabajador().getDni(), u.getUsername(),
+                    porTrabajador.getOrDefault(id, List.of()), programadas.getOrDefault(id, List.of()), ahora));
         }
         return filas;
+    }
+
+    /**
+     * El resumen de un trabajador en cualquier rango, sin el límite de 93 días del resumen por período: lo usa el
+     * historial laboral (4.24), que va desde su ingreso. Mismas reglas que el resumen.
+     */
+    @Transactional(readOnly = true)
+    public ResumenDeTrabajador resumenDe(Integer trabajadorId, String nombre, String dni, String usuario, LocalDate desde,
+            LocalDate hasta) {
+        OffsetDateTime ahora = Fechas.ahora();
+        if (hasta.isBefore(desde)) {
+            return fila(trabajadorId, nombre, dni, usuario, List.of(), List.of(), ahora);
+        }
+        return fila(trabajadorId, nombre, dni, usuario, enVivo(jornadas.deTrabajador(trabajadorId, desde, hasta), ahora),
+                programaciones.deTrabajador(trabajadorId, desde, hasta), ahora);
+    }
+
+    private ResumenDeTrabajador fila(Integer id, String nombre, String dni, String usuario, List<Jornada> propias,
+            List<ProgramacionTurno> dias, OffsetDateTime ahora) {
+        int diasFaltados = 0;
+        int minutosProgramados = 0;
+        int minutosDeFaltas = 0;
+        for (ProgramacionTurno p : dias) {
+            OffsetDateTime fin = JornadaService.finDe(p.getFecha(), p.getTurno());
+            OffsetDateTime inicio = JornadaService.inicioDe(p.getFecha(), p.getTurno());
+            if (fin.isAfter(ahora)) {
+                // En curso: cuenta lo programado hasta ahora (como la falta en vivo); aún no es falta.
+                if (inicio.isBefore(ahora)) {
+                    minutosProgramados += (int) Duration.between(inicio, ahora).toMinutes();
+                }
+                continue;
+            }
+            int minutos = (int) Duration.between(inicio, fin).toMinutes();
+            minutosProgramados += minutos;
+            if (propias.stream().noneMatch(j -> cubre(j, inicio, fin, ahora))) {
+                diasFaltados++;
+                minutosDeFaltas += minutos;
+            }
+        }
+        int diasTrabajados = (int) propias.stream().map(Jornada::getFecha).distinct().count();
+        int trabajados = propias.stream().mapToInt(Jornada::getMinutosTrabajados).sum();
+        int tardanzas = (int) propias.stream().filter(j -> j.getMinutosTardanza() > 0).count();
+        return new ResumenDeTrabajador(id, nombre, dni, usuario, dias.size(), diasTrabajados, diasFaltados,
+                minutosProgramados, trabajados, propias.stream().mapToInt(Jornada::getMinutosExtra).sum(),
+                propias.stream().mapToInt(Jornada::getMinutosFalta).sum() + minutosDeFaltas,
+                propias.stream().mapToInt(Jornada::getMinutosTardanza).sum(), tardanzas,
+                diasTrabajados == 0 ? 0 : trabajados / diasTrabajados,
+                calificar(diasFaltados, tardanzas, trabajados, minutosProgramados));
     }
 
     /**
@@ -106,6 +124,27 @@ public class ResumenDePersonal {
         }
         OffsetDateTime salida = j.getSalida() != null ? j.getSalida() : ahora;
         return j.getEntrada().isBefore(fin) && salida.isAfter(inicio);
+    }
+
+    /** La suma de resúmenes de rangos que no se cruzan (los contratos de un trabajador), con su calificación. */
+    public static ResumenDeTrabajador sumar(Integer id, String nombre, String dni, String usuario,
+            List<ResumenDeTrabajador> partes) {
+        int programados = 0, trabajados = 0, faltados = 0, minProgramados = 0, minTrabajados = 0, extra = 0, falta = 0,
+                minTardanza = 0, tardanzas = 0;
+        for (ResumenDeTrabajador r : partes) {
+            programados += r.diasProgramados();
+            trabajados += r.diasTrabajados();
+            faltados += r.diasFaltados();
+            minProgramados += r.minutosProgramados();
+            minTrabajados += r.minutosTrabajados();
+            extra += r.minutosExtra();
+            falta += r.minutosFalta();
+            minTardanza += r.minutosTardanza();
+            tardanzas += r.tardanzas();
+        }
+        return new ResumenDeTrabajador(id, nombre, dni, usuario, programados, trabajados, faltados, minProgramados,
+                minTrabajados, extra, falta, minTardanza, tardanzas, trabajados == 0 ? 0 : minTrabajados / trabajados,
+                calificar(faltados, tardanzas, minTrabajados, minProgramados));
     }
 
     static String calificar(int faltas, int tardanzas, int trabajados, int programados) {

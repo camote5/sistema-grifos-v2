@@ -11,10 +11,13 @@ import type { Periodo } from '../../componentes/periodo';
 import { SelectorDePeriodo } from '../../componentes/SelectorDePeriodo';
 import { hoyEnLima, horaDeLima } from '../../componentes/texto';
 import { useProgramacion } from '../../consultas/useProgramacion';
-import { useJornadas, useResumenDePersonal, useTrabajador } from '../../consultas/usePersonal';
-import type { Jornada, ResumenDeTrabajador, Trabajador } from '../../consultas/usePersonal';
+import { useContratos, useHistorialLaboral, useJornadas, useResumenDePersonal, useTrabajador } from '../../consultas/usePersonal';
+import type { Contrato, HistorialLaboral, Jornada, ResumenDeTrabajador, Trabajador } from '../../consultas/usePersonal';
 import { CorregirJornada } from './CorregirJornada';
-import { calificacion, duracion } from './etiquetas';
+import { AnularContrato } from './AnularContrato';
+import { calificacion, duracion, estadoDeContrato, planilla, textoDeVencimiento, tipoDeContrato } from './etiquetas';
+import { FormularioContrato } from './FormularioContrato';
+import { TerminarContrato } from './TerminarContrato';
 import { VolverAPersonal, idDeRuta } from './vistas';
 import './personal.css';
 
@@ -63,6 +66,11 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
   const periodoValido = validarPeriodo(periodo) === null;
   const [aviso, fijarAviso] = useState<Aviso | undefined>();
   const [corrigiendo, setCorrigiendo] = useState<Jornada | undefined>();
+  const [registrando, setRegistrando] = useState(false);
+  const [terminando, setTerminando] = useState<Contrato | undefined>();
+  const [anulando, setAnulando] = useState<Contrato | undefined>();
+  const historial = useHistorialLaboral(id);
+  const contratos = useContratos(id);
 
   const resumen = useResumenDePersonal(periodo.desde, periodo.hasta, periodoValido);
   const jornadas = useJornadas(id, periodo.desde, periodo.hasta, periodoValido);
@@ -82,6 +90,134 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
         <VolverAPersonal />
       </CabeceraDePagina>
       <ZonaDeAviso aviso={aviso} />
+
+      <section aria-labelledby="ficha-contrato" className="personal-seccion">
+        <h2 id="ficha-contrato">Contrato y antigüedad</h2>
+        {historial.isError ? (
+          <p role="alert" className="panel-aviso panel-aviso--error">
+            {mensajeDeError(historial.error, 'No se pudo cargar el contrato')}
+          </p>
+        ) : historial.data === undefined ? (
+          <p aria-busy="true">Cargando…</p>
+        ) : (
+          <TarjetasDelContrato historial={historial.data} />
+        )}
+        <Boton onClick={() => setRegistrando(true)}>Registrar contrato</Boton>
+      </section>
+
+      {historial.data !== undefined && (
+        <section aria-labelledby="ficha-desde-ingreso" className="personal-seccion">
+          <h2 id="ficha-desde-ingreso">
+            {`Desde su ingreso (del ${fechaCorta(historial.data.desde ?? '')} al ${fechaCorta(historial.data.hasta ?? '')})`}
+          </h2>
+          {historial.data.total !== undefined && <DesdeSuIngreso fila={historial.data.total} />}
+          {historial.data.antesDelPrimerContrato != null && (
+            <p className="personal-ayuda">
+              {`Incluye ${historial.data.antesDelPrimerContrato.dias} días desde su ingreso hasta su primer contrato registrado.`}
+            </p>
+          )}
+          {(historial.data.huecos ?? []).map((h) => (
+            <p key={h.desde} className="personal-ayuda">
+              {`Sin contrato del ${fechaCorta(h.desde ?? '')} al ${fechaCorta(h.hasta ?? '')} (${h.dias} días): no se cuentan.`}
+            </p>
+          ))}
+        </section>
+      )}
+
+      <section aria-labelledby="ficha-contratos" className="personal-seccion">
+        <h2 id="ficha-contratos">Contratos</h2>
+        <div className="g-tarjeta personal-lista">
+          {contratos.isError ? (
+            <p role="alert" className="panel-aviso panel-aviso--error">
+              {mensajeDeError(contratos.error, 'No se pudieron cargar los contratos')}
+            </p>
+          ) : contratos.data === undefined ? (
+            <p aria-busy="true">Cargando…</p>
+          ) : (
+            <Tabla
+              nombre="Contratos"
+              filas={contratos.data}
+              clave={(c) => c.id ?? 0}
+              vacio="Sin contratos registrados."
+              columnas={[
+                { clave: 'tipo', titulo: 'Tipo', encabezadoDeFila: true, celda: (c) => tipoDeContrato(c.tipo) },
+                { clave: 'planilla', titulo: 'Planilla', celda: (c) => planilla(c.planilla).corto },
+                { clave: 'cargo', titulo: 'Cargo', celda: (c) => c.cargo },
+                { clave: 'vigencia', titulo: 'Vigencia', celda: (c) => vigencia(c) },
+                {
+                  clave: 'estado',
+                  titulo: 'Estado',
+                  celda: (c) => {
+                    const estado = estadoDeContrato(c.estado);
+                    return <Pastilla tono={estado.tono}>{estado.texto}</Pastilla>;
+                  },
+                },
+                { clave: 'trabajados', titulo: 'Días trabajados', celda: (c) => trabajadosDe(historial.data, c) },
+                { clave: 'faltas', titulo: 'Faltas', celda: (c) => faltasDe(historial.data, c) },
+                {
+                  clave: 'acciones',
+                  titulo: 'Acciones',
+                  celda: (c) => (
+                    <div className="personal-botones">
+                      {(c.estado === 'VIGENTE' || c.estado === 'FUTURO') && c.termino == null && (
+                        <Boton aria-label={`Terminar el contrato del ${fechaCorta(c.fechaInicio ?? '')}`} onClick={() => setTerminando(c)}>
+                          Terminar
+                        </Boton>
+                      )}
+                      {c.estado !== 'ANULADO' && (
+                        <Boton aria-label={`Anular el contrato del ${fechaCorta(c.fechaInicio ?? '')}`} onClick={() => setAnulando(c)}>
+                          Anular
+                        </Boton>
+                      )}
+                      {c.estado === 'ANULADO' && <span className="personal-suave">{c.motivoAnulacion}</span>}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </div>
+      </section>
+
+      <Dialogo abierto={registrando} titulo="Registrar contrato" onCerrar={() => setRegistrando(false)}>
+        {registrando && (
+          <FormularioContrato
+            trabajadorId={id}
+            onCancelar={() => setRegistrando(false)}
+            onRegistrado={() => {
+              setRegistrando(false);
+              fijarAviso({ tipo: 'ok', texto: 'Contrato registrado.' });
+            }}
+          />
+        )}
+      </Dialogo>
+      <Dialogo abierto={terminando !== undefined} titulo="Terminar contrato" onCerrar={() => setTerminando(undefined)}>
+        {terminando !== undefined && (
+          <TerminarContrato
+            trabajadorId={id}
+            contrato={terminando}
+            onCancelar={() => setTerminando(undefined)}
+            onTerminado={() => {
+              setTerminando(undefined);
+              fijarAviso({ tipo: 'ok', texto: 'Contrato terminado.' });
+            }}
+          />
+        )}
+      </Dialogo>
+
+      <Dialogo abierto={anulando !== undefined} titulo="Anular contrato" onCerrar={() => setAnulando(undefined)}>
+        {anulando !== undefined && (
+          <AnularContrato
+            trabajadorId={id}
+            contrato={anulando}
+            onCancelar={() => setAnulando(undefined)}
+            onAnulado={() => {
+              setAnulando(undefined);
+              fijarAviso({ tipo: 'ok', texto: 'Contrato anulado.' });
+            }}
+          />
+        )}
+      </Dialogo>
 
       <section aria-labelledby="ficha-horario" className="personal-seccion">
         <h2 id="ficha-horario">Horario de los próximos 7 días</h2>
@@ -184,6 +320,100 @@ function Contenido({ trabajador }: { trabajador: Trabajador }) {
           />
         )}
       </Dialogo>
+    </div>
+  );
+}
+
+/**
+ * «Del 01/06/2026 al 10/12/2026 · 6 meses» (o en días si dura menos de un mes), «Desde el 01/06/2026, sin fecha de
+ * fin», o, si se terminó antes, «Del 01/06/2026 al 15/07/2026 · terminado (pactado hasta el 30/11/2026)».
+ */
+function vigencia(c: Contrato): string {
+  const inicio = fechaCorta(c.fechaInicio ?? '');
+  if (c.finEfectivo == null) return `Desde el ${inicio}, sin fecha de fin`;
+  if (c.termino != null) {
+    const pactado = c.fechaFin == null ? 'sin fecha de fin' : `pactado hasta el ${fechaCorta(c.fechaFin)}`;
+    return `Del ${inicio} al ${fechaCorta(c.finEfectivo)} · terminado (${pactado})`;
+  }
+  const duracionTexto =
+    c.duracionMeses == null ? '' : c.duracionMeses >= 1
+      ? ` · ${c.duracionMeses} ${c.duracionMeses === 1 ? 'mes' : 'meses'}`
+      : ` · ${c.duracionDias} ${c.duracionDias === 1 ? 'día' : 'días'}`;
+  return `Del ${inicio} al ${fechaCorta(c.finEfectivo)}${duracionTexto}`;
+}
+
+const resumenDe = (historial: HistorialLaboral | undefined, c: Contrato) =>
+  historial?.porContrato?.find((p) => p.contrato?.id === c.id)?.resumen;
+
+function trabajadosDe(historial: HistorialLaboral | undefined, c: Contrato): string {
+  const r = resumenDe(historial, c);
+  return r == null ? '—' : `${r.diasTrabajados} de ${r.diasProgramados}`;
+}
+
+function faltasDe(historial: HistorialLaboral | undefined, c: Contrato): string {
+  const r = resumenDe(historial, c);
+  return r == null ? '—' : String(r.diasFaltados);
+}
+
+function TarjetasDelContrato({ historial }: { historial: HistorialLaboral }) {
+  const vigente = historial.contratoVigente;
+  return (
+    <div className="personal-resumen">
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Ingresó el</span>
+        <strong>{fechaCorta(historial.fechaIngreso ?? '')}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Antigüedad</span>
+        <strong>{`${historial.diasComoEmpleado} ${historial.diasComoEmpleado === 1 ? 'día' : 'días'}`}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Contrato vigente</span>
+        {vigente == null ? (
+          <Pastilla tono="rojo">Sin contrato vigente</Pastilla>
+        ) : (
+          <>
+            <strong>{tipoDeContrato(vigente.tipo)}</strong>
+            <span>{planilla(vigente.planilla).corto}</span>
+            <span>{vigente.cargo}</span>
+            <span className="personal-suave">{vigencia(vigente)}</span>
+            {vigente.venceEnDias != null &&
+              (vigente.vencePronto ? (
+                <Pastilla tono="ambar">{textoDeVencimiento(vigente.venceEnDias)}</Pastilla>
+              ) : (
+                <span className="personal-suave">{textoDeVencimiento(vigente.venceEnDias)}</span>
+              ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DesdeSuIngreso({ fila }: { fila: ResumenDeTrabajador }) {
+  const nota = calificacion(fila.calificacion);
+  return (
+    <div className="personal-resumen">
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Días</span>
+        <strong>{`${fila.diasTrabajados} de ${fila.diasProgramados} trabajados`}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Faltas</span>
+        <strong>{`${fila.diasFaltados} ${fila.diasFaltados === 1 ? 'falta' : 'faltas'}`}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Tardanzas</span>
+        <strong>{String(fila.tardanzas)}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Horas trabajadas · extra</span>
+        <strong>{`${duracion(fila.minutosTrabajados)} · ${duracion(fila.minutosExtra)}`}</strong>
+      </div>
+      <div className="g-tarjeta personal-dato">
+        <span className="personal-suave">Calificación</span>
+        <Pastilla tono={nota.tono}>{nota.texto}</Pastilla>
+      </div>
     </div>
   );
 }
