@@ -25,3 +25,25 @@ cd ia && python -m venv .venv && source .venv/bin/activate && pip install -r req
 python -m unittest discover -s pruebas -t .
 API_URL=http://localhost:8081 uvicorn asistente.app:app --port 8099
 ```
+
+## Medir un modelo
+
+`evaluacion/banco.json` tiene preguntas reales del dueño y del administrador con la consulta y el periodo correctos de
+cada una. Para medir el modelo configurado (habla con el modelo de verdad; no corre en el CI):
+
+```bash
+cd ia
+.venv/bin/python -m evaluacion.evaluar --redactar --salida evaluacion/resultados/<AAAA-MM-DD>-<modelo>.md
+```
+
+Reporta cuántas veces elige bien la consulta y el periodo, cuántas veces el modelo no respondió algo válido y se
+decidió por palabras clave, cuántas redacciones se descartan por traer cifras que no están en los datos, y los tiempos.
+
+Para comparar con un modelo en la nube, define `IA_NUBE_URL`, `IA_NUBE_CLAVE` e `IA_NUBE_MODELO` (ver `.env.example`)
+y vuelve a correr con otra `--salida`. Los informes quedan en `evaluacion/resultados/`.
+
+Límite conocido: el puntaje mide la consulta y el periodo elegidos, todavía no si `trabajador`, `comprobante` o
+`elemento` se extrajeron bien.
+
+Una pregunta nueva que el asistente respondió mal se agrega al banco con su respuesta correcta: así no vuelve a pasar
+sin que se note.
