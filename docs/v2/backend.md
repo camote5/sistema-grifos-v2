@@ -753,6 +753,14 @@ ningún precio.
   `/intervencion`), `FUENTE_VENCIDA` (ALTA: señal vencida o ausente, o Petroperú sin revisar más de 24 h según
   `revision_fuente`), `EMERGENCIA_VIGENTE`, `SENAL_BRUSCA` y `SALTO_DE_PRECIO` (MEDIA, más de `arbol.salto_pct` en 7 días).
 
+**Cómo llega al dueño.** El centro responde `GET /api/v1/precios/panorama` (solo DUENO; 401 sin token y 403 con otro
+rol) leyendo `GET /api/v1/interno/panorama` de ms-precios con la clave de servicio (no reenvía el token del dueño).
+Cuerpo: `disponible`, `consultadoEn`, `desactualizado` y los campos del panorama tal cual (`generadoEn`, `senales`,
+`pronostico`, `alertas`; lo que ms-precios agregue pasa). Caché de 60 s; si ms-precios falla, responde el último bueno
+de menos de 10 minutos con `desactualizado=true`; si no hay, `disponible=false` con listas vacías y `pronostico` nulo;
+nunca un error 5xx. Sin `GRIFO_CENTRAL_PRECIOS_URL`, `disponible=false` sin llamar a nadie. Espera total máxima de 5 s
+(`GRIFO_CENTRAL_PRECIOS_ESPERA`).
+
 ### 4.18 Catálogo de combustibles (V30)
 **Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de
 8** que vive en la base de la API (tabla `combustible`). Nadie escribe ya el nombre, el código, la unidad ni la letra
