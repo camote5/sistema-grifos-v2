@@ -121,13 +121,14 @@ public class RecolectorPetroperu {
     private ResultadoRevision guardar(String url, String huella, Optional<ListaPetroperu> existente, ListaLeida leida) {
         OffsetDateTime ahora = Fechas.ahora();
         if (leida == null) {
+            ListaPetroperu guardada;
             if (existente.isPresent()) {
                 existente.get().sigueIlegible(huella, ahora);
-                listas.save(existente.get());
+                guardada = listas.save(existente.get());
             } else {
-                listas.save(new ListaPetroperu(null, url, null, huella, ListaPetroperu.ILEGIBLE, ahora));
+                guardada = listas.save(new ListaPetroperu(null, url, null, huella, ListaPetroperu.ILEGIBLE, ahora));
             }
-            return new ResultadoRevision(Revision.ILEGIBLE, null);
+            return new ResultadoRevision(Revision.ILEGIBLE, guardada.getId());
         }
         OffsetDateTime vigencia = Fechas.inicioDelDia(leida.vigenteDesde());
         ListaPetroperu lista;

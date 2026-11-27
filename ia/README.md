@@ -13,6 +13,9 @@ App ──POST /api/v1/asistente/preguntar (token del dueño)──▶ asistente
   5. verificacion.py    cada cifra debe estar en los datos; si no, se responde la plantilla
 ```
 
+Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `precios` (pronóstico de la próxima lista de Petroperú y alertas de
+precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla) y, para el administrador, las del personal.
+
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).
 
 ## Probar

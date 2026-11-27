@@ -115,4 +115,18 @@ class SeguridadTest {
                     .andExpect(status().isForbidden());
         }
     }
+
+    @Test
+    void el_panorama_interno_es_de_la_clave_de_servicio_y_el_del_dueno_solo_del_dueno() throws Exception {
+        mvc.perform(get("/api/v1/interno/panorama")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/interno/panorama").header("X-Grifo-Servicio", CLAVE)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/interno/panorama").header("Authorization", TokensDePrueba.dueno()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/panorama")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/panorama").header("Authorization", TokensDePrueba.dueno())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/panorama").header("Authorization", TokensDePrueba.admin()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/panorama").header("Authorization", "Bearer " + TokensDePrueba.token("OPERADOR", 9)))
+                .andExpect(status().isForbidden());
+    }
 }

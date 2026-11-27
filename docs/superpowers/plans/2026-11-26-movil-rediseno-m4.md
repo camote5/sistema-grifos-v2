@@ -36,6 +36,29 @@ Aprobado por el usuario. Desde el PR #45 la app del dueño habla con el **centro
   Un 401 sigue cerrando la sesión como en el resto de la app.
 - Campos desconocidos se ignoran y los que falten se toman como nulos o listas vacías.
 
+## Segundo cambio de alcance (26/11/26, noche)
+
+El usuario decidió hacer también aquí el lado del servidor. La app ya está fusionada (PR #47, `d41fa6f`) y su
+contrato manda: lo que sigue debe responder exactamente lo que la app ya lee (`movil/.../dto/PanoramaDto.kt`).
+Rama `precios/v2-panorama-de-precios` desde `develop` `d41fa6f`. Sin push ni PR hasta que el usuario lo pida.
+
+- **Tarea 0 (ms-precios):** como está escrita abajo, partiendo del borrador `01db4a1` (rama `movil/v2-rediseno-m4`),
+  con estos cambios: la migración es `V6__arbol_de_conocimiento.sql`; el producto de referencia del rango se fija
+  por clave del catálogo (`GASOHOL_REGULAR`, y si no existe o no es automático, no hay rango); `Alerta.producto` es
+  la clave del catálogo; `Condicion.valorHoy` es **texto ya formateado** (por ejemplo «+4.6 %», «8 días de 7») o
+  `null`; las pruebas usan las claves y nombres del catálogo nuevo.
+- **Tarea 1 pasa al centro (`central/`), no a `api/`:** `GET /api/v1/precios/panorama` en la puerta del dueño (solo
+  DUENO), que lee `GET /api/v1/interno/panorama` de ms-precios con la clave de servicio. Respuesta
+  `PanoramaDePrecios` (`disponible`, `consultadoEn`, `desactualizado` + los campos del panorama). Caché de 60 s; si
+  ms-precios falla, el último bueno de menos de 10 min con `desactualizado=true`; si no hay, `disponible=false` con
+  listas vacías y `pronostico` nulo; sin URL de ms-precios configurada, `disponible=false` sin llamar a nadie. Tiempo
+  de espera total menor de 6 s. La URL y la clave llegan por variables de entorno con su `.example`; **no se tocan
+  archivos de despliegue** (`infra/`, compose, nginx): si hace falta una línea ahí, se anota en el informe.
+- **Tarea 2 (IA):** la consulta `precios` como está escrita abajo, leyendo el panorama de la misma URL base que el
+  resto de las consultas del asistente (en el centro, la puerta del dueño). Si esa URL responde 404, la plantilla es
+  la de servicio no disponible.
+- `api/`, `movil/`, `front/` y `analitica/` no se tocan.
+
 ## Decisiones del controlador
 
 - **El árbol de conocimiento son reglas fijas en código, no el modelo de IA.** El modelo solo redacta

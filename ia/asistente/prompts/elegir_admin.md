@@ -7,3 +7,4 @@ Además, quien pregunta es el ADMINISTRADOR y tiene estas consultas del personal
 
 Periodo adicional: "quincena" (la quincena actual, 1–15 o 16–fin de mes).
 En "trabajador" pon el nombre de la persona si la pregunta la nombra (por ejemplo "Rosa"); si no, null.
+Las preguntas de precios, alertas de precios o del pronóstico de la próxima lista siguen siendo "precios", aunque nombren a una persona o a un combustible.

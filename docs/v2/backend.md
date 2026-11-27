@@ -478,6 +478,19 @@ Consulta `envios_sunat` (dueño y administrador): comprobantes en cola, en duda,
 y rechazados con su motivo, el certificado, o el estado de uno por su número ("¿por qué rechazaron la
 F001-312?"), desde `GET /comprobantes/envios` y `GET /comprobantes?numero=`.
 
+Consulta `precios` (dueño y administrador): si la próxima lista de Petroperú va a subir o bajar y por qué, las alertas
+de precios (por qué se retuvo un precio, saltos, fuentes sin datos) y los precios vigentes. Lee
+`GET /api/v1/precios/panorama` (4.17) —con el token de quien pregunta, de la misma URL que las demás consultas o, si
+se define `IA_CENTRO_URL`, de la puerta del dueño del centro, porque la API de una sede no lo tiene— y
+`GET /api/v1/productos`. Todas las cifras (variaciones, acierto, rango) las calcula ms-precios y **la respuesta es
+siempre la plantilla** (`solo_plantilla`): la verificación compara números sueltos y dejaría pasar «subió 6 %» con un
++6.1 % real, así que el modelo no redacta cifras de precios. En el centro (`IA_SEDES`) esta consulta no exige nombrar
+una sede, siempre que `IA_CENTRO_URL` esté definida (el panorama es de la empresa y se omiten los precios vigentes);
+con sede se agregan los precios vigentes de esa sede. Sin historial suficiente la respuesta no trae
+porcentaje («Aún sin historial suficiente»). Si el panorama no está disponible (`disponible=false`, 404, 501–504 o sin
+conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
+propaga como en las demás consultas.
+
 Mientras no haya ATG real, las lecturas las genera un simulador del despliegue (fuera del repo).
 Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 
@@ -732,6 +745,43 @@ libere (`POST /precios/emergencia/{sede}/{producto}/liberar`). La API lo trata c
 
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
+
+**Panorama de precios (alertas y pronóstico).** `GET /api/v1/interno/panorama` (clave de servicio) y
+`GET /api/v1/panorama` (DUENO) devuelven `Panorama(generadoEn, senales, pronostico, alertas)`; solo lectura, no cambia
+ningún precio.
+
+- **Señales** BRENT (3 días), WTI (3 días) y TC_VENTA (7 días): `variacionPct` frente al dato más cercano a hace N días
+  (tolerancia de 1 día; 1 decimal `HALF_UP`; `null` sin dato en la ventana), `vigente=false` si el último dato tiene
+  más de 48 h.
+- **Pronóstico:** un árbol de reglas fijas en código (no el modelo de IA). Brent 3 d sobre su umbral → subida/bajada
+  `PROBABLE` si ya pasaron los días habituales entre listas (intervalo medio − margen), si no `POSIBLE`; si no, el dólar
+  7 d → `POSIBLE`; si no `SIN_CAMBIO`. Sin Brent vigente o sin su variación, o sin dólar cuando el Brent no dispara →
+  `NO_ESTIMABLE` y la condición queda `cumple=null` («sin dato»). Umbrales en `ajuste` (`arbol.*`, migración `V6__arbol_de_conocimiento.sql`). `Condicion.valorHoy` es texto ya escrito («+6.1 %», «8 días de 7») o `null` sin dato.
+- **Probabilidad:** nunca inventada. El repaso evalúa el árbol con las señales de la víspera de cada lista pasada y lo
+  compara con el cambio real (promedio del cambio % de los valores comunes de las dos listas). `aciertoPct` solo con 5
+  listas repasadas o más; el rango (S/) solo con 3 casos pasados de la misma hoja del árbol (mismo `resultado`), sobre
+  el cambio de la lista de `GASOHOL_REGULAR` (clave del catálogo, si es automático) en la planta de la primera sede;
+  sin ese combustible no hay rango. `Alerta.producto` es la clave del catálogo.
+- **Alertas** (ALTA antes que MEDIA, luego la más reciente): `CALCULO_RETENIDO` y `LISTA_ILEGIBLE` (ALTA, de
+  `/intervencion`), `FUENTE_VENCIDA` (ALTA: señal vencida o ausente, o Petroperú sin revisar más de 24 h según
+  `revision_fuente`; solo una lista nueva, sin cambios o ilegible pero guardada cuenta como revisión, y sin fila hay
+  alerta: la migración `V7` la siembra con la hora de migrar), `EMERGENCIA_VIGENTE`, `SENAL_BRUSCA` y `SALTO_DE_PRECIO`
+  (MEDIA, más de `arbol.salto_pct` en 7 días). Un WTI vencido avisa con gravedad MEDIA: el pronóstico no lo usa.
+- **Condiciones del árbol:** «Brent: sube o baja más de 4 % en 3 días» y «Dólar: sube o baja más de 1 % en 7 días»
+  (con los umbrales reales de `ajuste`); `valorHoy` trae el cambio con su signo. El repaso solo usa señales ya leídas
+  en la víspera de cada lista (`leida_en`).
+- **Quién lo ve hoy:** solo el dueño, por el centro. En una sede (API) la ruta no existe, y el administrador recibe
+  «no disponible» en el asistente.
+
+**Cómo llega al dueño.** El centro responde `GET /api/v1/precios/panorama` (solo DUENO; 401 sin token y 403 con otro
+rol) leyendo `GET /api/v1/interno/panorama` de ms-precios con la clave de servicio (no reenvía el token del dueño).
+Cuerpo: `disponible`, `consultadoEn`, `desactualizado` y los campos del panorama tal cual (`generadoEn`, `senales`,
+`pronostico`, `alertas`; lo que ms-precios agregue pasa). Caché de 60 s; si ms-precios falla, responde el último bueno
+de menos de 10 minutos con `desactualizado=true`; si no hay, `disponible=false` con listas vacías y `pronostico` nulo;
+nunca un error 5xx. Sin `GRIFO_CENTRAL_PRECIOS_URL`, `disponible=false` sin llamar a nadie. Una sola petición a
+ms-precios en curso, compartida y fuera de todo candado: mientras se refresca, los demás reciben al instante el último
+bueno (con `desactualizado=true`); tras una falla no se reintenta durante 20 s. Espera máxima 5 s
+(`GRIFO_CENTRAL_PRECIOS_ESPERA`, que se limita a 6 s).
 
 ### 4.18 Catálogo de combustibles (V30)
 **Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de

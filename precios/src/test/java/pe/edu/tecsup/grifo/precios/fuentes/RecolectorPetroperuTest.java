@@ -93,7 +93,10 @@ class RecolectorPetroperuTest {
         servidor.expect(requestTo(PAGINA)).andRespond(withSuccess(html, TEXT_HTML));
         servidor.expect(requestTo(PDF_1750))
                 .andRespond(withSuccess(Recursos.pdfConTexto("Hola"), APPLICATION_PDF));
-        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+        var resultado = revisar();
+        assertThat(resultado.revision()).isEqualTo(Revision.ILEGIBLE);
+        // la lista ilegible sí quedó guardada: su id viaja para que la revisión cuente como hecha
+        assertThat(resultado.listaId()).isEqualTo(jdbc.queryForObject("SELECT id FROM lista_petroperu", Long.class));
         assertThat(jdbc.queryForObject("SELECT estado FROM lista_petroperu", String.class)).isEqualTo("ILEGIBLE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_lista", Integer.class)).isZero();
     }
@@ -116,7 +119,9 @@ class RecolectorPetroperuTest {
     @Test
     void una_pagina_sin_enlaces_a_pdf_es_ilegible_y_no_guarda_nada() {
         servidor.expect(requestTo(PAGINA)).andRespond(withSuccess("<html>nada</html>", TEXT_HTML));
-        assertThat(revisar().revision()).isEqualTo(Revision.ILEGIBLE);
+        var resultado = revisar();
+        assertThat(resultado.revision()).isEqualTo(Revision.ILEGIBLE);
+        assertThat(resultado.listaId()).isNull();   // nada guardado: no cuenta como revisada
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lista_petroperu", Integer.class)).isZero();
     }
 

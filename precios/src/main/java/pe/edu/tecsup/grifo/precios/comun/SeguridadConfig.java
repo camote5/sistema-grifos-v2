@@ -17,7 +17,8 @@ import java.util.List;
 
 /**
  * Quién puede qué. Usuarios: tokens RS256 de la API verificados con su JWKS (emisor grifo-api, rol en la claim
- * {@code rol}). La API: clave compartida en X-Grifo-Servicio, solo para leer los precios vigentes.
+ * {@code rol}). La API: clave compartida en X-Grifo-Servicio, solo para leer los precios vigentes y el panorama interno
+ * ({@code /interno/panorama}, que el centro retransmite al dueño).
  * Escritura solo DUENO; lectura DUENO y ADMIN.
  */
 @Configuration
@@ -42,6 +43,9 @@ public class SeguridadConfig {
                         // la API lee lo nuevo; las personas, los de una sede
                         .requestMatchers(HttpMethod.GET, "/api/v1/precios/vigentes")
                         .hasAnyRole(SERVICIO, DUENO, ADMIN)
+                        // el panorama de precios (solo lectura): la API con su clave, el dueño con su token
+                        .requestMatchers(HttpMethod.GET, "/api/v1/interno/panorama").hasRole(SERVICIO)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/panorama").hasRole(DUENO)
                         // escritura: solo el dueño
                         .requestMatchers(HttpMethod.POST, "/api/v1/precios/manual", "/api/v1/calculos/*/forzar",
                                 "/api/v1/fuentes/petroperu/revisar", "/api/v1/sedes", "/api/v1/precios/emergencia",

@@ -60,6 +60,11 @@ def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
     return codigo, config.SEDES[codigo]
 
 
+def _elige_una_sede() -> dict:
+    return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
+            "verificada": True, "datos": None, "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
+
+
 @app.get("/api/v1/asistente/salud")
 def salud() -> dict:
     return {"estado": "OK", "modelo": config.MODELO}
@@ -70,13 +75,15 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
     sede, api_de_la_sede = _sede(cuerpo)
-    if sede == "":
-        return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
-                "verificada": True, "datos": None, "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
-    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), api_de_la_sede)
+    # En el centro sin sede nombrada solo se responde «precios» (el panorama es de la empresa), y solo si se conoce el
+    # centro (IA_CENTRO_URL): ahí se verifica el token y se lee el panorama. Lo demás pide elegir una sede.
+    sin_sede = sede == ""
+    if sin_sede and not config.CENTRO_URL:
+        return _elige_una_sede()
+    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if sin_sede else api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
-        if sede and yo.get("rol") != "DUENO":
+        if (sede or sin_sede) and yo.get("rol") != "DUENO":
             raise HTTPException(403, "El asistente del centro es para el dueño")
         if yo.get("rol") not in ROLES:
             raise HTTPException(403, "El asistente es para el dueño y el administrador")
@@ -84,6 +91,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         eleccion = modelo.elegir(cuerpo.pregunta, rol)
         nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
+        if sin_sede and nombre != "precios":
+            return _elige_una_sede()
         base = {"herramienta": nombre, "eleccion": eleccion["por"],
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
         if nombre == "fuera_de_alcance":
@@ -97,6 +106,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
         elif nombre in HERRAMIENTAS_COMPROBANTE:
             resultado = disponibles[nombre](cliente, per, eleccion.get("comprobante"))
+        elif nombre == "precios":
+            resultado = disponibles[nombre](cliente, per, con_vigentes=not sin_sede)  # sin sede no hay precios vigentes
         else:
             resultado = disponibles[nombre](cliente, per)
     except ErrorApi as error:

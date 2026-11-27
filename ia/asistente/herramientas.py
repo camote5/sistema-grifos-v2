@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from . import formato
-from .api_grifo import ClienteGrifo
+from . import config, formato
+from .api_grifo import ClienteGrifo, ErrorApi
 from .merma import Lectura, Movimiento, clasificar
 
 LIMA = ZoneInfo("America/Lima")
@@ -484,8 +484,152 @@ def envios_sunat(cliente: ClienteGrifo, per: Periodo, comprobante: str | None = 
     return Resultado("envios_sunat", hechos, " ".join(partes) + certificado)
 
 
+# ---------- precios: alertas y pronóstico de la próxima lista de Petroperú (dueño y administrador) ----------
+
+NO_DISPONIBLE_PRECIOS = "El servicio de precios no está disponible ahora."
+MAXIMO_DE_ALERTAS = 8
+SIMBOLO_DE_MONEDA = {"USD": "US$ ", "PEN": "S/ "}
+NOMBRE_DE_SENAL = {"BRENT": "Brent", "WTI": "WTI", "TC_VENTA": "Dólar"}
+# Sin esta ruta (una API que no la tiene) o con ms-precios fuera de servicio, el servicio de precios «no está disponible».
+SIN_SERVICIO = lambda estado: estado == 404 or estado >= 500  # noqa: E731
+CUMPLE = {True: "se cumple", False: "no se cumple", None: "sin dato"}
+
+
+def _no_disponible() -> Resultado:
+    return Resultado("precios", {"disponible": False}, NO_DISPONIBLE_PRECIOS, solo_plantilla=True)
+
+
+def _panorama(cliente: ClienteGrifo) -> dict | None:
+    """El panorama que calcula ms-precios (por la puerta del dueño), o None si el servicio no está disponible."""
+    lector = cliente.con_base(config.CENTRO_URL) if config.CENTRO_URL else cliente
+    try:
+        panorama = lector.get("/api/v1/precios/panorama")
+    except ErrorApi as error:
+        if SIN_SERVICIO(error.estado):
+            return None
+        raise  # un 401 o 403 no es «servicio caído»
+    except ValueError:
+        return None  # un 200 con un cuerpo que no es JSON
+    finally:
+        if lector is not cliente:
+            lector.cerrar()
+    if not isinstance(panorama, dict) or not panorama.get("disponible"):
+        return None
+    return panorama
+
+
+def _senal(s) -> dict | None:
+    if not isinstance(s, dict) or s.get("valor") is None or not s.get("vigente") or not s.get("tipo"):
+        return None  # sin lecturas, vencida o ausente («vigente» ausente = no vigente): no cuenta como dato de hoy
+    moneda = SIMBOLO_DE_MONEDA.get(s.get("unidad"), "")
+    valor = f"{moneda}{Decimal(s['valor']):.2f}" if s["tipo"] != "TC_VENTA" else f"{moneda}{Decimal(s['valor'])}"
+    senal = {"senal": NOMBRE_DE_SENAL.get(s["tipo"], s["tipo"]), "valor": valor}
+    if s.get("variacionPct") is not None and s.get("dias") is not None:
+        senal["variacion"] = f"{Decimal(s['variacionPct']):+.1f} % en {s['dias']} días"
+    return senal
+
+
+def _pronostico(p: dict) -> dict:
+    hechos = {"resultado": p.get("titulo") or "Próxima lista: sin estimación",
+              "condiciones": [{"condicion": c.get("texto") or "Condición", "hoy": c.get("valorHoy"),
+                               "estado": CUMPLE.get(c.get("cumple"), "sin dato")}
+                              for c in p.get("condiciones") or [] if isinstance(c, dict)],
+              "listas_repasadas": p.get("repasadas") or 0, "listas_acertadas": p.get("aciertos") or 0}
+    # El porcentaje solo si ms-precios lo calculó (5 listas repasadas o más): nunca se inventa.
+    if p.get("aciertoPct") is not None:
+        hechos["acierto_pct"] = f"{Decimal(p['aciertoPct']):.0f} %"
+    if p.get("rangoMin") is not None and p.get("rangoMax") is not None:
+        hechos["rango"] = {"desde": formato.soles(p["rangoMin"]), "hasta": formato.soles(p["rangoMax"]),
+                           "combustible": p.get("productoDelRango")}
+    return hechos
+
+
+def _alerta(a) -> dict | None:
+    if not isinstance(a, dict) or not (a.get("titulo") or a.get("detalle")):
+        return None
+    alerta = {"gravedad": (a.get("gravedad") or "media").lower(), "titulo": a.get("titulo") or "Alerta de precios",
+              "detalle": a.get("detalle")}
+    if a.get("sede"):
+        alerta["sede"] = a["sede"]
+    if a.get("desde"):
+        alerta["desde"] = _fecha_hora(a["desde"])
+    return alerta
+
+
+def _precios_vigentes(cliente: ClienteGrifo) -> list[dict]:
+    try:
+        productos = cliente.get("/api/v1/productos", tipo="COMBUSTIBLE", soloActivos="true")
+    except ErrorApi:
+        return []  # los precios vigentes son un complemento: el panorama se responde igual
+    return [{"combustible": p.get("nombreCorto") or p["nombre"], "precio": formato.soles(p["precioVigente"])}
+            for p in productos if isinstance(p, dict) and p.get("precioVigente") is not None]
+
+
+def _texto_de_pronostico(p: dict) -> list[str]:
+    partes = [p["resultado"] + "."]
+    if p["condiciones"]:
+        partes.append("Por qué: " + "; ".join(f"{c['condicion']} (hoy {c['hoy']}): {c['estado']}" if c["hoy"]
+                                              else f"{c['condicion']}: {c['estado']}" for c in p["condiciones"]) + ".")
+    if "acierto_pct" in p:
+        partes.append(f"Acertó {p['listas_acertadas']} de {p['listas_repasadas']} listas pasadas ({p['acierto_pct']}).")
+    else:
+        partes.append("Aún sin historial suficiente para dar un porcentaje de acierto.")
+    if "rango" in p:
+        r = p["rango"]
+        partes.append(f"Rango esperado en {r['combustible']}: {r['desde']} a {r['hasta']} por galón.")
+    return partes
+
+
+def precios(cliente: ClienteGrifo, per: Periodo, con_vigentes: bool = True) -> Resultado:
+    """
+    Pronóstico de la próxima lista de Petroperú y alertas de precios; todas las cifras las calcula ms-precios. Siempre
+    responde con la plantilla (el modelo no redacta cifras de precios: la verificación compara números sueltos y una
+    redacción como «subió 6 %» o «el dólar subió 6.1 %» pasaría con datos de otra cosa). Los precios vigentes se agregan
+    solo con una sede (con {@code con_vigentes}); sin sede, el panorama es el de la empresa.
+    """
+    panorama = _panorama(cliente)
+    if panorama is None:
+        return _no_disponible()
+    try:
+        return _de_panorama(cliente, panorama, con_vigentes)
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
+        return _no_disponible()  # un panorama con forma inesperada no rompe la respuesta
+
+
+def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> Resultado:
+    senales = [s for s in (_senal(x) for x in panorama.get("senales") or []) if s]
+    alertas = [a for a in (_alerta(x) for x in panorama.get("alertas") or []) if a]
+    vigentes = _precios_vigentes(cliente) if con_vigentes else []
+    hechos = {"senales": senales, "alertas": alertas[:MAXIMO_DE_ALERTAS]}
+    if con_vigentes:
+        hechos["precios_vigentes"] = vigentes
+    if len(alertas) > MAXIMO_DE_ALERTAS:
+        hechos["alertas_no_mostradas"] = len(alertas) - MAXIMO_DE_ALERTAS
+    partes = []
+    if isinstance(panorama.get("pronostico"), dict):
+        hechos = {"pronostico": _pronostico(panorama["pronostico"])} | hechos
+        partes += _texto_de_pronostico(hechos["pronostico"])
+    if panorama.get("desactualizado"):
+        consultado = panorama.get("consultadoEn")
+        hechos["dato_desactualizado_de"] = consultado[11:16] if isinstance(consultado, str) and len(consultado) >= 16 else None
+        partes.append("Ojo: ms-precios no respondió y estos datos están desactualizados"
+                      + (f" (son de las {hechos['dato_desactualizado_de']})." if hechos["dato_desactualizado_de"] else "."))
+    if senales:
+        partes.append("Mercado: " + "; ".join(f"{s['senal']}: {s['valor']}" + (f", {s['variacion']}"
+                                                                           if "variacion" in s else "") for s in senales) + ".")
+    if hechos["alertas"]:
+        partes.append("Alertas de precios: " + "; ".join(
+            f"{a['titulo']}" + (f" ({a['detalle']})" if a["detalle"] else "") for a in hechos["alertas"])
+            + (f"; y {len(alertas) - MAXIMO_DE_ALERTAS} alertas más" if len(alertas) > MAXIMO_DE_ALERTAS else "") + ".")
+    else:
+        partes.append("No hay alertas de precios.")
+    if vigentes:
+        partes.append("Precios vigentes: " + "; ".join(f"{v['combustible']} {v['precio']}" for v in vigentes) + ".")
+    return Resultado("precios", hechos, " ".join(partes), solo_plantilla=True)
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
-    "ventas": ventas, "tanques": tanques, "merma": merma}
+    "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
     "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador,
