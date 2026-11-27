@@ -47,7 +47,9 @@ config_de() {
 # Devuelve 1 y nombra la variable (nunca su valor) si una línea parece una clave.
 sin_secretos() {   # $1 archivo
     local sospechosas
-    sospechosas="$(grep -oEi '^[A-Z0-9_]*(CLAVE|PASSWORD|SECRET|TOKEN|PRIVADA|_KEY)[A-Z0-9_]*=.' "$1" | sed 's/=.$//' || true)"
+    # Admite espacios delante, «export» y espacios junto al «=»: Docker Compose los acepta, así que también cuentan.
+    sospechosas="$(grep -oEi '^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(CLAVE|PASSWORD|SECRET|TOKEN|PRIVADA|_KEY)[A-Z0-9_]*[[:space:]]*=[[:space:]]*[^[:space:]]' "$1" \
+        | sed -E 's/^[[:space:]]*([eE][xX][pP][oO][rR][tT][[:space:]]+)?//; s/[[:space:]]*=.*$//' || true)"
     [[ -z "$sospechosas" ]] && return 0
     echo "$1 no puede llevar: $(echo "$sospechosas" | tr '\n' ' ')(las claves van en el .env de la máquina)" >&2
     return 1
