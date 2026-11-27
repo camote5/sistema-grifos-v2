@@ -84,3 +84,42 @@ python3 datos/semillas/banco_de_celda.py   --api http://localhost:8081 --usuario
 ```
 
 Las claves y PIN quedan en `--salida` (`credenciales-banco-de-celda.txt`, permiso 600). **No subas ese archivo ni el de estado.**
+
+## Historial simulado (`historial_simulado.py`)
+
+Fabrica **meses de operación SIMULADA** de una sede sin ventas, para entrenar y demostrar el pronóstico de consumo
+(docs/v2/backend.md 4.16). A diferencia de los bancos de arriba, escribe con SQL: la API no admite fechas pasadas.
+Por eso respeta a mano las mismas reglas, y una prueba con base real lo comprueba.
+
+| Genera | Cómo |
+|---|---|
+| Precios | Precios propios de la sede por tramos de unas 4 semanas, que terminan donde empieza el vigente |
+| Cajas | Una por turno (mañana, tarde, noche), rotando entre los operadores; cerradas y cuadradas, con la observación «Historial simulado» |
+| Ventas | Boletas al contado (efectivo, tarjeta, billetera) con despacho, detalle, pago y comprobante `ACEPTADO` de correlativo continuo. Más ventas de 6 a 9 y de 17 a 20, el viernes y el sábado, y en quincena |
+| Recepciones | Una cisterna llena el tanque al 90 % cuando baja cerca de su mínimo: ningún tanque queda negativo |
+| Mediciones | Una por tanque y día (telemetría), con una merma pequeña |
+
+También genera la **programación de turnos y las jornadas** del personal (una por caja; un 3.5 % de faltas, que cubre
+alguien que descansaba, y un 7 % de tardanzas fuera de la tolerancia de 15 min) y adelanta la fecha de ingreso de los
+operadores al primer día del historial.
+
+La misma semilla da el mismo SQL (la sede entra en la semilla: dos sedes no repiten `uuid`). **Se niega a correr si la
+sede ya tiene cajas, recepciones o mediciones**, y el SQL lo vuelve a comprobar al aplicarse. Si la sede envía su
+operación al centro exige `--con-centro`: **las ventas simuladas llegan a los reportes consolidados del dueño** (solo la
+observación de las cajas y el mensaje de los comprobantes dicen que son simuladas). Los tramos de precio simulados
+terminan donde empieza el primer precio que ya existe, y desde ahí se cobra el precio real (el de la sede o, si no hay,
+el de la empresa). `--excluir carga.` deja fuera a los operadores de las pruebas de carga y `--escala` sube o baja el
+volumen. Para preparar una sede de demostración que ya opera, `vaciar_operacion.sql` borra solo su operación (sacar
+antes un respaldo y borrar en el centro sus filas de operación). Lee el equipamiento de la base
+(mangueras con terminal en su isla, tanques, operadores con trabajador, la serie de boletas y los precios vigentes) y
+dice qué falta si algo falta. No contiene credenciales: la conexión va en `--psql`.
+
+```bash
+python3 datos/semillas/historial_simulado.py --psql "psql <conexión de la sede>" --dias 180 --salida historial.sql
+psql <conexión de la sede> -v ON_ERROR_STOP=1 -f historial.sql
+```
+
+**Pruebas:** la lógica, sin base: `python3 -m unittest discover -s datos/semillas/pruebas -t datos/semillas`. Contra una
+base real y vacía (la crea, le aplica todas las migraciones, carga un equipamiento mínimo, aplica 180 días y audita el
+cuadre con las mismas consultas de `test-rendimiento/auditoria.sh`; nunca toca la de desarrollo):
+`ADMIN_URL=postgresql://…/postgres datos/semillas/pruebas/probar_en_base.sh 180`. Ninguna de las dos corre en el CI.

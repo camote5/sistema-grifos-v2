@@ -491,6 +491,20 @@ porcentaje («Aún sin historial suficiente»). Si el panorama no está disponib
 conexión) responde solo con la plantilla «El servicio de precios no está disponible ahora.»; un 401 o 403 se
 propaga como en las demás consultas.
 
+Consulta `quiebre_de_stock` (dueño y administrador, 27/11/26): cuándo llegará cada tanque a su nivel mínimo. El stock
+y el mínimo salen de la API (`GET /tanques/stock` y `GET /tanques`); el consumo esperado de los próximos 30 días, de la
+analítica de la sede (`GET /analitica/v1/pronostico/consumo?dias=30`, 4.16, en `IA_ANALITICA_URL` con el token de
+quien pregunta). **La fecha se calcula en código, con Decimal:** al stock se le resta el consumo pronosticado día a día
+y el primer día en que lo que queda toca el mínimo es la fecha («hoy», «mañana» o «en N días, el DD/MM»). Cada tanque
+queda en uno de cuatro estados, en este orden de urgencia: ya bajo el mínimo, llega al mínimo (por días), más de 30
+días, sin datos suficientes (menos de 14 días de historia). La respuesta dice que es una estimación, el consumo
+diario esperado, el método (árboles de decisión o promedio) y el error medido en los 28 días que el modelo no vio. Con
+más de un tanque responde la plantilla sin redactar (la verificación no sabe de qué tanque es cada número). Sin
+`IA_ANALITICA_URL`, con la analítica caída (404, 5xx, sin conexión) responde «El pronóstico no está disponible
+ahora.»; un 401 o 403 se propaga. Sin modelo, «cuándo se acaba», «cuántos días me dura», «cuándo pedir», «quedarme
+sin», «quiebre» o «pronóstico de consumo» eligen esta consulta antes que cualquier otra. **Pendiente:** en el centro
+(`IA_SEDES`) no hay una analítica por sede configurada, así que ahí responde «no disponible».
+
 Consulta `equipamiento` (dueño y administrador, 27/11/26): cómo está armada la playa. El asistente arma un **árbol de
 conocimiento** de la sede (`ia/asistente/conocimiento.py`) con el token de quien pregunta, desde `GET /islas`,
 `GET /tanques` y `GET /tanques/stock`: estación → isla → surtidor → manguera, y estación → tanque → ramal, con la
@@ -728,7 +742,7 @@ no puede fabricar tokens.
 2. La conexión de Django abre cada transacción en solo lectura y corta consultas de más de 15 s.
 3. DRF solo expone GET; Django no tiene modelos ni migraciones propias.
 
-**Sin datos sensibles.** El esquema `analitica` son 16 vistas con solo las columnas que leen los
+**Sin datos sensibles.** El esquema `analitica` son 18 vistas (V24, V31 y V32) con solo las columnas que leen los
 reportes (`estacion`, `usuario` con id, username, rol y activo, `operador` con su nombre, `terminal`,
 `turno`, `turno_caja`, `venta`, `venta_detalle`, `pago_venta`, `producto`, `despacho`, `manguera`,
 `surtidor`, `isla`, `serie_comprobante`, `comprobante`). Quedan fuera hashes de contraseña y PIN,
@@ -739,6 +753,27 @@ misma respuesta que `/api/v1/reportes/*` de Spring, sin la sección `inventario`
 merma son cálculos del negocio). Roles: ADMIN, DUENO y REPORTES; el token debe ser de un usuario
 activo y sin ingreso pendiente. Un periodo mal escrito responde 422. Los reportes de Spring siguen
 hasta que la IA y React lean de la analítica.
+
+**Pronóstico de consumo por tanque (27/11/26, V32).** `GET /analitica/v1/pronostico/consumo?estacionId=&dias=`
+(mismos roles que los reportes; `dias` de 1 a 30, 14 por defecto) responde, por tanque activo:
+`{tanqueId, estacionId, tanque, unidad, diasDeHistoria, metodo, promedioDiario, consumo: [{fecha, cantidad}],
+error: {diasEvaluados, errorMedio, errorMedioDelArbol, errorMedioDelPromedio, errorPorcentual} | null}`.
+
+- **Datos:** la vista nueva `analitica.despacho_de_tanque (id, tanque_id, fecha_hora, galones)` (V32, con un índice por
+  tanque y fecha). Se suma por día en hora de Lima, hasta ayer: el día en curso va a medias y no entra. **Un día sin
+  ventas vale cero**, no se salta. La historia mira un año hacia atrás.
+- **Método** (`pronostico/modelo.py`): con menos de 14 días de historia no hay pronóstico (`metodo: null`, `consumo: []`).
+  De 14 a 55 días, el promedio del mismo día de la semana en las 4 semanas previas, sin error medido. Desde 56 días se
+  apartan los últimos 28, se entrena un **bosque de árboles de decisión** (scikit-learn, 200 árboles, semilla fija) con
+  el día de la semana, el día del mes, si es quincena o fin de semana, el promedio del mismo día en las 4 semanas previas
+  y el de los 7 días previos, y se pronostican esos 28 días paso a paso. Se hace lo mismo con el promedio simple y **se
+  usa el que tuvo menor error absoluto medio**, reentrenado con toda la historia. La respuesta dice cuál fue
+  (`"arbol"` o `"promedio"`) y trae los dos errores: un modelo que no le gana al promedio no se usa.
+- **`errorPorcentual`** es el error medio del método elegido sobre el consumo medio real de esos 28 días (`null` si no
+  hubo consumo). Un pronóstico nunca es negativo. El mismo historial da siempre el mismo pronóstico.
+- **Lo que no hace:** no calcula stock ni cuándo se acaba un tanque. Eso lo arma el asistente (4.12) con el stock y los
+  niveles que calcula Spring.
+- La imagen de la analítica debe copiar `pronostico/` (ver `despliegue/imagenes/analitica/Dockerfile`).
 
 ### 4.17 Precios: ms-precios
 **Reparto (25/11/26).** Los precios de combustible dejan de escribirse a mano en la API. `ms-precios` (`precios/`,

@@ -25,7 +25,7 @@ DEBUG = os.environ.get("GRIFO_ANALITICA_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = [h.strip() for h in obligatoria("GRIFO_ANALITICA_ALLOWED_HOSTS").split(",") if h.strip()]
 
 # Sin admin, sesiones ni usuarios de Django: la identidad la da el token de Spring.
-INSTALLED_APPS = ["rest_framework", "nucleo", "reportes"]
+INSTALLED_APPS = ["rest_framework", "nucleo", "reportes", "pronostico"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware"]
 ROOT_URLCONF = "analitica.urls"
 WSGI_APPLICATION = "analitica.wsgi.application"

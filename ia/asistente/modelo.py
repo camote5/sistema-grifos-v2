@@ -101,6 +101,27 @@ PRECIOS_SEGURO = re.compile(r"pron[oó]stic|pr[oó]xima lista|petroper|\bbrent\b
 PRECIOS_AMBIGUO = re.compile(r"\b(?:sub|baj)\w*\s+(?:el\s+|los\s+)?precios?\b|\bprecios?\s+(?:sube|baja|subi|baj)"
                              r"|\bd[oó]lar\b|\bprecios?\b")
 NO_ES_NOMBRE |= {"a", "al", "su", "sesion", "sesión", "hora", "tarde", "temprano", "doble", "trabajar"}
+# Quiebre de stock (4.12): cuándo se acaba un combustible o cuándo pedir. Va antes que todo: «pronóstico de consumo»
+# no es de precios y «¿cuántos días me queda?» no es el nivel de hoy.
+QUIEBRE = re.compile(r"cu[aá]ndo\s+(?:se\s+)?(?:me\s+)?(?:va\s+a\s+)?acab|se\s+(?:va\s+a\s+)?acabar|quedar(?:me|se)?\s+sin"
+                     r"|quedo\s+sin|cu[aá]ndo\s+(?:debo|tengo\s+que|hay\s+que|toca|conviene)\s+pedir"
+                     r"|cu[aá]ntos\s+d[ií]as\s+(?:me\s+|le\s+)?(?:dura|alcanza|queda)|quiebre"
+                     r"|pron[oó]stico\s+de\s+(?:consumo|stock|inventario)|consumo\s+(?:esperado|pronosticado)")
+
+
+# Sin un combustible o un tanque en la pregunta no es un quiebre de stock («¿cuándo se acaba el certificado?», «¿cuándo
+# acaba el turno?»). Y en pasado («se acabó») no es un pronóstico.
+DE_COMBUSTIBLE = re.compile(r"combustible|tanques?\b|regular|premium|di[eé]sel|\bglp\b|\bgnv\b|gasohol|gasolina|cisterna"
+                            r"|stock|inventario")
+EN_PASADO = re.compile(r"acab[oó]\b|acabaron|qued[eé] sin|quedamos sin")
+
+
+def _de_quiebre(periodo: str, rol: str) -> dict:
+    eleccion = {"herramienta": "quiebre_de_stock", "periodo": "mes" if periodo == "quincena" and rol != "ADMIN"
+                else periodo, "fecha": None, "por": "palabras"}
+    return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
+
+
 # Equipamiento (4.12): un código de la playa («M-8-6», «S2-I6», «P-R-2», «I-03»), una pieza descrita con su isla
 # («manguera 7 de la isla 1»), «isla 2» o «cuántas mangueras hay». Se elige después del personal, SUNAT y precios, y
 # solo si la pregunta no trae palabras de ventas, merma, niveles o personal: «cuánto vendió la M-1-1» es de ventas.
@@ -134,6 +155,9 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
+    if (QUIEBRE.search(texto) and DE_COMBUSTIBLE.search(texto) and not EN_PASADO.search(texto)
+            and not COMPROBANTE.search(texto) and not SUNAT.search(texto)):
+        return _de_quiebre(periodo, rol)
     if rol == "ADMIN":
         if operador := _operador_nombrado(texto):
             return {"herramienta": "ventas_operador", "periodo": periodo, "fecha": None, "trabajador": operador,

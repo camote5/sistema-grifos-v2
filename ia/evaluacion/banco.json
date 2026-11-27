@@ -402,5 +402,41 @@
   "herramienta": "equipamiento",
   "periodo": "hoy",
   "elemento": "isla 3"
+ },
+ {
+  "pregunta": "¿Cuándo se acaba el Gasohol Regular?",
+  "rol": "DUENO",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuántos días me dura el Diésel?",
+  "rol": "DUENO",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Cuándo tengo que pedir una cisterna?",
+  "rol": "ADMIN",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Me voy a quedar sin GLP esta semana?",
+  "rol": "DUENO",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Qué tanque llega primero a su nivel mínimo?",
+  "rol": "ADMIN",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "pronostico de consumo de los tanques",
+  "rol": "ADMIN",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy"
  }
 ]

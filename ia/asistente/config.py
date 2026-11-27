@@ -37,6 +37,9 @@ def nube_activa() -> bool:
     return bool(NUBE_URL and NUBE_CLAVE and NUBE_MODELO)
 
 
+# La analítica de la sede (docs/v2/backend.md 4.16), de donde sale el pronóstico de consumo de los tanques. Vacío: la
+# consulta «quiebre_de_stock» responde que el pronóstico no está disponible.
+ANALITICA_URL = os.getenv("IA_ANALITICA_URL", "").strip().rstrip("/")
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API
 TIEMPO_MODELO = float(os.getenv("IA_TIEMPO_MODELO", "60"))  # la primera carga del modelo tarda ~30 s
 

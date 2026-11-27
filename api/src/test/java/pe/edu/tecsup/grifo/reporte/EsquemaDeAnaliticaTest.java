@@ -13,14 +13,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * El esquema de la analítica (V24, docs/v2/backend.md 4.16). Criterios:
- * 1. Existen las 16 vistas que leen los reportes, sin hashes ni credenciales.
+ * 1. Existen las vistas que leen los reportes y el pronóstico (V32: despacho_de_tanque), sin hashes ni credenciales.
  * 2. El rol grifo_analitica lee esas vistas y nada más: ni las tablas de public ni escribir.
  */
 @SpringBootTest
 @Transactional
 class EsquemaDeAnaliticaTest {
 
-    static final List<String> VISTAS = List.of("comprobante", "despacho", "estacion", "isla", "manguera", "operador",
+    static final List<String> VISTAS = List.of("comprobante", "despacho", "despacho_de_tanque", "estacion", "isla",
+            "manguera", "operador",
             "pago_venta", "producto", "serie_comprobante", "surtidor", "tanque", "terminal", "turno", "turno_caja", "usuario",
             "venta", "venta_detalle");
 
