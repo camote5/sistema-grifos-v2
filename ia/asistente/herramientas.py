@@ -646,6 +646,12 @@ def equipamiento(cliente: ClienteGrifo, per: Periodo, elemento: str | None = Non
                          f"«{pedido}» existe en varias estaciones: {donde}. Respondo de una a la vez: pregunta desde "
                          "la sede que quieras ver.", solo_plantilla=True)
     nodo = encontrados[0] if encontrados else None
+    if nodo is None and len(estaciones) == 1 and len(varios := conocimiento.tanques_de(estaciones[0], elemento)) > 1:
+        codigos = [t.codigo for t in varios]
+        return Resultado("equipamiento", {"elemento": pedido, "tanques": codigos},
+                         f"Hay {len(codigos)} tanques de {varios[0].datos['combustible']}: "
+                         f"{', '.join(codigos[:-1])} y {codigos[-1]}. Dime el código del que quieres ver.",
+                         solo_plantilla=True)
     if nodo is None:
         return Resultado("equipamiento", {"elemento": pedido, "encontrado": False},
                          f"No encuentro «{pedido}» en esta sede. Dime el código de la manguera, el surtidor, la isla, "

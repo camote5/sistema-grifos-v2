@@ -271,3 +271,19 @@ class BuscarMejorTests(unittest.TestCase):
         del islas[0]["surtidores"][0]["mangueras"][0]["ramalCodigo"]
         raiz = conocimiento.armar(ClienteGrifo("t", "http://api", sede_simulada.api(islas=islas)))
         self.assertEqual(conocimiento.vecindad(conocimiento.buscar(raiz, "M-1-1"))["datos"]["ramal"], "sin ramal")
+
+
+class TanquesDelMismoCombustibleTests(unittest.TestCase):
+
+    def test_con_dos_tanques_del_mismo_combustible_los_nombra_y_pide_elegir(self):
+        otro = sede_simulada.TANQUES[1] | {"id": 7, "codigo": "T-PRE-2", "ramales": []}
+        cliente = ClienteGrifo("t", "http://api", sede_simulada.api(tanques=sede_simulada.TANQUES + [otro]))
+        r = herramientas.equipamiento(cliente, herramientas.periodo("hoy"), "tanque de Premium")
+        self.assertTrue(r.solo_plantilla)
+        self.assertEqual(r.plantilla, "Hay 2 tanques de Gasohol Premium: T-PRE y T-PRE-2. Dime el código del que "
+                                      "quieres ver.")
+        self.assertEqual(r.hechos, {"elemento": "tanque de Premium", "tanques": ["T-PRE", "T-PRE-2"]})
+
+    def test_las_instrucciones_de_redaccion_explican_el_camino(self):
+        texto = (modelo.PROMPTS / "redactar.md").read_text(encoding="utf-8")
+        self.assertIn("la manguera se conecta a un ramal y el ramal sale de un tanque", texto)

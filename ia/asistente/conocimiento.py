@@ -155,13 +155,18 @@ def buscar(raiz: Nodo, elemento: str | None) -> Nodo | None:
         if candidato in tanques and (dice_tanque or "-" in candidato or any(c.isdigit() for c in candidato)):
             return tanques[candidato]
     # «El tanque de Premium»: por su combustible, solo si hay un único tanque que lo tenga.
-    pedido = {p for p in re.findall(r"[A-Z0-9]+", texto) if p not in NO_ES_COMBUSTIBLE}
-    if dice_tanque and pedido:
-        con_ese = [n for n in tanques.values()
-                   if pedido <= set(re.findall(r"[A-Z0-9]+", _sin_tildes(n.datos["combustible"]).upper()))]
-        if len(con_ese) == 1:
-            return con_ese[0]
-    return None
+    con_ese = tanques_de(raiz, elemento)
+    return con_ese[0] if len(con_ese) == 1 else None
+
+
+def tanques_de(raiz: Nodo, elemento: str | None) -> list[Nodo]:
+    """Los tanques del combustible nombrado en «el tanque de Premium» (vacío si la frase no habla de un tanque)."""
+    palabras = re.findall(r"[A-Z0-9]+", _sin_tildes(elemento or "").upper())
+    pedido = {p for p in palabras if p not in NO_ES_COMBUSTIBLE}
+    if "TANQUE" not in palabras or not pedido:
+        return []
+    return [n for n in raiz.hijos if n.tipo == "tanque"
+            and pedido <= set(re.findall(r"[A-Z0-9]+", _sin_tildes(n.datos["combustible"]).upper()))]
 
 
 # ---------- vecindad ----------
