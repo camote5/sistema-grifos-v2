@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           PERIODOS, herramientas_de, periodo)
+                           PERIODOS, herramientas_de, periodo, quiebre_de_la_empresa)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -93,6 +93,8 @@ class Pregunta(BaseModel):
     sede: str | None = Field(default=None, max_length=10)
 
 
+# Lo que el centro responde sin que se nombre una sede: es de toda la empresa, o no lleva datos.
+SIN_SEDE = ("precios", "conversacion", "quiebre_de_stock")
 ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su código en la pregunta, por ejemplo: "
                   "«¿cuánto se vendió hoy en la sede …?»")
 
@@ -191,8 +193,9 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     de = sedes.nombres((lambda: ClienteGrifo(token, config.CENTRO_URL)) if config.CENTRO_URL else None) \
         if config.SEDES else {}
     sede, api_de_la_sede = _sede(cuerpo, de)
-    # En el centro sin sede nombrada solo se responde «precios» (el panorama es de la empresa), y solo si se conoce el
-    # centro (IA_CENTRO_URL): ahí se verifica el token y se lee el panorama. Lo demás pide elegir una sede.
+    # En el centro sin sede nombrada solo se responden «precios» (el panorama es de la empresa) y el quiebre de stock
+    # (de todas las sedes), y solo si se conoce el centro (IA_CENTRO_URL): ahí se verifica el token. Lo demás pide
+    # elegir una sede.
     sin_sede = sede == ""
     if sin_sede and not config.CENTRO_URL:
         return _elige_una_sede()
@@ -208,7 +211,8 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         historial = _historial(cuerpo.historial, rol)
         # La persona contestó al aviso «dime de cuál» solo con la sede: se responde la pregunta que quedó pendiente.
-        if (sede and historial and historial[-1]["sede"] is None
+        # (Precios y quiebre de stock se responden sin sede: tras ellos no quedó nada pendiente y se elige de nuevo.)
+        if (sede and historial and historial[-1]["sede"] is None and historial[-1]["herramienta"] not in SIN_SEDE
                 and len(cuerpo.pregunta.split()) <= PALABRAS_DE_UNA_SEDE):
             eleccion = {campo: historial[-1].get(campo) for campo in
                         ("herramienta", "periodo", "fecha", "trabajador", "elemento", "comprobante")} | {"por": "sede"}
@@ -217,7 +221,7 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             eleccion = modelo.elegir(cuerpo.pregunta, rol, historial)
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
-        if sin_sede and nombre not in ("precios", "conversacion"):
+        if sin_sede and nombre not in SIN_SEDE:
             return _elige_una_sede(de, _contexto(nombre, eleccion, rol, None) if nombre in disponibles else None)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         contexto = _contexto(nombre, eleccion, rol, sede)
@@ -241,6 +245,9 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             resultado = disponibles[nombre](cliente, per, eleccion.get("elemento"))
         elif nombre == "precios":
             resultado = disponibles[nombre](cliente, per, con_vigentes=not sin_sede)  # sin sede no hay precios vigentes
+        elif nombre == "quiebre_de_stock" and config.SEDES:
+            # En el centro sale de su copia: de toda la empresa, o de la sede nombrada.
+            resultado = quiebre_de_la_empresa(cliente, per, sede or None, de)
         else:
             resultado = disponibles[nombre](cliente, per)
     except ErrorApi as error:

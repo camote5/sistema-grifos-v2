@@ -18,6 +18,8 @@ services:
       IA_SEDES: ${GRIFO_CENTRAL_CELDAS:?}
       # De dónde lee el asistente el panorama de precios: ms-central, por la entrada de las sedes de esta máquina.
       IA_CENTRO_URL: http://10.10.50.40:8083
+      # La analítica del centro, por la entrada del dueño: de ahí sale el quiebre de stock de toda la empresa.
+      IA_ANALITICA_URL: http://10.10.50.40:8090
       OLLAMA_URL: http://10.10.50.1:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
       # Modelo en la nube, opcional (ia/.env.example): con las tres en el .env es el principal y Ollama el respaldo.

@@ -4,6 +4,7 @@ analitica. Solo suma y agrupa; el stock y los niveles los sigue calculando Sprin
 """
 from datetime import date, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.db import connection
 
@@ -59,3 +60,22 @@ def diario(estacion_id: int | None, hasta: date) -> dict[int, list[tuple[date, D
         historia[tanque_id] = [(primero + timedelta(days=i), dias.get(primero + timedelta(days=i), Decimal("0")))
                                for i in range((hasta - primero).days + 1)]
     return historia
+
+
+def stock_de_la_copia(estacion_id: int | None) -> list[dict]:
+    """
+    Solo en el centro (docs/v2/backend.md 4.22): el stock y el nivel mínimo de cada tanque activo tal como los envió su
+    sede, con la hora en que la sede los calculó. En una sede esas columnas no existen: el stock lo da su API.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT t.id, t.estacion_id, e.codigo, e.nombre, t.codigo, p.nombre, p.unidad, t.stock_gal,
+                   t.nivel_minimo_gal, t.stock_en
+            FROM analitica.tanque t LEFT JOIN analitica.producto p ON p.id = t.producto_id
+                 JOIN analitica.estacion e ON e.id = t.estacion_id
+            WHERE t.activo AND (%s::smallint IS NULL OR t.estacion_id = %s)
+            ORDER BY t.estacion_id, t.codigo""", [estacion_id, estacion_id])
+        return [{"tanqueId": f[0], "estacionId": f[1], "estacion": f[2], "estacionNombre": f[3], "tanque": f[4],
+                 "combustible": f[5], "unidad": f[6], "stockGal": f[7], "nivelMinimoGal": f[8],
+                 "stockEn": None if f[9] is None else f[9].astimezone(ZoneInfo(ZONA)).isoformat(timespec="seconds")}
+                for f in cursor.fetchall()]

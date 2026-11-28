@@ -2,6 +2,9 @@
 GET /analitica/v1/pronostico/consumo?estacionId=&dias= — cuánto se espera que salga de cada tanque en los próximos
 días, con el método usado y su error medido. Mismos roles que los reportes. No dice cuándo se acaba un tanque: eso
 necesita el stock, que es de Spring; lo junta el asistente.
+
+GET /analitica/v1/pronostico/tanques?estacionId= — solo en el centro: el stock y el mínimo de cada tanque según la
+copia que envió su sede, para que el asistente del centro diga cuándo se acaba cada tanque de toda la empresa.
 """
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -10,7 +13,9 @@ from zoneinfo import ZoneInfo
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from nucleo.errores import ReglaDeNegocio
+from django.conf import settings
+
+from nucleo.errores import NoEncontrado, ReglaDeNegocio
 
 from . import consumo, modelo
 
@@ -23,7 +28,7 @@ def _entero(request, nombre: str, defecto: int | None, maximo: int, minimo: int 
     valor = request.query_params.get(nombre)
     if valor is None or valor == "":
         return defecto
-    if not valor.isdigit() or not minimo <= int(valor) <= maximo:
+    if not (valor.isascii() and valor.isdigit()) or not minimo <= int(valor) <= maximo:
         raise ReglaDeNegocio(f"«{nombre}» debe ser un número entre {minimo} y {maximo}")
     return int(valor)
 
@@ -51,3 +56,10 @@ def de_consumo(request):
                 "errorMedioDelArbol": p.error.arbol, "errorMedioDelPromedio": p.error.promedio,
                 "errorPorcentual": p.error.porcentual}})
     return Response(respuesta)
+
+
+@api_view(["GET"])
+def de_tanques(request):
+    if settings.GRIFO_JWT_EMISOR != settings.EMISOR_DEL_CENTRO:
+        raise NoEncontrado("El stock de los tanques lo da la API de la sede")
+    return Response(consumo.stock_de_la_copia(_entero(request, "estacionId", None, 32767)))

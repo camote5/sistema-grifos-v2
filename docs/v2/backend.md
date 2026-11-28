@@ -502,8 +502,34 @@ diario esperado, el método (árboles de decisión o promedio) y el error medido
 más de un tanque responde la plantilla sin redactar (la verificación no sabe de qué tanque es cada número). Sin
 `IA_ANALITICA_URL`, con la analítica caída (404, 5xx, sin conexión) responde «El pronóstico no está disponible
 ahora.»; un 401 o 403 se propaga. Sin modelo, «cuándo se acaba», «cuántos días me dura», «cuándo pedir», «quedarme
-sin», «quiebre» o «pronóstico de consumo» eligen esta consulta antes que cualquier otra. **Pendiente:** en el centro
-(`IA_SEDES`) no hay una analítica por sede configurada, así que ahí responde «no disponible».
+sin», «quiebre» o «pronóstico de consumo» eligen esta consulta antes que cualquier otra.
+
+**En el centro (`IA_SEDES`, 27/11/26): el quiebre de stock de toda la empresa.** Ahí la consulta no pide el stock a
+ninguna sede: todo sale de la copia del centro (4.21). Con `IA_ANALITICA_URL` apuntando a la analítica del centro y el
+token del dueño, lee `GET /analitica/v1/pronostico/tanques` (stock y mínimo que envió cada sede, 4.16) y
+`GET /analitica/v1/pronostico/consumo?dias=30`, y de `ms-central` `GET /api/v1/sedes` (nombre y último latido de cada
+sede). **Sin nombrar una sede responde todos los tanques de la empresa**, agrupados por sede; primero la sede con el
+tanque más urgente y, dentro de cada una, el mismo orden de urgencia. **Con una sede** («…en la sede norte») responde
+solo esa, pidiendo solo sus datos (`estacionId` = id de la sede). El cálculo de la fecha es el mismo de una sede y la
+respuesta es siempre la plantilla. Casos propios del centro:
+
+- **Sede callada.** Si el último latido de una sede tiene más de una hora, sus datos pueden estar atrasados y la
+  respuesta lo dice: «Sede Norte (E02; datos hasta el 27/11 a las 14:30)». Se mide por el latido y no por la hora del
+  stock (`stock_en`), porque el stock solo se vuelve a enviar cuando cambia: de madrugada, sin ventas, una sede al
+  día tendría un `stock_en` viejo. Sin latido registrado, con una hora que no se entiende o más de 5 minutos en el
+  futuro, lo dice sin dar una hora. Una sede en línea con la bandeja de salida atrasada no lleva aviso.
+- **Tanque sin stock o sin nivel mínimo en el centro** (aún no llegó, o no es un número): «su stock o su nivel mínimo
+  aún no llegó al centro», sin pronóstico. Una fila mal formada de la copia no tumba la respuesta de las demás.
+- **Sede sin tanques en la copia:** se nombra al final («el centro aún no tiene sus tanques»). Las sedes dadas de baja
+  y las que no están en `IA_SEDES` no aparecen. Si la pregunta habla de una sede que no se reconoce, responde de toda
+  la empresa. Tras una respuesta de toda la empresa, una pregunta corta con sede se vuelve a elegir con la memoria
+  (no se toma como «la sede que faltaba», que es solo para el aviso «dime de cuál»).
+- **Historia.** El consumo sale de `analitica.despacho_de_tanque` del centro (4.21): una sede cuyas ventas anteriores
+  a V34 no se reenviaron tiene menos historia en el centro que en su propia analítica, y con menos de 14 días sale
+  «sin historia suficiente».
+- Sin `IA_ANALITICA_URL` o `IA_CENTRO_URL`, o con la analítica o `ms-central` caídos, «El pronóstico no está
+  disponible ahora.». Nombrando una sede, antes se comprueba el token contra esa sede, como en las demás consultas:
+  si esa sede no responde, la pregunta falla aunque la copia esté en el centro.
 
 Consulta `equipamiento` (dueño y administrador, 27/11/26): cómo está armada la playa. El asistente arma un **árbol de
 conocimiento** de la sede (`ia/asistente/conocimiento.py`) con el token de quien pregunta, desde `GET /islas`,
@@ -810,6 +836,11 @@ error: {diasEvaluados, errorMedio, errorMedioDelArbol, errorMedioDelPromedio, er
   hubo consumo). Un pronóstico nunca es negativo. El mismo historial da siempre el mismo pronóstico.
 - **Lo que no hace:** no calcula stock ni cuándo se acaba un tanque. Eso lo arma el asistente (4.12) con el stock y los
   niveles que calcula Spring.
+- **Solo en el centro** (`GRIFO_JWT_EMISOR=grifo-central`): `GET /analitica/v1/pronostico/tanques?estacionId=` responde,
+  por tanque activo, `{tanqueId, estacionId, estacion, estacionNombre, tanque, combustible, unidad, stockGal,
+  nivelMinimoGal, stockEn}`: el stock y el mínimo tal como los envió la sede (`stockGal` y `stockEn` son `null` si
+  aún no llegaron). En una sede responde 404: allí el stock lo da su API. El pronóstico de consumo corre igual en el
+  centro, sobre `analitica.despacho_de_tanque` de `ms-central` (V4); `estacionId` es el id de la sede.
 - La imagen de la analítica debe copiar `pronostico/` (ver `despliegue/imagenes/analitica/Dockerfile`).
 
 ### 4.17 Precios: ms-precios
@@ -1237,7 +1268,8 @@ puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. E
 
 **Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
 ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
-tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez.
+tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez, salvo los precios y el quiebre de
+stock, que responden de toda la empresa (4.12).
 
 ### 4.23 La puerta del dueño: su app contra el centro (fase 6)
 **Qué es (26/11/26).** La app del dueño hablaba con la API de **una** sede. Ahora apunta al **centro**, que le ofrece
@@ -1276,7 +1308,7 @@ una sede más nueva que el centro no pierde campos. Los montos se leen y se suma
 combustible es el mismo en dos sedes si el número de su código coincide (`002` y `2`).
 
 **Límites.** El historial de precios (`GET /productos/{id}/precios`) responde vacío en el centro. La comparación «ayer
-a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez. El panel web sigue
+a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez (salvo precios y quiebre de stock, 4.12). El panel web sigue
 siendo solo del administrador de cada sede.
 
 ### 4.24 Contratos del personal e historial laboral (V33)

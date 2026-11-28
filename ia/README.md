@@ -16,7 +16,7 @@ App ──POST /api/v1/asistente/preguntar (token del dueño)──▶ asistente
 
 Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `equipamiento` (cómo está armada la playa: el árbol de
 conocimiento de `conocimiento.py`, que responde una pieza con su vecindad), `precios` (pronóstico de la próxima lista de Petroperú y alertas de
-precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla) y, para el administrador, las del personal.
+precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla), `quiebre_de_stock` (cuándo llega cada tanque a su mínimo; en el centro, de toda la empresa agrupado por sede o de la sede nombrada, desde la copia del centro) y, para el administrador, las del personal.
 
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).
 
