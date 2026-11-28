@@ -17,6 +17,14 @@ public interface ProveedorElectronico {
     /** Estado de un comprobante ya enviado; sirve para no reenviar uno que sí llegó. */
     Respuesta consultar(String tipo, String serie, int numero);
 
+    /**
+     * Si tiene sentido intentar un envío ahora. Falso cuando el cortacircuito del proveedor está abierto (docs/v2/
+     * backend.md 4.25): la cola no reclama comprobantes en esa vuelta, así ninguno suma un intento sin haberse enviado.
+     */
+    default boolean disponible() {
+        return true;
+    }
+
     /** Si firma el XML en GRIFO (SEE-Del Contribuyente); el simulador no firma nada. */
     default boolean firmaLocal() {
         return false;

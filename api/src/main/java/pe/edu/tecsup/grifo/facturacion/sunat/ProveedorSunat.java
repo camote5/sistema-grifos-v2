@@ -1,5 +1,9 @@
 package pe.edu.tecsup.grifo.facturacion.sunat;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -40,13 +44,24 @@ public class ProveedorSunat implements ProveedorElectronico {
     private final String sinCertificado;
     private ClienteSunat cliente;
     private String rucDelCliente;
+    /**
+     * Cortacircuito «sunat», uno para el envío y la consulta (docs/v2/backend.md 4.25). Cuenta como falla que SUNAT no
+     * responda (corte, tiempo agotado, HTTP sin SOAP); un rechazo (FallaSunat) es SUNAT respondiendo y no cuenta.
+     */
+    private final CircuitBreaker cortacircuito;
 
     @Autowired
-    public ProveedorSunat(ConfiguracionSunat config, EmpresaRepository empresas) {
-        this(config, () -> empresas.unica().map(Empresa::getRuc).orElse(""));
+    public ProveedorSunat(ConfiguracionSunat config, EmpresaRepository empresas, CircuitBreakerRegistry cortacircuitos) {
+        this(config, () -> empresas.unica().map(Empresa::getRuc).orElse(""), cortacircuitos.circuitBreaker("sunat"));
     }
 
     ProveedorSunat(ConfiguracionSunat config, Supplier<String> rucEmisor) {
+        this(config, rucEmisor, CircuitBreaker.of("sunat",
+                CircuitBreakerConfig.custom().ignoreExceptions(FallaSunat.class).build()));
+    }
+
+    ProveedorSunat(ConfiguracionSunat config, Supplier<String> rucEmisor, CircuitBreaker cortacircuito) {
+        this.cortacircuito = cortacircuito;
         this.config = config;
         this.rucEmisor = rucEmisor;
         FirmaXml cargada = null;
@@ -91,10 +106,12 @@ public class ProveedorSunat implements ProveedorElectronico {
     @Override
     public Respuesta enviarFirmado(DocumentoElectronico doc, Firmado firmado) {
         try {
-            byte[] cdr = cliente(doc.emisor().ruc()).enviar(firmado.nombre(), firmado.xml());
+            byte[] cdr = conCortacircuito(() -> cliente(doc.emisor().ruc()).enviar(firmado.nombre(), firmado.xml()));
             return traducir(Cdr.leer(cdr), cdr, firmado.hash(), firmado.qr());
         } catch (FallaSunat falla) {
             return traducir(falla);
+        } catch (CallNotPermittedException abierto) {
+            return Respuesta.errorTemporal("Sin respuesta de SUNAT: se reintenta cuando vuelva a responder");
         } catch (IOException | RuntimeException error) {
             return Respuesta.errorTemporal("Sin respuesta de SUNAT: " + error.getMessage());
         }
@@ -110,7 +127,7 @@ public class ProveedorSunat implements ProveedorElectronico {
         }
         String ruc = rucEmisor.get();
         try {
-            ClienteSunat.EstadoCdr estado = cliente(ruc).consultarCdr(ruc, tipo, serie, numero);
+            ClienteSunat.EstadoCdr estado = conCortacircuito(() -> cliente(ruc).consultarCdr(ruc, tipo, serie, numero));
             if (estado.cdr() != null) {
                 return traducir(Cdr.leer(estado.cdr()), estado.cdr(), null, null);
             }
@@ -120,8 +137,33 @@ public class ProveedorSunat implements ProveedorElectronico {
             return Respuesta.errorTemporal("Consulta a SUNAT sin CDR: " + estado.codigo() + " " + estado.mensaje());
         } catch (FallaSunat falla) {
             return Respuesta.errorTemporal("Consulta a SUNAT: " + falla.codigo() + " " + falla.getMessage());
+        } catch (CallNotPermittedException abierto) {
+            return Respuesta.errorTemporal("Sin respuesta de la consulta de SUNAT: se reintenta cuando vuelva a responder");
         } catch (IOException | RuntimeException error) {
             return Respuesta.errorTemporal("Sin respuesta de la consulta de SUNAT: " + error.getMessage());
+        }
+    }
+
+    /** Falso solo con el cortacircuito abierto: medio abierto deja pasar las llamadas de prueba. */
+    @Override
+    public boolean disponible() {
+        CircuitBreaker.State estado = cortacircuito.getState();
+        return estado != CircuitBreaker.State.OPEN && estado != CircuitBreaker.State.FORCED_OPEN;
+    }
+
+    @FunctionalInterface
+    private interface LlamadaASunat<T> {
+        T hacer() throws FallaSunat, IOException;
+    }
+
+    /** La llamada a SUNAT por el cortacircuito; abierto lanza CallNotPermittedException sin llegar a la red. */
+    private <T> T conCortacircuito(LlamadaASunat<T> llamada) throws FallaSunat, IOException {
+        try {
+            return cortacircuito.executeCheckedSupplier(llamada::hacer);
+        } catch (FallaSunat | IOException | RuntimeException error) {
+            throw error;
+        } catch (Throwable inesperado) {
+            throw new IllegalStateException(inesperado);
         }
     }
 
