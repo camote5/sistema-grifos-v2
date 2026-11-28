@@ -527,6 +527,9 @@ respuesta es siempre la plantilla. Casos propios del centro:
 - **Historia.** El consumo sale de `analitica.despacho_de_tanque` del centro (4.21): una sede cuyas ventas anteriores
   a V34 no se reenviaron tiene menos historia en el centro que en su propia analítica, y con menos de 14 días sale
   «sin historia suficiente».
+- **Espera.** La primera consulta del día entrena el pronóstico de cada tanque en la analítica (medido en la demo: 7 s
+  para 16 tanques con un año de historia; después sale del caché de ese proceso). Por eso la llamada al pronóstico
+  espera `IA_TIEMPO_PRONOSTICO` (25 s) y no los 10 s de las demás; la analítica corta a los 30 s.
 - Sin `IA_ANALITICA_URL` o `IA_CENTRO_URL`, o con la analítica o `ms-central` caídos, «El pronóstico no está
   disponible ahora.». Nombrando una sede, antes se comprueba el token contra esa sede, como en las demás consultas:
   si esa sede no responde, la pregunta falla aunque la copia esté en el centro.

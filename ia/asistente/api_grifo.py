@@ -22,9 +22,12 @@ class ClienteGrifo:
         self._http = httpx.Client(base_url=base or config.API_URL, timeout=config.TIEMPO_API, transport=transporte,
                                   headers={"Authorization": f"Bearer {token}"})
 
-    def con_base(self, base: str) -> "ClienteGrifo":
-        """Otro cliente con el mismo token (y transporte) pero contra otra URL base."""
-        return ClienteGrifo(self._token, base, self._transporte)
+    def con_base(self, base: str, tiempo: float | None = None) -> "ClienteGrifo":
+        """Otro cliente con el mismo token (y transporte) pero contra otra URL base y, si se indica, otra espera."""
+        otro = ClienteGrifo(self._token, base, self._transporte)
+        if tiempo is not None:
+            otro._http.timeout = httpx.Timeout(tiempo)
+        return otro
 
     def get(self, ruta: str, **params):
         try:

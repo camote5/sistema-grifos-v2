@@ -641,7 +641,7 @@ def _pronostico_de_consumo(cliente: ClienteGrifo) -> dict | None:
     """El consumo esperado por tanque que calcula la analítica, o None si no está disponible."""
     if not config.ANALITICA_URL:
         return None
-    lector = cliente.con_base(config.ANALITICA_URL)
+    lector = cliente.con_base(config.ANALITICA_URL, config.TIEMPO_PRONOSTICO)
     try:
         filas = lector.get("/analitica/v1/pronostico/consumo", dias=HORIZONTE)
     except ErrorApi as error:
@@ -821,7 +821,7 @@ def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None,
         return Resultado("quiebre_de_stock", hechos, "Esta sede está dada de baja en el centro." if sede in todas
                          else "El centro no tiene registrada esta sede.", solo_plantilla=True)
     estacion = conocidas[sede].get("id") if sede else None
-    lector = cliente.con_base(config.ANALITICA_URL)
+    lector = cliente.con_base(config.ANALITICA_URL, config.TIEMPO_PRONOSTICO)
     try:
         tanques = _de_la_copia(lector, "/analitica/v1/pronostico/tanques", estacionId=estacion)
         consumos = None if tanques is None else _de_la_copia(lector, "/analitica/v1/pronostico/consumo",
