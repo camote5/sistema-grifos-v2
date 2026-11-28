@@ -1,8 +1,6 @@
 package pe.edu.tecsup.grifo.producto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -12,7 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import pe.edu.tecsup.grifo.comun.CircuitoAbiertoException;
 import pe.edu.tecsup.grifo.estacion.ModoCelda;
 
 /**
@@ -67,20 +64,10 @@ public class ClientePrecios {
         return !url.isEmpty() && !clave.isBlank();
     }
 
-    /**
-     * Los precios con versión mayor que {@code desdeVersion}, en orden de versión. Con ms-precios caído el cortacircuito
-     * «precios» se abre y la llamada ya no se intenta: quien llama sigue con los precios que tiene (4.25).
-     */
-    @CircuitBreaker(name = "precios", fallbackMethod = "sinMsPrecios")
+    /** Los precios con versión mayor que {@code desdeVersion}, en orden de versión. */
     public RespuestaPrecios vigentes(long desdeVersion) {
         return cliente.get().uri(url + "/api/v1/precios/vigentes?desdeVersion=" + desdeVersion
                         + (sede.isEmpty() ? "" : "&sede=" + sede))
                 .header("X-Grifo-Servicio", clave).retrieve().body(RespuestaPrecios.class);
-    }
-
-    /** Fallback del cortacircuito abierto. Solo ese caso: un error de ms-precios (4xx, 5xx, corte) sale tal cual. */
-    @SuppressWarnings("unused")
-    private RespuestaPrecios sinMsPrecios(long desdeVersion, CallNotPermittedException abierto) {
-        throw new CircuitoAbiertoException("ms-precios");
     }
 }

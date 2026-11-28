@@ -99,12 +99,11 @@ En cada celda: `SELECT count(*) FROM evento_salida WHERE enviado_en IS NULL` (lo
 
 En la demo, `scripts/estado.sh` muestra contenedores, sedes y enlaces, y sale con 1 si algo está mal.
 
-**Cortacircuitos** (docs/v2/backend.md 4.25). Desde la red privada, la salud de cada servicio dice a qué destinos dejó
-de llamar:
+**Cortacircuitos** (docs/v2/backend.md 4.25). Desde la red privada, la salud de `ms-central` dice a qué sedes dejó de
+llamar, y la de cada sede, si dejó de consultar DNI y RUC:
 
 ```bash
 curl -s http://10.10.50.31:8083/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # ms-central en app-a
-curl -s http://10.10.50.31:8082/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # ms-precios en app-a
 curl -s http://10.10.50.11:8081/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # API de sede-e01
 ```
 
@@ -126,8 +125,8 @@ Comprobado en la demo el 26/11/26, salvo donde se indica.
 | Reinicio de la celda con el centro caído | Vende normal | Su token da 401 en esa sede hasta que el centro vuelva | *(solo con pruebas automáticas)* |
 | SUNAT o el PSE caídos | Los comprobantes quedan en cola (4.5) | — | Se envían solos |
 
-Desde el 28/11/26 cada una de estas llamadas pasa por un cortacircuito (docs/v2/backend.md 4.25): tras 5 fallas
-seguidas el servicio deja de llamar al destino caído por 30 s y responde con la misma salida de la tabla, en el acto.
+Desde el 28/11/26 la consulta del dueño a cada sede pasa por un cortacircuito (docs/v2/backend.md 4.25): tras 5
+fallas seguidas el centro deja de llamar a la sede caída por 30 s y la muestra «sin conexión» en el acto.
 
 **Mostrarlo** (con la sede vacía, `sede-e03`; procedimiento aún **sin probar en la demo**): congelar su API con
 `docker pause` para que la llamada agote su tiempo (con `docker stop` es probable que la conexión se rechace en el acto

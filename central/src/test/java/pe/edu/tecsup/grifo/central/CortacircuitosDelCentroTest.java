@@ -21,16 +21,14 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import pe.edu.tecsup.grifo.central.comun.CircuitoAbiertoException;
-import pe.edu.tecsup.grifo.central.precios.ClienteDePrecios;
 import pe.edu.tecsup.grifo.central.puerta.ClienteDeCeldas;
 import pe.edu.tecsup.grifo.central.sede.Sede;
 
 /**
- * Los cortacircuitos del centro (docs/v2/backend.md 4.25): uno por sede y uno para ms-precios. Con el destino caído se
- * deja de llamarlo y la respuesta de respaldo llega en el acto; la caída de una sede no corta a otra.
+ * Los cortacircuitos del centro (docs/v2/backend.md 4.25): uno por sede. Con una sede caída se deja de llamarla y la
+ * respuesta de respaldo llega en el acto; la caída de una sede no corta a otra.
  */
-@TestPropertySource(properties = {"grifo.central.celdas=E01=http://e01.prueba:8081,E02=http://e02.prueba:8081",
-        "grifo.central.precios.url=http://precios.prueba:8082", "grifo.central.precios.clave-servicio=clave"})
+@TestPropertySource(properties = "grifo.central.celdas=E01=http://e01.prueba:8081,E02=http://e02.prueba:8081")
 class CortacircuitosDelCentroTest extends PruebaCentral {
 
     private static final String RESUMEN = "/api/v1/monitoreo/resumen";
@@ -39,17 +37,13 @@ class CortacircuitosDelCentroTest extends PruebaCentral {
     private static final Sede SIN_DIRECCION = new Sede("E09", "Sede E09", (short) 9, "x");
 
     @Autowired private ClienteDeCeldas celdas;
-    @Autowired private ClienteDePrecios precios;
 
     private MockRestServiceServer sedes;
-    private MockRestServiceServer msPrecios;
 
     @BeforeEach
     void servidoresFalsos() {
         sedes = MockRestServiceServer.bindTo(celdas.constructor()).ignoreExpectOrder(true).build();
         celdas.reconstruir();
-        msPrecios = MockRestServiceServer.bindTo(precios.constructor()).build();
-        precios.reconstruir();
     }
 
     private CircuitBreaker.State estado(String nombre) {
@@ -110,20 +104,10 @@ class CortacircuitosDelCentroTest extends PruebaCentral {
     }
 
     @Test
-    void msPreciosCaidoDejaDeLlamarseYLaSaludDelCentroSigueArriba() throws Exception {
-        msPrecios.expect(times(5), requestTo("http://precios.prueba:8082/api/v1/interno/panorama"))
-                .andRespond(withServerError());
-        for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(precios::panorama).isInstanceOf(HttpServerErrorException.class);
-        }
-        assertThat(estado("precios")).isEqualTo(CircuitBreaker.State.OPEN);
-        assertThatThrownBy(precios::panorama).isInstanceOf(CircuitoAbiertoException.class);
-        msPrecios.verify();
-
+    void unCortacircuitoAbiertoNoTumbaLaSaludDelCentroYSeVeEnElla() throws Exception {
         cortacircuitos.circuitBreaker("sede-E01").transitionToOpenState();
         mvc.perform(get("/actuator/health")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.components.circuitBreakers.details.precios.details.state").value("OPEN"))
                 .andExpect(jsonPath("$.components.circuitBreakers.details['sede-E01'].details.state").value("OPEN"));
     }
 }

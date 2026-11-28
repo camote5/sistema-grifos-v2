@@ -56,7 +56,7 @@ class CortacircuitosTest {
 
     @Test
     void los_umbrales_son_los_del_diseno() {
-        CircuitBreakerConfig config = cortacircuitos.circuitBreaker("centro").getCircuitBreakerConfig();
+        CircuitBreakerConfig config = cortacircuitos.circuitBreaker("decolecta").getCircuitBreakerConfig();
         assertThat(config.getSlidingWindowSize()).isEqualTo(10);
         assertThat(config.getMinimumNumberOfCalls()).isEqualTo(5);
         assertThat(config.getFailureRateThreshold()).isEqualTo(50f);
