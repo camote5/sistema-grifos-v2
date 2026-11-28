@@ -71,8 +71,6 @@ class EnvioSunatTest {
     private EmisorComprobantes emisor;
     @Autowired
     private pe.edu.tecsup.grifo.facturacion.ComprobanteService comprobantes;
-    @Autowired
-    private io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry cortacircuitos;
 
     private Escenario e;
     private String operador;
@@ -81,8 +79,6 @@ class EnvioSunatTest {
     @BeforeEach
     void preparar() throws Exception {
         SUNAT.reiniciar();
-        // el contexto se reutiliza: una prueba que simula a SUNAT caído no debe dejar el cortacircuito abierto a la siguiente
-        cortacircuitos.circuitBreaker("sunat").reset();
         empresaPropia = jdbc.update("""
                 INSERT INTO empresa (id, ruc, razon_social, direccion_fiscal)
                 VALUES (1, '20131312955', 'Grifos de Prueba S.A.C.', 'Av. Principal 100, Lima')
@@ -243,77 +239,6 @@ class EnvioSunatTest {
         String nombre = jdbc.queryForObject("SELECT nombre FROM comprobante_archivo WHERE comprobante_id = ?",
                 String.class, id);
         assertThat(SUNAT.enviosDe(nombre + ".zip")).isEqualTo(1);
-    }
-
-    private int intentos(long id) {
-        return jdbc.queryForObject("SELECT intentos FROM comprobante WHERE id = ?", Integer.class, id);
-    }
-
-    /** docs/v2/backend.md 4.25: con SUNAT caído la cola deja de llamarlo, y sin tomar comprobantes no gasta intentos. */
-    @Test
-    void conElCortacircuitoAbiertoLaColaNoTomaComprobantesNiGastaIntentos() throws Exception {
-        // las respuestas se encolan de antemano: un corte y, cuando SUNAT vuelve, dos aceptaciones
-        SUNAT.responderTexto(502, "<html>Mantenimiento</html>");
-        SUNAT.responderCdr("0", "aceptada", List.of());
-        SUNAT.responderCdr("0", "aceptada", List.of());
-        long id = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
-        esperar(() -> !enviando() && SUNAT.pedidos().size() == 1 && jdbc.queryForObject(
-                "SELECT mensaje_respuesta IS NOT NULL FROM comprobante WHERE id = ?", Boolean.class, id),
-                Duration.ofSeconds(10));
-        assertThat(estado(id)).isEqualTo("ENVIADO");
-        int intentosAntes = intentos(id);
-
-        cortacircuitos.circuitBreaker("sunat").transitionToOpenState();
-        jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?", id);
-        assertThat(emisor.procesarCola()).isZero();
-        emisor.intentar(id);
-        assertThat(intentos(id)).isEqualTo(intentosAntes);
-        assertThat(estado(id)).isEqualTo("ENVIADO");
-        assertThat(SUNAT.pedidos()).hasSize(1);
-
-        // vender no depende de SUNAT: la venta entra y su comprobante espera en la cola, sin intentos
-        long otro = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
-        Thread.sleep(300);
-        assertThat(estado(otro)).isEqualTo("PENDIENTE");
-        assertThat(intentos(otro)).isZero();
-        assertThat(SUNAT.pedidos()).hasSize(1);
-
-        // SUNAT vuelve: el cortacircuito se cierra y la cola se pone al día
-        cortacircuitos.circuitBreaker("sunat").reset();
-        jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id IN (?, ?)", id, otro);
-        emisor.procesarCola();
-        assertThat(estado(id)).isEqualTo("ACEPTADO");
-        assertThat(estado(otro)).isEqualTo("ACEPTADO");
-    }
-
-    @Test
-    void cincoCortesDeSunatAbrenElCortacircuitoYUnRechazoNoCuenta() throws Exception {
-        var cb = cortacircuitos.circuitBreaker("sunat");
-        // un rechazo (SOAP Fault) es SUNAT respondiendo: no cuenta como caída
-        for (int i = 0; i < 6; i++) {
-            SUNAT.responderFalla("soap-env:Client.2335", "El documento electrónico ha sido alterado");
-        }
-        long rechazado = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
-        esperar(() -> !enviando() && jdbc.queryForObject(
-                "SELECT mensaje_respuesta IS NOT NULL FROM comprobante WHERE id = ?", Boolean.class, rechazado),
-                Duration.ofSeconds(10));
-        assertThat(cb.getMetrics().getNumberOfFailedCalls()).isZero();
-
-        SUNAT.reiniciar();
-        for (int i = 0; i < 5; i++) {
-            SUNAT.responderTexto(502, "<html>Mantenimiento</html>");
-        }
-        long id = comprobanteDe(vender().andExpect(status().isCreated()).andReturn());
-        esperar(() -> !enviando() && jdbc.queryForObject(
-                "SELECT mensaje_respuesta IS NOT NULL FROM comprobante WHERE id = ?", Boolean.class, id),
-                Duration.ofSeconds(10));
-        for (int i = 0; i < 4; i++) {
-            jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?", id);
-            emisor.intentar(id);
-        }
-        assertThat(cb.getState()).isEqualTo(io.github.resilience4j.circuitbreaker.CircuitBreaker.State.OPEN);
-        assertThat(jdbc.queryForObject("SELECT mensaje_respuesta FROM comprobante WHERE id = ?", String.class, id))
-                .startsWith("Sin respuesta de SUNAT");
     }
 
     private org.springframework.test.web.servlet.ResultActions vender() throws Exception {

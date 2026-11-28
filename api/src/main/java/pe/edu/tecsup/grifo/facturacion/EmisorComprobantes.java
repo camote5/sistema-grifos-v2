@@ -117,9 +117,6 @@ public class EmisorComprobantes {
 
     /** Intenta enviar un comprobante si está en cola y ya le toca. Si otro proceso lo tiene, no hace nada. */
     public void intentar(Long id) {
-        if (!proveedor.disponible()) {
-            return;   // cortacircuito abierto: no se reclama, así no suma un intento sin haberse enviado (4.25)
-        }
         Envio envio = tx.execute(estado -> reclamar(id));
         if (envio == null) {
             return;
@@ -139,9 +136,6 @@ public class EmisorComprobantes {
 
     /** Recorre la cola. Lo llama la tarea programada (ColaDeComprobantes). */
     public int procesarCola() {
-        if (!proveedor.disponible()) {
-            return 0;
-        }
         List<Long> pendientes = comprobantes.enColaParaIntentar(config.loteCola());
         pendientes.forEach(this::intentar);
         return pendientes.size();
