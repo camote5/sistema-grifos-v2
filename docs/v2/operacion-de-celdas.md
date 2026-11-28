@@ -128,11 +128,13 @@ Comprobado en la demo el 26/11/26, salvo donde se indica.
 Desde el 28/11/26 la consulta del dueño a cada sede pasa por un cortacircuito (docs/v2/backend.md 4.25): tras 5
 fallas seguidas el centro deja de llamar a la sede caída por 30 s y la muestra «sin conexión» en el acto.
 
-**Mostrarlo** (con la sede vacía, `sede-e03`; procedimiento aún **sin probar en la demo**): congelar su API con
-`docker pause` para que la llamada agote su tiempo (con `docker stop` es probable que la conexión se rechace en el acto
-y la espera no se note), pedir el resumen del dueño varias veces y mirar el tiempo de cada respuesta y `sede-E03` en la
-salud de `ms-central`; luego `docker unpause` y, a los 30 s, el cortacircuito debería cerrarse solo. `app-a` y `app-b`
-llevan cada una su cortacircuito: cada una necesita sus propias 5 fallas.
+**Mostrarlo** (probado en la demo el 28/11/26 con la sede vacía, `sede-e03`): congelar su API con
+`docker pause grifo_e03_api` y pedir el resumen del dueño varias veces. Las primeras consultas tardaron 4 s cada una
+(6 en la prueba, repartidas entre `app-a` y `app-b`, que llevan cada una su cortacircuito) y las siguientes 0,07 s, con
+la sede «Sin conexión…» y `sede-E03` en `OPEN` en la salud de las dos, que siguió `UP`. Tras `docker unpause`, a los 30 s
+el cortacircuito pasó a medio abierto y se cerró solo con las consultas siguientes; la sede volvió a verse con conexión
+unos 25 s después de reactivarla. Mientras está abierto, `ms-central` sigue escribiendo «La sede E03 no respondió al
+monitoreo» por cada consulta (el aviso de siempre).
 
 ## 8. Claves
 
