@@ -128,7 +128,9 @@ class BandejaDeSalidaTest {
         var despacho = fila(bandeja.leer(300).filas(), "venta", venta).datos().get("despachos").get(0);
         assertThat(despacho.get("tanque_id").asInt()).isEqualTo(e.tanque);
         assertThat(despacho.get("galones").decimalValue()).isEqualByComparingTo("10.000");
-        assertThat(despacho.get("fecha_hora").asString()).isNotBlank();
+        assertThat(java.time.OffsetDateTime.parse(despacho.get("fecha_hora").asString()).toInstant())
+                .isEqualTo(jdbc.queryForObject("SELECT fecha_hora FROM despacho WHERE id = ?", java.sql.Timestamp.class,
+                        despacho.get("id").asLong()).toInstant());
         // sigue sin salir nada más del despacho: ni quién despachó ni el precio
         assertThat(despacho.propertyNames()).containsExactlyInAnyOrder("id", "manguera_id", "tanque_id", "galones",
                 "fecha_hora");

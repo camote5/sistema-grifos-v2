@@ -146,7 +146,9 @@ class AnaliticaDelCentroTest extends PruebaCentral {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.venta", Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.estacion", Integer.class)).isEqualTo(2);
-        for (String tabla : new String[] {"public.dueno", "public.sede", "public.orden", "consolidado.venta"}) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isEqualTo(2);
+        for (String tabla : new String[] {"public.dueno", "public.sede", "public.orden", "consolidado.venta",
+                "consolidado.despacho"}) {
             jdbc.execute("SAVEPOINT antes");
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM " + tabla,
                     Integer.class)).as(tabla).rootCause().hasMessageContaining("permission denied");

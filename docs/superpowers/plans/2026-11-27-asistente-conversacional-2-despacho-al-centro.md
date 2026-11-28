@@ -58,7 +58,9 @@ que no cambia código Java. El contrato de eventos solo crece.
 
 ### Task 4 (Tarea 4): reenvío en la demo (después del despliegue, con permiso del usuario)
 
-1. Confirmar centro en V4 y E01/E02 en V34.
+1. Confirmar las dos instancias de ms-central reiniciadas con V4 y E01/E02 en V34.
 2. En E01 y E02: `INSERT INTO evento_salida (tabla, fila_id) SELECT 'venta', id FROM venta ORDER BY id`.
-3. Esperar a que la bandeja quede en cero (lotes de 300 cada 5 s).
-4. Comparar `sum(galones)` por tanque entre la sede y `analitica.despacho_de_tanque` del centro.
+3. Esperar a que la bandeja quede en cero (hasta 20 lotes de 300 por pasada, cada 5 s).
+4. Comparar `sum(galones)` por tanque entre la sede y `analitica.despacho_de_tanque` del centro,
+   y que `SELECT sede_id, count(*) FROM consolidado.despacho WHERE tanque_id IS NULL GROUP BY 1` dé cero en E01 y E02.
+   E03 no se reenvía (sus datos no se tocan): su historia por tanque en el centro empieza el día del despliegue.

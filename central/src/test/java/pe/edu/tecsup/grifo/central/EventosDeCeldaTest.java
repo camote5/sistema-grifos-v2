@@ -67,6 +67,7 @@ class EventosDeCeldaTest extends PruebaCentral {
         assertThat(viejo.get("manguera_id")).isEqualTo(4L);
         assertThat(viejo.get("tanque_id")).isNull();
         assertThat(viejo.get("galones")).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isZero();
 
         enviar("E01", e01, 2, VENTA.replace("{\"id\":900,\"manguera_id\":4}", "{\"id\":900,\"manguera_id\":4,"
                 + "\"tanque_id\":2,\"galones\":10.000,\"fecha_hora\":\"2026-11-26T10:14:30-05:00\"}")).andExpect(status().isOk());
@@ -76,6 +77,7 @@ class EventosDeCeldaTest extends PruebaCentral {
         assertThat((BigDecimal) completo.get("galones")).isEqualByComparingTo("10.000");
         assertThat(completo.get("hora")).isEqualTo("2026-11-26 10:14:30");
         assertThat(contar("despacho", "E01")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isEqualTo(1);
     }
 
     @Test
