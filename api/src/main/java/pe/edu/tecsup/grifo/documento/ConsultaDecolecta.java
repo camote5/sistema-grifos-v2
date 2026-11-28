@@ -1,5 +1,7 @@
 package pe.edu.tecsup.grifo.documento;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,6 +23,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Su documentación no dice cómo responde a un documento inexistente: 404, 400 y 422 con un número
  * de formato válido se toman como NO_EXISTE. Un token rechazado o el cupo agotado se registran en
  * el log y cuentan como ERROR_TEMPORAL para no frenar la venta.
+ *
+ * Cortacircuito «decolecta» (docs/v2/backend.md 4.25): con el proveedor caído (sin respuesta o 5xx) deja de
+ * consultarlo y responde el error temporal en el acto. Va a mano y no con la anotación porque la llamada es interna
+ * de esta clase. Un documento inexistente, un token rechazado o el cupo agotado no cuentan: el proveedor respondió.
  */
 @Component
 @ConditionalOnProperty(name = "grifo.documentos.proveedor", havingValue = "decolecta")
@@ -31,14 +37,16 @@ public class ConsultaDecolecta implements ConsultaDocumento {
     private final ConfiguracionDocumentos config;
     private final JsonMapper json;
     private final HttpClient http;
+    private final CircuitBreaker cortacircuito;
 
-    public ConsultaDecolecta(ConfiguracionDocumentos config, JsonMapper json) {
+    public ConsultaDecolecta(ConfiguracionDocumentos config, JsonMapper json, CircuitBreakerRegistry cortacircuitos) {
         if (config.token() == null || config.token().isBlank()) {
             throw new IllegalStateException("grifo.documentos.proveedor=decolecta necesita GRIFO_DOCUMENTOS_TOKEN");
         }
         this.config = config;
         this.json = json;
         this.http = HttpClient.newBuilder().connectTimeout(config.tiempoEspera()).build();
+        this.cortacircuito = cortacircuitos.circuitBreaker("decolecta");
     }
 
     @Override
@@ -66,8 +74,22 @@ public class ConsultaDecolecta implements ConsultaDocumento {
                 .header("Authorization", "Bearer " + config.token())
                 .header("Accept", "application/json")
                 .GET().build();
+        if (!cortacircuito.tryAcquirePermission()) {
+            // fallback del cortacircuito abierto: la respuesta de siempre, sin esperar
+            return Respuesta.errorTemporal("El proveedor de consultas no respondió");
+        }
+        long inicio = cortacircuito.getCurrentTimestamp();
+        boolean anotado = false;
         try {
             HttpResponse<String> respuesta = http.send(pedido, HttpResponse.BodyHandlers.ofString());
+            long duracion = cortacircuito.getCurrentTimestamp() - inicio;
+            if (respuesta.statusCode() >= 500) {
+                cortacircuito.onError(duracion, cortacircuito.getTimestampUnit(),
+                        new IOException("HTTP " + respuesta.statusCode()));
+            } else {
+                cortacircuito.onSuccess(duracion, cortacircuito.getTimestampUnit());
+            }
+            anotado = true;
             return switch (respuesta.statusCode()) {
                 case 200 -> leer.apply(json.readTree(respuesta.body()));
                 case 400, 404, 422 -> Respuesta.noExiste();
@@ -82,9 +104,13 @@ public class ConsultaDecolecta implements ConsultaDocumento {
                 default -> Respuesta.errorTemporal("El proveedor de consultas respondió HTTP " + respuesta.statusCode());
             };
         } catch (IOException | JacksonException e) {
+            if (!anotado) {
+                cortacircuito.onError(cortacircuito.getCurrentTimestamp() - inicio, cortacircuito.getTimestampUnit(), e);
+            }
             log.warn("Decolecta no respondió a tiempo o respondió algo ilegible: {}", e.getMessage());
             return Respuesta.errorTemporal("El proveedor de consultas no respondió");
         } catch (InterruptedException e) {
+            cortacircuito.releasePermission();
             Thread.currentThread().interrupt();
             return Respuesta.errorTemporal("Consulta interrumpida");
         }

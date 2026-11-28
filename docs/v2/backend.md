@@ -1412,6 +1412,56 @@ persona, con qué contrato, y cuántos días trabajó y faltó desde el primer d
   «Vence en N días» en ámbar si vence pronto y «Sin contrato vigente» para quien está activo sin contrato.
 - No se guarda remuneración, régimen de pensión ni documentos (no se pidió).
 
+### 4.25 Resiliencia: cortacircuitos y fallback
+
+Dos llamadas a otros servicios pasan por un **cortacircuito** (*circuit breaker*, Resilience4j 2.4.0 con su arranque
+para Spring Boot 4; sin Spring Cloud): las dos en que **una persona espera la respuesta**. Mientras el destino
+responde, el cortacircuito está **cerrado** y la llamada pasa. Si el destino falla, se **abre**: la llamada ya no se
+intenta y en su lugar corre el **fallback**, que es la misma salida de respaldo que el sistema ya tenía, solo que llega
+en el acto y no tras esperar el tiempo completo. Pasado un rato se pone **medio abierto**, deja pasar unas llamadas de
+prueba y, si salen bien, se cierra solo.
+
+| Servicio | Llamada | Cortacircuito | Fallback con el circuito abierto |
+|---|---|---|---|
+| `ms-central` | Puerta del dueño → API de una sede (`ClienteDeCeldas`) | `sede-<código>`, uno por sede | La sede cuenta como sin respuesta: el resumen la muestra con «Sin conexión con la sede» y lo último que sincronizó; el bloqueo queda como orden para su latido |
+| `api` (sede) | DNI y RUC → Decolecta (`ConsultaDecolecta`) | `decolecta` | Error temporal «El proveedor de consultas no respondió», el de siempre |
+
+**Por qué solo esas dos.** Las demás llamadas entre servicios corren en segundo plano y ya tienen su propio respaldo,
+así que un cortacircuito ahí no le ahorra espera a nadie: el envío de eventos y el latido de la sede (bandeja de
+salida con espera creciente, 4.21), la sincronización de precios (la sede sigue con los que tiene, 4.17), los avisos de
+`ms-precios` (reintento con espera), el panorama de precios (caché de 60 s y pausa de 20 s tras una falla, 4.17) y los
+comprobantes a SUNAT (cola con reintento, 4.4). Se evaluó y se descartó el 28/11/26.
+
+**Umbrales** (los mismos en los dos servicios, en `application.properties`; cada uno con su variable):
+
+| Qué | Valor | Variable |
+|---|---|---|
+| Llamadas que se miran | las últimas 10 | `GRIFO_CORTACIRCUITO_VENTANA` |
+| Desde cuántas se evalúa | 5 | `GRIFO_CORTACIRCUITO_MINIMO` |
+| Porcentaje de fallas que lo abre | 50 | `GRIFO_CORTACIRCUITO_FALLAS` |
+| Cuánto queda abierto | 30 s | `GRIFO_CORTACIRCUITO_ABIERTO` |
+| Llamadas de prueba en medio abierto | 3 | `GRIFO_CORTACIRCUITO_PRUEBAS` |
+
+**Qué cuenta como falla:** que el destino no responda (conexión rechazada, tiempo agotado) o responda 5xx. **No
+cuenta** un 4xx de la sede (respondió y dijo que no), ni en Decolecta un documento inexistente, un token rechazado o el
+cupo agotado. Que el centro no tenga la dirección de una sede es configuración y tampoco cuenta.
+
+**Cómo está hecho.** El cortacircuito se pide al `CircuitBreakerRegistry` y la llamada se decora en código: en el
+centro el nombre depende de la sede (uno por sede, para que la caída de una no corte a las demás) y en Decolecta la
+llamada es interna de la clase. En el centro, el circuito abierto sale como `CircuitoAbiertoException` (una
+`RestClientException`), que la puerta del dueño ya trataba como «la sede no respondió».
+
+**Verlo.** `/actuator/health` de `ms-central` y de la API de cada sede lista sus cortacircuitos con su estado
+(`components.circuitBreakers`); uno abierto **no** vuelve DOWN al servicio. `/actuator` no se publica: se consulta por
+la red privada. Cada cambio de estado deja una línea en el log («Cortacircuito «sede-E03» ABIERTO…», «…cerrado…»).
+
+**Límites.**
+- Tras un corte breve, una sede puede verse «sin conexión» hasta 30 s más (el tiempo que el cortacircuito queda
+  abierto).
+- `app-a` y `app-b` llevan cada una sus cortacircuitos: cada una necesita sus propias 5 fallas.
+- Las pruebas de `ms-central` no cargan el `application.properties` principal: los umbrales se repiten en el de
+  pruebas.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
