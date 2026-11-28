@@ -1,6 +1,7 @@
 package com.tecsup.grifo.movil.datos.remoto
 
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.POST
 
 /** Asistente de IA (servicio ia/, docs/v2/backend.md 4.12): responde con los números reales del sistema. */
@@ -8,7 +9,23 @@ interface AsistenteApi {
 
     @POST("api/v1/asistente/preguntar")
     suspend fun preguntar(@Body pregunta: PreguntaRequest): RespuestaAsistenteDto
+
+    /** Lo ya conversado por quien tiene la sesión: lo guarda el asistente en su máquina (los últimos turnos). */
+    @GET("api/v1/asistente/historial")
+    suspend fun historial(): PaginaDeHistorialDto
 }
+
+/** Una página del historial, del turno más viejo al más nuevo. Todo anulable: lo lee Gson. */
+data class PaginaDeHistorialDto(val turnos: List<TurnoGuardadoDto?>?, val hayMas: Boolean? = null)
+
+/** inicio: con este turno empezó una conversación; los anteriores no cuentan para una pregunta de seguimiento. */
+data class TurnoGuardadoDto(
+    val id: Long?,
+    val cuando: String?,
+    val pregunta: String?,
+    val inicio: Boolean?,
+    val respuesta: RespuestaAsistenteDto?,
+)
 
 /**
  * historial: los turnos anteriores de esta conversación. El asistente los usa solo para entender una pregunta de

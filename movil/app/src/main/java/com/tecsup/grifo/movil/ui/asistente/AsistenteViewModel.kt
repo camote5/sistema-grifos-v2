@@ -38,6 +38,38 @@ class AsistenteViewModel(
     // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
     private var turnos: List<TurnoAnterior> = emptyList()
 
+    init {
+        cargarHistorial()
+    }
+
+    /**
+     * Al abrir: lo ya conversado, que guarda el asistente en su máquina. Va delante de lo que se haya preguntado
+     * mientras cargaba. Si no responde (o el asistente aún no lo tiene), el chat empieza en blanco, sin error.
+     */
+    private fun cargarHistorial() {
+        viewModelScope.launch {
+            when (val r = asistente.historial()) {
+                is Resultado.Exito -> {
+                    val guardados = r.dato.turnos.orEmpty().filterNotNull().filter { !it.pregunta.isNullOrBlank() && it.respuesta != null }
+                    if (guardados.isEmpty()) return@launch
+                    val desde = guardados.indexOfLast { it.inicio == true }.coerceAtLeast(0)
+                    // La memoria de seguimiento, si aún no se preguntó nada: solo el último hilo y solo consultas con datos.
+                    if (turnos.isEmpty()) {
+                        guardados.drop(desde).forEach { t -> t.respuesta?.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(t.pregunta.orEmpty(), it) } }
+                    }
+                    val mensajes = guardados.flatMap { t ->
+                        val respuesta = t.respuesta!!
+                        listOf(Mensaje(true, t.pregunta.orEmpty()),
+                            Mensaje(false, respuesta.respuesta, verificado = respuesta.herramienta !in SIN_DATOS,
+                                bloques = respuesta.bloques.limpios(), resumen = respuesta.resumen?.takeIf { it.isNotBlank() }))
+                    }
+                    _estado.update { it.copy(mensajes = mensajes + it.mensajes) }
+                }
+                is Resultado.Fallo -> if (r.error == ErrorCarga.SESION_VENCIDA) _estado.update { it.copy(sesionVencida = true) }
+            }
+        }
+    }
+
     /**
      * Lo llama la pantalla al entrar y cada pocos segundos mientras se ve: el panorama se pide como mucho una vez por
      * minuto y nunca se cancela una carga en curso. Cualquier fallo (salvo 401) es «no disponible», sin error.

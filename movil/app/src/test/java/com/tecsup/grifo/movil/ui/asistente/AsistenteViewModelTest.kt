@@ -9,6 +9,8 @@ import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.BloqueDto
 import com.tecsup.grifo.movil.datos.remoto.ContextoDto
 import com.tecsup.grifo.movil.datos.remoto.GrupoDto
+import com.tecsup.grifo.movil.datos.remoto.PaginaDeHistorialDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoGuardadoDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
@@ -40,9 +42,12 @@ class AsistenteViewModelTest {
     private var responder: suspend (PreguntaRequest) -> RespuestaAsistenteDto = {
         RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null)
     }
+    private var guardado: suspend () -> PaginaDeHistorialDto = { PaginaDeHistorialDto(emptyList()) }
     private val api = object : AsistenteApi {
         val preguntas = mutableListOf<String>()
         val pedidos = mutableListOf<PreguntaRequest>()
+        override suspend fun historial(): PaginaDeHistorialDto = guardado()
+
         override suspend fun preguntar(pregunta: PreguntaRequest): RespuestaAsistenteDto {
             pedidos += pregunta
             preguntas += pregunta.pregunta
@@ -54,6 +59,50 @@ class AsistenteViewModelTest {
     private var ahora = Instant.parse("2026-11-26T14:30:00Z")
     private val viewModel by lazy {
         AsistenteViewModel(AsistenteRepository(api, almacen), PanoramaRepository(panorama, almacen), "sin conexión", "falló") { ahora }
+    }
+
+    private fun contexto(herramienta: String) = ContextoDto(herramienta, "hoy", null, null, null, null, null)
+
+    @Test
+    fun alAbrirSeVeLoYaConversadoYLaSiguientePreguntaLlevaSoloElUltimoHilo() {
+        guardado = {
+            PaginaDeHistorialDto(listOf(
+                TurnoGuardadoDto(1, "2026-11-20T09:00:00-05:00", "¿merma del mes?", true,
+                    RespuestaAsistenteDto("Merma vieja.", "merma", "plantilla", null, contexto("merma"))),
+                null,
+                TurnoGuardadoDto(2, "2026-11-27T21:30:00-05:00", "¿Quién trabaja mañana?", true,
+                    RespuestaAsistenteDto("Horario en prosa.", "horario", "plantilla", null, contexto("horario"),
+                        bloques = listOf(BloqueDto("Horario de mañana", listOf(GrupoDto(null, listOf("Mañana: Ana"))), null)))),
+                TurnoGuardadoDto(3, "2026-11-27T21:31:00-05:00", "gracias", false,
+                    RespuestaAsistenteDto("Con gusto.", "conversacion", "plantilla", null, contexto("conversacion"))),
+                TurnoGuardadoDto(4, null, " ", false, null)))
+        }
+        val mensajes = viewModel.estado.value.mensajes
+        assertEquals(listOf("¿merma del mes?", "Merma vieja.", "¿Quién trabaja mañana?", "Horario en prosa.", "gracias", "Con gusto."),
+            mensajes.map { it.texto })
+        assertEquals(listOf(true, false, true, false, true, false), mensajes.map { it.deUsuario })
+        assertEquals("Horario de mañana", mensajes[3].bloques.single().titulo)
+        assertTrue(mensajes[3].verificado)
+        assertFalse(mensajes[5].verificado)
+
+        viewModel.enviar("¿y pasado mañana?")
+        // Solo el último hilo y solo las consultas con datos: ni la merma de la conversación anterior ni el «gracias».
+        assertEquals(listOf("¿Quién trabaja mañana?"), api.pedidos.single().historial?.map { it.pregunta })
+        assertEquals(8, viewModel.estado.value.mensajes.size)
+    }
+
+    @Test
+    fun siElHistorialFallaElChatEmpiezaEnBlancoYFunciona() {
+        guardado = { throw IOException("sin red") }
+        assertTrue(viewModel.estado.value.mensajes.isEmpty())
+        viewModel.enviar("ventas de hoy")
+        assertEquals("Hoy se vendió S/ 1,250.50.", viewModel.estado.value.mensajes.last().texto)
+    }
+
+    @Test
+    fun siAlCargarElHistorialLaSesionYaNoValeLaAppVuelveAlInicio() {
+        guardado = { throw errorHttp(401) }
+        assertTrue(viewModel.estado.value.sesionVencida)
     }
 
     @Test

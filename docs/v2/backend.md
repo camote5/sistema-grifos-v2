@@ -621,6 +621,26 @@ mismo turno.**
 - **Horario de un día.** Preguntar por un día sin nombrar a nadie responde **solo ese día**, agrupado por turno y con
   quienes descansan al final (mañana, tarde y noche en ese orden; si nadie tiene turno, dice que no hay turno
   programado en vez de «descansan todos»). Con una persona nombrada sigue siendo su semana desde ese día; «esta semana» es la semana.
+- **Historial guardado en la máquina (27/11/26).** Cada pregunta respondida y su respuesta quedan en un archivo
+  SQLite del asistente (`IA_HISTORIAL`, `/datos/historial.db` sobre el volumen `ia_datos` de la máquina de la sede o,
+  en el centro, del borde): la conversación sigue ahí al actualizar la página, al reiniciar y tras un despliegue.
+  - **De quién es.** La identidad sale de `/auth/yo` con el token de quien pregunta (en el centro, de `ms-central`),
+    nunca de un parámetro: rol y usuario. Cada persona lee y borra solo lo suyo.
+  - **Rutas.** `GET /api/v1/asistente/historial?antes=&limite=` devuelve `{turnos, hayMas}`, del turno más viejo al
+    más nuevo (50 por página, 100 como máximo; `antes` = `id` del más viejo ya cargado). Cada turno:
+    `{id, cuando, pregunta, inicio, respuesta}`, con la respuesta tal como se entregó (texto, `bloques`, `resumen`,
+    `contexto`…) menos `datos`. `DELETE /api/v1/asistente/historial` borra el de quien llama (`{borrados}`). Los mismos
+    roles que el asistente. `POST /preguntar` devuelve además `turnoId` (o `null` si no se guardó) y acepta
+    `nueva: true` en la primera pregunta tras «Nueva conversación», que queda marcada como `inicio`.
+  - **Qué se guarda.** Solo lo respondido (un error no). Se conservan los últimos 500 turnos por persona.
+  - **Para qué no se usa.** El asistente no lee este archivo para elegir ni para redactar: la memoria de seguimiento
+    sigue siendo el `historial` que reenvía el cliente, que al abrir la reconstruye con los turnos posteriores al
+    último `inicio`.
+  - **Si falla.** Sin `IA_HISTORIAL`, o si el archivo no se puede abrir o escribir, la pregunta se responde igual, el
+    turno no se guarda y queda en el registro.
+  - **Límites.** El de cada sede y el del centro son independientes. El del centro vive en una sola máquina (borde).
+    `despliegue/scripts/respaldo.sh` guarda una copia cifrada de cada uno (`python -m asistente.historial`). nginx
+    atiende esta ruta con el límite general, no con el de las preguntas.
 - **Memoria solo para elegir.** Cada respuesta trae `contexto` (consulta, periodo, fecha, trabajador, elemento,
   comprobante y sede: lo elegido, sin cifras ni el texto de la respuesta). El cliente guarda los últimos 4 turnos y
   los reenvía en `historial` junto a la pregunta de cada uno. El asistente los usa **solo en el paso de elegir**
