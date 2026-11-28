@@ -13,7 +13,7 @@ from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, conversacion, modelo, proveedores
+from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
                            PERIODOS, herramientas_de, periodo)
@@ -77,28 +77,35 @@ ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su c
                   "«¿cuánto se vendió hoy en la sede …?»")
 
 
-def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
+def _sede(cuerpo: Pregunta, de: dict[str, str]) -> tuple[str | None, str | None]:
     """
     (código, URL de su API) en el centro; (None, None) en una sede, donde se pregunta a API_URL. La sede llega en
-    «sede» o nombrada en la propia pregunta (una sola, como palabra completa). Si no se puede saber cuál es,
+    «sede», nombrada en la propia pregunta (por su código o por su nombre, ver sedes.py) o, si la pregunta no nombra
+    ninguna ni dice «toda la empresa», es la del turno anterior. Si no se puede saber cuál es (ninguna, o más de una),
     devuelve ("", None) y el asistente pide elegirla.
     """
     if not config.SEDES:
         return None, None
-    if cuerpo.sede is None or not cuerpo.sede.strip():
-        # palabras completas, con sus tildes: «está» no es la sede EST
-        palabras = set(re.findall(r"[^\W_]+", cuerpo.pregunta.upper()))
-        nombradas = [codigo for codigo in config.SEDES if codigo in palabras]
-        return (nombradas[0], config.SEDES[nombradas[0]]) if len(nombradas) == 1 else ("", None)
-    codigo = cuerpo.sede.strip().upper()
-    if codigo not in config.SEDES:
-        # sin listar los códigos: esta respuesta sale antes de comprobar el token
-        raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
-    return codigo, config.SEDES[codigo]
+    if cuerpo.sede is not None and cuerpo.sede.strip():
+        codigo = cuerpo.sede.strip().upper()
+        if codigo not in config.SEDES:
+            # sin listar los códigos: esta respuesta sale antes de comprobar el token
+            raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
+        return codigo, config.SEDES[codigo]
+    nombradas = sedes.nombradas(cuerpo.pregunta, de)
+    if len(nombradas) == 1:
+        return nombradas[0], config.SEDES[nombradas[0]]
+    if nombradas or sedes.de_toda_la_empresa(cuerpo.pregunta) or not cuerpo.historial:
+        return "", None
+    anterior = (cuerpo.historial[-1].sede or "").strip().upper()
+    return (anterior, config.SEDES[anterior]) if anterior in config.SEDES else ("", None)
 
 
-def _elige_una_sede() -> dict:
-    return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
+def _elige_una_sede(de: dict[str, str] | None = None) -> dict:
+    """Con «de» (ya se comprobó quién pregunta) dice los nombres de las sedes; sin él, el aviso de siempre."""
+    texto = (f"Respondo de una sede a la vez. Dime de cuál: {sedes.lista(de)}." if de and len(de) > 1
+             else ELIGE_UNA_SEDE)
+    return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": texto, "origen": "plantilla",
             "verificada": True, "datos": None, "modelo": None,
             "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
 
@@ -130,15 +137,28 @@ def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
 
 @app.post("/api/v1/asistente/preguntar")
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
+    respuesta = _responder(cuerpo, authorization)
+    # En el centro, una respuesta con datos dice siempre de qué sede es.
+    if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
+        sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
+        respuesta["respuesta"] = f"{nombre if nombre == sede else f'{nombre} ({sede})'}. {respuesta['respuesta']}"
+    return respuesta
+
+
+def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
-    sede, api_de_la_sede = _sede(cuerpo)
+    token = authorization.removeprefix("Bearer ")
+    # Solo en el centro: cómo se llama cada sede, para reconocerla en la pregunta y para decirla en la respuesta.
+    de = sedes.nombres((lambda: ClienteGrifo(token, config.CENTRO_URL)) if config.CENTRO_URL else None) \
+        if config.SEDES else {}
+    sede, api_de_la_sede = _sede(cuerpo, de)
     # En el centro sin sede nombrada solo se responde «precios» (el panorama es de la empresa), y solo si se conoce el
     # centro (IA_CENTRO_URL): ahí se verifica el token y se lee el panorama. Lo demás pide elegir una sede.
     sin_sede = sede == ""
     if sin_sede and not config.CENTRO_URL:
         return _elige_una_sede()
-    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if sin_sede else api_de_la_sede)
+    cliente = ClienteGrifo(token, config.CENTRO_URL if sin_sede else api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
         if (sede or sin_sede) and yo.get("rol") != "DUENO":
@@ -152,7 +172,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
         if sin_sede and nombre not in ("precios", "conversacion"):
-            return _elige_una_sede()
+            return _elige_una_sede(de)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         # «contexto» es lo que el cliente guarda de este turno para reenviarlo en «historial»: lo elegido, sin cifras.
         contexto = {"herramienta": nombre, "periodo": eleccion.get("periodo"), "fecha": eleccion.get("fecha"),
@@ -160,7 +180,8 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
                     "elemento": eleccion.get("elemento"), "comprobante": eleccion.get("comprobante"),
                     "sede": sede or None}
         base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None, "contexto": contexto,
-                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
+                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} \
+            | ({"sede": sede, "sedeNombre": de.get(sede, sede)} if sede else {})
         if nombre == "fuera_de_alcance":
             return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
                            "origen": "plantilla", "verificada": True, "datos": None}
