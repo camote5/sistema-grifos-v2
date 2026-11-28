@@ -13,22 +13,13 @@ from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, modelo, proveedores
+from . import config, conversacion, modelo, proveedores
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
                            herramientas_de, periodo)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
-FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
-                    "(tolerable, anomalía operativa o posible fuga), cuándo se acabará cada tanque y el equipamiento de "
-                    "la playa. Pregúntame, por "
-                    "ejemplo: ¿cuánto se vendió hoy?, ¿hay merma anormal esta semana? o ¿de qué tanque sale la "
-                    "manguera M-1-1?")
-FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma, el equipamiento de la playa y el personal: horarios, asistencia, faltas, "
-                          "tardanzas, horas extra y en falta, y anomalías. Pregúntame, por ejemplo: ¿cuántas horas "
-                          "extra tiene Rosa en esta quincena?")
-
 app = FastAPI(title="Asistente del grifo", docs_url=None, redoc_url=None, openapi_url=None)
 registro = logging.getLogger("asistente")
 
@@ -75,6 +66,25 @@ def salud() -> dict:
     return {"estado": "OK", "modelo": modelos["principal"], "respaldo": modelos["respaldo"]}
 
 
+def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
+    """
+    Un saludo o una charla: no se consultó ningún dato, así que la redacción del modelo solo se entrega si no trae
+    ninguna cifra ni afirma nada del grifo. Si no pasa, o sin modelo, la plantilla.
+    """
+    ahora = datetime.now(LIMA)
+    try:
+        redaccion = modelo.conversar(pregunta, persona, rol, ahora)
+    except modelo.ModeloNoDisponible:
+        redaccion = None
+    if redaccion is not None and conversacion.aceptable(redaccion.texto.strip()):
+        return {"respuesta": redaccion.texto.strip(), "origen": "modelo", "verificada": True, "datos": None,
+                "modelo": redaccion.modelo}
+    if redaccion is not None:
+        registro.warning("conversación descartada: traía una cifra o una afirmación sin datos")
+    return {"respuesta": conversacion.plantilla(conversacion.tipo_de(pregunta), persona, rol, ahora),
+            "origen": "plantilla", "verificada": True, "datos": None}
+
+
 @app.post("/api/v1/asistente/preguntar")
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
@@ -93,17 +103,21 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         if yo.get("rol") not in ROLES:
             raise HTTPException(403, "El asistente es para el dueño y el administrador")
         rol = yo["rol"]
+        persona = conversacion.primer_nombre(yo)
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         eleccion = modelo.elegir(cuerpo.pregunta, rol)
-        nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
-        if sin_sede and nombre != "precios":
+        nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
+                  or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
+        if sin_sede and nombre not in ("precios", "conversacion"):
             return _elige_una_sede()
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None,
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
         if nombre == "fuera_de_alcance":
-            return base | {"respuesta": FUERA_DE_ALCANCE_ADMIN if rol == "ADMIN" else FUERA_DE_ALCANCE,
+            return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
                            "origen": "plantilla", "verificada": True, "datos": None}
+        if nombre == "conversacion":
+            return base | _conversar(cuerpo.pregunta, persona, rol)
         nombre_periodo = eleccion["periodo"]
         if nombre_periodo == "quincena" and nombre in HERRAMIENTAS:
             nombre_periodo = "mes"  # los reportes de ventas son diarios, semanales o mensuales
@@ -127,7 +141,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
     try:
-        redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos)
+        redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos, persona)
     except modelo.ModeloNoDisponible:
         registro.warning("modelo no disponible: respondo con plantilla")
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,

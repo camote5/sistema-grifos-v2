@@ -4,17 +4,20 @@ Temperatura 0 y sin "thinking": respuestas repetibles. La elección sale en JSON
 """
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
-from . import config, proveedores
+from . import config, conversacion, proveedores
 from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
+# Lo que se puede elegir sin consultar nada: charlar (4.12, «conversación») o decir que eso no se responde.
+SIN_DATOS = ("conversacion", "fuera_de_alcance")
 ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
         "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, *HERRAMIENTAS_ELEMENTO,
-                                                   "fuera_de_alcance"]},
+                                                   *SIN_DATOS]},
         "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
         "comprobante": {"type": ["string", "null"]},
@@ -29,7 +32,7 @@ def esquema_de_eleccion(rol: str) -> dict:
     if rol != "ADMIN":
         return ESQUEMA_ELECCION
     propiedades = ESQUEMA_ELECCION["properties"] | {
-        "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), "fuera_de_alcance"]},
+        "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), *SIN_DATOS]},
         "periodo": {"type": "string", "enum": list(PERIODOS)},
         "trabajador": {"type": ["string", "null"]}}
     return {"type": "object", "properties": propiedades, "required": [*ESQUEMA_ELECCION["required"], "trabajador"]}
@@ -200,7 +203,8 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     elif PRECIOS_AMBIGUO.search(texto):
         return _de_precios(periodo, rol)
     else:
-        herramienta = "fuera_de_alcance"
+        # Un saludo o un «gracias» sin nada que consultar es conversación; con una consulta, ya se eligió arriba.
+        herramienta = "conversacion" if conversacion.tipo_de(pregunta) else "fuera_de_alcance"
     return {"herramienta": herramienta, "periodo": periodo, "fecha": None, "por": "palabras"}
 
 
@@ -210,7 +214,17 @@ def _de_precios(periodo: str, rol: str) -> dict:
     return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
 
 
-def redactar(pregunta: str, hechos: dict) -> proveedores.Respuesta:
-    """La redacción y el modelo que la escribió."""
+def redactar(pregunta: str, hechos: dict, nombre: str | None = None) -> proveedores.Respuesta:
+    """La redacción y el modelo que la escribió. Solo ve la pregunta, los datos de este turno y cómo se llama quien pregunta."""
     datos = json.dumps(hechos, ensure_ascii=False, indent=1, default=str)
-    return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), f"PREGUNTA: {pregunta}\n\nDATOS:\n{datos}")
+    usuario = f"PREGUNTA: {pregunta}\n\nDATOS:\n{datos}"
+    if nombre:
+        usuario += f"\n\nNOMBRE: {nombre}"
+    return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), usuario)
+
+
+def conversar(pregunta: str, nombre: str | None, rol: str, ahora: datetime) -> proveedores.Respuesta:
+    """Un saludo, un «gracias» o un «¿qué puedes hacer?»: sin datos. Quien llama comprueba que no traiga cifras."""
+    usuario = (f"NOMBRE: {nombre or 'no se sabe'}\nMOMENTO: {conversacion.momento(ahora)}\n"
+               f"TEMAS: {conversacion.TEMAS.get(rol, conversacion.TEMAS['DUENO'])}\nMENSAJE: {pregunta}")
+    return _chat((PROMPTS / "conversar.md").read_text(encoding="utf-8"), usuario)

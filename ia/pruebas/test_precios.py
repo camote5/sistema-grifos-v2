@@ -227,7 +227,7 @@ class EleccionTests(unittest.TestCase):
     def test_lo_demas_sigue_igual(self):
         esperadas = {"¿cuánto se vendió hoy?": "ventas", "¿hay merma anormal esta semana?": "merma",
                      "¿cuánto queda en los tanques?": "tanques", "¿hay comprobantes sin enviar a sunat?": "envios_sunat",
-                     "¿cuántos galones vendí al precio de ayer?": "ventas", "hola": "fuera_de_alcance"}
+                     "¿cuántos galones vendí al precio de ayer?": "ventas", "hola": "conversacion"}
         for pregunta, herramienta in esperadas.items():
             self.assertEqual(modelo.elegir_por_palabras(pregunta, "DUENO")["herramienta"], herramienta, pregunta)
 
