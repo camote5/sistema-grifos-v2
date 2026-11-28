@@ -674,12 +674,12 @@ def _fila_de_quiebre(tanque: str, combustible: str, unidad: str | None, stock: D
                       p: dict | None) -> dict:
     """Un tanque con su estado: ya bajo el mínimo, cuándo lo toca, que no lo toca en el horizonte, o sin datos."""
     fila = {"tanque": tanque, "combustible": combustible}
-    if stock is None:
-        return fila | {"nivel mínimo": formato.cantidad(minimo, unidad), "estado": "sin stock en el centro"}
+    if stock is None or minimo is None:
+        return fila | {"estado": "sin stock en el centro"}
     fila |= {"stock": formato.cantidad(stock, unidad), "nivel mínimo": formato.cantidad(minimo, unidad)}
     if stock <= minimo:
         fila["estado"] = "ya bajo el mínimo"
-    elif not p or not p.get("metodo") or not p.get("consumo"):
+    elif not _pronostico_util(p):
         fila["estado"] = "sin datos suficientes"
     else:
         fila |= {"consumo diario": formato.cantidad(p["promedioDiario"], unidad), "método": _metodo(p)}
@@ -699,6 +699,26 @@ def _fila_de_quiebre(tanque: str, combustible: str, unidad: str | None, stock: D
     return fila
 
 
+def _pronostico_util(p) -> bool:
+    """Un pronóstico con su método, su promedio y una cantidad y una fecha por día: con menos no se calcula nada."""
+    try:
+        return bool(isinstance(p, dict) and p.get("metodo") and p.get("consumo")
+                    and Decimal(str(p["promedioDiario"])).is_finite()
+                    and all(Decimal(str(d["cantidad"])).is_finite() and date.fromisoformat(d["fecha"])
+                            for d in p["consumo"]))
+    except (ArithmeticError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _numero(valor) -> Decimal | None:
+    """Un número de la copia del centro, o None si falta o no es un número."""
+    try:
+        numero = Decimal(str(valor))
+    except ArithmeticError:
+        return None
+    return numero if valor is not None and numero.is_finite() else None
+
+
 def _urgencia(fila: dict) -> tuple[int, int]:
     return URGENCIA[fila["estado"].split()[0] if fila["estado"].startswith("más") else fila["estado"]], fila.get("dias", 0)
 
@@ -710,7 +730,7 @@ def _linea_de_quiebre(f: dict) -> str:
     if f["estado"] == "sin datos suficientes":
         return f"{quien} aún no tiene historia suficiente para pronosticar"
     if f["estado"] == "sin stock en el centro":
-        return f"{quien}: su stock aún no llegó al centro"
+        return f"{quien}: su stock o su nivel mínimo aún no llegó al centro"
     if f["estado"] == "llega al mínimo":
         return (f"{quien} llega a su nivel mínimo {_cuando(f['dias'])}, el {f['fecha']} (consume unos "
                 f"{f['consumo diario']} por día; {f['método']})")
@@ -771,6 +791,9 @@ def _ultimo_contacto(sede: dict) -> datetime | None:
     return cuando if cuando.tzinfo else None
 
 
+RELOJES = timedelta(minutes=5)  # lo que pueden diferir el reloj de ms-central y el de este servicio
+
+
 def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None, de: dict[str, str],
                           ahora: datetime | None = None) -> Resultado:
     """
@@ -790,13 +813,13 @@ def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None,
         centro.cerrar()
     if registradas is None:
         return no_disponible
-    conocidas = {str(s.get("codigo") or "").upper(): s for s in registradas
-                 if isinstance(s, dict) and s.get("activa", True)}
+    todas = {str(s.get("codigo") or "").upper(): s for s in registradas if isinstance(s, dict)}
+    conocidas = {codigo: s for codigo, s in todas.items() if s.get("activa", True)}
     codigos = [c for c in ([sede] if sede else de) if c in conocidas]
     hechos = {"horizonte": f"{HORIZONTE} días", "sedes": []}
     if sede and not codigos:
-        return Resultado("quiebre_de_stock", hechos, f"El centro no tiene registrada la sede {_etiqueta(sede, de)}.",
-                         solo_plantilla=True)
+        return Resultado("quiebre_de_stock", hechos, "Esta sede está dada de baja en el centro." if sede in todas
+                         else "El centro no tiene registrada esta sede.", solo_plantilla=True)
     estacion = conocidas[sede].get("id") if sede else None
     lector = cliente.con_base(config.ANALITICA_URL)
     try:
@@ -807,18 +830,20 @@ def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None,
         lector.cerrar()
     if tanques is None or consumos is None:
         return no_disponible
-    pronosticos = {f["tanqueId"]: f for f in consumos}
+    pronosticos = {f["tanqueId"]: f for f in consumos if isinstance(f, dict) and "tanqueId" in f}
+    # Una fila sin código de tanque no se puede nombrar: no entra. Las demás sedes y tanques se responden igual.
+    tanques = [t for t in tanques if isinstance(t, dict) and str(t.get("tanque") or "").strip()]
     for codigo in codigos:
         registro = conocidas[codigo]
-        filas = [_fila_de_quiebre(t["tanque"], t["combustible"], t.get("unidad"),
-                                  None if t.get("stockGal") is None else Decimal(str(t["stockGal"])),
-                                  Decimal(str(t["nivelMinimoGal"])), pronosticos.get(t["tanqueId"]))
+        filas = [_fila_de_quiebre(str(t["tanque"]), str(t.get("combustible") or "sin combustible"), t.get("unidad"),
+                                  _numero(t.get("stockGal")), _numero(t.get("nivelMinimoGal")),
+                                  pronosticos.get(t.get("tanqueId")))
                  for t in tanques if str(t.get("estacion") or "").upper() == codigo]
         filas.sort(key=_urgencia)
         nombre = " ".join(str(registro.get("nombre") or "").split()) or de.get(codigo, codigo)
         de_la_sede = {"sede": codigo, "nombre": nombre}
         contacto = _ultimo_contacto(registro)
-        if contacto is None:
+        if contacto is None or contacto - ahora > RELOJES:   # una hora del futuro no dice nada
             de_la_sede["datos hasta"] = SIN_REGISTRO
         elif ahora - contacto > SEDE_CALLADA:
             de_la_sede["datos hasta"] = contacto.astimezone(LIMA).strftime("%d/%m a las %H:%M")

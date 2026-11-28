@@ -71,7 +71,7 @@ def stock_de_la_copia(estacion_id: int | None) -> list[dict]:
         cursor.execute("""
             SELECT t.id, t.estacion_id, e.codigo, e.nombre, t.codigo, p.nombre, p.unidad, t.stock_gal,
                    t.nivel_minimo_gal, t.stock_en
-            FROM analitica.tanque t JOIN analitica.producto p ON p.id = t.producto_id
+            FROM analitica.tanque t LEFT JOIN analitica.producto p ON p.id = t.producto_id
                  JOIN analitica.estacion e ON e.id = t.estacion_id
             WHERE t.activo AND (%s::smallint IS NULL OR t.estacion_id = %s)
             ORDER BY t.estacion_id, t.codigo""", [estacion_id, estacion_id])

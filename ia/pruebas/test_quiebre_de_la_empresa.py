@@ -66,7 +66,8 @@ class Centro:
                 if self.analitica_estado != 200:
                     return httpx.Response(self.analitica_estado, json={"detail": "no"})
                 filas = self.tanques if ruta.endswith("/tanques") else self.consumos
-                return httpx.Response(200, json=[f for f in filas if estacion is None or str(f["estacionId"]) == estacion])
+                return httpx.Response(200, json=[f for f in filas if estacion is None or not isinstance(f, dict)
+                                                 or str(f.get("estacionId")) == estacion])
             return httpx.Response(404, json={"detail": "no simulado"})
         return httpx.MockTransport(responder)
 
@@ -157,7 +158,7 @@ class EmpresaTests(unittest.TestCase):
         fila = r.hechos["sedes"][0]["tanques"][-1]
         self.assertEqual((fila["tanque"], fila["estado"]), ("T-NUE", "sin stock en el centro"))
         self.assertNotIn("stock", fila)
-        self.assertIn("T-NUE (Gasohol Premium): su stock aún no llegó al centro", r.plantilla)
+        self.assertIn("T-NUE (Gasohol Premium): su stock o su nivel mínimo aún no llegó al centro", r.plantilla)
 
     def test_una_sede_sin_tanques_en_la_copia_se_nombra_al_final(self):
         r = self.consultar(Centro(TRES, [REG1], CONSUMOS))
@@ -197,9 +198,45 @@ class EmpresaTests(unittest.TestCase):
         with self.assertRaises(ErrorApi):
             self.consultar(Centro(TRES, [REG1], CONSUMOS, analitica_estado=403))
 
+    def test_un_tanque_sin_minimo_o_mal_formado_no_tumba_la_respuesta_de_los_demas(self):
+        sin_minimo = tanque("E01", 6, "T-RARO", "Gasohol Premium", 900, None)
+        sin_codigo = tanque("E01", 7, None, "Gasohol Premium", 900, 100)
+        raro = tanque("E01", 8, "T-TEXTO", "Gasohol Premium", "mucho", 100)
+        r = self.consultar(Centro(TRES, [sin_minimo, sin_codigo, raro, "basura", REG1],
+                                  CONSUMOS + ["basura", {"metodo": "arbol"}]), "E01")
+        estados = {t["tanque"]: t["estado"] for t in r.hechos["sedes"][0]["tanques"]}
+        self.assertEqual(estados, {"T-REG": "llega al mínimo", "T-RARO": "sin stock en el centro",
+                                   "T-TEXTO": "sin stock en el centro"})
+        self.assertNotIn("None", r.plantilla)
+        self.assertIn("T-RARO (Gasohol Premium): su stock o su nivel mínimo aún no llegó al centro", r.plantilla)
+
+    def test_un_pronostico_mal_formado_deja_al_tanque_sin_datos(self):
+        r = self.consultar(Centro(TRES, [REG1], [consumo(REG1, "120") | {"promedioDiario": None}]), "E01")
+        self.assertEqual(r.hechos["sedes"][0]["tanques"][0]["estado"], "sin datos suficientes")
+
+    def test_un_latido_del_futuro_o_sin_zona_no_se_da_por_reciente(self):
+        for texto in ((AHORA + timedelta(hours=3)).isoformat(), AHORA.replace(tzinfo=None).isoformat()):
+            r = self.consultar(Centro([sede("E02") | {"ultimoLatido": texto}], [REG2], CONSUMOS))
+            self.assertIn("el centro no tiene registro de cuándo se comunicó", r.plantilla, texto)
+        casi = self.consultar(Centro([sede("E02") | {"ultimoLatido": (AHORA + timedelta(minutes=2)).isoformat()}],
+                                     [REG2], CONSUMOS))
+        self.assertNotIn("registro", casi.plantilla)   # dos minutos de desfase entre relojes no es el futuro
+
+    def test_el_codigo_de_sede_en_minusculas_tambien_cruza(self):
+        r = self.consultar(Centro(TRES, [REG2 | {"estacion": "e02"}], CONSUMOS), "E02")
+        self.assertEqual(len(r.hechos["sedes"][0]["tanques"]), 1)
+
+    def test_un_403_de_ms_central_tampoco_es_servicio_caido(self):
+        with self.assertRaises(ErrorApi):
+            self.consultar(Centro(TRES, [REG1], CONSUMOS, sedes_estado=403))
+
+    def test_una_sede_dada_de_baja_lo_dice(self):
+        r = self.consultar(Centro([sede("E01"), sede("E02", activa=False)], [REG1, REG2], CONSUMOS), "E02")
+        self.assertEqual(r.plantilla, "Esta sede está dada de baja en el centro.")
+
     def test_una_sede_que_el_centro_no_tiene_registrada(self):
         r = self.consultar(Centro([sede("E01")], [REG1], CONSUMOS), "E02")
-        self.assertEqual(r.plantilla, "El centro no tiene registrada la sede Sede Norte (E02).")
+        self.assertEqual(r.plantilla, "El centro no tiene registrada esta sede.")
         self.assertEqual(r.hechos["sedes"], [])
 
 
@@ -243,6 +280,21 @@ class ServicioDelCentroTests(unittest.TestCase):
         self.assertEqual([s["sede"] for s in r["datos"]["sedes"]], ["E02"])
         # el stock no se le pide a la sede: sale de la copia del centro, igual que el consumo
         self.assertNotIn("/api/v1/tanques/stock", [ruta for _, ruta, _ in self.centro.pedidos])
+
+    def test_tras_la_respuesta_de_toda_la_empresa_una_pregunta_corta_con_sede_no_se_toma_como_quiebre(self):
+        historial = [{"pregunta": "¿cuándo se acaba el diésel?", "herramienta": "quiebre_de_stock", "periodo": "hoy",
+                      "sede": None}]
+        with patch.object(modelo, "elegir", return_value={"herramienta": "fuera_de_alcance", "periodo": "hoy",
+                                                          "fecha": None, "por": "modelo"}) as elegir:
+            r = self.preguntar("ventas en la norte", historial=historial).json()
+        elegir.assert_called_once()   # se vuelve a elegir: nada quedó pendiente de una sede
+        self.assertNotEqual(r["herramienta"], "quiebre_de_stock")
+
+    def test_un_administrador_no_entra_al_asistente_del_centro(self):
+        yo = {"rol": "ADMIN", "nombre": "Manuel", "username": "manuel"}
+        with patch.object(ClienteGrifo, "get", lambda s, ruta, **p: yo if ruta == "/api/v1/auth/yo" else []):
+            self.assertEqual(self.preguntar("¿cuándo se acaba el diésel?").status_code, 403)
+            self.assertEqual(self.preguntar("¿cuándo se acaba el diésel en la sede norte?").status_code, 403)
 
     def test_en_todas_las_sedes_despues_de_hablar_de_una(self):
         historial = [{"pregunta": "¿cuándo se acaba el regular en la sede norte?", "herramienta": "quiebre_de_stock",

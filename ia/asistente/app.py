@@ -93,6 +93,8 @@ class Pregunta(BaseModel):
     sede: str | None = Field(default=None, max_length=10)
 
 
+# Lo que el centro responde sin que se nombre una sede: es de toda la empresa, o no lleva datos.
+SIN_SEDE = ("precios", "conversacion", "quiebre_de_stock")
 ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su código en la pregunta, por ejemplo: "
                   "«¿cuánto se vendió hoy en la sede …?»")
 
@@ -209,7 +211,8 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         historial = _historial(cuerpo.historial, rol)
         # La persona contestó al aviso «dime de cuál» solo con la sede: se responde la pregunta que quedó pendiente.
-        if (sede and historial and historial[-1]["sede"] is None
+        # (Precios y quiebre de stock se responden sin sede: tras ellos no quedó nada pendiente y se elige de nuevo.)
+        if (sede and historial and historial[-1]["sede"] is None and historial[-1]["herramienta"] not in SIN_SEDE
                 and len(cuerpo.pregunta.split()) <= PALABRAS_DE_UNA_SEDE):
             eleccion = {campo: historial[-1].get(campo) for campo in
                         ("herramienta", "periodo", "fecha", "trabajador", "elemento", "comprobante")} | {"por": "sede"}
@@ -218,7 +221,7 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             eleccion = modelo.elegir(cuerpo.pregunta, rol, historial)
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
-        if sin_sede and nombre not in ("precios", "conversacion", "quiebre_de_stock"):
+        if sin_sede and nombre not in SIN_SEDE:
             return _elige_una_sede(de, _contexto(nombre, eleccion, rol, None) if nombre in disponibles else None)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         contexto = _contexto(nombre, eleccion, rol, sede)

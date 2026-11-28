@@ -28,7 +28,7 @@ def _entero(request, nombre: str, defecto: int | None, maximo: int, minimo: int 
     valor = request.query_params.get(nombre)
     if valor is None or valor == "":
         return defecto
-    if not valor.isdigit() or not minimo <= int(valor) <= maximo:
+    if not (valor.isascii() and valor.isdigit()) or not minimo <= int(valor) <= maximo:
         raise ReglaDeNegocio(f"«{nombre}» debe ser un número entre {minimo} y {maximo}")
     return int(valor)
 

@@ -516,10 +516,14 @@ respuesta es siempre la plantilla. Casos propios del centro:
 - **Sede callada.** Si el último latido de una sede tiene más de una hora, sus datos pueden estar atrasados y la
   respuesta lo dice: «Sede Norte (E02; datos hasta el 27/11 a las 14:30)». Se mide por el latido y no por la hora del
   stock (`stock_en`), porque el stock solo se vuelve a enviar cuando cambia: de madrugada, sin ventas, una sede al
-  día tendría un `stock_en` viejo. Sin latido registrado, o con una hora que no se entiende, lo dice sin dar una hora.
-- **Tanque sin stock en el centro** (aún no llegó): «su stock aún no llegó al centro», sin pronóstico.
+  día tendría un `stock_en` viejo. Sin latido registrado, con una hora que no se entiende o más de 5 minutos en el
+  futuro, lo dice sin dar una hora. Una sede en línea con la bandeja de salida atrasada no lleva aviso.
+- **Tanque sin stock o sin nivel mínimo en el centro** (aún no llegó, o no es un número): «su stock o su nivel mínimo
+  aún no llegó al centro», sin pronóstico. Una fila mal formada de la copia no tumba la respuesta de las demás.
 - **Sede sin tanques en la copia:** se nombra al final («el centro aún no tiene sus tanques»). Las sedes dadas de baja
-  y las que no están en `IA_SEDES` no aparecen.
+  y las que no están en `IA_SEDES` no aparecen. Si la pregunta habla de una sede que no se reconoce, responde de toda
+  la empresa. Tras una respuesta de toda la empresa, una pregunta corta con sede se vuelve a elegir con la memoria
+  (no se toma como «la sede que faltaba», que es solo para el aviso «dime de cuál»).
 - **Historia.** El consumo sale de `analitica.despacho_de_tanque` del centro (4.21): una sede cuyas ventas anteriores
   a V34 no se reenviaron tiene menos historia en el centro que en su propia analítica, y con menos de 14 días sale
   «sin historia suficiente».
@@ -1304,7 +1308,7 @@ una sede más nueva que el centro no pierde campos. Los montos se leen y se suma
 combustible es el mismo en dos sedes si el número de su código coincide (`002` y `2`).
 
 **Límites.** El historial de precios (`GET /productos/{id}/precios`) responde vacío en el centro. La comparación «ayer
-a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez. El panel web sigue
+a esta hora» de una sede sin conexión no se calcula. El asistente responde de una sede a la vez (salvo precios y quiebre de stock, 4.12). El panel web sigue
 siendo solo del administrador de cada sede.
 
 ### 4.24 Contratos del personal e historial laboral (V33)
