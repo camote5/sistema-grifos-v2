@@ -527,6 +527,9 @@ respuesta es siempre la plantilla. Casos propios del centro:
 - **Historia.** El consumo sale de `analitica.despacho_de_tanque` del centro (4.21): una sede cuyas ventas anteriores
   a V34 no se reenviaron tiene menos historia en el centro que en su propia analítica, y con menos de 14 días sale
   «sin historia suficiente».
+- **Espera.** La primera consulta del día entrena el pronóstico de cada tanque en la analítica (medido en la demo: 7 s
+  para 16 tanques con un año de historia; después sale del caché de ese proceso). Por eso la llamada al pronóstico
+  espera `IA_TIEMPO_PRONOSTICO` (25 s) y no los 10 s de las demás; la analítica corta a los 30 s.
 - Sin `IA_ANALITICA_URL` o `IA_CENTRO_URL`, o con la analítica o `ms-central` caídos, «El pronóstico no está
   disponible ahora.». Nombrando una sede, antes se comprueba el token contra esa sede, como en las demás consultas:
   si esa sede no responde, la pregunta falla aunque la copia esté en el centro.
@@ -598,6 +601,26 @@ mismo turno.**
 - **Fuera de alcance** sigue existiendo para lo que no es del grifo, dicho por el nombre y con los temas que sí responde.
 - **Tono:** al redactar una consulta el modelo recibe `NOMBRE` y puede dirigirse a la persona una vez. La verificación
   cifra por cifra no cambió.
+- **Estructura siempre (27/11/26).** Toda respuesta trae `bloques`: una lista de
+  `{titulo, grupos: [{titulo | null, renglones: [texto]}], nota | null}` que arma **el código** con los mismos datos
+  de la plantilla, un renglón por tanque, persona, comprobante o día, agrupados cuando hay un eje natural (el horario
+  de un día por turno, el quiebre de stock por tanque y, en el centro, un bloque por sede). El panel y la app pintan
+  esos bloques; `respuesta` sigue siendo el texto de siempre para un cliente sin actualizar. Si redactó el modelo, su
+  frase —una sola oración, verificada como siempre— va además en `resumen` y se pinta sobre los bloques; si no pasa la verificación no
+  hay resumen y los bloques salen igual. Un saludo, un aviso o «fuera de alcance» también llevan un bloque (el texto
+  como título y, si enumera lo que el asistente puede contar, un renglón por tema). En el centro el título del primer
+  bloque dice la sede («Sede Norte (E02) · Ventas de hoy»).
+- **«Mañana» es un día y lo calcula el código.** Si la pregunta dice «mañana» como día («¿quién trabaja mañana?»,
+  «horario de mañana»; no «en la mañana», «esta mañana», «turno de mañana», «¿quién está de mañana?» ni «cada
+  mañana»), el periodo pasa a ser la fecha de mañana («pasado mañana», dos días). No pisa una semana, un mes, una
+  quincena ni una fecha concreta ya elegida, ni una pregunta que también dice «hoy» o «ayer». De un día que aún no
+  llega solo responden las consultas que miran adelante (horario, quiebre de stock) o no dependen del día; ventas,
+  merma, anomalías y las de un operador contestan «Todavía no hay datos de mañana» (como aviso, sin la marca de datos
+  del sistema). «¿Quién trabaja mañana?» responde el **horario** aunque se haya elegido la asistencia o no se haya
+  reconocido la pregunta (por ejemplo, sin modelo): quién trabaja un día que viene lo dice la programación.
+- **Horario de un día.** Preguntar por un día sin nombrar a nadie responde **solo ese día**, agrupado por turno y con
+  quienes descansan al final (mañana, tarde y noche en ese orden; si nadie tiene turno, dice que no hay turno
+  programado en vez de «descansan todos»). Con una persona nombrada sigue siendo su semana desde ese día; «esta semana» es la semana.
 - **Memoria solo para elegir.** Cada respuesta trae `contexto` (consulta, periodo, fecha, trabajador, elemento,
   comprobante y sede: lo elegido, sin cifras ni el texto de la respuesta). El cliente guarda los últimos 4 turnos y
   los reenvía en `historial` junto a la pregunta de cada uno. El asistente los usa **solo en el paso de elegir**
@@ -1399,7 +1422,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
 | Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
-| Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, origen, herramienta, datos}` (4.12) |
+| Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, bloques, resumen, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `POST /ventas/cotizacion`, `GET /ventas`, `GET /ventas/{id}` |

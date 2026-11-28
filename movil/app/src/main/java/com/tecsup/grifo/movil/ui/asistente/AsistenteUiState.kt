@@ -1,12 +1,37 @@
 package com.tecsup.grifo.movil.ui.asistente
 
+import com.tecsup.grifo.movil.datos.remoto.BloqueDto
 import com.tecsup.grifo.movil.datos.remoto.dto.AlertaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PronosticoDto
 import java.math.BigDecimal
 
-/** Un mensaje del chat. verificado: la respuesta salió de los números del sistema. */
-data class Mensaje(val deUsuario: Boolean, val texto: String, val verificado: Boolean = false)
+/**
+ * Un mensaje del chat. verificado: la respuesta salió de los números del sistema. bloques: la respuesta con estructura
+ * (si el asistente la envía, es lo que se dibuja en vez del texto); resumen: la frase de la IA sobre los bloques.
+ */
+data class Mensaje(
+    val deUsuario: Boolean,
+    val texto: String,
+    val verificado: Boolean = false,
+    val bloques: List<Bloque> = emptyList(),
+    val resumen: String? = null,
+)
+
+data class Bloque(val titulo: String, val grupos: List<Grupo>, val nota: String?)
+
+data class Grupo(val titulo: String?, val renglones: List<String>)
+
+/** Los bloques tal como llegan, sin lo vacío: un grupo sin renglones o un bloque sin título no se dibujan. */
+fun List<BloqueDto?>?.limpios(): List<Bloque> = orEmpty().filterNotNull().mapNotNull { b ->
+    val titulo = b.titulo?.trim().orEmpty()
+    if (titulo.isEmpty()) return@mapNotNull null
+    val grupos = b.grupos.orEmpty().filterNotNull().mapNotNull { g ->
+        val renglones = g.renglones.orEmpty().filterNotNull().filter { it.isNotBlank() }
+        if (renglones.isEmpty()) null else Grupo(g.titulo?.takeIf { it.isNotBlank() }, renglones)
+    }
+    Bloque(titulo, grupos, b.nota?.takeIf { it.isNotBlank() })
+}
 
 data class AsistenteUiState(
     val mensajes: List<Mensaje> = emptyList(),

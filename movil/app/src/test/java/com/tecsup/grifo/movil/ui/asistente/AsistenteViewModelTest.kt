@@ -6,7 +6,9 @@ import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
+import com.tecsup.grifo.movil.datos.remoto.BloqueDto
 import com.tecsup.grifo.movil.datos.remoto.ContextoDto
+import com.tecsup.grifo.movil.datos.remoto.GrupoDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
@@ -52,6 +54,38 @@ class AsistenteViewModelTest {
     private var ahora = Instant.parse("2026-11-26T14:30:00Z")
     private val viewModel by lazy {
         AsistenteViewModel(AsistenteRepository(api, almacen), PanoramaRepository(panorama, almacen), "sin conexión", "falló") { ahora }
+    }
+
+    @Test
+    fun laRespuestaConEstructuraLlegaAlChatConSusBloquesYSinLoVacio() {
+        responder = {
+            RespuestaAsistenteDto("Horario de mañana: Mañana: Ana; Tarde: Luis.", "horario", "plantilla", null, bloques = listOf(
+                BloqueDto("Horario de mañana (28/11/2026)", listOf(
+                    GrupoDto(null, listOf("Mañana: Ana", "Tarde: Luis", " ")),
+                    GrupoDto("Descansan", listOf("Elena")),
+                    GrupoDto("Vacío", emptyList()), null, GrupoDto("Con nulos", listOf(null))), ""),
+                BloqueDto(" ", null, null), null), resumen = " ")
+        }
+        viewModel.enviar("¿Quién trabaja mañana?")
+        val mensaje = viewModel.estado.value.mensajes.last()
+        assertEquals(listOf(Bloque("Horario de mañana (28/11/2026)", listOf(
+            Grupo(null, listOf("Mañana: Ana", "Tarde: Luis")), Grupo("Descansan", listOf("Elena"))), null)), mensaje.bloques)
+        assertNull(mensaje.resumen)
+        assertEquals("Horario de mañana: Mañana: Ana; Tarde: Luis.", mensaje.texto)
+    }
+
+    @Test
+    fun siRedactoLaIASuFraseEsElResumenYUnAsistenteSinActualizarNoTraeBloques() {
+        responder = {
+            RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null,
+                bloques = listOf(BloqueDto("Ventas de hoy", listOf(GrupoDto(null, listOf("Total vendido: S/ 1,250.50"))), null)),
+                resumen = "Hoy se vendió S/ 1,250.50.")
+        }
+        viewModel.enviar("ventas de hoy")
+        assertEquals("Hoy se vendió S/ 1,250.50.", viewModel.estado.value.mensajes.last().resumen)
+        responder = { RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null) }
+        viewModel.enviar("ventas de hoy")
+        assertTrue(viewModel.estado.value.mensajes.last().bloques.isEmpty())
     }
 
     @Test

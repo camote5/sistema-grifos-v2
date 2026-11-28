@@ -1,10 +1,10 @@
-import type { RespuestaAsistente } from '@grifo/compartido/api';
+import type { BloqueDeRespuesta, RespuestaAsistente } from '@grifo/compartido/api';
 import { Boton } from '@grifo/compartido/ui';
 import type { RefObject } from 'react';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
-  | { id: number; tipo: 'asistente'; texto: string; pie: string; hora: string }
+  | { id: number; tipo: 'asistente'; texto: string; pie: string; hora: string; bloques?: ReadonlyArray<BloqueDeRespuesta>; resumen?: string | null }
   | { id: number; tipo: 'error'; texto: string; hora: string; reintentoDe?: number };
 
 /** Nombres de las consultas del asistente (las de `ia/asistente/herramientas.py`), como en Django. */
@@ -38,6 +38,35 @@ type ConversacionProps = {
   fin: RefObject<HTMLDivElement | null>;
 };
 
+/**
+ * Una respuesta con estructura: el resumen de la IA (si redactó) y, por bloque, su título, sus renglones como lista
+ * (con subtítulo si van en grupo) y su nota. Todo el texto viene armado del asistente: aquí solo se pinta.
+ */
+function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespuesta>; resumen: string | null }) {
+  return (
+    <div className="asistente-estructura">
+      {resumen !== null && resumen !== '' && <p className="asistente-estructura__resumen">{resumen}</p>}
+      {bloques.map((bloque, i) => (
+        <div key={i} className="asistente-bloque">
+          {/* Un bloque de solo texto (un saludo, un aviso) no es un título: va como texto normal. */}
+          <p className={bloque.grupos.length > 0 || bloque.nota !== null ? 'asistente-bloque__titulo' : 'asistente-burbuja__texto'}>{bloque.titulo}</p>
+          {bloque.grupos.map((grupo, j) => (
+            <div key={j} className="asistente-grupo">
+              {grupo.titulo !== null && <p className="asistente-grupo__titulo">{grupo.titulo}</p>}
+              <ul className="asistente-grupo__renglones">
+                {grupo.renglones.map((renglon, k) => (
+                  <li key={k}>{renglon}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {bloque.nota !== null && <p className="asistente-bloque__nota">{bloque.nota}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
 export function Conversacion({ mensajes, alReintentar, deshabilitado, fin }: ConversacionProps) {
   return (
@@ -51,7 +80,11 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin }: Con
           </div>
         ) : m.tipo === 'asistente' ? (
           <div key={m.id} className="asistente-burbuja asistente-burbuja--ia">
-            <p className="asistente-burbuja__texto">{m.texto}</p>
+            {m.bloques != null && m.bloques.length > 0 ? (
+              <Estructura bloques={m.bloques} resumen={m.resumen ?? null} />
+            ) : (
+              <p className="asistente-burbuja__texto">{m.texto}</p>
+            )}
             <p className="asistente-burbuja__pie">
               <span>{m.pie}</span>
               <span>{m.hora}</span>

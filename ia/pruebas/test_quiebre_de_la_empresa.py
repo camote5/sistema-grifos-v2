@@ -51,11 +51,13 @@ class Centro:
         self.sedes, self.tanques, self.consumos = sedes_, tanques, consumos
         self.sedes_estado, self.analitica_estado = sedes_estado, analitica_estado
         self.pedidos: list[tuple[str, str, str | None]] = []
+        self.esperas: dict[str, float | None] = {}
 
     def transporte(self) -> httpx.MockTransport:
         def responder(peticion: httpx.Request) -> httpx.Response:
             ruta, estacion = peticion.url.path, peticion.url.params.get("estacionId")
             self.pedidos.append((peticion.url.host, ruta, estacion))
+            self.esperas[ruta] = peticion.extensions.get("timeout", {}).get("read")
             if ruta == "/api/v1/auth/yo":
                 return httpx.Response(200, json={"rol": "DUENO", "nombre": "Ana Torres", "username": "ana"})
             if ruta == "/api/v1/sedes":
@@ -116,6 +118,14 @@ class EmpresaTests(unittest.TestCase):
         self.assertTrue(r.plantilla.startswith("Pronóstico (una estimación, no una certeza): T-REG (Gasohol Regular) ya"))
         self.assertNotIn("Estación principal", r.plantilla)
         self.assertEqual({e for h, _, e in centro.pedidos if h == "analitica.prueba"}, {"2"})
+
+    def test_el_pronostico_espera_mas_que_las_demas_llamadas(self):
+        # La primera consulta del día entrena el pronóstico de cada tanque: con 16 tanques tarda más que una llamada normal.
+        centro = Centro(TRES, [REG1], CONSUMOS)
+        with patch.object(config, "TIEMPO_API", 10.0), patch.object(config, "TIEMPO_PRONOSTICO", 25.0):
+            self.consultar(centro)
+        self.assertEqual(centro.esperas["/analitica/v1/pronostico/consumo"], 25.0)
+        self.assertEqual(centro.esperas["/api/v1/sedes"], 10.0)
 
     def test_una_sede_al_dia_no_lleva_aviso(self):
         r = self.consultar(Centro(TRES, [REG1, REG2], CONSUMOS))

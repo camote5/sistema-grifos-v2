@@ -18,6 +18,8 @@ Consultas: `ventas`, `tanques`, `merma`, `envios_sunat`, `equipamiento` (cómo e
 conocimiento de `conocimiento.py`, que responde una pieza con su vecindad), `precios` (pronóstico de la próxima lista de Petroperú y alertas de
 precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro, sin exigir sede; siempre responde con plantilla), `quiebre_de_stock` (cuándo llega cada tanque a su mínimo; en el centro, de toda la empresa agrupado por sede o de la sede nombrada, desde la copia del centro) y, para el administrador, las del personal.
 
+Toda respuesta trae `bloques` (título, renglones y grupos armados en código con los datos) y, si redactó el modelo, `resumen`; el panel y la app pintan los bloques.
+
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).
 
 ## Probar

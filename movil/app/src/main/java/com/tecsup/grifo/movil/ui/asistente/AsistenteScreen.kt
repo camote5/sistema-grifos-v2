@@ -221,10 +221,41 @@ private fun Burbuja(mensaje: Mensaje) {
         Column(Modifier.widthIn(max = 320.dp)
             .let { if (delUsuario) it.background(Accion, forma) else it.background(Tarjeta, forma).border(1.dp, BordeTarjeta, forma) }
             .padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(mensaje.texto, color = if (delUsuario) Color.White else Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
+            if (!delUsuario && mensaje.bloques.isNotEmpty()) {
+                Estructura(mensaje.bloques, mensaje.resumen)
+            } else {
+                Text(mensaje.texto, color = if (delUsuario) Color.White else Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
+            }
             if (mensaje.verificado) {
                 Text(stringResource(R.string.asistente_verificado), color = Exito, style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
+
+/** La respuesta con estructura: el resumen de la IA y, por bloque, título, renglones (con subtítulo si van en grupo) y nota. */
+@Composable
+private fun Estructura(bloques: List<Bloque>, resumen: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        resumen?.let { Text(it, color = Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)) }
+        bloques.forEach { bloque ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Un bloque de solo texto (un saludo, un aviso) no es un título: va como texto normal.
+                if (bloque.grupos.isEmpty() && bloque.nota == null) {
+                    Text(bloque.titulo, color = Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
+                } else {
+                    Text(bloque.titulo, color = Tinta, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                }
+                bloque.grupos.forEach { grupo ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        grupo.titulo?.let { Text(it, color = Tinta, style = MaterialTheme.typography.labelLarge) }
+                        grupo.renglones.forEach { renglon ->
+                            Text("• $renglon", color = Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
+                        }
+                    }
+                }
+                bloque.nota?.let { Text(it, color = TextoSecundario, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }

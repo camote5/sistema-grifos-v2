@@ -69,7 +69,8 @@ class AsistenteViewModel(
                 is Resultado.Exito -> {
                     r.dato.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(pregunta, it) }
                     // Un saludo o un «eso no lo respondo» no traen cifras del sistema que verificar.
-                    Mensaje(false, r.dato.respuesta, verificado = r.dato.herramienta !in SIN_DATOS)
+                    Mensaje(false, r.dato.respuesta, verificado = r.dato.herramienta !in SIN_DATOS,
+                        bloques = r.dato.bloques.limpios(), resumen = r.dato.resumen?.takeIf { it.isNotBlank() })
                 }
                 is Resultado.Fallo -> when (r.error) {
                     ErrorCarga.SESION_VENCIDA -> { _estado.update { it.copy(sesionVencida = true) }; return@launch }
