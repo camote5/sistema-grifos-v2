@@ -1412,6 +1412,59 @@ persona, con qué contrato, y cuántos días trabajó y faltó desde el primer d
   «Vence en N días» en ámbar si vence pronto y «Sin contrato vigente» para quien está activo sin contrato.
 - No se guarda remuneración, régimen de pensión ni documentos (no se pidió).
 
+### 4.25 Resiliencia: cortacircuitos y fallback
+
+Cada llamada a otro servicio pasa por un **cortacircuito** (*circuit breaker*, Resilience4j 2.4.0 con su arranque para
+Spring Boot 4; sin Spring Cloud). Mientras el destino responde, el cortacircuito está **cerrado** y la llamada pasa.
+Si el destino falla, se **abre**: la llamada ya no se intenta y en su lugar corre el **fallback**, que es la misma
+salida de respaldo que el sistema ya tenía, solo que llega en el acto y no tras esperar el tiempo completo. Pasado un
+rato se pone **medio abierto**, deja pasar unas llamadas de prueba y, si salen bien, se cierra solo.
+
+| Servicio | Llamada | Cortacircuito | Fallback con el circuito abierto |
+|---|---|---|---|
+| `ms-central` | Puerta del dueño → API de una sede (`ClienteDeCeldas`) | `sede-<código>`, uno por sede | La sede cuenta como sin respuesta: el resumen la muestra con «Sin conexión con la sede» y lo último que sincronizó; el bloqueo queda como orden para su latido |
+| `ms-central` | Panorama → `ms-precios` (`ClienteDePrecios`) | `precios` | El último panorama bueno o `disponible=false` (4.17) |
+| `api` (sede) | Envío de eventos y latido → centro (`ClienteCentral`) | `centro`, compartido | Lo pendiente sigue en la bandeja con su espera creciente; el latido se salta y la sede sigue trabajando |
+| `api` (sede) | Sincronizar precios → `ms-precios` (`ClientePrecios`) | `precios` | La sede sigue con los precios que tiene |
+| `api` (sede) | DNI y RUC → Decolecta (`ConsultaDecolecta`) | `decolecta` | Error temporal «El proveedor de consultas no respondió», el de siempre |
+| `api` (sede) | Comprobantes → SUNAT (`ProveedorSunat`) | `sunat`, para envío y consulta | La cola no toma comprobantes en esa vuelta: quedan pendientes y **ninguno suma un intento** |
+| `ms-precios` | Aviso de precios → cada sede (`Notificador`) | `aviso-<host:puerto>`, uno por sede | Esa sede cuenta como no avisada (el evento sigue pendiente); igual consulta sola cada 30 s |
+
+**Umbrales** (los mismos en los tres servicios, en `application.properties`; cada uno con su variable):
+
+| Qué | Valor | Variable |
+|---|---|---|
+| Llamadas que se miran | las últimas 10 | `GRIFO_CORTACIRCUITO_VENTANA` |
+| Desde cuántas se evalúa | 5 | `GRIFO_CORTACIRCUITO_MINIMO` |
+| Porcentaje de fallas que lo abre | 50 | `GRIFO_CORTACIRCUITO_FALLAS` |
+| Cuánto queda abierto | 30 s | `GRIFO_CORTACIRCUITO_ABIERTO` |
+| Llamadas de prueba en medio abierto | 3 | `GRIFO_CORTACIRCUITO_PRUEBAS` |
+
+**Qué cuenta como falla:** que el destino no responda (conexión rechazada, tiempo agotado) o responda 5xx. **No
+cuenta** un 4xx (el destino respondió y dijo que no: por eso un lote que el centro rechaza con 400 sigue llegando a la
+bandeja para apartar la fila), ni un rechazo de SUNAT (SOAP Fault), ni en Decolecta un documento inexistente, un token
+rechazado o el cupo agotado.
+
+**Cómo está hecho.** Donde el cliente es un componente de Spring con destino fijo va la anotación
+`@CircuitBreaker(name = "…", fallbackMethod = "…")`, con el método de fallback al lado, que recibe solo
+`CallNotPermittedException` (así un error real del destino sale tal cual). Donde la anotación no puede interceptar
+—uno por sede, llamada interna de la clase, objeto creado a mano— el cortacircuito se pide al `CircuitBreakerRegistry` y
+la llamada se decora en código. El fallback lanza `CircuitoAbiertoException` (una `RestClientException`), que quien
+llamaba ya trataba como la caída del destino.
+
+**Verlo.** `/actuator/health` de cada servicio lista sus cortacircuitos con su estado (`components.circuitBreakers`);
+uno abierto **no** vuelve DOWN al servicio. `/actuator` no se publica: se consulta por la red privada. Cada cambio de
+estado deja una línea en el log («Cortacircuito «sede-E03» ABIERTO…», «…cerrado…»).
+
+**Límites.**
+- Tras un corte breve, el destino puede verse caído hasta 30 s más (el tiempo que el cortacircuito queda abierto).
+- En el envío al centro, el circuito abierto cuenta como una falla más para la espera creciente de hoy (máx. 5 min).
+- Con SUNAT, en medio abierto pasan 3 llamadas: un comprobante de más en esa vuelta recibe el error temporal de
+  siempre y se reintenta después (los intentos no tienen tope, solo alargan la espera).
+- Las pruebas de `ms-central` y `ms-precios` no cargan el `application.properties` principal: los umbrales se repiten
+  en el de pruebas.
+- La analítica (Django) y el asistente (FastAPI) no llevan cortacircuito.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

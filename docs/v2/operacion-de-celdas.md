@@ -99,6 +99,19 @@ En cada celda: `SELECT count(*) FROM evento_salida WHERE enviado_en IS NULL` (lo
 
 En la demo, `scripts/estado.sh` muestra contenedores, sedes y enlaces, y sale con 1 si algo está mal.
 
+**Cortacircuitos** (docs/v2/backend.md 4.25). Desde la red privada, la salud de cada servicio dice a qué destinos dejó
+de llamar:
+
+```bash
+curl -s http://10.10.50.31:8083/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # ms-central en app-a
+curl -s http://10.10.50.31:8082/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # ms-precios en app-a
+curl -s http://10.10.50.11:8081/actuator/health | jq '.components.circuitBreakers.details | map_values(.details.state)'   # API de sede-e01
+```
+
+`CLOSED` es lo normal; `OPEN` significa que ese destino falló y no se le llama por 30 s; `HALF_OPEN`, que se está
+probando si ya volvió. Un cortacircuito aparece la primera vez que se usa. `app-a` y `app-b` llevan cada una los suyos.
+En el log: `docker logs <contenedor> 2>&1 | grep Cortacircuito`.
+
 ## 7. Qué pasa cuando algo cae
 
 Comprobado en la demo el 26/11/26, salvo donde se indica.
@@ -112,6 +125,14 @@ Comprobado en la demo el 26/11/26, salvo donde se indica.
 | Se pierde la confirmación de una orden | No la ejecuta dos veces | La ve pendiente hasta el siguiente latido | Se confirma sola |
 | Reinicio de la celda con el centro caído | Vende normal | Su token da 401 en esa sede hasta que el centro vuelva | *(solo con pruebas automáticas)* |
 | SUNAT o el PSE caídos | Los comprobantes quedan en cola (4.5) | — | Se envían solos |
+
+Desde el 28/11/26 cada una de estas llamadas pasa por un cortacircuito (docs/v2/backend.md 4.25): tras 5 fallas
+seguidas el servicio deja de llamar al destino caído por 30 s y responde con la misma salida de la tabla, en el acto.
+
+**Mostrarlo** (con la sede vacía, `sede-e03`): congelar su API con `docker pause` (la llamada agota su tiempo; con
+`docker stop` la conexión se rechaza en el acto y la espera no se nota), pedir el resumen del dueño varias veces y
+mirar el tiempo de cada respuesta y `sede-E03` en la salud de `ms-central`; luego `docker unpause` y, a los 30 s, el
+cortacircuito se cierra solo.
 
 ## 8. Claves
 
