@@ -33,6 +33,33 @@ class PuntajeTests(unittest.TestCase):
         self.assertEqual(r["periodo_ok"], 0)  # sin la herramienta correcta el periodo no cuenta
         self.assertEqual(r["fallos"], [{"pregunta": "¿cuánto vendí hoy?", "esperada": "ventas", "obtenida": "tanques"}])
 
+    def test_un_caso_con_historial_se_lo_pasa_a_elegir_y_se_cuenta_aparte(self):
+        turno = {"pregunta": "¿cuánto vendí hoy?", "herramienta": "ventas", "periodo": "hoy"}
+        casos = [{"pregunta": "¿y ayer?", "rol": "DUENO", "herramienta": "ventas", "periodo": "ayer", "historial": [turno]},
+                 CASOS[0]]
+        recibido = []
+
+        def elegir(pregunta, rol, historial=None):
+            recibido.append(historial)
+            return {"herramienta": "ventas", "periodo": "ayer" if historial else "hoy", "por": "modelo"}
+        r = puntaje.calificar(casos, elegir)
+        self.assertEqual(recibido, [[turno], None])
+        self.assertEqual(r["seguimiento"], {"total": 1, "ok": 1})
+        self.assertEqual((r["herramienta_ok"], r["periodo_ok"]), (2, 2))
+
+    def test_la_conversacion_no_evalua_el_periodo(self):
+        caso = [{"pregunta": "hola", "rol": "DUENO", "herramienta": "conversacion", "periodo": "hoy"}]
+        self.assertEqual(puntaje.calificar(caso, siempre("conversacion", "mes"))["periodo_ok"], 1)
+
+    def test_el_banco_rechaza_un_historial_mal_escrito(self):
+        malo = [{"pregunta": "¿y ayer?", "rol": "DUENO", "herramienta": "ventas", "periodo": "ayer",
+                 "historial": [{"pregunta": "faltas de Rosa", "herramienta": "asistencia", "periodo": "mes"}]}]
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "banco.json"
+            ruta.write_text(json.dumps(malo), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                puntaje.cargar_banco(ruta)
+
     def test_cuenta_las_elegidas_por_palabras(self):
         self.assertEqual(puntaje.calificar(CASOS[:1], siempre("ventas", por="palabras"))["por_palabras"], 1)
 
@@ -54,13 +81,17 @@ class BancoTests(unittest.TestCase):
         casos = puntaje.cargar_banco(puntaje.BANCO)
         self.assertGreaterEqual(len(casos), 50)
         for caso in casos:
-            permitidas = {*herramientas_de(caso["rol"]), "fuera_de_alcance"}
+            permitidas = {*herramientas_de(caso["rol"]), "conversacion", "fuera_de_alcance"}
             self.assertIn(caso["herramienta"], permitidas, caso["pregunta"])
             self.assertIn(caso["periodo"], PERIODOS, caso["pregunta"])
         veces = Counter(c["herramienta"] for c in casos)
         for herramienta in [*herramientas_de("ADMIN"), "fuera_de_alcance"]:
             self.assertGreaterEqual(veces[herramienta], 3, herramienta)
-        self.assertEqual(len({c["pregunta"] for c in casos}), len(casos), "hay preguntas repetidas")
+        # La misma pregunta de seguimiento («¿y ayer?») vale con conversaciones anteriores distintas.
+        distintos = {(c["pregunta"], json.dumps(c.get("historial"), sort_keys=True)) for c in casos}
+        self.assertEqual(len(distintos), len(casos), "hay preguntas repetidas")
+        self.assertGreaterEqual(veces["conversacion"], 8)
+        self.assertGreaterEqual(sum(1 for c in casos if c.get("historial")), 10)
         self.assertGreaterEqual(veces["equipamiento"], 6)
         self.assertGreaterEqual(veces["quiebre_de_stock"], 5)
 

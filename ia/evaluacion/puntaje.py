@@ -12,6 +12,8 @@ from asistente.herramientas import PERIODOS, herramientas_de
 BANCO = Path(__file__).parent / "banco.json"
 ROLES = ("DUENO", "ADMIN")
 FUERA = "fuera_de_alcance"
+# Las que no consultan nada: no tienen periodo que evaluar.
+SIN_DATOS = ("conversacion", FUERA)
 
 
 def cargar_banco(ruta: Path = BANCO) -> list[dict]:
@@ -23,24 +25,35 @@ def cargar_banco(ruta: Path = BANCO) -> list[dict]:
             raise ValueError(f"caso {numero}: falta la pregunta")
         if caso.get("rol") not in ROLES:
             raise ValueError(f"caso {numero}: el rol debe ser DUENO o ADMIN")
-        if caso.get("herramienta") not in {*herramientas_de(caso["rol"]), FUERA}:
+        if caso.get("herramienta") not in {*herramientas_de(caso["rol"]), *SIN_DATOS}:
             raise ValueError(f"caso {numero}: {caso.get('herramienta')} no es una consulta de {caso['rol']}")
         if caso.get("periodo") not in PERIODOS:
             raise ValueError(f"caso {numero}: periodo desconocido {caso.get('periodo')}")
+        # Un caso de seguimiento trae los turnos anteriores, como los reenvía el cliente: solo consultas con datos.
+        for turno in caso.get("historial", []):
+            if not isinstance(turno.get("pregunta"), str) or turno.get("herramienta") not in herramientas_de(caso["rol"]) \
+                    or turno.get("periodo") not in PERIODOS:
+                raise ValueError(f"caso {numero}: un turno del historial no es de una consulta de {caso['rol']}")
     return casos
 
 
-def calificar(casos: list[dict], elegir: Callable[[str, str], dict]) -> dict:
-    """Corre «elegir» sobre cada caso. El periodo solo cuenta si la consulta fue la correcta."""
+def calificar(casos: list[dict], elegir: Callable[..., dict]) -> dict:
+    """
+    Corre «elegir» sobre cada caso. El periodo solo cuenta si la consulta fue la correcta. Un caso con «historial» es
+    una pregunta de seguimiento: se le pasa a «elegir» como tercer argumento y se cuenta además aparte.
+    """
     resultado = {"total": len(casos), "herramienta_ok": 0, "periodo_ok": 0, "por_palabras": 0, "fallos": [],
-                 "por_herramienta": {}, "segundos": []}
+                 "por_herramienta": {}, "segundos": [], "seguimiento": {"total": 0, "ok": 0}}
     for caso in casos:
         esperada = caso["herramienta"]
         cuenta = resultado["por_herramienta"].setdefault(esperada, {"total": 0, "ok": 0})
         cuenta["total"] += 1
+        if caso.get("historial"):
+            resultado["seguimiento"]["total"] += 1
         inicio = time.perf_counter()
         try:
-            eleccion = elegir(caso["pregunta"], caso["rol"])
+            eleccion = (elegir(caso["pregunta"], caso["rol"], caso["historial"]) if caso.get("historial")
+                        else elegir(caso["pregunta"], caso["rol"]))
             obtenida = eleccion.get("herramienta")
         except Exception as error:  # un modelo que falla es un fallo del caso, no de la corrida
             eleccion, obtenida = {}, f"error: {error}"
@@ -52,6 +65,8 @@ def calificar(casos: list[dict], elegir: Callable[[str, str], dict]) -> dict:
             continue
         resultado["herramienta_ok"] += 1
         cuenta["ok"] += 1
-        if esperada == FUERA or eleccion.get("periodo") == caso["periodo"]:
+        if esperada in SIN_DATOS or eleccion.get("periodo") == caso["periodo"]:
             resultado["periodo_ok"] += 1
+            if caso.get("historial"):
+                resultado["seguimiento"]["ok"] += 1
     return resultado
