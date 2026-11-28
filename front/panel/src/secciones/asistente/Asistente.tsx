@@ -19,6 +19,8 @@ const ahora = () => horaDeLima(new Date().toISOString());
 // Por el nombre, no por `instanceof DOMException`: el `fetch` y la ventana pueden ser de contextos distintos.
 const esCancelacion = (error: unknown) => error instanceof Error && error.name === 'AbortError';
 
+const SIN_DATOS = ['conversacion', 'fuera_de_alcance'];
+
 /**
  * Chat con el asistente de IA. La conversación vive solo en la memoria de esta sección: se pierde al
  * recargar o salir (puede traer datos del personal; no va a ningún almacenamiento del navegador).
@@ -51,7 +53,8 @@ export function Asistente() {
     if (reintentoDe === undefined) setMensajes((previos) => [...previos, { id, tipo: 'persona', texto: limpia, hora: ahora() }]);
     preguntar({ pregunta: limpia, historial: turnos.current }, {
       onSuccess: (respuesta) => {
-        if (respuesta.contexto !== undefined) {
+        // Solo las consultas con datos: un saludo o un «eso no lo respondo» no ayudan a entender la siguiente pregunta.
+        if (respuesta.contexto !== undefined && !SIN_DATOS.includes(respuesta.contexto.herramienta)) {
           turnos.current = [...turnos.current, { pregunta: limpia, ...respuesta.contexto }].slice(-TURNOS_DE_MEMORIA);
         }
         setMensajes((previos) => [

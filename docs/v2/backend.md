@@ -560,12 +560,15 @@ Esta sección reemplaza el proceso programado de `web/ia/` previsto en 4.9.
 misma regla de siempre por encima de todo: **ninguna cifra llega a la persona sin salir de una consulta hecha en ese
 mismo turno.**
 
-- **Consulta `conversacion`** (`ia/asistente/conversacion.py`): un saludo, un «gracias», una despedida o «¿qué puedes
-  hacer?». La redacta el modelo con el nombre de pila de quien pregunta (`nombre` de `/auth/yo`; si la API solo
-  devuelve el usuario, saluda sin nombre), el momento del día y los temas de su rol. En ese turno no se consultó nada,
-  así que la redacción solo se entrega si **no trae ninguna cifra** (ni dígitos ni números en palabras), **no afirma
-  nada del grifo** («todo va bien») y no pasa de 400 caracteres; si no, o sin modelo, sale la plantilla. «Hola, ¿cuánto
-  se vendió hoy?» no es conversación: es `ventas`.
+- **Consulta `conversacion`** (`ia/asistente/conversacion.py`): un saludo, un «gracias», una despedida, un «ok» o
+  «¿qué puedes hacer?». En ese turno no se consultó nada, así que el modelo tiene muy poco margen: **solo redacta el
+  saludo, el agradecimiento o la despedida**, con el nombre de pila de quien pregunta (`nombre` de `/auth/yo`; si la
+  API solo devuelve el usuario, saluda sin nombre) y el momento del día. Su texto se entrega solo si **no trae ninguna
+  cifra** (ni dígitos ni números en palabras, tampoco «un par», «varios» o «la mitad»), **no nombra nada del grifo**
+  (ventas, tanques, precios, personal, sedes…), **no dice cómo va nada ni promete nada** («todo en orden», «yo me
+  encargo») y no pasa de 400 caracteres. Lo que el asistente puede contar lo agrega el código detrás del saludo. Todo
+  lo demás («¿qué puedes hacer?», «ok», una charla que no es ninguna de esas), una redacción que no pasa o la falta de
+  modelo: la plantilla. «Hola, ¿cuánto se vendió hoy?» no es conversación: es `ventas`.
 - **Fuera de alcance** sigue existiendo para lo que no es del grifo, dicho por el nombre y con los temas que sí responde.
 - **Tono:** al redactar una consulta el modelo recibe `NOMBRE` y puede dirigirse a la persona una vez. La verificación
   cifra por cifra no cambió.
@@ -574,13 +577,17 @@ mismo turno.**
   los reenvía en `historial` junto a la pregunta de cada uno. El asistente los usa **solo en el paso de elegir**
   («¿y ayer?» tras las ventas de hoy → ventas de ayer); el paso de redactar recibe únicamente los datos recién
   consultados, así que no puede repetir una cifra vieja. El historial viene del cliente y no se confía en él: solo
-  cuentan los turnos de una consulta con datos que el rol tiene, se recorta a 4, y un periodo, una fecha o una sede
-  que no estén en las listas se descartan. Sin historial, el modelo recibe la pregunta tal cual. El servidor no guarda
+  cuentan los turnos de una consulta con datos que el rol tiene (la charla no ocupa sitio), quedan los últimos 4, los
+  textos largos se recortan en vez de rechazarse, y un periodo, una fecha o una sede que no estén en las listas se
+  descartan. Sin modelo, solo un «¿y…?» o un periodo suelto («ayer») repiten la consulta anterior; un «ok» no. Sin historial, el modelo recibe la pregunta tal cual. El servidor no guarda
   nada. Si la memoria hace elegir mal, el resultado es un dato real de otra consulta, nunca uno inventado.
 - **Sedes por nombre** (solo en el centro, `ia/asistente/sedes.py`): los nombres salen de `GET /api/v1/sedes` del
   centro (se recuerdan 5 minutos). «Sede Norte», «en norte» o «E02» nombran la misma sede, sin tildes ni mayúsculas y
   siempre por palabras completas («sur» no está en «surtidor»). Una pregunta de seguimiento sin sede usa la del turno
-  anterior; «todas las sedes» o «toda la empresa» la suelta; dos sedes nombradas piden elegir, diciendo los nombres.
+  anterior, pero **solo si la pregunta no habla de sedes**: «la otra», «en total», una sede que no existe o mal escrita
+  piden elegir, antes que responder de la que no era. «Todas las sedes» o «toda la empresa» la sueltan; dos sedes
+  nombradas piden elegir, diciendo los nombres. El aviso «dime de cuál» guarda la pregunta pendiente en su `contexto`:
+  si la persona contesta solo «Sede Norte», se le responde esa pregunta. Con `IA_SEDES` hace falta `IA_CENTRO_URL`.
   La respuesta con datos empieza por la sede («Sede Norte (E02). …») y trae `sedeNombre`.
 - **Medido** con el modelo local (`ia/evaluacion/resultados/2026-11-27-conversacion-qwen3.5-9b.md`): 94 de 96 en
   elegir la consulta. Los 70 casos anteriores siguen en 68 de 70 (los mismos dos fallos), los 13 saludos y charlas

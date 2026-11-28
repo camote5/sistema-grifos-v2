@@ -67,8 +67,9 @@ class AsistenteViewModel(
         viewModelScope.launch {
             val respuesta = when (val r = asistente.preguntar(pregunta, turnos)) {
                 is Resultado.Exito -> {
-                    r.dato.contexto?.let { recordar(pregunta, it) }
-                    Mensaje(false, r.dato.respuesta, verificado = true)
+                    r.dato.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(pregunta, it) }
+                    // Un saludo o un «eso no lo respondo» no traen cifras del sistema que verificar.
+                    Mensaje(false, r.dato.respuesta, verificado = r.dato.herramienta !in SIN_DATOS)
                 }
                 is Resultado.Fallo -> when (r.error) {
                     ErrorCarga.SESION_VENCIDA -> { _estado.update { it.copy(sesionVencida = true) }; return@launch }
@@ -87,6 +88,8 @@ class AsistenteViewModel(
     }
 
     private companion object {
+        // Las respuestas que no consultan nada: no se guardan como turno ni llevan la marca de cifras del sistema.
+        val SIN_DATOS = setOf("conversacion", "fuera_de_alcance")
         const val MAXIMO = 500  // lo que acepta el servicio
         // Un minuto, con 5 s de margen: el pulso de la pantalla es de 10 s y con 60 exactos la consulta se haría a los 70.
         val PULSO_DEL_PANORAMA: Duration = Duration.ofSeconds(55)

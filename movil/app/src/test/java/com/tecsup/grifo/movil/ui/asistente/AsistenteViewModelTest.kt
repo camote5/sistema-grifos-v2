@@ -95,6 +95,25 @@ class AsistenteViewModelTest {
     }
 
     @Test
+    fun unSaludoNoEntraAlHistorialNiSeMarcaComoCifrasDelSistema() {
+        responder = { RespuestaAsistenteDto("Hola, María. ¿En qué te ayudo?", "conversacion", "modelo", null, ContextoDto("conversacion", "hoy", null, null, null, null, null)) }
+        viewModel.enviar("hola")
+        responder = { RespuestaAsistenteDto("Eso no lo puedo consultar.", "fuera_de_alcance", "plantilla", null, ContextoDto("fuera_de_alcance", "hoy", null, null, null, null, null)) }
+        viewModel.enviar("¿va a llover?")
+        viewModel.enviar("¿y ayer?")
+        assertNull(api.pedidos[2].historial)
+        assertEquals(listOf(false, false), viewModel.estado.value.mensajes.filter { !it.deUsuario }.take(2).map { it.verificado })
+    }
+
+    @Test
+    fun elAvisoDeElegirSedeGuardaLaPreguntaPendiente() {
+        responder = { RespuestaAsistenteDto("Dime de cuál.", "fuera_de_alcance", "plantilla", null, ContextoDto("tanques", "hoy", null, null, null, null, null)) }
+        viewModel.enviar("¿cuánto stock queda?")
+        viewModel.enviar("Sede Norte")
+        assertEquals(listOf("tanques"), api.pedidos[1].historial?.map { it.herramienta })
+    }
+
+    @Test
     fun unFalloNoEntraAlHistorial() {
         responder = { throw IOException("sin red") }
         viewModel.enviar("¿cuánto vendí hoy?")

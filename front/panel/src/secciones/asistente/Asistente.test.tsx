@@ -279,6 +279,20 @@ describe('Asistente', () => {
     expect(pedidos[6]!.cuerpo).toEqual({ pregunta: 'otra vez' });
   });
 
+  it('un saludo no ocupa sitio en el historial: solo se guardan las consultas con datos', async () => {
+    const de = (herramienta: string) => ({ herramienta, periodo: 'hoy', fecha: null, trabajador: null, elemento: null, comprobante: null, sede: null });
+    const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}`, contexto: de(n === 2 ? 'conversacion' : n === 3 ? 'fuera_de_alcance' : 'ventas') }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    for (const [n, texto] of ['¿Cuánto se vendió hoy?', 'gracias', '¿va a llover?', '¿y ayer?'].entries()) {
+      await usuario.type(campo(), texto);
+      await usuario.click(enviar());
+      await screen.findByText(`respuesta ${n + 1}`);
+    }
+    expect((pedidos[3]!.cuerpo.historial as Array<{ pregunta: string }>).map((t) => t.pregunta)).toEqual(['¿Cuánto se vendió hoy?']);
+  });
+
   it('una respuesta sin contexto (un asistente sin actualizar) no entra al historial', async () => {
     const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}` }));
     montar('/asistente');
