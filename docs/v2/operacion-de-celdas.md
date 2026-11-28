@@ -133,8 +133,8 @@ fallas seguidas el centro deja de llamar a la sede caída por 30 s y la muestra 
 (6 en la prueba, repartidas entre `app-a` y `app-b`, que llevan cada una su cortacircuito) y las siguientes 0,07 s, con
 la sede «Sin conexión…» y `sede-E03` en `OPEN` en la salud de las dos, que siguió `UP`. Tras `docker unpause`, a los 30 s
 el cortacircuito pasó a medio abierto y se cerró solo con las consultas siguientes; la sede volvió a verse con conexión
-unos 25 s después de reactivarla. Mientras está abierto, `ms-central` sigue escribiendo «La sede E03 no respondió al
-monitoreo» por cada consulta (el aviso de siempre).
+unos 25 s después de reactivarla. Mientras está abierto, `ms-central` ya no repite «La sede E03 no respondió al
+monitoreo» por cada consulta: queda la línea de cuando se abrió y la de cuando se cerró.
 
 ## 8. Claves
 
