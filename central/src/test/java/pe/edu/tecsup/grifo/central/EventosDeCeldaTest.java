@@ -61,6 +61,26 @@ class EventosDeCeldaTest extends PruebaCentral {
     }
 
     @Test
+    void elDespachoDeUnaSedeSinActualizarEntraSinTanqueYElCompletoLoRellenaAlReenviarse() throws Exception {
+        enviar("E01", e01, 1, VENTA).andExpect(status().isOk());
+        var viejo = jdbc.queryForMap("SELECT manguera_id, tanque_id, galones, fecha_hora FROM consolidado.despacho WHERE id = 900");
+        assertThat(viejo.get("manguera_id")).isEqualTo(4L);
+        assertThat(viejo.get("tanque_id")).isNull();
+        assertThat(viejo.get("galones")).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isZero();
+
+        enviar("E01", e01, 2, VENTA.replace("{\"id\":900,\"manguera_id\":4}", "{\"id\":900,\"manguera_id\":4,"
+                + "\"tanque_id\":2,\"galones\":10.000,\"fecha_hora\":\"2026-11-26T10:14:30-05:00\"}")).andExpect(status().isOk());
+        var completo = jdbc.queryForMap("SELECT tanque_id, galones, to_char(fecha_hora AT TIME ZONE 'America/Lima',"
+                + " 'YYYY-MM-DD HH24:MI:SS') AS hora FROM consolidado.despacho WHERE id = 900");
+        assertThat(completo.get("tanque_id")).isEqualTo(2L);
+        assertThat((BigDecimal) completo.get("galones")).isEqualByComparingTo("10.000");
+        assertThat(completo.get("hora")).isEqualTo("2026-11-26 10:14:30");
+        assertThat(contar("despacho", "E01")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     void reenviarLoMismoNoDuplicaYUnCambioReemplazaLaFilaYSusHijos() throws Exception {
         enviar("E01", e01, 1, VENTA);
         enviar("E01", e01, 1, VENTA).andExpect(status().isOk());

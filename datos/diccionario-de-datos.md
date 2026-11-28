@@ -2,12 +2,12 @@
 
 Generado desde el esquema real: las migraciones de las tres bases se aplicaron en orden en bases vacías y se leyó el catálogo de PostgreSQL. Las descripciones las escribió el equipo. Modelo entidad-relación: [`modelo-er-v2.md`](modelo-er-v2.md).
 
-**89 tablas y 726 columnas en tres bases**, más las vistas del esquema `analitica`.
+**89 tablas y 729 columnas en tres bases**, más las vistas del esquema `analitica`.
 
 | Base | Nombre en la demo | Migraciones | Para qué |
 |---|---|---|---|
-| Base de cada sede (celda) | `grifo_v2` (una por sede) | `datos/migraciones (V1 a V33)` | La usa la API (Spring Boot) de cada sede. Guarda la operación completa de la sede. |
-| Base del centro (ms-central) | `grifo_central` | `central/src/main/resources/db/migration (V1 a V3)` | La usa ms-central. Guarda las sedes, la cuenta del dueño, sus órdenes y la copia consolidada de lo que envía cada sede. |
+| Base de cada sede (celda) | `grifo_v2` (una por sede) | `datos/migraciones (V1 a V34)` | La usa la API (Spring Boot) de cada sede. Guarda la operación completa de la sede. |
+| Base del centro (ms-central) | `grifo_central` | `central/src/main/resources/db/migration (V1 a V4)` | La usa ms-central. Guarda las sedes, la cuenta del dueño, sus órdenes y la copia consolidada de lo que envía cada sede. |
 | Base de ms-precios | `grifo_precios` | `precios/src/main/resources/db/migration (V1 a V7)` | La usa ms-precios. Guarda las fuentes de precios, los cálculos, la revisión y los precios publicados por sede. |
 
 ## Convenciones
@@ -1188,7 +1188,7 @@ Vistas de solo lectura para la analítica y la IA: exponen lo necesario y nada s
 | Vista | Columnas | Lee de |
 |---|---|---|
 | `analitica.comprobante` | `id`, `venta_id`, `serie_id`, `tipo`, `serie`, `numero`, `total`, `estado`, `fecha_emision`, `mensaje_respuesta` | comprobante |
-| `analitica.despacho` | `id`, `manguera_id` | despacho |
+| `analitica.despacho` | `id`, `manguera_id`, `tanque_id`, `galones`, `fecha_hora` | despacho |
 | `analitica.despacho_de_tanque` | `id`, `tanque_id`, `fecha_hora`, `galones` | despacho |
 | `analitica.estacion` | `id`, `codigo`, `nombre`, `activo` | estacion |
 | `analitica.isla` | `id`, `estacion_id`, `codigo` | isla |
@@ -1288,7 +1288,7 @@ Cada sede envía al centro el estado actual de estas filas. La llave es `(sede_i
 | Tabla | Columnas |
 |---|---|
 | `consolidado.comprobante` | `sede_id`, `id`, `venta_id`, `serie_id`, `tipo`, `serie`, `numero`, `total`, `estado`, `fecha_emision`, `mensaje_respuesta`, `recibido_en` |
-| `consolidado.despacho` | `sede_id`, `id`, `manguera_id`, `recibido_en` |
+| `consolidado.despacho` | `sede_id`, `id`, `manguera_id`, `recibido_en`, `tanque_id`, `galones`, `fecha_hora` |
 | `consolidado.estacion` | `sede_id`, `id`, `codigo`, `nombre`, `activo`, `recibido_en` |
 | `consolidado.isla` | `sede_id`, `id`, `estacion_id`, `codigo`, `recibido_en` |
 | `consolidado.manguera` | `sede_id`, `id`, `surtidor_id`, `numero`, `recibido_en` |
@@ -1313,6 +1313,7 @@ Vistas de solo lectura para la analítica y la IA: exponen lo necesario y nada s
 |---|---|---|
 | `analitica.comprobante` | `id`, `venta_id`, `serie_id`, `tipo`, `serie`, `numero`, `total`, `estado`, `fecha_emision`, `mensaje_respuesta` | consolidado.comprobante |
 | `analitica.despacho` | `id`, `manguera_id` | consolidado.despacho |
+| `analitica.despacho_de_tanque` | `id`, `tanque_id`, `fecha_hora`, `galones` | consolidado.despacho |
 | `analitica.dueno` | `id`, `username`, `activo` | dueno |
 | `analitica.estacion` | `id`, `codigo`, `nombre`, `activo` | sede |
 | `analitica.isla` | `id`, `estacion_id`, `codigo` | consolidado.isla |
