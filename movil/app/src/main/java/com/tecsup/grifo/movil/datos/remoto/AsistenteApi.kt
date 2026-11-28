@@ -46,4 +46,13 @@ data class RespuestaAsistenteDto(
     val origen: String?,
     val generadoEn: String?,
     val contexto: ContextoDto? = null,
+    /** La misma respuesta con estructura, armada en código con los datos. Un asistente sin actualizar no la envía. */
+    val bloques: List<BloqueDto>? = null,
+    /** La frase que redactó la IA, si redactó: va sobre los bloques. */
+    val resumen: String? = null,
 )
+
+/** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
+data class BloqueDto(val titulo: String?, val grupos: List<GrupoDto>?, val nota: String?)
+
+data class GrupoDto(val titulo: String?, val renglones: List<String>?)
