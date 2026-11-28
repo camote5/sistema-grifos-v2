@@ -17,6 +17,7 @@ public final class BaseDePruebas {
         jdbc.execute("DELETE FROM lista_petroperu");
         jdbc.execute("DELETE FROM senal");
         jdbc.execute("DELETE FROM revision_fuente");
+        jdbc.execute("DELETE FROM shedlock");
         // lo que las pruebas pueden cambiar de los datos iniciales
         jdbc.execute("UPDATE fuente_producto SET columna = 'DIESEL B5 UV S-50'"
                 + " WHERE producto_id = (SELECT id FROM producto WHERE codigo = 'DIESEL_B5_S50')");
