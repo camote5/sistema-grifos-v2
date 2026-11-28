@@ -27,6 +27,18 @@ volcar() {  # $1: dirección de la máquina  $2: contenedor  $3: base  $4: archi
               --passphrase-fd 3 -o "$4" 3<<<"$clave"
 }
 
+# El historial de conversaciones del asistente (un archivo SQLite en un volumen de su máquina): una copia coherente.
+historial() {  # $1: dirección de la máquina  $2: contenedor del asistente  $3: archivo de salida
+    local crudo
+    crudo="$(mktemp)"
+    if en_vm "$1" "docker exec $2 python -m asistente.historial" </dev/null > "$crudo" 2>/dev/null && [[ -s "$crudo" ]]; then
+        gzip -9 < "$crudo" | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "$3" 3<<<"$clave"
+    else
+        echo "aviso: $2 en $1 no tiene historial que respaldar" >&2
+    fi
+    rm -f "$crudo"
+}
+
 # Las dos bases del centro salen de un nodo cualquiera del clúster (una réplica sirve para respaldar).
 if db="$(nodo_db)"; then
     for base in grifo_precios grifo_central; do
@@ -45,7 +57,11 @@ while read -r nombre ip tipo prefijo; do
     else
         volcar "$ip" "grifo_${prefijo}_db" grifo_v2 "${destino}/grifo-${sello}-${prefijo}.sql.gz.gpg" </dev/null
     fi
+    historial "$ip" "grifo_${prefijo}_ia" "${destino}/grifo-${sello}-${prefijo}-historial.db.gz.gpg"
+done < <(maquinas)
+while read -r nombre ip tipo prefijo; do
+    [[ "$tipo" == borde ]] && historial "$ip" grifo_centro_ia "${destino}/grifo-${sello}-centro-historial.db.gz.gpg"
 done < <(maquinas)
 
-find "$destino" -name 'grifo-*.sql.gz.gpg' -mtime +14 -delete
+find "$destino" \( -name 'grifo-*.sql.gz.gpg' -o -name 'grifo-*-historial.db.gz.gpg' \) -mtime +14 -delete
 echo "respaldo: $archivo ($(du -h "$archivo" | cut -f1))"

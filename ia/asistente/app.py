@@ -11,10 +11,11 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from . import config, conversacion, modelo, proveedores, sedes
+from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
                            PERIODOS, bloques_de, herramientas_de, periodo, quiebre_de_la_empresa)
@@ -92,6 +93,8 @@ class Pregunta(BaseModel):
     historial: list[Turno] | None = Field(default=None, max_length=40)
     # Solo en el centro: el código de la sede sobre la que se pregunta.
     sede: str | None = Field(default=None, max_length=10)
+    # La primera pregunta tras «Nueva conversación»: queda marcada en el historial como inicio de conversación.
+    nueva: bool = False
 
 
 # Lo que el centro responde sin que se nombre una sede: es de toda la empresa, o no lleva datos.
@@ -231,7 +234,8 @@ def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
 
 @app.post("/api/v1/asistente/preguntar")
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
-    respuesta = _responder(cuerpo, authorization)
+    identidad: dict = {}
+    respuesta = _responder(cuerpo, authorization, identidad)
     # En el centro, una respuesta con datos dice siempre de qué sede es.
     if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
         sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
@@ -244,10 +248,50 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     if not respuesta.get("bloques"):
         respuesta["bloques"] = conversacion.bloques(respuesta["respuesta"])
     respuesta.setdefault("resumen", None)
+    # Lo respondido queda en el historial de quien preguntó. Si no se puede guardar, la respuesta sale igual.
+    try:
+        de = None if not config.HISTORIAL else _identidad(authorization) if config.SEDES else identidad.get("quien")
+        respuesta["turnoId"] = guardado.guardar(de, cuerpo.pregunta, respuesta, cuerpo.nueva)
+    except Exception:  # noqa: BLE001 — el historial nunca tumba una respuesta ya armada
+        registro.warning("no se pudo guardar el historial", exc_info=True)
+        respuesta["turnoId"] = None
     return respuesta
 
 
-def _responder(cuerpo: Pregunta, authorization: str) -> dict:
+def _identidad(authorization: str) -> str | None:
+    """
+    De quién es el historial, según su propio token: en una sede lo dice su API; en el centro, ms-central (allí solo
+    entra el dueño). Nunca sale de un parámetro. None: no hay a quién atribuirlo.
+    """
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Inicia sesión para usar el asistente")
+    if config.SEDES and not config.CENTRO_URL:
+        return None
+    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if config.SEDES else None)
+    try:
+        yo = cliente.get("/api/v1/auth/yo")
+    except ErrorApi as error:
+        raise HTTPException(error.estado, str(error)) from error
+    finally:
+        cliente.cerrar()
+    if not isinstance(yo, dict) or yo.get("rol") not in ROLES or (config.SEDES and yo.get("rol") != "DUENO"):
+        raise HTTPException(403, "El asistente es para el dueño y el administrador")
+    return guardado.quien(yo)
+
+
+@app.get("/api/v1/asistente/historial")
+def leer_historial(antes: int | None = Query(default=None, ge=1), limite: int = Query(default=guardado.POR_PAGINA, ge=1, le=100),
+                   authorization: str = Header(default="")) -> dict:
+    """Los turnos guardados de quien pregunta, del más viejo al más nuevo; «antes» pide la página anterior."""
+    return guardado.leer(_identidad(authorization), antes, limite)
+
+
+@app.delete("/api/v1/asistente/historial")
+def borrar_historial(authorization: str = Header(default="")) -> dict:
+    return {"borrados": guardado.borrar(_identidad(authorization))}
+
+
+def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = None) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
     token = authorization.removeprefix("Bearer ")
@@ -264,6 +308,8 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     cliente = ClienteGrifo(token, config.CENTRO_URL if sin_sede else api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
+        if identidad is not None and isinstance(yo, dict):
+            identidad["quien"] = guardado.quien(yo)
         if (sede or sin_sede) and yo.get("rol") != "DUENO":
             raise HTTPException(403, "El asistente del centro es para el dueño")
         if yo.get("rol") not in ROLES:

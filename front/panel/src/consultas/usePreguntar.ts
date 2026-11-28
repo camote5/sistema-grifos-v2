@@ -6,15 +6,15 @@ import { asistenteApi } from './cliente';
 /**
  * Pregunta al asistente de IA. No toca la caché de consultas: cada pregunta es una acción, no un dato que
  * se vuelva a pedir. `cancelar()` aborta la petición en curso (el modelo local puede tardar) y al salir de
- * la sección se aborta sola. La conversación NO se guarda aquí ni en el almacenamiento del navegador: quien
- * llama pasa los turnos anteriores en `historial`.
+ * la sección se aborta sola. La conversación NO se guarda aquí ni en el almacenamiento del navegador (la guarda el
+ * asistente en su máquina): quien llama pasa los turnos anteriores en `historial`.
  */
 export function usePreguntar() {
   const controlador = useRef<AbortController | null>(null);
   const mutacion = useMutation({
-    mutationFn: ({ pregunta, historial }: { pregunta: string; historial: ReadonlyArray<TurnoAnterior> }) => {
+    mutationFn: ({ pregunta, historial, nueva = false }: { pregunta: string; historial: ReadonlyArray<TurnoAnterior>; nueva?: boolean }) => {
       controlador.current = new AbortController();
-      return asistenteApi().preguntar(pregunta, controlador.current.signal, historial);
+      return asistenteApi().preguntar(pregunta, controlador.current.signal, historial, nueva);
     },
   });
   const cancelar = useCallback(() => controlador.current?.abort(), []);

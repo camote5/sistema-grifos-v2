@@ -40,6 +40,9 @@ def nube_activa() -> bool:
 # La analítica de la sede (docs/v2/backend.md 4.16), de donde sale el pronóstico de consumo de los tanques. Vacío: la
 # consulta «quiebre_de_stock» responde que el pronóstico no está disponible.
 ANALITICA_URL = os.getenv("IA_ANALITICA_URL", "").strip().rstrip("/")
+# El archivo del historial de conversaciones (docs/v2/backend.md 4.12), sobre un volumen de la máquina. Vacío: no se
+# guarda historial.
+HISTORIAL = os.getenv("IA_HISTORIAL", "").strip()
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API
 # El pronóstico se entrena en la primera consulta del día de cada tanque (unos 0,5 s por tanque): en el centro, con
 # todos los tanques de la empresa, no cabe en una llamada normal. Menos que el corte de la analítica (30 s).

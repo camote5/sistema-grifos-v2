@@ -2,6 +2,7 @@ package com.tecsup.grifo.movil.datos
 
 import com.tecsup.grifo.movil.datos.local.AlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
+import com.tecsup.grifo.movil.datos.remoto.PaginaDeHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
@@ -18,6 +19,9 @@ class AsistenteRepository(
         llamarApi(almacen, control, reglas = setOf(403, 422, 429)) {
             api.preguntar(PreguntaRequest(texto, historial.takeLast(TURNOS_DE_MEMORIA).ifEmpty { null }))
         }
+
+    /** Lo ya conversado, para volver a mostrarlo al abrir el asistente. Sin reglas propias: cualquier fallo es «sin historial». */
+    suspend fun historial(): Resultado<PaginaDeHistorialDto> = llamarApi(almacen, control) { api.historial() }
 
     companion object {
         /** Cuántos turnos anteriores se reenvían; el asistente tampoco mira más. */

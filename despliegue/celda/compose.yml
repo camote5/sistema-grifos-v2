@@ -124,6 +124,8 @@ services:
       API_URL: http://api:8081
       # La analítica de esta sede: de ahí sale el pronóstico de consumo («¿cuándo se acaba el diésel?»).
       IA_ANALITICA_URL: http://analitica:8000
+      # El historial de conversaciones, en un volumen de esta máquina: sobrevive a reinicios y despliegues.
+      IA_HISTORIAL: /datos/historial.db
       # Ollama corre en este equipo (fuera de Docker) con la GPU.
       OLLAMA_URL: http://host.docker.internal:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
@@ -134,6 +136,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     read_only: true
     tmpfs: ["/tmp"]
+    volumes: ["ia_datos:/datos"]
     cap_drop: [ALL]
     # interna: la API y nginx. ollama: solo para llegar al Ollama del equipo.
     networks: [interna, ollama]
@@ -177,4 +180,5 @@ networks:
   enlace: { name: grifo-enlace, external: true }
 
 volumes:
+  ia_datos:
   datos:
