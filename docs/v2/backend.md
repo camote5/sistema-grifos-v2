@@ -994,6 +994,13 @@ ms-precios en curso, compartida y fuera de todo candado: mientras se refresca, l
 bueno (con `desactualizado=true`); tras una falla no se reintenta durante 20 s. Espera máxima 5 s
 (`GRIFO_CENTRAL_PRECIOS_ESPERA`, que se limita a 6 s).
 
+**Candado de las tareas programadas (V8 de ms-precios).** ms-precios corre en dos máquinas (`app-a` y `app-b`) y las
+dos programan. Antes de cada pasada, la tarea (revisar la lista, publicar, avisar, tipo de cambio, petróleo) toma su
+fila en la tabla `shedlock` de `grifo_precios` (ShedLock, con la hora de la base) y la otra máquina se salta esa vuelta.
+Cada candado dura al menos unas tres cuartas partes del intervalo de su tarea, para que la otra máquina no la repita en
+la misma vuelta, y vence solo si la máquina que lo tenía se cae (`lockAtMostFor` en `Programacion`). Si `app-a` cae,
+`app-b` sigue revisando y publicando sin que nadie cambie nada.
+
 ### 4.18 Catálogo de combustibles (V30)
 **Qué es (26/11/26).** Cada combustible tiene una sola identidad en todo el sistema, elegida de un **catálogo fijo de
 8** que vive en la base de la API (tabla `combustible`). Nadie escribe ya el nombre, el código, la unidad ni la letra

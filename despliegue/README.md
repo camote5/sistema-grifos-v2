@@ -158,7 +158,8 @@ Probado el 26/11/26:
 | Reiniciar el equipo anfitrión | A los 2 minutos todo estaba en marcha solo |
 
 **Lo que no está duplicado:** `borde`, el asistente y, sobre todo, el equipo físico: todo corre en un solo PC. Las
-tareas programadas de `ms-precios` (revisar la lista y publicar) corren solo en `app-a`.
+tareas programadas de `ms-precios` corren en `app-a` y en `app-b`, con un candado en la base para que cada pasada la
+haga una sola (docs/v2/backend.md 4.17).
 
 Pruebas de carga y sus resultados: `test-rendimiento/resultados/`.
 

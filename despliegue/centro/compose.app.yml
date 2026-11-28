@@ -43,8 +43,8 @@ services:
       GRIFO_JWT_EMISOR: grifo-central
       GRIFO_API_URL: ${GRIFO_CELDAS_URL:?}
       GRIFO_PRECIOS_CLAVE_SERVICIO: ${GRIFO_PRECIOS_CLAVE_SERVICIO:?}
-      # Las tareas programadas (revisar la lista, publicar, avisar) corren en UNA sola máquina: app-a. En app-b van
-      # apagadas hasta que ms-precios tenga un candado para repartirlas (plan HA, punto 4).
+      # Las tareas programadas (revisar la lista, publicar, avisar) van encendidas en app-a y app-b: el candado de la
+      # base (tabla shedlock, V8 de ms-precios) deja que cada pasada la haga una sola. false solo para apagarlas.
       GRIFO_PRECIOS_PROGRAMACION: "${GRIFO_PRECIOS_PROGRAMACION:?}"
       GRIFO_OILPRICE_CLAVE: ${GRIFO_OILPRICE_CLAVE:-}
     ports: ["${GRIFO_VM_IP:?}:8082:8082"]
