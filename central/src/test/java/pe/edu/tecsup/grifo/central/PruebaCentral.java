@@ -29,6 +29,13 @@ public abstract class PruebaCentral {
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected PasswordEncoder claves;
+    @Autowired protected io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry cortacircuitos;
+
+    /** El contexto se reutiliza: una prueba que simula una caída no debe dejarle un cortacircuito abierto a la siguiente. */
+    @BeforeEach
+    void cortacircuitosCerrados() {
+        cortacircuitos.getAllCircuitBreakers().forEach(io.github.resilience4j.circuitbreaker.CircuitBreaker::reset);
+    }
 
     @BeforeEach
     void baseLimpia() {
