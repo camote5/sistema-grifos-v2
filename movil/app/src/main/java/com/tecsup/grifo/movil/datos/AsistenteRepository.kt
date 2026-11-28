@@ -4,6 +4,7 @@ import com.tecsup.grifo.movil.datos.local.AlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 
 /** Preguntas al asistente de IA. Con 401 la sesión ya no vale: se borra y la app vuelve al inicio. */
 class AsistenteRepository(
@@ -12,6 +13,14 @@ class AsistenteRepository(
     private val control: ControlDeSesion = ControlDeSesion(),
 ) {
 
-    suspend fun preguntar(texto: String): Resultado<RespuestaAsistenteDto> =
-        llamarApi(almacen, control, reglas = setOf(403, 422, 429)) { api.preguntar(PreguntaRequest(texto)) }
+    /** historial: los turnos anteriores de la conversación; solo se envían los últimos [TURNOS_DE_MEMORIA]. */
+    suspend fun preguntar(texto: String, historial: List<TurnoAnterior> = emptyList()): Resultado<RespuestaAsistenteDto> =
+        llamarApi(almacen, control, reglas = setOf(403, 422, 429)) {
+            api.preguntar(PreguntaRequest(texto, historial.takeLast(TURNOS_DE_MEMORIA).ifEmpty { null }))
+        }
+
+    companion object {
+        /** Cuántos turnos anteriores se reenvían; el asistente tampoco mira más. */
+        const val TURNOS_DE_MEMORIA = 4
+    }
 }

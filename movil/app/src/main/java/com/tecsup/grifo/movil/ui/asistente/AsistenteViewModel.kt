@@ -6,6 +6,8 @@ import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.Resultado
+import com.tecsup.grifo.movil.datos.remoto.ContextoDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Job
@@ -32,6 +34,9 @@ class AsistenteViewModel(
 
     private var cargaDelPanorama: Job? = null
     private var ultimoIntento: Instant? = null
+
+    // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
+    private var turnos: List<TurnoAnterior> = emptyList()
 
     /**
      * Lo llama la pantalla al entrar y cada pocos segundos mientras se ve: el panorama se pide como mucho una vez por
@@ -60,8 +65,11 @@ class AsistenteViewModel(
         if (pregunta.isEmpty() || _estado.value.pensando) return
         _estado.update { it.copy(mensajes = it.mensajes + Mensaje(true, pregunta), pregunta = "", pensando = true) }
         viewModelScope.launch {
-            val respuesta = when (val r = asistente.preguntar(pregunta)) {
-                is Resultado.Exito -> Mensaje(false, r.dato.respuesta, verificado = true)
+            val respuesta = when (val r = asistente.preguntar(pregunta, turnos)) {
+                is Resultado.Exito -> {
+                    r.dato.contexto?.let { recordar(pregunta, it) }
+                    Mensaje(false, r.dato.respuesta, verificado = true)
+                }
                 is Resultado.Fallo -> when (r.error) {
                     ErrorCarga.SESION_VENCIDA -> { _estado.update { it.copy(sesionVencida = true) }; return@launch }
                     ErrorCarga.SIN_CONEXION -> Mensaje(false, sinConexion)
@@ -71,6 +79,11 @@ class AsistenteViewModel(
             }
             _estado.update { it.copy(mensajes = it.mensajes + respuesta, pensando = false) }
         }
+    }
+
+    private fun recordar(pregunta: String, c: ContextoDto) {
+        val turno = TurnoAnterior(pregunta, c.herramienta, c.periodo, c.fecha, c.trabajador, c.elemento, c.comprobante, c.sede)
+        turnos = (turnos + turno).takeLast(AsistenteRepository.TURNOS_DE_MEMORIA)
     }
 
     private companion object {

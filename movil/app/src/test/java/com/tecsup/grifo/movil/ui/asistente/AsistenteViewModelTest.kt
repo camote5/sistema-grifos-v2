@@ -6,6 +6,8 @@ import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.Sesion
 import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
+import com.tecsup.grifo.movil.datos.remoto.ContextoDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
@@ -38,7 +40,9 @@ class AsistenteViewModelTest {
     }
     private val api = object : AsistenteApi {
         val preguntas = mutableListOf<String>()
+        val pedidos = mutableListOf<PreguntaRequest>()
         override suspend fun preguntar(pregunta: PreguntaRequest): RespuestaAsistenteDto {
+            pedidos += pregunta
             preguntas += pregunta.pregunta
             return responder(pregunta)
         }
@@ -61,6 +65,42 @@ class AsistenteViewModelTest {
         assertTrue(estado.mensajes[1].verificado)
         assertEquals("", estado.pregunta)
         assertFalse(estado.pensando)
+    }
+
+    @Test
+    fun cadaPreguntaLlevaLosTurnosAnterioresConSuContexto() {
+        val contexto = ContextoDto("ventas", "hoy", null, null, null, null, "E02")
+        responder = { RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null, contexto) }
+        viewModel.enviar("¿cuánto se vendió hoy en la sede norte?")
+        viewModel.enviar("¿y ayer?")
+        assertNull(api.pedidos[0].historial)
+        assertEquals(
+            listOf(TurnoAnterior("¿cuánto se vendió hoy en la sede norte?", "ventas", "hoy", null, null, null, null, "E02")),
+            api.pedidos[1].historial,
+        )
+    }
+
+    @Test
+    fun soloSeReenvianLosUltimosCuatroTurnos() {
+        responder = { RespuestaAsistenteDto("ok", "ventas", "modelo", null, ContextoDto("ventas", "hoy", null, null, null, null, null)) }
+        (1..6).forEach { viewModel.enviar("pregunta $it") }
+        assertEquals(listOf("pregunta 2", "pregunta 3", "pregunta 4", "pregunta 5"), api.pedidos[5].historial?.map { it.pregunta })
+    }
+
+    @Test
+    fun unaRespuestaSinContextoNoEntraAlHistorial() {
+        viewModel.enviar("hola")
+        viewModel.enviar("¿y ayer?")
+        assertNull(api.pedidos[1].historial)
+    }
+
+    @Test
+    fun unFalloNoEntraAlHistorial() {
+        responder = { throw IOException("sin red") }
+        viewModel.enviar("¿cuánto vendí hoy?")
+        responder = { RespuestaAsistenteDto("ok", "ventas", "modelo", null) }
+        viewModel.enviar("¿y ayer?")
+        assertNull(api.pedidos[1].historial)
     }
 
     @Test
