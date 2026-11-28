@@ -132,3 +132,29 @@ def con_temas(texto: str, rol: str) -> str:
 def aceptable(texto: str) -> bool:
     """Una redacción de conversación que se puede entregar."""
     return bool(texto) and len(texto) <= LARGO_MAXIMO and sin_cifras(texto) and sin_afirmaciones(texto)
+
+
+# Los mismos temas de TEMAS, uno por renglón, para la respuesta con estructura.
+_COMUNES = ("cuándo se acabará cada combustible", "el equipamiento de la playa")
+TEMAS_EN_LISTA = {
+    "DUENO": ("ventas", "niveles de los tanques", "merma", "precios") + _COMUNES,
+    "ADMIN": ("ventas", "tanques", "merma", "precios") + _COMUNES + ("el personal: horarios, asistencia y anomalías",),
+}
+PUEDO = re.compile(r"\s*(?:S[ií]\s+)?puedo\s+contarte\s+de\s*$", re.IGNORECASE)
+
+
+def bloques(texto: str) -> list[dict]:
+    """
+    La estructura de una respuesta sin datos: el texto como título y, si enumera lo que el asistente puede contar, esa
+    lista con un renglón por tema. Solo reordena el texto que ya se iba a entregar: no agrega nada.
+    """
+    for temas in TEMAS.values():
+        antes, hallado, despues = texto.partition(temas)
+        if hallado and PUEDO.search(antes):
+            titulo = PUEDO.sub("", antes).rstrip(" ,")
+            if not titulo or " " not in titulo:   # vacío o solo el nombre: «Manuel, puedo contarte de…»
+                titulo = f"{titulo}, esto es lo que puedo contarte" if titulo else "Esto es lo que puedo contarte"
+            rol = next(r for r, t in TEMAS.items() if t == temas)
+            return [{"titulo": titulo, "grupos": [{"titulo": "Puedo contarte de", "renglones": list(TEMAS_EN_LISTA[rol])}],
+                     "nota": despues.lstrip(". ").strip() or None}]
+    return [{"titulo": texto, "grupos": [], "nota": None}]

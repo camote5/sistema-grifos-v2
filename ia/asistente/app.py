@@ -8,7 +8,7 @@ o si el modelo no está disponible, responde la plantilla armada en código con 
 """
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           PERIODOS, herramientas_de, periodo, quiebre_de_la_empresa)
+                           PERIODOS, bloque, bloques_de, herramientas_de, periodo, quiebre_de_la_empresa)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -150,6 +150,23 @@ def salud() -> dict:
     return {"estado": "OK", "modelo": modelos["principal"], "respaldo": modelos["respaldo"]}
 
 
+# «mañana» como día («¿quién trabaja mañana?», «horario de mañana»), no como parte del día («en la mañana», «esta
+# mañana», «turno mañana»). «Pasado mañana» son dos días.
+MANANA = re.compile(r"(?<!\bla )(?<!\besta )(?<!\bturno )(?<!\bbuena )(?<!\bhasta )(pasado\s+)?\bma[ñn]ana\b",
+                    re.IGNORECASE)
+# Consultas de lo que ya pasó: de un día que todavía no llega no hay nada que responder.
+DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador")
+
+
+def _con_manana(eleccion: dict, pregunta: str, hoy) -> dict:
+    """Si la pregunta dice «mañana» como día, el periodo es esa fecha: el código la calcula, no el modelo."""
+    dicho = MANANA.search(pregunta)
+    if not dicho or re.search(r"\b(?:hoy|ayer)\b", pregunta, re.IGNORECASE):
+        return eleccion
+    dia = hoy + timedelta(days=2 if dicho.group(1) else 1)
+    return eleccion | {"periodo": "fecha", "fecha": dia.isoformat()}
+
+
 def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
     """
     Un saludo o una charla: no se consultó ningún dato. El modelo solo redacta un saludo, un «gracias» o una despedida,
@@ -181,7 +198,15 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     # En el centro, una respuesta con datos dice siempre de qué sede es.
     if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
         sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
-        respuesta["respuesta"] = f"{nombre if nombre == sede else f'{nombre} ({sede})'}. {respuesta['respuesta']}"
+        etiqueta = nombre if nombre == sede else f"{nombre} ({sede})"
+        respuesta["respuesta"] = f"{etiqueta}. {respuesta['respuesta']}"
+        if respuesta.get("bloques"):
+            primero = respuesta["bloques"][0]
+            respuesta["bloques"] = [primero | {"titulo": f"{etiqueta} · {primero['titulo']}"}] + respuesta["bloques"][1:]
+    # Toda respuesta lleva estructura: un saludo, un aviso o «fuera de alcance» también (sin datos, sin resumen).
+    if not respuesta.get("bloques"):
+        respuesta["bloques"] = conversacion.bloques(respuesta["respuesta"])
+    respuesta.setdefault("resumen", None)
     return respuesta
 
 
@@ -218,7 +243,8 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
                         ("herramienta", "periodo", "fecha", "trabajador", "elemento", "comprobante")} | {"por": "sede"}
             eleccion["periodo"] = eleccion["periodo"] or "hoy"
         else:
-            eleccion = modelo.elegir(cuerpo.pregunta, rol, historial)
+            eleccion = _con_manana(modelo.elegir(cuerpo.pregunta, rol, historial), cuerpo.pregunta,
+                                   datetime.now(LIMA).date())
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
         if sin_sede and nombre not in SIN_SEDE:
@@ -237,6 +263,10 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
         if nombre_periodo == "quincena" and nombre in HERRAMIENTAS:
             nombre_periodo = "mes"  # los reportes de ventas son diarios, semanales o mensuales
         per = periodo(nombre_periodo, eleccion.get("fecha"))
+        if nombre in DE_LO_PASADO and per.dias[0] > datetime.now(LIMA).date():
+            return base | {"respuesta": f"Todavía no hay datos de {per.etiqueta}: ese día aún no llega. De un día que "
+                                        "viene puedo decirte el horario o cuándo se acaba cada combustible.",
+                           "origen": "plantilla", "verificada": True, "datos": None}
         if nombre in HERRAMIENTAS_ADMIN:
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
         elif nombre in HERRAMIENTAS_COMPROBANTE:
@@ -255,6 +285,8 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     finally:
         cliente.cerrar()
 
+    # La estructura la arma siempre el código con los datos; el modelo, si redacta, aporta solo el resumen.
+    base |= {"bloques": bloques_de(resultado), "resumen": None}
     if resultado.solo_plantilla:
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
@@ -272,5 +304,5 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
         registro.warning("redacción descartada; cifras sin respaldo: %s", sorted(map(str, inventadas)))
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
-    return base | {"respuesta": texto, "origen": "modelo", "verificada": True, "datos": resultado.hechos,
-                   "modelo": redaccion.modelo}
+    return base | {"respuesta": texto, "resumen": texto, "origen": "modelo", "verificada": True,
+                   "datos": resultado.hechos, "modelo": redaccion.modelo}
