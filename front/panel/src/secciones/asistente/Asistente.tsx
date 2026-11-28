@@ -1,4 +1,5 @@
-import { ErrorDeApi } from '@grifo/compartido/api';
+import { ErrorDeApi, TURNOS_DE_MEMORIA } from '@grifo/compartido/api';
+import type { TurnoAnterior } from '@grifo/compartido/api';
 import { Boton, Pastilla } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
 import { useEffect, useRef, useState } from 'react';
@@ -32,6 +33,8 @@ export function Asistente() {
   // Guarda contra el doble envío en el mismo instante (antes de que React pinte `pendiente`).
   const enviando = useRef(false);
   const siguienteId = useRef(1);
+  // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
+  const turnos = useRef<TurnoAnterior[]>([]);
   const fin = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,8 +49,11 @@ export function Asistente() {
     const id = reintentoDe ?? siguienteId.current++;
     setAviso('');
     if (reintentoDe === undefined) setMensajes((previos) => [...previos, { id, tipo: 'persona', texto: limpia, hora: ahora() }]);
-    preguntar(limpia, {
+    preguntar({ pregunta: limpia, historial: turnos.current }, {
       onSuccess: (respuesta) => {
+        if (respuesta.contexto !== undefined) {
+          turnos.current = [...turnos.current, { pregunta: limpia, ...respuesta.contexto }].slice(-TURNOS_DE_MEMORIA);
+        }
         setMensajes((previos) => [
           ...previos,
           { id: siguienteId.current++, tipo: 'asistente', texto: respuesta.respuesta, pie: pieDeRespuesta(respuesta), hora: ahora() },
@@ -79,6 +85,11 @@ export function Asistente() {
         enviando.current = false;
       },
     });
+  }
+
+  function nuevaConversacion() {
+    turnos.current = [];
+    setMensajes([]);
   }
 
   function alReintentar(error: Extract<Mensaje, { tipo: 'error' }>) {
@@ -114,7 +125,7 @@ export function Asistente() {
       <section aria-label="Chat con el asistente" className="g-tarjeta asistente-chat">
         <div className="asistente-chat__cabecera">
           <strong>Asistente</strong>
-          <Boton disabled={pendiente || mensajes.length === 0} onClick={() => setMensajes([])}>
+          <Boton disabled={pendiente || mensajes.length === 0} onClick={nuevaConversacion}>
             Nueva conversación
           </Boton>
         </div>

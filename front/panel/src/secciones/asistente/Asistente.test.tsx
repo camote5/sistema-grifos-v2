@@ -14,7 +14,7 @@ const RESPUESTA = {
   generadoEn: '2026-11-22T19:05:00-05:00',
 };
 
-type Pedido = { cuerpo: { pregunta: string }; autorizacion: string | null; cliente: string | null };
+type Pedido = { cuerpo: { pregunta: string; historial?: unknown[] }; autorizacion: string | null; cliente: string | null };
 
 /** Sesión del rol dado; el asistente responde lo que digan las pruebas (sin modelo real: solo MSW). */
 function preparar(responder: (n: number) => Response | Promise<Response> = () => HttpResponse.json(RESPUESTA), rol = 'ADMIN') {
@@ -26,7 +26,7 @@ function preparar(responder: (n: number) => Response | Promise<Response> = () =>
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
     http.post(`${BASE}/api/v1/asistente/preguntar`, async ({ request }) => {
       pedidos.push({
-        cuerpo: (await request.json()) as { pregunta: string },
+        cuerpo: (await request.json()) as Pedido['cuerpo'],
         autorizacion: request.headers.get('Authorization'),
         cliente: request.headers.get('X-Grifo-Cliente'),
       });
@@ -252,6 +252,57 @@ describe('Asistente', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' }));
     expect(screen.queryByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).not.toBeInTheDocument();
+  });
+
+  it('cada pregunta lleva los turnos anteriores con su contexto, y «Nueva conversación» los olvida', async () => {
+    const contexto = { herramienta: 'ventas', periodo: 'hoy', fecha: null, trabajador: null, elemento: null, comprobante: null, sede: null };
+    const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}`, contexto }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    const preguntar = async (texto: string, n: number) => {
+      await usuario.type(campo(), texto);
+      await usuario.click(enviar());
+      await screen.findByText(`respuesta ${n}`);
+    };
+    await preguntar('¿Cuánto se vendió hoy?', 1);
+    await preguntar('¿y ayer?', 2);
+    expect(pedidos[0]!.cuerpo).toEqual({ pregunta: '¿Cuánto se vendió hoy?' });
+    expect(pedidos[1]!.cuerpo).toEqual({ pregunta: '¿y ayer?', historial: [{ pregunta: '¿Cuánto se vendió hoy?', ...contexto }] });
+
+    for (let n = 3; n <= 6; n++) await preguntar(`pregunta ${n}`, n);
+    expect(pedidos[5]!.cuerpo.historial).toHaveLength(4);
+    expect((pedidos[5]!.cuerpo.historial as Array<{ pregunta: string }>).map((t) => t.pregunta)).toEqual(['¿y ayer?', 'pregunta 3', 'pregunta 4', 'pregunta 5']);
+
+    await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' }));
+    await preguntar('otra vez', 7);
+    expect(pedidos[6]!.cuerpo).toEqual({ pregunta: 'otra vez' });
+  });
+
+  it('una respuesta sin contexto (un asistente sin actualizar) no entra al historial', async () => {
+    const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}` }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('respuesta 1');
+    await usuario.type(campo(), '¿y ayer?');
+    await usuario.click(enviar());
+    await screen.findByText('respuesta 2');
+    expect(pedidos[1]!.cuerpo).toEqual({ pregunta: '¿y ayer?' });
+  });
+
+  it('un saludo no dice «cifras verificadas»: no trae cifras', async () => {
+    preparar(() => HttpResponse.json({ ...RESPUESTA, respuesta: 'Hola, Manuel. ¿En qué te ayudo?', herramienta: 'conversacion' }));
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('Hola, Manuel. ¿En qué te ayudo?');
+    expect(screen.queryByText(/cifras verificadas/)).not.toBeInTheDocument();
+    expect(screen.getByText('Conversación · sin datos del sistema')).toBeInTheDocument();
   });
 
   it('el contador cuenta hasta 500 y el campo no admite mas', async () => {

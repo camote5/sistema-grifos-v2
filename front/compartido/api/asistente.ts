@@ -14,7 +14,26 @@ export type RespuestaAsistente = {
   herramienta: string;
   verificada: boolean;
   generadoEn: string;
+  /** Lo que se eligió en este turno, sin cifras: se guarda con la pregunta y se reenvía en `historial`. */
+  contexto?: ContextoDeTurno;
 };
+
+/** La consulta elegida y sus parámetros. No lleva cifras ni el texto de la respuesta. */
+export type ContextoDeTurno = {
+  herramienta: string;
+  periodo: string | null;
+  fecha: string | null;
+  trabajador: string | null;
+  elemento: string | null;
+  comprobante: string | null;
+  sede: string | null;
+};
+
+/** Un turno anterior de la conversación: la pregunta y el contexto de su respuesta. */
+export type TurnoAnterior = { pregunta: string } & Partial<ContextoDeTurno>;
+
+/** Cuántos turnos anteriores se reenvían; el asistente tampoco mira más. */
+export const TURNOS_DE_MEMORIA = 4;
 
 /**
  * El asistente de IA. Usa el mismo `fetch` con sesión que el cliente tipado (cabecera de navegador,
@@ -25,11 +44,15 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
   const enviar = crearFetchConSesion(sesion, opciones);
   const base = opciones.base ?? '';
   return {
-    async preguntar(pregunta: string, señal?: AbortSignal): Promise<RespuestaAsistente> {
+    /**
+     * `historial` son los turnos anteriores de esta conversación: el asistente los usa solo para entender una
+     * pregunta de seguimiento («¿y ayer?»), nunca para redactar. Vacío o ausente, el cuerpo es solo la pregunta.
+     */
+    async preguntar(pregunta: string, señal?: AbortSignal, historial: ReadonlyArray<TurnoAnterior> = []): Promise<RespuestaAsistente> {
       const peticion = new Request(`${base}/api/v1/asistente/preguntar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ pregunta }),
+        body: JSON.stringify(historial.length > 0 ? { pregunta, historial: historial.slice(-TURNOS_DE_MEMORIA) } : { pregunta }),
         ...(señal !== undefined && { signal: señal }),
       });
       const response = await enviar(peticion);
