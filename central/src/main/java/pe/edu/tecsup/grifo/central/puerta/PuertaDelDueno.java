@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
+import pe.edu.tecsup.grifo.central.comun.CircuitoAbiertoException;
 import pe.edu.tecsup.grifo.central.comun.Fechas;
 import pe.edu.tecsup.grifo.central.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.central.comun.ReglaDeNegocioException;
@@ -176,8 +177,10 @@ public class PuertaDelDueno {
                 celdas.post(sede, "/api/v1/estaciones/" + estacionDeLaSede + "/bloqueo", autorizacion, cuerpo);
             }
         } catch (RuntimeException e) {
-            log.warn("La sede {} no aplicó el bloqueo en el acto (lo hará en su siguiente latido): {}", sede.getCodigo(),
-                    e.getMessage());
+            if (seAvisa(e)) {
+                log.warn("La sede {} no aplicó el bloqueo en el acto (lo hará en su siguiente latido): {}", sede.getCodigo(),
+                        e.getMessage());
+            }
         }
         ObjectNode respuesta = JSON.objectNode().put("id", sedeId).put("nombre", sede.getNombre())
                 .put("bloqueada", estado.bloqueada());
@@ -187,6 +190,14 @@ public class PuertaDelDueno {
             respuesta.put("bloqueoMotivo", estado.bloqueoMotivo());
         }
         return respuesta;
+    }
+
+    /**
+     * Una falla real de la sede se avisa en el log siempre. Con su cortacircuito abierto (docs/v2/backend.md 4.25) la
+     * llamada ni se intentó y eso ya quedó dicho una vez al abrirse: no se repite una línea por cada consulta del dueño.
+     */
+    private static boolean seAvisa(RuntimeException e) {
+        return !(e instanceof CircuitoAbiertoException);
     }
 
     /** Lo que respondió una sede; sin datos, y con {@code rechazo} si respondió pero no aceptó la consulta. */
@@ -201,7 +212,9 @@ public class PuertaDelDueno {
             log.warn("La sede {} no aceptó la consulta del dueño: {}", sede.getCodigo(), e.getStatusCode());
             return new Consulta(null, String.valueOf(e.getStatusCode().value()));
         } catch (RuntimeException e) {
-            log.warn("La sede {} no respondió al monitoreo: {}", sede.getCodigo(), e.getMessage());
+            if (seAvisa(e)) {
+                log.warn("La sede {} no respondió al monitoreo: {}", sede.getCodigo(), e.getMessage());
+            }
             return new Consulta(null, null);
         }
     }
@@ -472,7 +485,9 @@ public class PuertaDelDueno {
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("La sede {} no respondió con sus precios: {}", sede.getCodigo(), e.getMessage());
+            if (seAvisa(e)) {
+                log.warn("La sede {} no respondió con sus precios: {}", sede.getCodigo(), e.getMessage());
+            }
         }
         return new Consulta(null, null);
     }

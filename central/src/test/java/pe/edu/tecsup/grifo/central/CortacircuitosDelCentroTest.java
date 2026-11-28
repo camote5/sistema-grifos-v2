@@ -103,6 +103,33 @@ class CortacircuitosDelCentroTest extends PruebaCentral {
         sedes.verify();   // a E01 no se le llamó
     }
 
+    /** Con el cortacircuito abierto no se repite el aviso por cada consulta: ya lo dijo una vez al abrirse. */
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void elAvisoDeSedeCaidaSaleCuandoFallaDeVerdadYNoPorCadaConsultaConElCortacircuitoAbierto(
+            org.springframework.boot.test.system.CapturedOutput salida) throws Exception {
+        sede("E01");
+        sede("E02");
+        String dueno = dueno();
+        // una falla real de la sede sí se avisa
+        sedes.expect(times(1), requestTo("http://e01.prueba:8081" + RESUMEN)).andRespond(withServerError());
+        sedes.expect(times(4), requestTo("http://e02.prueba:8081" + RESUMEN))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        mvc.perform(get("/api/v1/monitoreo/resumen").header("Authorization", dueno)).andExpect(status().isOk());
+        assertThat(salida.getOut()).containsOnlyOnce("La sede E01 no respondió al monitoreo");
+
+        // con el cortacircuito abierto, tres consultas más no agregan ni una línea de esas
+        cortacircuitos.circuitBreaker("sede-E01").transitionToOpenState();
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(get("/api/v1/monitoreo/resumen").header("Authorization", dueno)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.detalle[0].alertas[0]").value(org.hamcrest.Matchers.startsWith(
+                            "Sin conexión con la sede")));
+        }
+        assertThat(salida.getOut()).containsOnlyOnce("La sede E01 no respondió al monitoreo");
+        assertThat(salida.getOut()).containsOnlyOnce("Cortacircuito «sede-E01» ABIERTO");
+        sedes.verify();
+    }
+
     @Test
     void unCortacircuitoAbiertoNoTumbaLaSaludDelCentroYSeVeEnElla() throws Exception {
         cortacircuitos.circuitBreaker("sede-E01").transitionToOpenState();
