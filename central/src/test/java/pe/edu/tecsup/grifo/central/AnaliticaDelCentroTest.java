@@ -53,7 +53,8 @@ class AnaliticaDelCentroTest extends PruebaCentral {
                 + "\"fecha_hora\":\"2026-11-26T10:15:00-05:00\",\"estado\":\"EMITIDA\",\"subtotal\":1,\"igv\":1,\"total\":" + total + ","
                 + "\"detalles\":[{\"venta_id\":1,\"producto_id\":1,\"despacho_id\":1,\"cantidad\":" + galones + ",\"importe\":" + total + "}],"
                 + "\"pagos\":[{\"venta_id\":1,\"medio_pago\":\"EFECTIVO\",\"monto\":" + total + "}],"
-                + "\"despachos\":[{\"id\":1,\"manguera_id\":1}]}},"
+                + "\"despachos\":[{\"id\":1,\"manguera_id\":1,\"tanque_id\":1,\"galones\":" + galones + ","
+                + "\"fecha_hora\":\"2026-11-26T10:15:00-05:00\"}]}},"
                 + "{\"tabla\":\"tanque\",\"id\":1,\"datos\":{\"id\":1,\"estacion_id\":1,\"codigo\":\"TQ1\",\"producto_id\":1,"
                 + "\"capacidad_gal\":10000,\"activo\":true,\"stock_gal\":5000,\"porcentaje\":50,\"nivel\":\"NORMAL\"}}";
         mvc.perform(post("/api/v1/celdas/eventos").header(CELDA, sede).header(CLAVE, clave)
@@ -77,6 +78,25 @@ class AnaliticaDelCentroTest extends PruebaCentral {
                 + " JOIN analitica.turno_caja c ON c.id = v.turno_caja_id WHERE c.estacion_id = ?::smallint", BigDecimal.class, e02);
         assertThat(deLaE02).isEqualByComparingTo("99.00");
         assertThat(jdbc.queryForObject("SELECT id FROM analitica.estacion WHERE codigo = 'E01'", Short.class)).isEqualTo(e01);
+    }
+
+    @Test
+    void loDespachadoPorTanqueSeLeeConLaFormaDeUnaSedeYCadaDespachoEncuentraElTanqueDeSuSede() {
+        var filas = jdbc.queryForList("SELECT e.codigo, t.codigo AS tanque, sum(d.galones) AS galones, min(d.fecha_hora) AS desde"
+                + " FROM analitica.despacho_de_tanque d JOIN analitica.tanque t ON t.id = d.tanque_id"
+                + " JOIN analitica.estacion e ON e.id = t.estacion_id GROUP BY e.codigo, t.codigo ORDER BY e.codigo");
+        assertThat(filas).hasSize(2);   // el tanque 1 de cada sede es otro tanque: no se suman entre sí
+        assertThat(filas.get(0).get("codigo")).isEqualTo("E01");
+        assertThat((BigDecimal) filas.get(0).get("galones")).isEqualByComparingTo("10.000");
+        assertThat((BigDecimal) filas.get(1).get("galones")).isEqualByComparingTo("6.000");
+        assertThat(((java.sql.Timestamp) filas.get(0).get("desde")).toInstant())
+                .isEqualTo(java.time.Instant.parse("2026-11-26T15:15:00Z"));
+    }
+
+    @Test
+    void unDespachoQueLlegoSinTanqueNoApareceEnLoDespachadoPorTanque() {
+        jdbc.update("UPDATE consolidado.despacho SET tanque_id = NULL, galones = NULL, fecha_hora = NULL WHERE sede_id = ?", e02);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM analitica.despacho_de_tanque", Integer.class)).isEqualTo(1);
     }
 
     @Test

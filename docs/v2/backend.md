@@ -779,7 +779,7 @@ no puede fabricar tokens.
 2. La conexión de Django abre cada transacción en solo lectura y corta consultas de más de 15 s.
 3. DRF solo expone GET; Django no tiene modelos ni migraciones propias.
 
-**Sin datos sensibles.** El esquema `analitica` son 18 vistas (V24, V31 y V32) con solo las columnas que leen los
+**Sin datos sensibles.** El esquema `analitica` son 18 vistas (V24, V31, V32 y V34) con solo las columnas que leen los
 reportes (`estacion`, `usuario` con id, username, rol y activo, `operador` con su nombre, `terminal`,
 `turno`, `turno_caja`, `venta`, `venta_detalle`, `pago_venta`, `producto`, `despacho`, `manguera`,
 `surtidor`, `isla`, `serie_comprobante`, `comprobante`). Quedan fuera hashes de contraseña y PIN,
@@ -1129,12 +1129,20 @@ también. No depende de que el código se acuerde de avisar. Vender no espera a 
 |---|---|
 | `estacion`, `usuario`, `operador`, `terminal`, `turno`, `producto`, `isla`, `surtidor`, `manguera`, `serie_comprobante` | Al crear, borrar o cambiar una columna que se envía (un ingreso no anota al usuario) |
 | `turno_caja`, `comprobante` | Al crear y en cada cambio |
-| `venta` (entera: con `detalles`, `pagos` y `despachos`) | Al crear o cambiar la venta, un detalle o un pago |
+| `venta` (entera: con `detalles`, `pagos` y `despachos`; cada despacho con su manguera, su tanque, sus galones y su hora) | Al crear o cambiar la venta, un detalle o un pago |
 | `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
 
 **Qué sale de la sede.** Al enviar, la API lee el **estado actual** de la fila de las vistas del esquema `analitica`
 (V24): exactamente lo que la analítica ya podía leer. No salen contraseñas, PIN, credenciales de terminal, DNI, XML
 ni CDR, ni datos de clientes.
+
+**El despacho completo (27/11/26, V34 de la sede y V4 de `ms-central`).** El despacho viajaba solo con su manguera. Ahora
+lleva también `tanque_id`, `galones` y `fecha_hora`, y el centro los guarda en `consolidado.despacho` y los muestra en
+`analitica.despacho_de_tanque (id, tanque_id, fecha_hora, galones)`, con ids globales y la misma forma que la vista de
+una sede (4.16): es lo que necesita el pronóstico de consumo para correr en el centro. El contrato solo crece: el
+despacho de una sede sin actualizar entra sin tanque y esa vista no lo cuenta. No viaja quién despachó ni el precio.
+Un despacho llega al centro dentro de su venta; las ventas anteriores a V34 se rellenan volviendo a anotarlas en la
+bandeja de salida (`INSERT INTO evento_salida (tabla, fila_id) SELECT 'venta', id FROM venta`), una sola vez.
 
 **Envío (`EnvioAlCentro`).** Con `GRIFO_CENTRAL_URL` y `GRIFO_CELDA_CLAVE`, cada 5 s manda lo pendiente a
 `POST /api/v1/celdas/eventos`, los más viejos primero, en lotes de hasta 300 eventos; varios cambios de una misma

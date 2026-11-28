@@ -946,7 +946,7 @@ Cada tabla del esquema `consolidado` guarda la copia de una tabla de las sedes, 
 | Tabla del centro | Copia de (en cada sede) | Columnas |
 |---|---|---|
 | `consolidado.comprobante` | `comprobante` | 12 |
-| `consolidado.despacho` | `despacho` | 4 |
+| `consolidado.despacho` | `despacho` | 7 |
 | `consolidado.estacion` | `estacion` | 6 |
 | `consolidado.isla` | `isla` | 5 |
 | `consolidado.manguera` | `manguera` | 5 |

@@ -119,6 +119,22 @@ class BandejaDeSalidaTest {
     }
 
     @Test
+    void los_despachos_de_la_venta_viajan_con_su_tanque_sus_galones_y_su_hora() throws Exception {
+        bandeja.activar();
+        jdbc.update("DELETE FROM evento_salida");
+
+        long venta = vender();
+
+        var despacho = fila(bandeja.leer(300).filas(), "venta", venta).datos().get("despachos").get(0);
+        assertThat(despacho.get("tanque_id").asInt()).isEqualTo(e.tanque);
+        assertThat(despacho.get("galones").decimalValue()).isEqualByComparingTo("10.000");
+        assertThat(despacho.get("fecha_hora").asString()).isNotBlank();
+        // sigue sin salir nada más del despacho: ni quién despachó ni el precio
+        assertThat(despacho.propertyNames()).containsExactlyInAnyOrder("id", "manguera_id", "tanque_id", "galones",
+                "fecha_hora");
+    }
+
+    @Test
     void lo_que_sale_de_la_sede_no_lleva_nada_sensible() throws Exception {
         bandeja.activar();
         String enviado = bandeja.leer(5000).filas().stream().map(f -> String.valueOf(f.datos())).reduce("", String::concat);
