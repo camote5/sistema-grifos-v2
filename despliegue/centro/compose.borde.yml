@@ -20,6 +20,8 @@ services:
       IA_CENTRO_URL: http://10.10.50.40:8083
       # La analítica del centro, por la entrada del dueño: de ahí sale el quiebre de stock de toda la empresa.
       IA_ANALITICA_URL: http://10.10.50.40:8090
+      # El historial de conversaciones del dueño, en un volumen de esta máquina.
+      IA_HISTORIAL: /datos/historial.db
       OLLAMA_URL: http://10.10.50.1:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}
       # Modelo en la nube, opcional (ia/.env.example): con las tres en el .env es el principal y Ollama el respaldo.
@@ -28,6 +30,7 @@ services:
       IA_NUBE_MODELO: ${IA_NUBE_MODELO:-}
     read_only: true
     tmpfs: ["/tmp"]
+    volumes: ["ia_datos:/datos"]
     cap_drop: [ALL]
 
   nginx:
@@ -46,3 +49,6 @@ services:
     read_only: true
     tmpfs: ["/tmp"]
     cap_drop: [ALL]
+
+volumes:
+  ia_datos:
