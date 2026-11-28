@@ -633,7 +633,8 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
 HORIZONTE = 30  # días que se pronostican
 NO_DISPONIBLE_PRONOSTICO = "El pronóstico no está disponible ahora."
 METODOS = {"arbol": "árboles de decisión", "promedio": "promedio de los mismos días de la semana"}
-URGENCIA = {"ya bajo el mínimo": 0, "llega al mínimo": 1, "más": 2, "sin datos suficientes": 3}
+URGENCIA = {"ya bajo el mínimo": 0, "llega al mínimo": 1, "más": 2, "sin datos suficientes": 3,
+            "sin stock en el centro": 3}
 
 
 def _pronostico_de_consumo(cliente: ClienteGrifo) -> dict | None:
@@ -669,6 +670,54 @@ def _cuando(dias: int) -> str:
     return "hoy" if dias == 0 else "mañana" if dias == 1 else f"en {dias} días"
 
 
+def _fila_de_quiebre(tanque: str, combustible: str, unidad: str | None, stock: Decimal | None, minimo: Decimal,
+                      p: dict | None) -> dict:
+    """Un tanque con su estado: ya bajo el mínimo, cuándo lo toca, que no lo toca en el horizonte, o sin datos."""
+    fila = {"tanque": tanque, "combustible": combustible}
+    if stock is None:
+        return fila | {"nivel mínimo": formato.cantidad(minimo, unidad), "estado": "sin stock en el centro"}
+    fila |= {"stock": formato.cantidad(stock, unidad), "nivel mínimo": formato.cantidad(minimo, unidad)}
+    if stock <= minimo:
+        fila["estado"] = "ya bajo el mínimo"
+    elif not p or not p.get("metodo") or not p.get("consumo"):
+        fila["estado"] = "sin datos suficientes"
+    else:
+        fila |= {"consumo diario": formato.cantidad(p["promedioDiario"], unidad), "método": _metodo(p)}
+        queda = stock
+        vendido_hoy = Decimal(str(p.get("consumoDeHoy") or 0))
+        for dias, dia in enumerate(p["consumo"]):
+            esperado = Decimal(dia["cantidad"])
+            # El stock ya descontó lo vendido hoy: de hoy solo se resta lo que falta vender según el pronóstico.
+            queda -= max(esperado - vendido_hoy, Decimal(0)) if dias == 0 else esperado
+            if queda <= minimo:
+                fila |= {"estado": "llega al mínimo", "dias": dias,
+                         "fecha": date.fromisoformat(dia["fecha"]).strftime("%d/%m")}
+                break
+        else:
+            fila["estado"] = f"más de {len(p['consumo'])} días"
+            fila["horizonte"] = len(p["consumo"])
+    return fila
+
+
+def _urgencia(fila: dict) -> tuple[int, int]:
+    return URGENCIA[fila["estado"].split()[0] if fila["estado"].startswith("más") else fila["estado"]], fila.get("dias", 0)
+
+
+def _linea_de_quiebre(f: dict) -> str:
+    quien = f"{f['tanque']} ({f['combustible']})"
+    if f["estado"] == "ya bajo el mínimo":
+        return f"{quien} ya está bajo su nivel mínimo: {f['stock']} de un mínimo de {f['nivel mínimo']}"
+    if f["estado"] == "sin datos suficientes":
+        return f"{quien} aún no tiene historia suficiente para pronosticar"
+    if f["estado"] == "sin stock en el centro":
+        return f"{quien}: su stock aún no llegó al centro"
+    if f["estado"] == "llega al mínimo":
+        return (f"{quien} llega a su nivel mínimo {_cuando(f['dias'])}, el {f['fecha']} (consume unos "
+                f"{f['consumo diario']} por día; {f['método']})")
+    return (f"{quien} no llega a su nivel mínimo en los próximos {f['horizonte']} días (consume unos "
+            f"{f['consumo diario']} por día; {f['método']})")
+
+
 def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
     """
     Cuándo llega cada tanque a su nivel mínimo. El stock y el mínimo los calcula la API; el consumo esperado de cada día,
@@ -683,53 +732,130 @@ def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         tanque = minimos.get(s["tanqueId"])
         if not s.get("activo", True) or tanque is None:
             continue
-        unidad = s.get("unidad")
-        stock, minimo = Decimal(s["stockGal"]), Decimal(tanque["nivelMinimoGal"])
-        fila = {"tanque": s["tanque"], "combustible": s["producto"], "stock": formato.cantidad(stock, unidad),
-                "nivel mínimo": formato.cantidad(minimo, unidad)}
-        p = pronosticos.get(s["tanqueId"])
-        if stock <= minimo:
-            fila["estado"] = "ya bajo el mínimo"
-        elif not p or not p.get("metodo") or not p.get("consumo"):
-            fila["estado"] = "sin datos suficientes"
-        else:
-            fila |= {"consumo diario": formato.cantidad(p["promedioDiario"], unidad), "método": _metodo(p)}
-            queda = stock
-            vendido_hoy = Decimal(str(p.get("consumoDeHoy") or 0))
-            for dias, dia in enumerate(p["consumo"]):
-                esperado = Decimal(dia["cantidad"])
-                # El stock ya descontó lo vendido hoy: de hoy solo se resta lo que falta vender según el pronóstico.
-                queda -= max(esperado - vendido_hoy, Decimal(0)) if dias == 0 else esperado
-                if queda <= minimo:
-                    fila |= {"estado": "llega al mínimo", "dias": dias,
-                             "fecha": date.fromisoformat(dia["fecha"]).strftime("%d/%m")}
-                    break
-            else:
-                fila["estado"] = f"más de {len(p['consumo'])} días"
-                fila["horizonte"] = len(p["consumo"])
-        lista.append(fila)
-    lista.sort(key=lambda f: (URGENCIA[f["estado"].split()[0] if f["estado"].startswith("más") else f["estado"]],
-                              f.get("dias", 0)))
+        lista.append(_fila_de_quiebre(s["tanque"], s["producto"], s.get("unidad"), Decimal(s["stockGal"]),
+                                      Decimal(tanque["nivelMinimoGal"]), pronosticos.get(s["tanqueId"])))
+    lista.sort(key=_urgencia)
     hechos = {"horizonte": f"{HORIZONTE} días", "tanques": lista}
     if not lista:
         return Resultado("quiebre_de_stock", hechos, "No hay tanques activos para pronosticar.", solo_plantilla=True)
-    lineas = []
-    for f in lista:
-        quien = f"{f['tanque']} ({f['combustible']})"
-        if f["estado"] == "ya bajo el mínimo":
-            lineas.append(f"{quien} ya está bajo su nivel mínimo: {f['stock']} de un mínimo de {f['nivel mínimo']}")
-        elif f["estado"] == "sin datos suficientes":
-            lineas.append(f"{quien} aún no tiene historia suficiente para pronosticar")
-        elif f["estado"] == "llega al mínimo":
-            lineas.append(f"{quien} llega a su nivel mínimo {_cuando(f['dias'])}, el {f['fecha']} (consume unos "
-                          f"{f['consumo diario']} por día; {f['método']})")
-        else:
-            lineas.append(f"{quien} no llega a su nivel mínimo en los próximos {f['horizonte']} días (consume unos "
-                          f"{f['consumo diario']} por día; {f['método']})")
-    plantilla = "Pronóstico (una estimación, no una certeza): " + ". ".join(lineas) + "."
+    plantilla = "Pronóstico (una estimación, no una certeza): " + ". ".join(_linea_de_quiebre(f) for f in lista) + "."
     # Nunca redacta el modelo: la verificación compara números sueltos, y «en 5 días» pasaría por el 5 de «05/12».
     # Una fecha de pedido equivocada que parece verificada es peor que una plantilla.
     return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True)
+
+
+# ---------- quiebre de stock en el centro: toda la empresa, o una sede, desde la copia del centro ----------
+
+SEDE_CALLADA = timedelta(hours=1)  # sin comunicarse con el centro: sus datos ya no se dan por recientes
+SIN_REGISTRO = "el centro no tiene registro de cuándo se comunicó"
+
+
+def _de_la_copia(cliente: ClienteGrifo, ruta: str, **params) -> list | None:
+    """Una lista de ms-central o de la analítica del centro; None si el servicio no está disponible."""
+    try:
+        filas = cliente.get(ruta, **params)
+    except ErrorApi as error:
+        if SIN_SERVICIO(error.estado):
+            return None
+        raise  # un 401 o 403 no es «servicio caído»
+    except ValueError:
+        return None
+    return filas if isinstance(filas, list) else None
+
+
+def _ultimo_contacto(sede: dict) -> datetime | None:
+    try:
+        cuando = datetime.fromisoformat(str(sede.get("ultimoLatido") or ""))
+    except ValueError:
+        return None
+    return cuando if cuando.tzinfo else None
+
+
+def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None, de: dict[str, str],
+                          ahora: datetime | None = None) -> Resultado:
+    """
+    En el centro: cuándo llega a su mínimo cada tanque de toda la empresa («sede» None) o de una sede. Todo sale de la
+    copia del centro: el stock y el mínimo que envió cada sede y el consumo esperado, de su analítica; las sedes y cuándo
+    se comunicó cada una por última vez, de ms-central. Si una sede lleva más de una hora callada, sus datos pueden
+    estar atrasados y la respuesta dice hasta cuándo llegan. «de»: código → nombre de las sedes de este asistente.
+    """
+    ahora = ahora or datetime.now(LIMA)
+    no_disponible = Resultado("quiebre_de_stock", {"disponible": False}, NO_DISPONIBLE_PRONOSTICO, solo_plantilla=True)
+    if not config.ANALITICA_URL or not config.CENTRO_URL:
+        return no_disponible
+    centro = cliente.con_base(config.CENTRO_URL)
+    try:
+        registradas = _de_la_copia(centro, "/api/v1/sedes")
+    finally:
+        centro.cerrar()
+    if registradas is None:
+        return no_disponible
+    conocidas = {str(s.get("codigo") or "").upper(): s for s in registradas
+                 if isinstance(s, dict) and s.get("activa", True)}
+    codigos = [c for c in ([sede] if sede else de) if c in conocidas]
+    hechos = {"horizonte": f"{HORIZONTE} días", "sedes": []}
+    if sede and not codigos:
+        return Resultado("quiebre_de_stock", hechos, f"El centro no tiene registrada la sede {_etiqueta(sede, de)}.",
+                         solo_plantilla=True)
+    estacion = conocidas[sede].get("id") if sede else None
+    lector = cliente.con_base(config.ANALITICA_URL)
+    try:
+        tanques = _de_la_copia(lector, "/analitica/v1/pronostico/tanques", estacionId=estacion)
+        consumos = None if tanques is None else _de_la_copia(lector, "/analitica/v1/pronostico/consumo",
+                                                              dias=HORIZONTE, estacionId=estacion)
+    finally:
+        lector.cerrar()
+    if tanques is None or consumos is None:
+        return no_disponible
+    pronosticos = {f["tanqueId"]: f for f in consumos}
+    for codigo in codigos:
+        registro = conocidas[codigo]
+        filas = [_fila_de_quiebre(t["tanque"], t["combustible"], t.get("unidad"),
+                                  None if t.get("stockGal") is None else Decimal(str(t["stockGal"])),
+                                  Decimal(str(t["nivelMinimoGal"])), pronosticos.get(t["tanqueId"]))
+                 for t in tanques if str(t.get("estacion") or "").upper() == codigo]
+        filas.sort(key=_urgencia)
+        nombre = " ".join(str(registro.get("nombre") or "").split()) or de.get(codigo, codigo)
+        de_la_sede = {"sede": codigo, "nombre": nombre}
+        contacto = _ultimo_contacto(registro)
+        if contacto is None:
+            de_la_sede["datos hasta"] = SIN_REGISTRO
+        elif ahora - contacto > SEDE_CALLADA:
+            de_la_sede["datos hasta"] = contacto.astimezone(LIMA).strftime("%d/%m a las %H:%M")
+        hechos["sedes"].append(de_la_sede | {"tanques": filas})
+    # Primero la sede con el tanque más urgente; las que no tienen tanques en la copia, al final.
+    hechos["sedes"].sort(key=lambda s: _urgencia(s["tanques"][0]) if s["tanques"] else (len(URGENCIA), 0))
+
+    def lineas(s: dict) -> str:
+        return ". ".join(_linea_de_quiebre(f) for f in s["tanques"]) + "." if s["tanques"] \
+            else "el centro aún no tiene sus tanques."
+
+    if sede:
+        unica = hechos["sedes"][0]
+        plantilla = ("Pronóstico (una estimación, no una certeza): " + lineas(unica)) if unica["tanques"] \
+            else "El centro aún no tiene los tanques de esta sede."
+        hasta = unica.get("datos hasta")
+        if hasta:
+            plantilla += (" El centro no tiene registro de cuándo se comunicó esta sede." if hasta == SIN_REGISTRO
+                          else f" Los datos de esta sede llegan hasta el {hasta}.")
+        return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True)
+    if not hechos["sedes"]:
+        return Resultado("quiebre_de_stock", hechos, "El centro no tiene sedes activas para pronosticar.",
+                         solo_plantilla=True)
+    partes = []
+    for s in hechos["sedes"]:
+        hasta = s.get("datos hasta")
+        dentro = ([] if s["nombre"] == s["sede"] else [s["sede"]]) \
+            + ([hasta if hasta == SIN_REGISTRO else f"datos hasta el {hasta}"] if hasta else [])
+        partes.append(s["nombre"] + (f" ({'; '.join(dentro)})" if dentro else "") + ": " + lineas(s))
+    plantilla = "Pronóstico de toda la empresa (una estimación, no una certeza). " + " ".join(partes)
+    return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True)
+
+
+def _etiqueta(codigo: str, de: dict[str, str]) -> str:
+    """«Sede Norte (E02)», o solo el código si no se conoce su nombre."""
+    nombre = de.get(codigo, codigo)
+    return codigo if nombre == codigo else f"{nombre} ({codigo})"
 
 
 # ---------- equipamiento: el árbol de conocimiento de la playa ----------

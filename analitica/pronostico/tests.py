@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from django.test import SimpleTestCase
 
 from nucleo.pruebas.escenario import Escenario
-from nucleo.pruebas.tokens import cabecera
+from nucleo.pruebas.tokens import cabecera, token_del_centro
 from pronostico import consumo, modelo
 
 LIMA = ZoneInfo("America/Lima")
@@ -192,3 +192,79 @@ class ConsumoTests(SimpleTestCase):
         r = self.client.get("/analitica/v1/pronostico/consumo", {"estacionId": 32000},
                             **cabecera(self.e.dueno, "p.dueno", "DUENO"))
         self.assertEqual(r.json(), [])
+
+
+class StockDeLaCopiaTests(SimpleTestCase):
+    """
+    GET /analitica/v1/pronostico/tanques: el stock y el mínimo de cada tanque según la copia del centro, para decir
+    cuándo se acaba cada uno en toda la empresa. Solo existe en el centro: en una sede el stock lo da su API.
+    """
+    databases = {"default"}
+    RUTA = "/analitica/v1/pronostico/tanques"
+    CALCULADO = datetime(2026, 11, 27, 14, 30, tzinfo=LIMA)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        e = cls.e = Escenario("k").preparar()
+        _, cls.inactivo, _ = e.combustible("K-DIE", "Diésel", "GAL", "K-TQ2")
+        _, cls.sin_stock, _ = e.combustible("K-GLP", "GLP", "GAL", "K-TQ3")
+        c = e.conexion
+        c.execute("UPDATE tanque SET activo = false WHERE id = %s", (cls.inactivo,))
+        # En el centro estas vistas las crea ms-central (V3): el tanque trae el stock que envió la sede, y hay un dueño.
+        c.execute("CREATE TABLE IF NOT EXISTS stock_de_prueba (tanque_id int PRIMARY KEY, stock_gal numeric(12,3), "
+                  "stock_en timestamptz)")
+        c.execute("DELETE FROM stock_de_prueba")
+        c.execute("INSERT INTO stock_de_prueba VALUES (%s, 2500.5, %s)", (e.tanque, cls.CALCULADO))
+        c.execute("CREATE OR REPLACE VIEW analitica.tanque AS SELECT t.id, t.estacion_id, t.codigo, t.producto_id, "
+                  "t.capacidad_gal, t.nivel_minimo_gal, t.nivel_critico_gal, t.activo, s.stock_gal, s.stock_en "
+                  "FROM tanque t LEFT JOIN stock_de_prueba s ON s.tanque_id = t.id")
+        c.execute("CREATE TABLE IF NOT EXISTS dueno_de_prueba (id int PRIMARY KEY, username text, activo boolean)")
+        c.execute("DELETE FROM dueno_de_prueba")
+        c.execute("INSERT INTO dueno_de_prueba VALUES (7, 'ana', true)")
+        c.execute("CREATE OR REPLACE VIEW analitica.dueno AS SELECT id, username, activo FROM dueno_de_prueba")
+        c.execute("GRANT SELECT ON analitica.dueno TO grifo_analitica")
+
+    @classmethod
+    def tearDownClass(cls):
+        c = cls.e.conexion
+        c.execute("DROP VIEW analitica.tanque")   # la de una sede, como la deja V31
+        c.execute("CREATE VIEW analitica.tanque AS SELECT id, estacion_id, codigo, producto_id, capacidad_gal, "
+                  "nivel_minimo_gal, nivel_critico_gal, activo FROM tanque")
+        c.execute("GRANT SELECT ON analitica.tanque TO grifo_analitica")
+        c.execute("DROP VIEW IF EXISTS analitica.dueno")
+        c.execute("DROP TABLE IF EXISTS dueno_de_prueba, stock_de_prueba")
+        cls.e.cerrar()
+        super().tearDownClass()
+
+    def del_dueno(self) -> dict:
+        return {"HTTP_AUTHORIZATION": "Bearer " + token_del_centro(7, "ana")}
+
+    def test_en_el_centro_da_el_stock_el_minimo_y_cuando_se_calculo(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            r = self.client.get(self.RUTA, {"estacionId": self.e.estacion}, **self.del_dueno())
+        self.assertEqual(r.status_code, 200)
+        filas = {f["tanqueId"]: f for f in r.json()}
+        self.assertEqual(set(filas), {self.e.tanque, self.sin_stock})   # el inactivo no sale
+        fila = filas[self.e.tanque]
+        self.assertEqual((fila["estacionId"], fila["estacion"], fila["estacionNombre"]),
+                         (self.e.estacion, "K-EST", "Estación de prueba"))
+        self.assertEqual((fila["tanque"], fila["combustible"], fila["unidad"]), ("K-TQ", "Gasohol Regular", "GAL"))
+        self.assertEqual(Decimal(str(fila["stockGal"])), Decimal("2500.5"))
+        self.assertEqual(Decimal(str(fila["nivelMinimoGal"])),
+                         self.e.uno("SELECT nivel_minimo_gal FROM tanque WHERE id = %s", self.e.tanque))
+        self.assertEqual(datetime.fromisoformat(fila["stockEn"]), self.CALCULADO)
+
+    def test_un_tanque_del_que_aun_no_llego_el_stock_sale_sin_el(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            filas = {f["tanqueId"]: f for f in self.client.get(self.RUTA, **self.del_dueno()).json()}
+        self.assertIsNone(filas[self.sin_stock]["stockGal"])
+        self.assertIsNone(filas[self.sin_stock]["stockEn"])
+
+    def test_otra_sede_no_trae_estos_tanques(self):
+        with self.settings(GRIFO_JWT_EMISOR="grifo-central"):
+            self.assertEqual(self.client.get(self.RUTA, {"estacionId": 32000}, **self.del_dueno()).json(), [])
+
+    def test_en_una_sede_no_existe(self):
+        r = self.client.get(self.RUTA, **cabecera(self.e.dueno, "k.dueno", "DUENO"))
+        self.assertEqual(r.status_code, 404)

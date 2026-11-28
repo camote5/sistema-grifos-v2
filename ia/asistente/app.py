@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           PERIODOS, herramientas_de, periodo)
+                           PERIODOS, herramientas_de, periodo, quiebre_de_la_empresa)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -191,8 +191,9 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     de = sedes.nombres((lambda: ClienteGrifo(token, config.CENTRO_URL)) if config.CENTRO_URL else None) \
         if config.SEDES else {}
     sede, api_de_la_sede = _sede(cuerpo, de)
-    # En el centro sin sede nombrada solo se responde «precios» (el panorama es de la empresa), y solo si se conoce el
-    # centro (IA_CENTRO_URL): ahí se verifica el token y se lee el panorama. Lo demás pide elegir una sede.
+    # En el centro sin sede nombrada solo se responden «precios» (el panorama es de la empresa) y el quiebre de stock
+    # (de todas las sedes), y solo si se conoce el centro (IA_CENTRO_URL): ahí se verifica el token. Lo demás pide
+    # elegir una sede.
     sin_sede = sede == ""
     if sin_sede and not config.CENTRO_URL:
         return _elige_una_sede()
@@ -217,7 +218,7 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             eleccion = modelo.elegir(cuerpo.pregunta, rol, historial)
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
-        if sin_sede and nombre not in ("precios", "conversacion"):
+        if sin_sede and nombre not in ("precios", "conversacion", "quiebre_de_stock"):
             return _elige_una_sede(de, _contexto(nombre, eleccion, rol, None) if nombre in disponibles else None)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         contexto = _contexto(nombre, eleccion, rol, sede)
@@ -241,6 +242,9 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             resultado = disponibles[nombre](cliente, per, eleccion.get("elemento"))
         elif nombre == "precios":
             resultado = disponibles[nombre](cliente, per, con_vigentes=not sin_sede)  # sin sede no hay precios vigentes
+        elif nombre == "quiebre_de_stock" and config.SEDES:
+            # En el centro sale de su copia: de toda la empresa, o de la sede nombrada.
+            resultado = quiebre_de_la_empresa(cliente, per, sede or None, de)
         else:
             resultado = disponibles[nombre](cliente, per)
     except ErrorApi as error:
