@@ -129,10 +129,11 @@ Comprobado en la demo el 26/11/26, salvo donde se indica.
 Desde el 28/11/26 cada una de estas llamadas pasa por un cortacircuito (docs/v2/backend.md 4.25): tras 5 fallas
 seguidas el servicio deja de llamar al destino caído por 30 s y responde con la misma salida de la tabla, en el acto.
 
-**Mostrarlo** (con la sede vacía, `sede-e03`): congelar su API con `docker pause` (la llamada agota su tiempo; con
-`docker stop` la conexión se rechaza en el acto y la espera no se nota), pedir el resumen del dueño varias veces y
-mirar el tiempo de cada respuesta y `sede-E03` en la salud de `ms-central`; luego `docker unpause` y, a los 30 s, el
-cortacircuito se cierra solo.
+**Mostrarlo** (con la sede vacía, `sede-e03`; procedimiento aún **sin probar en la demo**): congelar su API con
+`docker pause` para que la llamada agote su tiempo (con `docker stop` es probable que la conexión se rechace en el acto
+y la espera no se note), pedir el resumen del dueño varias veces y mirar el tiempo de cada respuesta y `sede-E03` en la
+salud de `ms-central`; luego `docker unpause` y, a los 30 s, el cortacircuito debería cerrarse solo. `app-a` y `app-b`
+llevan cada una su cortacircuito: cada una necesita sus propias 5 fallas.
 
 ## 8. Claves
 

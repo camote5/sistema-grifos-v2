@@ -1461,6 +1461,8 @@ estado deja una línea en el log («Cortacircuito «sede-E03» ABIERTO…», «�
 - En el envío al centro, el circuito abierto cuenta como una falla más para la espera creciente de hoy (máx. 5 min).
 - Con SUNAT, en medio abierto pasan 3 llamadas: un comprobante de más en esa vuelta recibe el error temporal de
   siempre y se reintenta después (los intentos no tienen tope, solo alargan la espera).
+- Con el cortacircuito `sunat` abierto, «Reintentar» un comprobante desde el panel lo deja primero en la cola, pero
+  no se envía hasta que SUNAT vuelva a responder.
 - Las pruebas de `ms-central` y `ms-precios` no cargan el `application.properties` principal: los umbrales se repiten
   en el de pruebas.
 - La analítica (Django) y el asistente (FastAPI) no llevan cortacircuito.
