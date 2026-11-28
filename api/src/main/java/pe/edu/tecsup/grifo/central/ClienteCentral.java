@@ -1,6 +1,8 @@
 package pe.edu.tecsup.grifo.central;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -10,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import pe.edu.tecsup.grifo.comun.CircuitoAbiertoException;
 import pe.edu.tecsup.grifo.estacion.ModoCelda;
 
 /**
@@ -90,15 +93,32 @@ public class ClienteCentral {
         return url;
     }
 
+    /**
+     * Con el centro caído el cortacircuito «centro» (compartido con el latido) se abre y ya no se le llama: lo pendiente
+     * se queda en la bandeja. Un 400 del centro no cuenta como caída y llega tal cual (docs/v2/backend.md 4.25).
+     */
+    @CircuitBreaker(name = "centro", fallbackMethod = "sinCentroAlEnviar")
     public Recibido enviar(Lote lote) {
         return cliente.post().uri(url + "/api/v1/celdas/eventos").header("X-Grifo-Celda", sede)
                 .header("X-Grifo-Celda-Clave", clave).contentType(MediaType.APPLICATION_JSON).body(lote)
                 .retrieve().body(Recibido.class);
     }
 
+    @CircuitBreaker(name = "centro", fallbackMethod = "sinCentroAlLatir")
     public Respuesta latir(Latido latido) {
         return cliente.post().uri(url + "/api/v1/celdas/latido").header("X-Grifo-Celda", sede)
                 .header("X-Grifo-Celda-Clave", clave).contentType(MediaType.APPLICATION_JSON).body(latido)
                 .retrieve().body(Respuesta.class);
+    }
+
+    /** Fallbacks del cortacircuito abierto. Solo ese caso: lo que el centro responda (4xx, 5xx) o un corte sale tal cual. */
+    @SuppressWarnings("unused")
+    private Recibido sinCentroAlEnviar(Lote lote, CallNotPermittedException abierto) {
+        throw new CircuitoAbiertoException("el centro");
+    }
+
+    @SuppressWarnings("unused")
+    private Respuesta sinCentroAlLatir(Latido latido, CallNotPermittedException abierto) {
+        throw new CircuitoAbiertoException("el centro");
     }
 }
