@@ -6,6 +6,8 @@ import com.tecsup.grifo.movil.datos.AsistenteRepository
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.Resultado
+import com.tecsup.grifo.movil.datos.remoto.ContextoDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Job
@@ -32,6 +34,9 @@ class AsistenteViewModel(
 
     private var cargaDelPanorama: Job? = null
     private var ultimoIntento: Instant? = null
+
+    // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
+    private var turnos: List<TurnoAnterior> = emptyList()
 
     /**
      * Lo llama la pantalla al entrar y cada pocos segundos mientras se ve: el panorama se pide como mucho una vez por
@@ -60,8 +65,12 @@ class AsistenteViewModel(
         if (pregunta.isEmpty() || _estado.value.pensando) return
         _estado.update { it.copy(mensajes = it.mensajes + Mensaje(true, pregunta), pregunta = "", pensando = true) }
         viewModelScope.launch {
-            val respuesta = when (val r = asistente.preguntar(pregunta)) {
-                is Resultado.Exito -> Mensaje(false, r.dato.respuesta, verificado = true)
+            val respuesta = when (val r = asistente.preguntar(pregunta, turnos)) {
+                is Resultado.Exito -> {
+                    r.dato.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(pregunta, it) }
+                    // Un saludo o un «eso no lo respondo» no traen cifras del sistema que verificar.
+                    Mensaje(false, r.dato.respuesta, verificado = r.dato.herramienta !in SIN_DATOS)
+                }
                 is Resultado.Fallo -> when (r.error) {
                     ErrorCarga.SESION_VENCIDA -> { _estado.update { it.copy(sesionVencida = true) }; return@launch }
                     ErrorCarga.SIN_CONEXION -> Mensaje(false, sinConexion)
@@ -73,7 +82,14 @@ class AsistenteViewModel(
         }
     }
 
+    private fun recordar(pregunta: String, c: ContextoDto) {
+        val turno = TurnoAnterior(pregunta, c.herramienta, c.periodo, c.fecha, c.trabajador, c.elemento, c.comprobante, c.sede)
+        turnos = (turnos + turno).takeLast(AsistenteRepository.TURNOS_DE_MEMORIA)
+    }
+
     private companion object {
+        // Las respuestas que no consultan nada: no se guardan como turno ni llevan la marca de cifras del sistema.
+        val SIN_DATOS = setOf("conversacion", "fuera_de_alcance")
         const val MAXIMO = 500  // lo que acepta el servicio
         // Un minuto, con 5 s de margen: el pulso de la pantalla es de 10 s y con 60 exactos la consulta se haría a los 70.
         val PULSO_DEL_PANORAMA: Duration = Duration.ofSeconds(55)

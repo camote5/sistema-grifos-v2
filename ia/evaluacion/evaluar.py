@@ -78,6 +78,9 @@ def informe(nombre_del_modelo: str, eleccion: dict, redaccion: dict | None) -> s
               f"| Consulta y periodo correctos | {_porcentaje(eleccion['periodo_ok'], eleccion['total'])} |",
               f"| Decididas por palabras clave (el modelo no respondió algo válido) | "
               f"{_porcentaje(eleccion['por_palabras'], eleccion['total'])} |",
+              *([f"| Preguntas de seguimiento (con historial): consulta y periodo correctos | "
+                 f"{_porcentaje(eleccion['seguimiento']['ok'], eleccion['seguimiento']['total'])} |"]
+                if eleccion.get("seguimiento", {}).get("total") else []),
               f"| Tiempo por pregunta | {_tiempos(eleccion['segundos'])} |", "",
               "### Por consulta", "", "| Consulta | Aciertos |", "|---|---|"]
     lineas += [f"| `{nombre}` | {c['ok']} de {c['total']} |" for nombre, c in sorted(eleccion["por_herramienta"].items())]

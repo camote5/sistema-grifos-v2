@@ -49,3 +49,12 @@ Límite conocido: el puntaje mide la consulta y el periodo elegidos, todavía no
 
 Una pregunta nueva que el asistente respondió mal se agrega al banco con su respuesta correcta: así no vuelve a pasar
 sin que se note.
+
+## Conversación y memoria
+
+- Un saludo o un «gracias» los responde la consulta `conversacion`: sin datos, sin cifras (`asistente/conversacion.py`).
+- `POST /api/v1/asistente/preguntar` acepta `historial` (los turnos anteriores, cada uno con su `pregunta` y el
+  `contexto` que devolvió su respuesta). Solo se usa para elegir la consulta; nunca llega a la redacción.
+- En el centro, la sede se puede nombrar por su nombre («sede norte»): `asistente/sedes.py`.
+
+El detalle y sus reglas están en `docs/v2/backend.md`, 4.12.

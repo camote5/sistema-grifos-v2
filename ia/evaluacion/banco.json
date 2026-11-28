@@ -438,5 +438,265 @@
   "rol": "ADMIN",
   "herramienta": "quiebre_de_stock",
   "periodo": "hoy"
+ },
+ {
+  "pregunta": "hola",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "Buenos días",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "muchas gracias",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿qué puedes hacer?",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "hasta luego",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "hola, ¿cómo estás?",
+  "rol": "ADMIN",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "gracias, eso era todo",
+  "rol": "ADMIN",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿en qué me puedes ayudar?",
+  "rol": "ADMIN",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "buenas tardes",
+  "rol": "ADMIN",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "chau",
+  "rol": "ADMIN",
+  "herramienta": "conversacion",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "hola, ¿cuánto se vendió hoy?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "buenos días, ¿cómo están los tanques?",
+  "rol": "DUENO",
+  "herramienta": "tanques",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "hola, ¿quién llegó tarde hoy?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿y ayer?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "ayer",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y en la semana?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "semana",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y este mes?",
+  "rol": "DUENO",
+  "herramienta": "merma",
+  "periodo": "mes",
+  "historial": [
+   {
+    "pregunta": "¿Hay merma anormal esta semana?",
+    "herramienta": "merma",
+    "periodo": "semana"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y cuándo se acaba el diésel?",
+  "rol": "DUENO",
+  "herramienta": "quiebre_de_stock",
+  "periodo": "hoy",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto stock queda en los tanques?",
+    "herramienta": "tanques",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y Luis?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "mes",
+  "trabajador": "Luis",
+  "historial": [
+   {
+    "pregunta": "¿Cuántas faltas tiene Rosa este mes?",
+    "herramienta": "asistencia",
+    "periodo": "mes",
+    "trabajador": "Rosa"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y sus tardanzas de la semana?",
+  "rol": "ADMIN",
+  "herramienta": "asistencia",
+  "periodo": "semana",
+  "trabajador": "Rosa",
+  "historial": [
+   {
+    "pregunta": "¿Cuántas faltas tiene Rosa este mes?",
+    "herramienta": "asistencia",
+    "periodo": "mes",
+    "trabajador": "Rosa"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y ayer?",
+  "rol": "ADMIN",
+  "herramienta": "ventas_operador",
+  "periodo": "ayer",
+  "trabajador": "Rosa",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto vendió Rosa hoy?",
+    "herramienta": "ventas_operador",
+    "periodo": "hoy",
+    "trabajador": "Rosa"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿cómo van los precios?",
+  "rol": "DUENO",
+  "herramienta": "precios",
+  "periodo": "hoy",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "gracias",
+  "rol": "DUENO",
+  "herramienta": "conversacion",
+  "periodo": "hoy",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y quién ganó el partido de anoche?",
+  "rol": "DUENO",
+  "herramienta": "fuera_de_alcance",
+  "periodo": "hoy",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y en el mes?",
+  "rol": "DUENO",
+  "herramienta": "ventas",
+  "periodo": "mes",
+  "historial": [
+   {
+    "pregunta": "¿Cuánto se vendió hoy?",
+    "herramienta": "ventas",
+    "periodo": "hoy"
+   },
+   {
+    "pregunta": "¿y ayer?",
+    "herramienta": "ventas",
+    "periodo": "ayer"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y en la quincena?",
+  "rol": "ADMIN",
+  "herramienta": "anomalias",
+  "periodo": "quincena",
+  "historial": [
+   {
+    "pregunta": "¿Qué anomalías del personal hubo esta semana?",
+    "herramienta": "anomalias",
+    "periodo": "semana"
+   }
+  ]
+ },
+ {
+  "pregunta": "¿y la isla 3?",
+  "rol": "DUENO",
+  "herramienta": "equipamiento",
+  "periodo": "hoy",
+  "elemento": "isla 3",
+  "historial": [
+   {
+    "pregunta": "¿Qué mangueras tiene la isla 2?",
+    "herramienta": "equipamiento",
+    "periodo": "hoy",
+    "elemento": "isla 2"
+   }
+  ]
  }
 ]

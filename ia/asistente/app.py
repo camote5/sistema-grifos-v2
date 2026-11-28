@@ -13,28 +13,82 @@ from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, modelo, proveedores
+from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           herramientas_de, periodo)
+                           PERIODOS, herramientas_de, periodo)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
-FUERA_DE_ALCANCE = ("Por ahora respondo sobre ventas, niveles de los tanques, merma de combustible "
-                    "(tolerable, anomalía operativa o posible fuga), cuándo se acabará cada tanque y el equipamiento de "
-                    "la playa. Pregúntame, por "
-                    "ejemplo: ¿cuánto se vendió hoy?, ¿hay merma anormal esta semana? o ¿de qué tanque sale la "
-                    "manguera M-1-1?")
-FUERA_DE_ALCANCE_ADMIN = ("Respondo sobre ventas, tanques, merma, el equipamiento de la playa y el personal: horarios, asistencia, faltas, "
-                          "tardanzas, horas extra y en falta, y anomalías. Pregúntame, por ejemplo: ¿cuántas horas "
-                          "extra tiene Rosa en esta quincena?")
-
 app = FastAPI(title="Asistente del grifo", docs_url=None, redoc_url=None, openapi_url=None)
 registro = logging.getLogger("asistente")
 
 
+class Turno(BaseModel):
+    """
+    Un turno anterior de la conversación, tal como el cliente lo guardó: la pregunta y el «contexto» de su respuesta.
+    Los textos no se rechazan por largos: se recortan al limpiarlos (un turno que diera 422 trabaría la conversación).
+    """
+    pregunta: str = Field(min_length=1, max_length=4000)
+    herramienta: str | None = Field(default=None, max_length=4000)
+    periodo: str | None = Field(default=None, max_length=4000)
+    fecha: str | None = Field(default=None, max_length=4000)
+    trabajador: str | None = Field(default=None, max_length=4000)
+    elemento: str | None = Field(default=None, max_length=4000)
+    comprobante: str | None = Field(default=None, max_length=4000)
+    sede: str | None = Field(default=None, max_length=4000)
+
+
+TURNOS_DE_MEMORIA = 4
+FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _corto(texto, largo: int = 80) -> str | None:
+    """En una línea y recortado; None si no queda nada o no era texto."""
+    return (" ".join(texto.split())[:largo].strip() or None) if isinstance(texto, str) else None
+
+
+def _historial(turnos: list[Turno] | None, rol: str) -> list[dict]:
+    """
+    Los últimos turnos, limpios. Vienen del cliente, así que no se confía en ellos: solo cuentan los de una consulta
+    con datos que el rol tiene (la charla no ocupa sitio), y lo que no esté en las listas se descarta o se recorta.
+    Solo se usan para elegir la consulta.
+    """
+    consultas = herramientas_de(rol)
+    limpios = []
+    for turno in turnos or []:
+        pregunta = _corto(turno.pregunta, 500)
+        if turno.herramienta not in consultas or not pregunta:
+            continue
+        sede = (turno.sede or "").strip().upper()
+        limpios.append({
+            "pregunta": pregunta, "herramienta": turno.herramienta,
+            "periodo": turno.periodo if turno.periodo in PERIODOS else None,
+            "fecha": turno.fecha if turno.fecha and FECHA.fullmatch(turno.fecha) else None,
+            "trabajador": _corto(turno.trabajador) if rol == "ADMIN" else None,
+            "elemento": _corto(turno.elemento), "comprobante": _corto(turno.comprobante, 20),
+            "sede": sede if sede in config.SEDES else None})
+    return limpios[-TURNOS_DE_MEMORIA:]
+
+
+def _contexto(herramienta: str, eleccion: dict, rol: str, sede: str | None) -> dict:
+    """
+    Lo que el cliente guarda de este turno para reenviarlo en «historial»: lo elegido, sin cifras. Los textos que
+    escribió el modelo se acotan aquí, para que el contexto que sale de este servicio siempre se pueda reenviar.
+    """
+    fecha = eleccion.get("fecha")
+    return {"herramienta": herramienta,
+            "periodo": eleccion.get("periodo") if eleccion.get("periodo") in PERIODOS else None,
+            "fecha": fecha if isinstance(fecha, str) and FECHA.fullmatch(fecha) else None,
+            "trabajador": _corto(eleccion.get("trabajador")) if rol == "ADMIN" else None,
+            "elemento": _corto(eleccion.get("elemento")), "comprobante": _corto(eleccion.get("comprobante"), 20),
+            "sede": sede or None}
+
+
 class Pregunta(BaseModel):
     pregunta: str = Field(min_length=2, max_length=500)
+    # Los turnos anteriores de esta conversación (los guarda y reenvía el cliente). Solo ayudan a elegir la consulta.
+    historial: list[Turno] | None = Field(default=None, max_length=40)
     # Solo en el centro: el código de la sede sobre la que se pregunta.
     sede: str | None = Field(default=None, max_length=10)
 
@@ -43,30 +97,49 @@ ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su c
                   "«¿cuánto se vendió hoy en la sede …?»")
 
 
-def _sede(cuerpo: Pregunta) -> tuple[str | None, str | None]:
+def _sede(cuerpo: Pregunta, de: dict[str, str]) -> tuple[str | None, str | None]:
     """
     (código, URL de su API) en el centro; (None, None) en una sede, donde se pregunta a API_URL. La sede llega en
-    «sede» o nombrada en la propia pregunta (una sola, como palabra completa). Si no se puede saber cuál es,
+    «sede», nombrada en la propia pregunta (por su código o por su nombre, ver sedes.py) o, si la pregunta no nombra
+    ninguna ni dice «toda la empresa», es la del turno anterior. Si no se puede saber cuál es (ninguna, o más de una),
     devuelve ("", None) y el asistente pide elegirla.
     """
     if not config.SEDES:
         return None, None
-    if cuerpo.sede is None or not cuerpo.sede.strip():
-        # palabras completas, con sus tildes: «está» no es la sede EST
-        palabras = set(re.findall(r"[^\W_]+", cuerpo.pregunta.upper()))
-        nombradas = [codigo for codigo in config.SEDES if codigo in palabras]
-        return (nombradas[0], config.SEDES[nombradas[0]]) if len(nombradas) == 1 else ("", None)
-    codigo = cuerpo.sede.strip().upper()
-    if codigo not in config.SEDES:
-        # sin listar los códigos: esta respuesta sale antes de comprobar el token
-        raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
-    return codigo, config.SEDES[codigo]
+    if cuerpo.sede is not None and cuerpo.sede.strip():
+        codigo = cuerpo.sede.strip().upper()
+        if codigo not in config.SEDES:
+            # sin listar los códigos: esta respuesta sale antes de comprobar el token
+            raise HTTPException(422, "Indica la sede sobre la que preguntas (su código en «sede»)")
+        return codigo, config.SEDES[codigo]
+    # En una pregunta corta de seguimiento vale la palabra suelta: «¿y la norte?».
+    seguimiento = bool(cuerpo.historial) and len(cuerpo.pregunta.split()) <= PALABRAS_DE_UN_SEGUIMIENTO
+    nombradas = sedes.nombradas(cuerpo.pregunta, de, suelto=seguimiento)
+    if len(nombradas) == 1:
+        return nombradas[0], config.SEDES[nombradas[0]]
+    # Si la pregunta habla de sedes y no se sabe de cuál («la otra», «en total», una que no existe), no se hereda la
+    # del turno anterior: es mejor pedir que elija que responder de la que no era.
+    if (nombradas or not cuerpo.historial or sedes.de_toda_la_empresa(cuerpo.pregunta)
+            or sedes.habla_de_sedes(cuerpo.pregunta, de)):
+        return "", None
+    anterior = (cuerpo.historial[-1].sede or "").strip().upper()
+    return (anterior, config.SEDES[anterior]) if anterior in config.SEDES else ("", None)
 
 
-def _elige_una_sede() -> dict:
-    return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": ELIGE_UNA_SEDE, "origen": "plantilla",
+PALABRAS_DE_UN_SEGUIMIENTO = 6
+PALABRAS_DE_UNA_SEDE = 4
+
+
+def _elige_una_sede(de: dict[str, str] | None = None, contexto: dict | None = None) -> dict:
+    """
+    Con «de» (ya se comprobó quién pregunta) dice los nombres de las sedes; sin él, el aviso de siempre. Con «contexto»
+    el cliente guarda la pregunta pendiente: si la persona contesta solo con la sede, se le responde esa pregunta.
+    """
+    texto = (f"Respondo de una sede a la vez. Dime de cuál: {sedes.lista(de)}." if de and len(de) > 1
+             else ELIGE_UNA_SEDE)
+    return {"herramienta": "fuera_de_alcance", "eleccion": "sede", "respuesta": texto, "origen": "plantilla",
             "verificada": True, "datos": None, "modelo": None,
-            "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")}
+            "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"contexto": contexto} if contexto else {})
 
 
 @app.get("/api/v1/asistente/salud")
@@ -75,17 +148,55 @@ def salud() -> dict:
     return {"estado": "OK", "modelo": modelos["principal"], "respaldo": modelos["respaldo"]}
 
 
+def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
+    """
+    Un saludo o una charla: no se consultó ningún dato. El modelo solo redacta un saludo, un «gracias» o una despedida,
+    y su texto se entrega solo si no trae ninguna cifra, no nombra nada del grifo y no promete nada; lo que el
+    asistente puede contar lo agrega el código. Lo demás («¿qué puedes hacer?», «ok», una charla que no es ninguna de
+    esas), sin modelo o con una redacción que no pasa: la plantilla.
+    """
+    ahora = datetime.now(LIMA)
+    tipo = conversacion.tipo_de(pregunta)
+    en_plantilla = {"respuesta": conversacion.plantilla(tipo, persona, rol, ahora), "origen": "plantilla",
+                    "verificada": True, "datos": None}
+    if tipo not in conversacion.REDACTA:
+        return en_plantilla
+    try:
+        redaccion = modelo.conversar(pregunta, persona, rol, ahora)
+    except modelo.ModeloNoDisponible:
+        return en_plantilla
+    texto = redaccion.texto.strip()
+    if not conversacion.aceptable(texto):
+        registro.warning("conversación descartada: traía una cifra o algo del grifo sin datos")
+        return en_plantilla
+    return {"respuesta": conversacion.con_temas(texto, rol) if tipo == "saludo" else texto, "origen": "modelo",
+            "verificada": True, "datos": None, "modelo": redaccion.modelo}
+
+
 @app.post("/api/v1/asistente/preguntar")
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
+    respuesta = _responder(cuerpo, authorization)
+    # En el centro, una respuesta con datos dice siempre de qué sede es.
+    if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
+        sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
+        respuesta["respuesta"] = f"{nombre if nombre == sede else f'{nombre} ({sede})'}. {respuesta['respuesta']}"
+    return respuesta
+
+
+def _responder(cuerpo: Pregunta, authorization: str) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
-    sede, api_de_la_sede = _sede(cuerpo)
+    token = authorization.removeprefix("Bearer ")
+    # Solo en el centro: cómo se llama cada sede, para reconocerla en la pregunta y para decirla en la respuesta.
+    de = sedes.nombres((lambda: ClienteGrifo(token, config.CENTRO_URL)) if config.CENTRO_URL else None) \
+        if config.SEDES else {}
+    sede, api_de_la_sede = _sede(cuerpo, de)
     # En el centro sin sede nombrada solo se responde «precios» (el panorama es de la empresa), y solo si se conoce el
     # centro (IA_CENTRO_URL): ahí se verifica el token y se lee el panorama. Lo demás pide elegir una sede.
     sin_sede = sede == ""
     if sin_sede and not config.CENTRO_URL:
         return _elige_una_sede()
-    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if sin_sede else api_de_la_sede)
+    cliente = ClienteGrifo(token, config.CENTRO_URL if sin_sede else api_de_la_sede)
     try:
         yo = cliente.get("/api/v1/auth/yo")
         if (sede or sin_sede) and yo.get("rol") != "DUENO":
@@ -93,17 +204,31 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         if yo.get("rol") not in ROLES:
             raise HTTPException(403, "El asistente es para el dueño y el administrador")
         rol = yo["rol"]
+        persona = conversacion.primer_nombre(yo)
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
-        eleccion = modelo.elegir(cuerpo.pregunta, rol)
-        nombre = eleccion["herramienta"] if eleccion["herramienta"] in disponibles else "fuera_de_alcance"
-        if sin_sede and nombre != "precios":
-            return _elige_una_sede()
+        historial = _historial(cuerpo.historial, rol)
+        # La persona contestó al aviso «dime de cuál» solo con la sede: se responde la pregunta que quedó pendiente.
+        if (sede and historial and historial[-1]["sede"] is None
+                and len(cuerpo.pregunta.split()) <= PALABRAS_DE_UNA_SEDE):
+            eleccion = {campo: historial[-1].get(campo) for campo in
+                        ("herramienta", "periodo", "fecha", "trabajador", "elemento", "comprobante")} | {"por": "sede"}
+            eleccion["periodo"] = eleccion["periodo"] or "hoy"
+        else:
+            eleccion = modelo.elegir(cuerpo.pregunta, rol, historial)
+        nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
+                  or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
+        if sin_sede and nombre not in ("precios", "conversacion"):
+            return _elige_una_sede(de, _contexto(nombre, eleccion, rol, None) if nombre in disponibles else None)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
-        base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None,
-                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
+        contexto = _contexto(nombre, eleccion, rol, sede)
+        base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None, "contexto": contexto,
+                "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} \
+            | ({"sede": sede, "sedeNombre": de.get(sede, sede)} if sede else {})
         if nombre == "fuera_de_alcance":
-            return base | {"respuesta": FUERA_DE_ALCANCE_ADMIN if rol == "ADMIN" else FUERA_DE_ALCANCE,
+            return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
                            "origen": "plantilla", "verificada": True, "datos": None}
+        if nombre == "conversacion":
+            return base | _conversar(cuerpo.pregunta, persona, rol)
         nombre_periodo = eleccion["periodo"]
         if nombre_periodo == "quincena" and nombre in HERRAMIENTAS:
             nombre_periodo = "mes"  # los reportes de ventas son diarios, semanales o mensuales
@@ -127,7 +252,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
     try:
-        redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos)
+        redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos, persona)
     except modelo.ModeloNoDisponible:
         registro.warning("modelo no disponible: respondo con plantilla")
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,

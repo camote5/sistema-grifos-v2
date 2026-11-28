@@ -12,7 +12,7 @@ guarda datos sin conexión. Diseño de referencia: [`prototipo/movil/`](prototip
 | Ventas | Estadísticas por período (M2, abajo) | `GET /api/v1/monitoreo/resumen`, `GET /api/v1/reportes/{diario|semanal|mensual}`, `GET /api/v1/reportes/serie` |
 | Precios | Precios vigentes por sede con su origen, subidas y bajadas de 30 días, últimos cambios, «Cambiar precio» | `GET /api/v1/productos/{id}/precios?estacionId=`, `PUT /api/v1/productos/{id}/precio` |
 | Emergencia | Estado de cada sede, bloquear (con motivo) y desbloquear, protocolo de bloqueo | `POST /api/v1/estaciones/{id}/bloqueo` |
-| Asistente | Chat con la IA local | `POST /api/v1/asistente/preguntar` |
+| Asistente | Chat con la IA; reenvía los últimos 4 turnos en `historial` para que entienda un «¿y ayer?» (backend 4.12) | `POST /api/v1/asistente/preguntar` |
 
 Estaciones y su monitor se abren desde Inicio; Auditoría y Cuenta, desde el menú de perfil de la cabecera.
 

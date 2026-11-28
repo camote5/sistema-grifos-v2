@@ -29,6 +29,21 @@ describe('asistente', () => {
     expect(visto?.cabeceras.get('X-Grifo-Cliente')).toBe('navegador');
   });
 
+  it('con turnos anteriores los envia en «historial»; sin ellos el cuerpo es solo la pregunta', async () => {
+    const cuerpos: unknown[] = [];
+    servidor.use(
+      http.post(RUTA, async ({ request }) => {
+        cuerpos.push(await request.json());
+        return HttpResponse.json(RESPUESTA);
+      }),
+    );
+    const asistente = crearAsistente(fuente(), { base: BASE });
+    const turno = { pregunta: '¿Cuánto se vendió hoy?', herramienta: 'ventas', periodo: 'hoy' };
+    await asistente.preguntar('¿y ayer?', undefined, [turno]);
+    await asistente.preguntar('hola', undefined, []);
+    expect(cuerpos).toEqual([{ pregunta: '¿y ayer?', historial: [turno] }, { pregunta: 'hola' }]);
+  });
+
   it('ante un 401 renueva la sesion una vez y repite la pregunta con el token nuevo', async () => {
     const tokens: Array<string | null> = [];
     servidor.use(

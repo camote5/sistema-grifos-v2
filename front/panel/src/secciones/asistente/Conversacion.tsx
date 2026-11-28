@@ -22,6 +22,8 @@ const CONSULTAS_DEL_ASISTENTE: Record<string, string> = {
 
 /** Debajo de cada respuesta: quién la redactó y qué consulta usó (fuera de alcance no nombra ninguna). */
 export function pieDeRespuesta(respuesta: Pick<RespuestaAsistente, 'origen' | 'herramienta'>): string {
+  // Un saludo o una charla no consulta nada: no hay cifras que verificar.
+  if (respuesta.herramienta === 'conversacion') return 'Conversación · sin datos del sistema';
   const origen = respuesta.origen === 'modelo' ? 'Redactado por la IA con cifras verificadas' : 'Respuesta armada con los datos del sistema';
   const consulta = CONSULTAS_DEL_ASISTENTE[respuesta.herramienta];
   return consulta === undefined ? origen : `${origen} · consulta ${consulta}`;

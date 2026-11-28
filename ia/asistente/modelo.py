@@ -4,17 +4,20 @@ Temperatura 0 y sin "thinking": respuestas repetibles. La elección sale en JSON
 """
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
-from . import config, proveedores
+from . import config, conversacion, proveedores
 from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
+# Lo que se puede elegir sin consultar nada: charlar (4.12, «conversación») o decir que eso no se responde.
+SIN_DATOS = ("conversacion", "fuera_de_alcance")
 ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
         "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, *HERRAMIENTAS_ELEMENTO,
-                                                   "fuera_de_alcance"]},
+                                                   *SIN_DATOS]},
         "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
         "comprobante": {"type": ["string", "null"]},
@@ -29,7 +32,7 @@ def esquema_de_eleccion(rol: str) -> dict:
     if rol != "ADMIN":
         return ESQUEMA_ELECCION
     propiedades = ESQUEMA_ELECCION["properties"] | {
-        "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), "fuera_de_alcance"]},
+        "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), *SIN_DATOS]},
         "periodo": {"type": "string", "enum": list(PERIODOS)},
         "trabajador": {"type": ["string", "null"]}}
     return {"type": "object", "properties": propiedades, "required": [*ESQUEMA_ELECCION["required"], "trabajador"]}
@@ -58,18 +61,36 @@ def _valida(eleccion, esquema: dict) -> bool:
             and all(eleccion.get(campo) is None or isinstance(eleccion[campo], str) for campo in TEXTOS_OPCIONALES))
 
 
-def elegir(pregunta: str, rol: str = "DUENO") -> dict:
+CAMPOS_DE_UN_TURNO = ("periodo", "fecha", "trabajador", "elemento", "comprobante")
+
+
+def _con_historial(pregunta: str, historial: list[dict]) -> str:
+    """La pregunta con los turnos anteriores delante: qué se preguntó y qué consulta se eligió. Sin cifras ni respuestas."""
+    lineas = ["CONVERSACIÓN ANTERIOR:"]
+    for numero, turno in enumerate(historial, 1):
+        elegido = [f'consulta "{turno["herramienta"]}"']
+        elegido += [f'{campo} "{turno[campo]}"' for campo in CAMPOS_DE_UN_TURNO if turno.get(campo)]
+        lineas.append(f"{numero}. Preguntó: «{turno['pregunta']}» → {', '.join(elegido)}")
+    return "\n".join(lineas) + f"\n\nPREGUNTA ACTUAL: {pregunta}"
+
+
+def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = None) -> dict:
     """
     Qué consulta responde la pregunta. Si la nube devuelve una elección que no vale se le pregunta al modelo local; si
-    ningún modelo da una elección válida, se decide por palabras clave.
+    ningún modelo da una elección válida, se decide por palabras clave. El historial (los últimos turnos, ya validados
+    por quien llama) solo ayuda a entender una pregunta de seguimiento; sin él, el modelo recibe la pregunta tal cual.
     """
     esquema = esquema_de_eleccion(rol)
     sistema = (PROMPTS / "elegir.md").read_text(encoding="utf-8")
     if rol == "ADMIN":
         sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
+    usuario = pregunta
+    if historial:
+        sistema += "\n" + (PROMPTS / "elegir_seguimiento.md").read_text(encoding="utf-8")
+        usuario = _con_historial(pregunta, historial)
     for solo_local in (False, True):
         try:
-            respuesta = _chat(sistema, pregunta, esquema, solo_local)
+            respuesta = _chat(sistema, usuario, esquema, solo_local)
         except ModeloNoDisponible:
             break  # ya se intentó con todos los modelos que había
         try:
@@ -80,7 +101,7 @@ def elegir(pregunta: str, rol: str = "DUENO") -> dict:
             return eleccion | {"por": "modelo"}
         if solo_local or not config.nube_activa() or respuesta.modelo == config.MODELO:
             break  # quien respondió mal ya era el local
-    return elegir_por_palabras(pregunta, rol)
+    return elegir_por_palabras(pregunta, rol, historial)
 
 
 # Sin modelo, el operador se toma de «venta(s) de Rosa Quispe» o «qué vendió Rosa» (hasta una palabra que no es nombre).
@@ -151,7 +172,29 @@ def _operador_nombrado(texto: str, patron: re.Pattern = OPERADOR) -> str | None:
     return " ".join(palabras).title() or None
 
 
-def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
+# Una pregunta de seguimiento: empieza por «y», «entonces», «ahora»…, o trae solo un periodo («ayer»). Sin modelo solo
+# se sigue la conversación con estas; lo demás que no es del grifo sigue fuera de alcance.
+SEGUIMIENTO = re.compile(r"^\W*(?:y|e|o|entonces|ahora|tambi[eé]n|pero|eso|esa|ese)\b")
+CON_PERIODO = re.compile(r"\bhoy\b|\bayer\b|semana|\bmes\b|quincena")
+
+
+def elegir_por_palabras(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = None) -> dict:
+    eleccion = _por_palabras(pregunta, rol)
+    texto = pregunta.lower().strip()
+    if (eleccion["herramienta"] != "fuera_de_alcance" or not historial
+            or not (SEGUIMIENTO.search(texto) or CON_PERIODO.search(texto))):
+        return eleccion  # «ok» o «no entiendo» no repiten la consulta anterior
+    anterior = historial[-1]
+    periodo = eleccion["periodo"] if CON_PERIODO.search(texto) else anterior.get("periodo") or "hoy"
+    seguida = {"herramienta": anterior["herramienta"], "periodo": periodo,
+               "fecha": anterior.get("fecha") if periodo == "fecha" else None, "por": "palabras"}
+    for campo in ("comprobante", "elemento"):
+        if anterior.get(campo):
+            seguida[campo] = anterior[campo]
+    return seguida | {"trabajador": anterior.get("trabajador")} if rol == "ADMIN" else seguida
+
+
+def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")
@@ -200,7 +243,8 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     elif PRECIOS_AMBIGUO.search(texto):
         return _de_precios(periodo, rol)
     else:
-        herramienta = "fuera_de_alcance"
+        # Un saludo o un «gracias» sin nada que consultar es conversación; con una consulta, ya se eligió arriba.
+        herramienta = "conversacion" if conversacion.tipo_de(pregunta) else "fuera_de_alcance"
     return {"herramienta": herramienta, "periodo": periodo, "fecha": None, "por": "palabras"}
 
 
@@ -210,7 +254,16 @@ def _de_precios(periodo: str, rol: str) -> dict:
     return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
 
 
-def redactar(pregunta: str, hechos: dict) -> proveedores.Respuesta:
-    """La redacción y el modelo que la escribió."""
+def redactar(pregunta: str, hechos: dict, nombre: str | None = None) -> proveedores.Respuesta:
+    """La redacción y el modelo que la escribió. Solo ve la pregunta, los datos de este turno y cómo se llama quien pregunta."""
     datos = json.dumps(hechos, ensure_ascii=False, indent=1, default=str)
-    return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), f"PREGUNTA: {pregunta}\n\nDATOS:\n{datos}")
+    usuario = f"PREGUNTA: {pregunta}\n\nDATOS:\n{datos}"
+    if nombre:
+        usuario += f"\n\nNOMBRE: {nombre}"
+    return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), usuario)
+
+
+def conversar(pregunta: str, nombre: str | None, rol: str, ahora: datetime) -> proveedores.Respuesta:
+    """Un saludo, un «gracias» o un «¿qué puedes hacer?»: sin datos. Quien llama comprueba que no traiga cifras."""
+    usuario = f"NOMBRE: {nombre or 'no se sabe'}\nMOMENTO: {conversacion.momento(ahora)}\nMENSAJE: {pregunta}"
+    return _chat((PROMPTS / "conversar.md").read_text(encoding="utf-8"), usuario)
