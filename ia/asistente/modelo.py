@@ -61,18 +61,36 @@ def _valida(eleccion, esquema: dict) -> bool:
             and all(eleccion.get(campo) is None or isinstance(eleccion[campo], str) for campo in TEXTOS_OPCIONALES))
 
 
-def elegir(pregunta: str, rol: str = "DUENO") -> dict:
+CAMPOS_DE_UN_TURNO = ("periodo", "fecha", "trabajador", "elemento", "comprobante")
+
+
+def _con_historial(pregunta: str, historial: list[dict]) -> str:
+    """La pregunta con los turnos anteriores delante: qué se preguntó y qué consulta se eligió. Sin cifras ni respuestas."""
+    lineas = ["CONVERSACIÓN ANTERIOR:"]
+    for numero, turno in enumerate(historial, 1):
+        elegido = [f'consulta "{turno["herramienta"]}"']
+        elegido += [f'{campo} "{turno[campo]}"' for campo in CAMPOS_DE_UN_TURNO if turno.get(campo)]
+        lineas.append(f"{numero}. Preguntó: «{turno['pregunta']}» → {', '.join(elegido)}")
+    return "\n".join(lineas) + f"\n\nPREGUNTA ACTUAL: {pregunta}"
+
+
+def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = None) -> dict:
     """
     Qué consulta responde la pregunta. Si la nube devuelve una elección que no vale se le pregunta al modelo local; si
-    ningún modelo da una elección válida, se decide por palabras clave.
+    ningún modelo da una elección válida, se decide por palabras clave. El historial (los últimos turnos, ya validados
+    por quien llama) solo ayuda a entender una pregunta de seguimiento; sin él, el modelo recibe la pregunta tal cual.
     """
     esquema = esquema_de_eleccion(rol)
     sistema = (PROMPTS / "elegir.md").read_text(encoding="utf-8")
     if rol == "ADMIN":
         sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
+    usuario = pregunta
+    if historial:
+        sistema += "\n" + (PROMPTS / "elegir_seguimiento.md").read_text(encoding="utf-8")
+        usuario = _con_historial(pregunta, historial)
     for solo_local in (False, True):
         try:
-            respuesta = _chat(sistema, pregunta, esquema, solo_local)
+            respuesta = _chat(sistema, usuario, esquema, solo_local)
         except ModeloNoDisponible:
             break  # ya se intentó con todos los modelos que había
         try:
@@ -83,7 +101,7 @@ def elegir(pregunta: str, rol: str = "DUENO") -> dict:
             return eleccion | {"por": "modelo"}
         if solo_local or not config.nube_activa() or respuesta.modelo == config.MODELO:
             break  # quien respondió mal ya era el local
-    return elegir_por_palabras(pregunta, rol)
+    return elegir_por_palabras(pregunta, rol, historial)
 
 
 # Sin modelo, el operador se toma de «venta(s) de Rosa Quispe» o «qué vendió Rosa» (hasta una palabra que no es nombre).
@@ -154,7 +172,29 @@ def _operador_nombrado(texto: str, patron: re.Pattern = OPERADOR) -> str | None:
     return " ".join(palabras).title() or None
 
 
-def elegir_por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
+# Una pregunta de seguimiento: empieza por «y», «entonces», «ahora»…, o es muy corta. Sin modelo solo se sigue la
+# conversación con estas; una pregunta larga que no es del grifo sigue fuera de alcance.
+SEGUIMIENTO = re.compile(r"^\W*(?:y|e|o|entonces|ahora|tambi[eé]n|pero|eso|esa|ese)\b")
+CON_PERIODO = re.compile(r"\bhoy\b|\bayer\b|semana|\bmes\b|quincena")
+
+
+def elegir_por_palabras(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = None) -> dict:
+    eleccion = _por_palabras(pregunta, rol)
+    texto = pregunta.lower().strip()
+    if (eleccion["herramienta"] != "fuera_de_alcance" or not historial
+            or not (SEGUIMIENTO.search(texto) or len(texto.split()) <= 3)):
+        return eleccion
+    anterior = historial[-1]
+    periodo = eleccion["periodo"] if CON_PERIODO.search(texto) else anterior.get("periodo") or "hoy"
+    seguida = {"herramienta": anterior["herramienta"], "periodo": periodo,
+               "fecha": anterior.get("fecha") if periodo == "fecha" else None, "por": "palabras"}
+    for campo in ("comprobante", "elemento"):
+        if anterior.get(campo):
+            seguida[campo] = anterior[campo]
+    return seguida | {"trabajador": anterior.get("trabajador")} if rol == "ADMIN" else seguida
+
+
+def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
                else "semana" if "semana" in texto else "mes" if re.search(r"\bmes\b", texto) else "hoy")

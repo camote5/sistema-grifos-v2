@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from . import config, conversacion, modelo, proveedores
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           herramientas_de, periodo)
+                           PERIODOS, herramientas_de, periodo)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -24,8 +24,51 @@ app = FastAPI(title="Asistente del grifo", docs_url=None, redoc_url=None, openap
 registro = logging.getLogger("asistente")
 
 
+class Turno(BaseModel):
+    """Un turno anterior de la conversación, tal como el cliente lo guardó: la pregunta y el «contexto» de su respuesta."""
+    pregunta: str = Field(min_length=1, max_length=500)
+    herramienta: str | None = Field(default=None, max_length=40)
+    periodo: str | None = Field(default=None, max_length=20)
+    fecha: str | None = Field(default=None, max_length=20)
+    trabajador: str | None = Field(default=None, max_length=80)
+    elemento: str | None = Field(default=None, max_length=80)
+    comprobante: str | None = Field(default=None, max_length=20)
+    sede: str | None = Field(default=None, max_length=10)
+
+
+TURNOS_DE_MEMORIA = 4
+FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _en_una_linea(texto: str | None) -> str | None:
+    return " ".join(texto.split()) or None if texto else None
+
+
+def _historial(turnos: list[Turno], rol: str) -> list[dict]:
+    """
+    Los últimos turnos, limpios. Vienen del cliente, así que no se confía en ellos: solo cuentan los de una consulta
+    con datos que el rol tiene, y lo que no esté en las listas se descarta. Solo se usan para elegir la consulta.
+    """
+    consultas = herramientas_de(rol)
+    limpios = []
+    for turno in turnos[-TURNOS_DE_MEMORIA:]:
+        pregunta = _en_una_linea(turno.pregunta)
+        if turno.herramienta not in consultas or not pregunta:
+            continue
+        limpios.append({
+            "pregunta": pregunta, "herramienta": turno.herramienta,
+            "periodo": turno.periodo if turno.periodo in PERIODOS else None,
+            "fecha": turno.fecha if turno.fecha and FECHA.fullmatch(turno.fecha) else None,
+            "trabajador": _en_una_linea(turno.trabajador) if rol == "ADMIN" else None,
+            "elemento": _en_una_linea(turno.elemento), "comprobante": _en_una_linea(turno.comprobante),
+            "sede": turno.sede.strip().upper() if turno.sede and turno.sede.strip().upper() in config.SEDES else None})
+    return limpios
+
+
 class Pregunta(BaseModel):
     pregunta: str = Field(min_length=2, max_length=500)
+    # Los turnos anteriores de esta conversación (los guarda y reenvía el cliente). Solo ayudan a elegir la consulta.
+    historial: list[Turno] = Field(default_factory=list, max_length=40)
     # Solo en el centro: el código de la sede sobre la que se pregunta.
     sede: str | None = Field(default=None, max_length=10)
 
@@ -105,13 +148,18 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         rol = yo["rol"]
         persona = conversacion.primer_nombre(yo)
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
-        eleccion = modelo.elegir(cuerpo.pregunta, rol)
+        eleccion = modelo.elegir(cuerpo.pregunta, rol, _historial(cuerpo.historial, rol))
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
         if sin_sede and nombre not in ("precios", "conversacion"):
             return _elige_una_sede()
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
-        base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None,
+        # «contexto» es lo que el cliente guarda de este turno para reenviarlo en «historial»: lo elegido, sin cifras.
+        contexto = {"herramienta": nombre, "periodo": eleccion.get("periodo"), "fecha": eleccion.get("fecha"),
+                    "trabajador": eleccion.get("trabajador") if rol == "ADMIN" else None,
+                    "elemento": eleccion.get("elemento"), "comprobante": eleccion.get("comprobante"),
+                    "sede": sede or None}
+        base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None, "contexto": contexto,
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | ({"sede": sede} if sede else {})
         if nombre == "fuera_de_alcance":
             return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
