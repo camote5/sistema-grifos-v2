@@ -1,7 +1,5 @@
 package pe.edu.tecsup.grifo.precios.salida;
 
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -37,24 +35,17 @@ public class Notificador {
     private final RestClient cliente;
     private final List<String> urlsDelAviso;
     private final String clave;
-    private final CircuitBreakerRegistry cortacircuitos;
 
     @Autowired
     public Notificador(EventoSalidaRepository eventos, PlatformTransactionManager tx,
             @Value("${grifo.api.url:}") String apiUrl,
-            @Value("${grifo.precios.clave-servicio:}") String clave, CircuitBreakerRegistry cortacircuitos) {
-        this(eventos, tx, RestClient.builder().requestFactory(conTiempos()), apiUrl, clave, cortacircuitos);
+            @Value("${grifo.precios.clave-servicio:}") String clave) {
+        this(eventos, tx, RestClient.builder().requestFactory(conTiempos()), apiUrl, clave);
     }
 
     /** Para pruebas, con un servidor falso ya enlazado al constructor. */
     public Notificador(EventoSalidaRepository eventos, PlatformTransactionManager tx, RestClient.Builder constructor,
             String apiUrl, String clave) {
-        this(eventos, tx, constructor, apiUrl, clave, CircuitBreakerRegistry.ofDefaults());
-    }
-
-    public Notificador(EventoSalidaRepository eventos, PlatformTransactionManager tx, RestClient.Builder constructor,
-            String apiUrl, String clave, CircuitBreakerRegistry cortacircuitos) {
-        this.cortacircuitos = cortacircuitos;
         this.eventos = eventos;
         this.transaccion = new TransactionTemplate(tx);
         this.cliente = constructor.build();
@@ -85,13 +76,8 @@ public class Notificador {
             boolean todasRecibieron = true;
             for (String url : urlsDelAviso) {
                 try {
-                    // un cortacircuito por sede (docs/v2/backend.md 4.25): a la que está caída se le deja de avisar
-                    // hasta que vuelva, sin frenar el aviso a las demás; igual consulta sola cada 30 s
-                    cortacircuitos.circuitBreaker(nombreDelCortacircuito(url)).executeRunnable(() -> cliente.post()
-                            .uri(url).header("X-Grifo-Servicio", clave).body(Map.of("version", mayor))
-                            .retrieve().toBodilessEntity());
-                } catch (CallNotPermittedException abierto) {
-                    todasRecibieron = false;   // sin repetir el aviso en el log: ya lo dijo al abrirse
+                    cliente.post().uri(url).header("X-Grifo-Servicio", clave).body(Map.of("version", mayor))
+                            .retrieve().toBodilessEntity();
                 } catch (RuntimeException e) {
                     log.warn("La API no recibió el aviso de la versión {} ({}): {}", mayor, url, e.getMessage());
                     todasRecibieron = false;
@@ -107,12 +93,6 @@ public class Notificador {
             log.error("Falló el notificador", e);
             return 0;
         }
-    }
-
-    /** «aviso-10.10.50.11:8081»: la sede se reconoce por la dirección de su API. */
-    static String nombreDelCortacircuito(String urlDelAviso) {
-        String destino = java.net.URI.create(urlDelAviso).getAuthority();
-        return "aviso-" + (destino == null ? urlDelAviso : destino);
     }
 
     private void registrarFallo(List<EventoSalida> tanda) {
