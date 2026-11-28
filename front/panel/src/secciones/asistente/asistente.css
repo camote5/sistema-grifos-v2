@@ -115,6 +115,7 @@
   gap: 8px;
 }
 .asistente-estructura__resumen {
+  white-space: pre-wrap;
   padding-block-end: 8px;
   border-block-end: 1px solid var(--g-borde-tarjeta);
 }

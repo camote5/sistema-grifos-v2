@@ -241,7 +241,12 @@ private fun Estructura(bloques: List<Bloque>, resumen: String?) {
         resumen?.let { Text(it, color = Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)) }
         bloques.forEach { bloque ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(bloque.titulo, color = Tinta, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                // Un bloque de solo texto (un saludo, un aviso) no es un título: va como texto normal.
+                if (bloque.grupos.isEmpty() && bloque.nota == null) {
+                    Text(bloque.titulo, color = Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
+                } else {
+                    Text(bloque.titulo, color = Tinta, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                }
                 bloque.grupos.forEach { grupo ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         grupo.titulo?.let { Text(it, color = Tinta, style = MaterialTheme.typography.labelLarge) }

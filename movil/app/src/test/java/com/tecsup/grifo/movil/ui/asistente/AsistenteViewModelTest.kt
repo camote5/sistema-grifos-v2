@@ -63,8 +63,8 @@ class AsistenteViewModelTest {
                 BloqueDto("Horario de mañana (28/11/2026)", listOf(
                     GrupoDto(null, listOf("Mañana: Ana", "Tarde: Luis", " ")),
                     GrupoDto("Descansan", listOf("Elena")),
-                    GrupoDto("Vacío", emptyList())), ""),
-                BloqueDto(" ", null, null)), resumen = " ")
+                    GrupoDto("Vacío", emptyList()), null, GrupoDto("Con nulos", listOf(null))), ""),
+                BloqueDto(" ", null, null), null), resumen = " ")
         }
         viewModel.enviar("¿Quién trabaja mañana?")
         val mensaje = viewModel.estado.value.mensajes.last()

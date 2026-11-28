@@ -8,7 +8,8 @@ o si el modelo no está disponible, responde la plantilla armada en código con 
 """
 import logging
 import re
-from datetime import datetime, timedelta
+import unicodedata
+from datetime import date, datetime, timedelta
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import config, conversacion, modelo, proveedores, sedes
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           PERIODOS, bloque, bloques_de, herramientas_de, periodo, quiebre_de_la_empresa)
+                           PERIODOS, bloques_de, herramientas_de, periodo, quiebre_de_la_empresa)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -150,21 +151,57 @@ def salud() -> dict:
     return {"estado": "OK", "modelo": modelos["principal"], "respaldo": modelos["respaldo"]}
 
 
-# «mañana» como día («¿quién trabaja mañana?», «horario de mañana»), no como parte del día («en la mañana», «esta
-# mañana», «turno mañana»). «Pasado mañana» son dos días.
-MANANA = re.compile(r"(?<!\bla )(?<!\besta )(?<!\bturno )(?<!\bbuena )(?<!\bhasta )(pasado\s+)?\bma[ñn]ana\b",
-                    re.IGNORECASE)
+# «mañana» como día («¿quién trabaja mañana?», «horario de mañana»), no como parte del día ni como turno («en la
+# mañana», «esta mañana», «turno de mañana», «¿quién está de mañana?»). «Pasado mañana» son dos días.
+MANANA = re.compile(r"(pasado\s+)?\bma[ñn]ana\b")
+NO_ES_EL_DIA = re.compile(r"(?:\b(?:la|esta|media|cada|buena|hasta|turnos?|turno\s+de|(?:los|las)\s+de|est[aá]n?\s+de"
+                          r"|tocan?\s+de|trabajan?\s+de|entran?\s+de)|turnos?\s*:)\s*$")
 # Consultas de lo que ya pasó: de un día que todavía no llega no hay nada que responder.
 DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador")
+DE_HORARIO = re.compile(r"\b(?:qui[eé]n(?:es)?|trabaj\w*|abr\w+|cierr\w+|turnos?|horarios?|descans\w+)\b")
+
+
+def _plano(pregunta: str) -> str:
+    """En minúsculas, con la ñ en una sola letra y los espacios de sobra fuera."""
+    return " ".join(unicodedata.normalize("NFC", pregunta).lower().split())
+
+
+def _dice_manana(pregunta: str) -> int:
+    """Cuántos días adelante pide la pregunta al decir «mañana» como día (1, o 2 con «pasado mañana»); 0 si no lo dice."""
+    texto = _plano(pregunta)
+    for dicho in MANANA.finditer(texto):
+        if not NO_ES_EL_DIA.search(texto[:dicho.start()]):
+            return 2 if dicho.group(1) else 1
+    return 0
 
 
 def _con_manana(eleccion: dict, pregunta: str, hoy) -> dict:
-    """Si la pregunta dice «mañana» como día, el periodo es esa fecha: el código la calcula, no el modelo."""
-    dicho = MANANA.search(pregunta)
-    if not dicho or re.search(r"\b(?:hoy|ayer)\b", pregunta, re.IGNORECASE):
+    """
+    Si la pregunta dice «mañana» como día, el periodo es esa fecha: la calcula el código, no el modelo. No pisa una
+    semana, un mes, una quincena ni una fecha concreta que ya se eligió, ni una pregunta que también dice hoy o ayer.
+    """
+    dias = _dice_manana(pregunta)
+    if (not dias or re.search(r"\b(?:hoy|ayer)\b", _plano(pregunta)) or eleccion.get("periodo") in ("semana", "mes", "quincena")
+            or (eleccion.get("periodo") == "fecha" and eleccion.get("fecha"))):
         return eleccion
-    dia = hoy + timedelta(days=2 if dicho.group(1) else 1)
-    return eleccion | {"periodo": "fecha", "fecha": dia.isoformat()}
+    return eleccion | {"periodo": "fecha", "fecha": (hoy + timedelta(days=dias)).isoformat()}
+
+
+def _al_horario(eleccion: dict, pregunta: str, disponibles: dict, hoy) -> dict:
+    """
+    «¿Quién trabaja mañana?» es una pregunta de horario aunque se haya elegido la asistencia (que mira lo ya trabajado)
+    o no se haya reconocido: de un día que viene, quién trabaja lo dice la programación.
+    """
+    if (eleccion.get("periodo") != "fecha" or "horario" not in disponibles
+            or eleccion.get("herramienta") not in ("asistencia", "fuera_de_alcance")):
+        return eleccion
+    try:
+        futuro = date.fromisoformat(eleccion.get("fecha") or "") > hoy
+    except ValueError:
+        return eleccion
+    if futuro and (eleccion["herramienta"] == "asistencia" or DE_HORARIO.search(_plano(pregunta))):
+        return eleccion | {"herramienta": "horario"}
+    return eleccion
 
 
 def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
@@ -243,8 +280,9 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
                         ("herramienta", "periodo", "fecha", "trabajador", "elemento", "comprobante")} | {"por": "sede"}
             eleccion["periodo"] = eleccion["periodo"] or "hoy"
         else:
-            eleccion = _con_manana(modelo.elegir(cuerpo.pregunta, rol, historial), cuerpo.pregunta,
-                                   datetime.now(LIMA).date())
+            hoy = datetime.now(LIMA).date()
+            eleccion = _al_horario(_con_manana(modelo.elegir(cuerpo.pregunta, rol, historial), cuerpo.pregunta, hoy),
+                                   cuerpo.pregunta, disponibles, hoy)
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
         if sin_sede and nombre not in SIN_SEDE:
@@ -264,9 +302,13 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
             nombre_periodo = "mes"  # los reportes de ventas son diarios, semanales o mensuales
         per = periodo(nombre_periodo, eleccion.get("fecha"))
         if nombre in DE_LO_PASADO and per.dias[0] > datetime.now(LIMA).date():
-            return base | {"respuesta": f"Todavía no hay datos de {per.etiqueta}: ese día aún no llega. De un día que "
-                                        "viene puedo decirte el horario o cuándo se acaba cada combustible.",
-                           "origen": "plantilla", "verificada": True, "datos": None}
+            puedo = "el horario o cuándo se acaba cada combustible" if "horario" in disponibles \
+                else "cuándo se acaba cada combustible"
+            de = f"del {per.etiqueta[3:]}" if per.etiqueta.startswith("el ") else f"de {per.etiqueta}"
+            # No se consultó nada: sale como un aviso, sin la marca de «datos del sistema».
+            return base | {"herramienta": "fuera_de_alcance", "origen": "plantilla", "verificada": True, "datos": None,
+                           "respuesta": f"Todavía no hay datos {de}: ese día aún no llega. De un día que viene puedo "
+                                        f"decirte {puedo}."}
         if nombre in HERRAMIENTAS_ADMIN:
             resultado = disponibles[nombre](cliente, per, eleccion.get("trabajador"))
         elif nombre in HERRAMIENTAS_COMPROBANTE:
@@ -304,5 +346,6 @@ def _responder(cuerpo: Pregunta, authorization: str) -> dict:
         registro.warning("redacción descartada; cifras sin respaldo: %s", sorted(map(str, inventadas)))
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
-    return base | {"respuesta": texto, "resumen": texto, "origen": "modelo", "verificada": True,
+    # Sin estructura propia (un «no hubo ventas hoy») el bloque ya es esa frase: no se repite como resumen.
+    return base | {"respuesta": texto, "resumen": texto if resultado.bloques else None, "origen": "modelo", "verificada": True,
                    "datos": resultado.hechos, "modelo": redaccion.modelo}

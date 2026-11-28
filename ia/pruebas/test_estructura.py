@@ -187,6 +187,22 @@ class HorarioDeUnDiaTests(unittest.TestCase):
         self.assertTrue(r.plantilla.startswith(f"Horario de mañana ({manana:%d/%m/%Y}): Mañana: Ana Carga, Rosa Quispe;"))
         self.assertTrue(r.solo_plantilla)
 
+    def test_otro_dia_que_no_es_manana_se_titula_bien_y_ordena_los_turnos(self):
+        dia = HOY + timedelta(days=2)
+        r = self.consultar(herramientas.periodo("fecha", dia.isoformat()))
+        self.assertEqual(r.bloques[0]["titulo"], f"Horario del {dia:%d/%m/%Y}")
+        self.assertIn("semana", r.bloques[0]["nota"])
+        with patch.object(__import__(__name__, fromlist=["PERSONAL"]), "PERSONAL",
+                          [("Juan Soto", "Noche"), ("Luis Pari", "Tarde"), ("Ana Carga", "Mañana")]):
+            ordenado = self.consultar(herramientas.periodo("fecha", dia.isoformat()))
+        self.assertEqual([x.split(":")[0] for x in ordenado.bloques[0]["grupos"][0]["renglones"]], ["Mañana", "Tarde", "Noche"])
+
+    def test_un_dia_sin_programar_no_dice_que_todos_descansan(self):
+        with patch.object(__import__(__name__, fromlist=["PERSONAL"]), "PERSONAL", [("Ana Carga", None), ("Luis Pari", None)]):
+            r = self.consultar(herramientas.periodo("fecha", (HOY + timedelta(days=1)).isoformat()))
+        self.assertIn("Nadie tiene turno programado", texto_de(r.bloques))
+        self.assertNotIn("Descansan", texto_de(r.bloques))
+
     def test_de_una_persona_sigue_siendo_su_semana(self):
         r = self.consultar(HOY_PERIODO, "Rosa")
         self.assertEqual(self.llamadas[0][1]["hasta"], (HOY + timedelta(days=6)).isoformat())
@@ -213,8 +229,39 @@ class MananaTests(unittest.TestCase):
 
     def test_la_manana_como_parte_del_dia_no_cambia_el_periodo(self):
         for pregunta in ("¿cuánto se vendió en la mañana?", "ventas de esta mañana", "¿quién está en el turno mañana?",
-                         "¿quién faltó ayer en el turno de mañana?", "hasta mañana", "¿cuánto se vendió hoy por la mañana?"):
+                         "¿quién faltó ayer en el turno de mañana?", "hasta mañana", "¿cuánto se vendió hoy por la mañana?",
+                         "¿cuánto se vendió en el turno de mañana?", "¿quién está de mañana?", "a media mañana",
+                         "ventas de cada mañana", "los turnos mañana y tarde", "turno: mañana", "en la  mañana",
+                         "tardanzas de los de mañana", "¿a quién le toca de mañana?", "¿quién trabaja de mañana?"):
             self.assertEqual(self.fecha(pregunta), ("hoy", None), pregunta)
+
+    def test_no_pisa_un_periodo_o_una_fecha_que_ya_se_eligio(self):
+        for periodo in ("semana", "mes", "quincena"):
+            elegido = {"herramienta": "horario", "periodo": periodo, "fecha": None}
+            self.assertEqual(self.fecha("horario de mañana", elegido), (periodo, None))
+        con_fecha = {"herramienta": "horario", "periodo": "fecha", "fecha": "2026-12-05"}
+        self.assertEqual(self.fecha("¿quién trabaja mañana 5 de diciembre?", con_fecha), ("fecha", "2026-12-05"))
+        de_ayer = {"herramienta": "horario", "periodo": "ayer", "fecha": None}   # heredado de un turno anterior
+        self.assertEqual(self.fecha("¿y mañana?", de_ayer), ("fecha", (HOY + timedelta(days=1)).isoformat()))
+
+    def test_la_enie_escrita_con_tilde_aparte_tambien_es_manana(self):
+        self.assertEqual(self.fecha("¿quién trabaja man\u0303ana?"), ("fecha", (HOY + timedelta(days=1)).isoformat()))
+
+    def test_quien_trabaja_un_dia_que_viene_es_una_pregunta_de_horario(self):
+        disponibles = herramientas.herramientas_de("ADMIN")
+        manana = (HOY + timedelta(days=1)).isoformat()
+        for herramienta, pregunta in (("asistencia", "¿Quién trabaja mañana?"), ("fuera_de_alcance", "¿quién abre mañana?")):
+            elegido = servicio._al_horario({"herramienta": herramienta, "periodo": "fecha", "fecha": manana}, pregunta,
+                                           disponibles, HOY)
+            self.assertEqual(elegido["herramienta"], "horario", pregunta)
+        # el dueño no tiene la consulta de horario; y de hoy o de ayer la asistencia sigue siendo asistencia
+        self.assertEqual(servicio._al_horario({"herramienta": "asistencia", "periodo": "fecha", "fecha": manana},
+                                              "¿Quién trabaja mañana?", herramientas.herramientas_de("DUENO"), HOY)
+                         ["herramienta"], "asistencia")
+        self.assertEqual(servicio._al_horario({"herramienta": "asistencia", "periodo": "hoy", "fecha": None},
+                                              "¿quién trabajó hoy?", disponibles, HOY)["herramienta"], "asistencia")
+        self.assertEqual(servicio._al_horario({"herramienta": "fuera_de_alcance", "periodo": "fecha", "fecha": manana},
+                                              "¿lloverá mañana?", disponibles, HOY)["herramienta"], "fuera_de_alcance")
 
 
 class ServicioTests(unittest.TestCase):
@@ -259,10 +306,39 @@ class ServicioTests(unittest.TestCase):
         self.assertNotIn("9,999", texto_de(r["bloques"]))
         self.assertEqual(r["bloques"][0]["titulo"], "Ventas de hoy")
 
+    @patch.object(modelo, "elegir", return_value={"herramienta": "asistencia", "periodo": "hoy", "fecha": None,
+                                                  "trabajador": None, "por": "palabras"})
+    def test_sin_modelo_quien_trabaja_manana_tambien_responde_el_horario(self, _):
+        r = self.preguntar("¿Quién trabaja mañana?")
+        self.assertEqual(r["herramienta"], "horario")
+        self.assertTrue(r["bloques"][0]["titulo"].startswith("Horario de mañana"))
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Hoy no hubo ventas.", "prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_sin_estructura_propia_no_se_repite_la_frase_como_resumen(self, *_):
+        sin_ventas = test_asistente.REPORTE | {"ventas": test_asistente.REPORTE["ventas"] | {"cantidad": 0}}
+        with patch.object(test_asistente, "REPORTE", sin_ventas):
+            r = self.preguntar("¿cuánto se vendió hoy?")
+        self.assertIsNone(r["resumen"])
+        self.assertEqual(r["bloques"], [{"titulo": "No hubo ventas hoy.", "grupos": [], "nota": None}])
+
+    def test_el_modelo_redacta_una_sola_oracion_de_resumen(self):
+        prompt = (modelo.PROMPTS / "redactar.md").read_text(encoding="utf-8")
+        self.assertIn("una sola oración", prompt)
+        self.assertNotIn("2 a 5 oraciones", prompt)
+
     @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
     def test_de_un_dia_que_aun_no_llega_no_hay_ventas_que_contar(self, _):
         r = self.preguntar("¿cuánto se venderá mañana?")
         self.assertIn("Todavía no hay datos de mañana", r["respuesta"])
+        self.assertIn("el horario", r["respuesta"])   # al administrador sí se le ofrece
+        self.assertEqual(r["herramienta"], "fuera_de_alcance")   # no consultó nada: no lleva la marca de datos del sistema
+        self.rol = "DUENO"
+        self.assertNotIn("el horario", self.preguntar("¿cuánto se venderá mañana?")["respuesta"])
+        with patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "fecha",
+                                                          "fecha": (HOY + timedelta(days=9)).isoformat(), "por": "modelo"}):
+            self.assertIn(f"Todavía no hay datos del {HOY + timedelta(days=9):%d/%m/%Y}",
+                          self.preguntar("¿cuánto se venderá ese día?")["respuesta"])
         self.assertIsNone(r["datos"])
         self.assertNotIn("/api/v1/reportes/diario", [ruta for ruta, _ in self.llamadas])
 
@@ -287,6 +363,8 @@ class ServicioTests(unittest.TestCase):
         fuera = conversacion.bloques(conversacion.fuera_de_alcance(None, "DUENO"))[0]
         self.assertEqual(fuera["titulo"], "Eso no lo puedo consultar desde aquí.")
         self.assertTrue(fuera["nota"].startswith("Pregúntame, por ejemplo:"))
+        for saludo in ("¡Hola!", "Hola."):   # un saludo corto del modelo queda tal cual, sin componer un título raro
+            self.assertEqual(conversacion.bloques(conversacion.con_temas(saludo, "DUENO"))[0]["titulo"], saludo)
         ayuda = conversacion.bloques(conversacion.plantilla("ayuda", "Manuel", "ADMIN", datetime.now(LIMA)))[0]
         self.assertEqual(ayuda["titulo"], "Manuel, esto es lo que puedo contarte")
         self.assertEqual(conversacion.bloques("Con gusto.")[0], {"titulo": "Con gusto.", "grupos": [], "nota": None})

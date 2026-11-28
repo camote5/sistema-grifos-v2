@@ -368,6 +368,26 @@ describe('Asistente', () => {
     expect(registro.getAllByRole('listitem')).toHaveLength(1);
   });
 
+  it('un bloque de solo texto (un saludo) se pinta como texto normal, no como título', async () => {
+    preparar(() =>
+      HttpResponse.json({ ...RESPUESTA, herramienta: 'conversacion', respuesta: 'Hasta luego.', resumen: null, bloques: [{ titulo: 'Hasta luego.', grupos: [], nota: null }] }),
+    );
+    const usuario = userEvent.setup();
+    await montar('/asistente');
+    await usuario.type(await screen.findByLabelText('Tu pregunta'), 'chau{Enter}');
+    const texto = await within(screen.getByRole('log')).findByText('Hasta luego.');
+    expect(texto).toHaveClass('asistente-burbuja__texto');
+    expect(texto).not.toHaveClass('asistente-bloque__titulo');
+  });
+
+  it('con bloques en null (una respuesta rara) pinta el texto y no se rompe', async () => {
+    preparar(() => HttpResponse.json({ ...RESPUESTA, bloques: null, resumen: null }));
+    const usuario = userEvent.setup();
+    await montar('/asistente');
+    await usuario.type(await screen.findByLabelText('Tu pregunta'), 'ventas de ayer{Enter}');
+    expect(await within(screen.getByRole('log')).findByText(RESPUESTA.respuesta)).toBeInTheDocument();
+  });
+
   it('sin bloques (un asistente sin actualizar) pinta el texto de la respuesta', async () => {
     preparar();
     const usuario = userEvent.setup();

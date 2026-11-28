@@ -23,11 +23,11 @@ data class Bloque(val titulo: String, val grupos: List<Grupo>, val nota: String?
 data class Grupo(val titulo: String?, val renglones: List<String>)
 
 /** Los bloques tal como llegan, sin lo vacío: un grupo sin renglones o un bloque sin título no se dibujan. */
-fun List<BloqueDto>?.limpios(): List<Bloque> = orEmpty().mapNotNull { b ->
+fun List<BloqueDto?>?.limpios(): List<Bloque> = orEmpty().filterNotNull().mapNotNull { b ->
     val titulo = b.titulo?.trim().orEmpty()
     if (titulo.isEmpty()) return@mapNotNull null
-    val grupos = b.grupos.orEmpty().mapNotNull { g ->
-        val renglones = g.renglones.orEmpty().filter { it.isNotBlank() }
+    val grupos = b.grupos.orEmpty().filterNotNull().mapNotNull { g ->
+        val renglones = g.renglones.orEmpty().filterNotNull().filter { it.isNotBlank() }
         if (renglones.isEmpty()) null else Grupo(g.titulo?.takeIf { it.isNotBlank() }, renglones)
     }
     Bloque(titulo, grupos, b.nota?.takeIf { it.isNotBlank() })

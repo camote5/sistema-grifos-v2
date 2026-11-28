@@ -606,17 +606,21 @@ mismo turno.**
   de la plantilla, un renglón por tanque, persona, comprobante o día, agrupados cuando hay un eje natural (el horario
   de un día por turno, el quiebre de stock por tanque y, en el centro, un bloque por sede). El panel y la app pintan
   esos bloques; `respuesta` sigue siendo el texto de siempre para un cliente sin actualizar. Si redactó el modelo, su
-  frase —verificada como siempre— va además en `resumen` y se pinta sobre los bloques; si no pasa la verificación no
+  frase —una sola oración, verificada como siempre— va además en `resumen` y se pinta sobre los bloques; si no pasa la verificación no
   hay resumen y los bloques salen igual. Un saludo, un aviso o «fuera de alcance» también llevan un bloque (el texto
   como título y, si enumera lo que el asistente puede contar, un renglón por tema). En el centro el título del primer
   bloque dice la sede («Sede Norte (E02) · Ventas de hoy»).
 - **«Mañana» es un día y lo calcula el código.** Si la pregunta dice «mañana» como día («¿quién trabaja mañana?»,
-  «horario de mañana»; no «en la mañana», «esta mañana» ni «turno mañana»), el periodo pasa a ser la fecha de mañana
-  («pasado mañana», dos días), elija lo que elija el modelo. De un día que aún no llega solo responden las consultas
-  que miran adelante (horario, quiebre de stock) o no dependen del día; ventas, merma, asistencia, anomalías y las
-  de un operador contestan «Todavía no hay datos de mañana».
+  «horario de mañana»; no «en la mañana», «esta mañana», «turno de mañana», «¿quién está de mañana?» ni «cada
+  mañana»), el periodo pasa a ser la fecha de mañana («pasado mañana», dos días). No pisa una semana, un mes, una
+  quincena ni una fecha concreta ya elegida, ni una pregunta que también dice «hoy» o «ayer». De un día que aún no
+  llega solo responden las consultas que miran adelante (horario, quiebre de stock) o no dependen del día; ventas,
+  merma, anomalías y las de un operador contestan «Todavía no hay datos de mañana» (como aviso, sin la marca de datos
+  del sistema). «¿Quién trabaja mañana?» responde el **horario** aunque se haya elegido la asistencia o no se haya
+  reconocido la pregunta (por ejemplo, sin modelo): quién trabaja un día que viene lo dice la programación.
 - **Horario de un día.** Preguntar por un día sin nombrar a nadie responde **solo ese día**, agrupado por turno y con
-  quienes descansan al final. Con una persona nombrada sigue siendo su semana desde ese día; «esta semana» es la semana.
+  quienes descansan al final (mañana, tarde y noche en ese orden; si nadie tiene turno, dice que no hay turno
+  programado en vez de «descansan todos»). Con una persona nombrada sigue siendo su semana desde ese día; «esta semana» es la semana.
 - **Memoria solo para elegir.** Cada respuesta trae `contexto` (consulta, periodo, fecha, trabajador, elemento,
   comprobante y sede: lo elegido, sin cifras ni el texto de la respuesta). El cliente guarda los últimos 4 turnos y
   los reenvía en `historial` junto a la pregunta de cada uno. El asistente los usa **solo en el paso de elegir**

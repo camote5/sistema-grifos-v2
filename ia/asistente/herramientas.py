@@ -53,7 +53,7 @@ def bloques_de(resultado: "Resultado") -> list[dict]:
 
 
 def texto_de(bloques: list[dict]) -> str:
-    """Los bloques en texto, un renglón por línea: lo que se verifica y lo que lee un cliente que no pinta bloques."""
+    """Los bloques en texto, un renglón por línea. Lo usan las pruebas para comparar la estructura con los hechos."""
     lineas = []
     for b in bloques:
         lineas.append(b["titulo"])
@@ -283,6 +283,9 @@ def asistencia(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = Non
                      solo_plantilla=len(lista) > 1, bloques=[bloque(f"Asistencia de {per.etiqueta}", grupos=grupos)])
 
 
+ORDEN_DE_TURNOS = {"manana": 0, "tarde": 1, "noche": 2}
+
+
 def horario(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
     desde = per.dias[0]
     # Un día suelto: de una persona, su semana desde ese día; de todo el personal, solo ese día («¿quién trabaja mañana?»).
@@ -302,11 +305,19 @@ def horario(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) 
             for d in h["dias"]:
                 por_turno.setdefault(d["turno"], []).append(h["nombre"])
         descansan = por_turno.pop("descanso", [])
-        renglones = [f"{turno}: {', '.join(nombres)}" for turno, nombres in por_turno.items()] \
+        # Mañana, tarde y noche en ese orden; un turno con otro nombre, después.
+        en_orden = sorted(por_turno, key=lambda t: ORDEN_DE_TURNOS.get(_sin_tildes(t), len(ORDEN_DE_TURNOS)))
+        titulo = (f"Horario del {per.etiqueta[3:]}" if per.etiqueta.startswith("el ")
+                  else f"Horario de {per.etiqueta} ({hechos['desde']})")
+        if not por_turno:
+            # Sin ningún turno ese día no es que todos descansen: no se programó.
+            aviso = f"Nadie tiene turno programado {per.etiqueta}"
+            return Resultado("horario", hechos, f"{titulo}: {aviso[0].lower()}{aviso[1:]}.", solo_plantilla=True,
+                             bloques=[bloque(titulo, [aviso])])
+        renglones = [f"{turno}: {', '.join(por_turno[turno])}" for turno in en_orden] \
             + ([f"Descansan: {', '.join(descansan)}"] if descansan else [])
-        titulo = f"Horario de {per.etiqueta}" + ("" if per.etiqueta.startswith("el ") else f" ({hechos['desde']})")
         return Resultado("horario", hechos, f"{titulo}: " + "; ".join(renglones) + ".", solo_plantilla=len(lista) > 1,
-                         bloques=[bloque(titulo, renglones)])
+                         bloques=[bloque(titulo, renglones, nota="Para ver más días, pide el horario de la semana.")])
     lineas = [f"{h['nombre']}: " + ", ".join(f"{d['fecha']} {d['turno']}" for d in h["dias"]) for h in lista]
     titulo = f"Horario del {hechos['desde']} al {hechos['hasta']}"
     return Resultado("horario", hechos, f"{titulo}: " + "; ".join(lineas) + ".", solo_plantilla=len(lista) > 1,
@@ -747,7 +758,7 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
         partes.append("No hay alertas de precios.")
     if vigentes:
         partes.append("Precios vigentes: " + "; ".join(f"{v['combustible']} {v['precio']}" for v in vigentes) + ".")
-    grupos, nota = [], None
+    grupos, aviso = [], None
     if "pronostico" in hechos:
         p = hechos["pronostico"]
         r = p.get("rango")
@@ -758,9 +769,9 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
             f"Rango esperado en {r['combustible']}: {r['desde']} a {r['hasta']} por galón" if r else None]))
         grupos.append(("Por qué", [f"{c['condicion']} (hoy {c['hoy']}): {c['estado']}" if c["hoy"]
                                    else f"{c['condicion']}: {c['estado']}" for c in p["condiciones"]]))
-    if panorama.get("desactualizado"):
-        nota = "Ojo: ms-precios no respondió y estos datos están desactualizados" \
-            + (f" (son de las {hechos['dato_desactualizado_de']})." if hechos["dato_desactualizado_de"] else ".")
+    if panorama.get("desactualizado"):   # va arriba: cambia cómo se lee todo lo demás
+        aviso = "Ojo: ms-precios no respondió y estos datos están desactualizados" \
+            + (f" (son de las {hechos['dato_desactualizado_de']})" if hechos["dato_desactualizado_de"] else "")
     grupos.append(("Mercado", [f"{x['senal']}: {x['valor']}" + (f", {x['variacion']}" if "variacion" in x else "")
                                for x in senales]))
     grupos.append(("Alertas de precios", [a["titulo"] + (f" ({a['detalle']})" if a["detalle"] else "")
@@ -769,7 +780,7 @@ def _de_panorama(cliente: ClienteGrifo, panorama: dict, con_vigentes: bool) -> R
                    if hechos["alertas"] else ["No hay alertas de precios"]))
     grupos.append(("Precios vigentes", [f"{x['combustible']}: {x['precio']}" for x in vigentes]))
     return Resultado("precios", hechos, " ".join(partes), solo_plantilla=True,
-                     bloques=[bloque("Precios", grupos=grupos, nota=nota)])
+                     bloques=[bloque("Precios", [aviso] if aviso else None, grupos)])
 
 
 # ---------- quiebre de stock: cuándo llega cada tanque a su nivel mínimo ----------
@@ -897,7 +908,7 @@ def _grupo_de_quiebre(f: dict) -> tuple[str, list[str]]:
               else f"No llega a su nivel mínimo en los próximos {f['horizonte']} días")
     metodo, _, error = f["método"].partition("; ")
     return quien, [estado, stock, f"Consumo: unos {f['consumo diario']} por día", f"Método: {metodo}",
-                   f"Error medido: {error}" if error else None]
+                   None if not error else error[0].upper() + error[1:] if error.startswith("aún") else f"Error medido: {error}"]
 
 
 def quiebre_de_stock(cliente: ClienteGrifo, per: Periodo) -> Resultado:
@@ -1026,22 +1037,25 @@ def quiebre_de_la_empresa(cliente: ClienteGrifo, per: Periodo, sede: str | None,
         if hasta:
             plantilla += (" El centro no tiene registro de cuándo se comunicó esta sede." if hasta == SIN_REGISTRO
                           else f" Los datos de esta sede llegan hasta el {hasta}.")
+        nota = (None if not hasta else "El centro no tiene registro de cuándo se comunicó esta sede." if hasta == SIN_REGISTRO
+                else f"Los datos de esta sede llegan hasta el {hasta}.")
         return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True, bloques=[bloque(
-            TITULO_DE_QUIEBRE, grupos=[_grupo_de_quiebre(f) for f in unica["tanques"]],
-            nota=plantilla.split(". ")[-1] if hasta else None)] if unica["tanques"] else [])
+            TITULO_DE_QUIEBRE, grupos=[_grupo_de_quiebre(f) for f in unica["tanques"]], nota=nota)]
+            if unica["tanques"] else [])
     if not hechos["sedes"]:
         return Resultado("quiebre_de_stock", hechos, "El centro no tiene sedes activas para pronosticar.",
                          solo_plantilla=True)
-    partes = []
+    partes, cabeceras = [], []
     for s in hechos["sedes"]:
         hasta = s.get("datos hasta")
         dentro = ([] if s["nombre"] == s["sede"] else [s["sede"]]) \
             + ([hasta if hasta == SIN_REGISTRO else f"datos hasta el {hasta}"] if hasta else [])
-        partes.append(s["nombre"] + (f" ({'; '.join(dentro)})" if dentro else "") + ": " + lineas(s))
+        cabeceras.append(s["nombre"] + (f" ({'; '.join(dentro)})" if dentro else ""))
+        partes.append(cabeceras[-1] + ": " + lineas(s))
     plantilla = "Pronóstico de toda la empresa (una estimación, no una certeza). " + " ".join(partes)
     # Un bloque de cabecera y uno por sede, con un grupo por tanque.
-    por_sede = [bloque(parte.split(": ", 1)[0], None if s["tanques"] else ["El centro aún no tiene sus tanques"],
-                       [_grupo_de_quiebre(f) for f in s["tanques"]]) for parte, s in zip(partes, hechos["sedes"])]
+    por_sede = [bloque(cabecera, None if s["tanques"] else ["El centro aún no tiene sus tanques"],
+                       [_grupo_de_quiebre(f) for f in s["tanques"]]) for cabecera, s in zip(cabeceras, hechos["sedes"])]
     return Resultado("quiebre_de_stock", hechos, plantilla, solo_plantilla=True,
                      bloques=[bloque(TITULO_DE_QUIEBRE.replace("cada tanque", "cada tanque de la empresa"))] + por_sede)
 

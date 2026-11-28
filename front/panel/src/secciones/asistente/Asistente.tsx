@@ -65,7 +65,7 @@ export function Asistente() {
             texto: respuesta.respuesta,
             pie: pieDeRespuesta(respuesta),
             hora: ahora(),
-            ...(respuesta.bloques !== undefined && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
+            ...(respuesta.bloques != null && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
           },
         ]);
       },

@@ -152,7 +152,7 @@ def bloques(texto: str) -> list[dict]:
         antes, hallado, despues = texto.partition(temas)
         if hallado and PUEDO.search(antes):
             titulo = PUEDO.sub("", antes).rstrip(" ,")
-            if not titulo or " " not in titulo:   # vacío o solo el nombre: «Manuel, puedo contarte de…»
+            if not titulo or titulo.isalpha():   # vacío o solo el nombre: «Manuel, puedo contarte de…»
                 titulo = f"{titulo}, esto es lo que puedo contarte" if titulo else "Esto es lo que puedo contarte"
             rol = next(r for r, t in TEMAS.items() if t == temas)
             return [{"titulo": titulo, "grupos": [{"titulo": "Puedo contarte de", "renglones": list(TEMAS_EN_LISTA[rol])}],

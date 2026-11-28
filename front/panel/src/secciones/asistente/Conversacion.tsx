@@ -48,7 +48,8 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
       {resumen !== null && resumen !== '' && <p className="asistente-estructura__resumen">{resumen}</p>}
       {bloques.map((bloque, i) => (
         <div key={i} className="asistente-bloque">
-          <p className="asistente-bloque__titulo">{bloque.titulo}</p>
+          {/* Un bloque de solo texto (un saludo, un aviso) no es un título: va como texto normal. */}
+          <p className={bloque.grupos.length > 0 || bloque.nota !== null ? 'asistente-bloque__titulo' : 'asistente-burbuja__texto'}>{bloque.titulo}</p>
           {bloque.grupos.map((grupo, j) => (
             <div key={j} className="asistente-grupo">
               {grupo.titulo !== null && <p className="asistente-grupo__titulo">{grupo.titulo}</p>}
@@ -79,7 +80,7 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin }: Con
           </div>
         ) : m.tipo === 'asistente' ? (
           <div key={m.id} className="asistente-burbuja asistente-burbuja--ia">
-            {m.bloques !== undefined && m.bloques.length > 0 ? (
+            {m.bloques != null && m.bloques.length > 0 ? (
               <Estructura bloques={m.bloques} resumen={m.resumen ?? null} />
             ) : (
               <p className="asistente-burbuja__texto">{m.texto}</p>
