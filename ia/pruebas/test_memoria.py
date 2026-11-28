@@ -154,3 +154,55 @@ class ServicioTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RevisionTests(ServicioTests):
+    """Hallazgos de la revisión del 27/11/26."""
+
+    def test_el_contexto_que_emite_el_servidor_siempre_se_puede_reenviar(self):
+        raro = {"herramienta": "ventas", "periodo": "fecha", "fecha": "2026-11-27T00:00:00-05:00", "por": "modelo",
+                "elemento": "x" * 300, "comprobante": "F001-312 y también el B001-45 de ayer", "trabajador": "y" * 300}
+        with patch.object(modelo, "elegir", return_value=raro), \
+                patch.object(modelo, "redactar", return_value=Respuesta("Se vendió S/ 1,250.50.", "prueba")):
+            cliente = self.con("ADMIN")
+            primera = self.enviar(cliente, {"pregunta": "¿cuánto se vendió?"}).json()
+            self.assertIsNone(primera["contexto"]["fecha"])
+            self.assertLessEqual(len(primera["contexto"]["elemento"]), 80)
+            turno = {"pregunta": "¿cuánto se vendió?"} | primera["contexto"]
+            self.assertEqual(self.enviar(cliente, {"pregunta": "¿y ayer?", "historial": [turno]}).status_code, 200)
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Se vendió S/ 1,250.50.", "prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_un_turno_con_campos_enormes_se_recorta_en_vez_de_rechazarse(self, elegir, _):
+        turno = {"pregunta": "p" * 1500, "herramienta": "ventas", "periodo": "hoy", "elemento": "e" * 900,
+                 "fecha": "2026-11-27T00:00:00-05:00"}
+        r = self.enviar(self.con(), {"pregunta": "¿y ayer?", "historial": [turno]})
+        self.assertEqual(r.status_code, 200, r.text)
+        limpio = elegir.call_args.args[2][0]
+        self.assertLessEqual(len(limpio["pregunta"]), 500)
+        self.assertLessEqual(len(limpio["elemento"]), 80)
+        self.assertIsNone(limpio["fecha"])
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Se vendió S/ 1,250.50.", "prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_historial_nulo_es_lo_mismo_que_sin_historial(self, elegir, _):
+        self.assertEqual(self.enviar(self.con(), {"pregunta": "¿cuánto se vendió?", "historial": None}).status_code, 200)
+        self.assertEqual(elegir.call_args.args[2], [])
+
+    @patch.object(modelo, "redactar", return_value=Respuesta("Se vendió S/ 1,250.50.", "prueba"))
+    @patch.object(modelo, "elegir", return_value={"herramienta": "ventas", "periodo": "hoy", "fecha": None, "por": "modelo"})
+    def test_la_charla_no_le_quita_el_sitio_a_las_consultas(self, elegir, _):
+        charla = [{"pregunta": f"hola {i}", "herramienta": "conversacion", "periodo": "hoy"} for i in range(5)]
+        self.enviar(self.con(), {"pregunta": "¿y ayer?", "historial": [VENTAS_HOY, *charla]})
+        self.assertEqual([t["herramienta"] for t in elegir.call_args.args[2]], ["ventas"])
+
+
+class SinModeloTrasLaRevisionTests(unittest.TestCase):
+
+    def test_un_ok_no_repite_la_consulta_anterior(self):
+        for texto in ("ok", "listo", "no entiendo", "¿el clima?"):
+            self.assertNotEqual(modelo.elegir_por_palabras(texto, "DUENO", [VENTAS_HOY])["herramienta"], "ventas", texto)
+
+    def test_solo_un_periodo_si_la_repite(self):
+        e = modelo.elegir_por_palabras("ayer", "DUENO", [VENTAS_HOY])
+        self.assertEqual((e["herramienta"], e["periodo"]), ("ventas", "ayer"))

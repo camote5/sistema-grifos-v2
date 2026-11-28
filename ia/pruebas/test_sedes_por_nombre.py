@@ -71,6 +71,8 @@ class CentroTests(unittest.TestCase):
                 return httpx.Response(200, json=PANORAMA)
             if peticion.url.path == "/api/v1/productos":
                 return httpx.Response(200, json=[])
+            if peticion.url.path == "/api/v1/monitoreo/resumen":
+                return httpx.Response(200, json={"detalle": []})
             return httpx.Response(404, json={"detail": "no simulado"})
 
         def crear(s, token, base=None, transporte=None):
@@ -163,3 +165,60 @@ class EnUnaSedeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NombradasTrasLaRevisionTests(unittest.TestCase):
+
+    def test_una_palabra_comun_no_nombra_una_sede_si_le_sigue_un_sustantivo(self):
+        for pregunta in ("ventas de hoy del principal combustible", "¿quién es el operador de la principal isla?",
+                         "precios en el sur del país", "ventas de sur a norte"):
+            self.assertEqual(sedes.nombradas(pregunta, NOMBRES), [], pregunta)
+        self.assertEqual(sedes.nombradas("¿cuánto se vendió en norte ayer?", NOMBRES), ["E02"])
+
+    def test_en_un_seguimiento_vale_la_palabra_suelta(self):
+        for pregunta in ("¿y la norte?", "¿y norte?", "norte"):
+            self.assertEqual(sedes.nombradas(pregunta, NOMBRES, suelto=True), ["E02"], pregunta)
+        self.assertEqual(sedes.nombradas("¿y la norte?", NOMBRES), [])
+
+    def test_si_un_nombre_contiene_a_otro_gana_el_mas_largo(self):
+        de = {"E03": "Grifo San Juan", "E04": "Grifo San Juan de Lurigancho", "E05": "Sede Lima Norte", "E02": "Sede Norte"}
+        self.assertEqual(sedes.nombradas("ventas en san juan de lurigancho", de), ["E04"])
+        self.assertEqual(sedes.nombradas("ventas en san juan", de), ["E03"])
+        self.assertEqual(sedes.nombradas("¿cuánto vendió la sede lima norte?", de), ["E05"])
+        self.assertEqual(sedes.nombradas("¿cuánto vendió la sede norte?", de), ["E02"])
+
+    def test_la_pregunta_habla_de_sedes(self):
+        for pregunta in ("¿y en la otra sede?", "¿y en las demás sedes?", "¿y en total?", "¿y en la sede Chiclayo?",
+                         "¿cuánto vendió Sede Nrote?", "¿y en ambas?"):
+            self.assertTrue(sedes.habla_de_sedes(pregunta, NOMBRES), pregunta)
+        for pregunta in ("¿y ayer?", "¿y la próxima lista?", "gracias"):
+            self.assertFalse(sedes.habla_de_sedes(pregunta, NOMBRES), pregunta)
+
+
+class CentroTrasLaRevisionTests(CentroTests):
+
+    TURNO_SUR = {"pregunta": "precios en la sede sur", "herramienta": "precios", "periodo": "hoy", "sede": "E03"}
+
+    def test_no_hereda_la_sede_si_la_pregunta_nombra_otra_que_no_se_reconoce(self):
+        for pregunta in ("¿y los precios en la sede Chiclayo?", "¿y los precios en la otra sede?",
+                         "¿y los precios de Sede Nrote?", "¿y los precios en total?"):
+            cuerpo = self.preguntar(pregunta, historial=[self.TURNO_SUR])
+            self.assertNotEqual(cuerpo.get("sede"), "E03", pregunta)
+
+    def test_en_un_seguimiento_la_palabra_suelta_cambia_de_sede(self):
+        self.assertEqual(self.preguntar("¿y la norte?", historial=[self.TURNO_SUR])["sede"], "E02")
+
+    def test_contestar_al_aviso_con_el_nombre_de_la_sede_responde_la_pregunta_pendiente(self):
+        aviso = self.preguntar("¿cuánto stock queda en los tanques?")
+        self.assertEqual(aviso["eleccion"], "sede")
+        self.assertEqual((aviso["contexto"]["herramienta"], aviso["contexto"]["sede"]), ("tanques", None))
+        turno = {"pregunta": "¿cuánto stock queda en los tanques?"} | aviso["contexto"]
+        for contestacion in ("Sede Norte", "E02", "la norte"):
+            cuerpo = self.preguntar(contestacion, historial=[turno])
+            self.assertEqual((cuerpo["herramienta"], cuerpo["sede"]), ("tanques", "E02"), contestacion)
+
+    def test_un_fallo_del_centro_no_se_reintenta_en_cada_pregunta(self):
+        self.centro_caido = True
+        self.preguntar("precios en E02")
+        self.preguntar("precios en E02")
+        self.assertEqual([ruta for _, ruta in self.rutas].count("/api/v1/sedes"), 1)

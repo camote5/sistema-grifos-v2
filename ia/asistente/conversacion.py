@@ -26,17 +26,36 @@ DESPEDIDA = re.compile(r"\b(?:adi[oó]s|chau|chao|nos\s+vemos|hasta\s+(?:luego|m
 AYUDA = re.compile(r"qu[eé]\s+(?:puedes|sabes)\s+hacer|en\s+qu[eé]\s+(?:me\s+)?(?:puedes\s+)?ayud|para\s+qu[eé]\s+sirves"
                    r"|qui[eé]n\s+eres|c[oó]mo\s+(?:funcionas|te\s+uso)|qu[eé]\s+(?:te\s+)?puedo\s+preguntar")
 
+# «ok», «listo», «perfecto»: la persona solo acusa recibo. No es una pregunta ni pide repetir la consulta anterior.
+ACUSE = re.compile(r"^\W*(?:ok(?:ay|ey)?|listo|perfecto|vale|entendido|de\s+acuerdo|s[ií]|ya|bien|genial|excelente|bueno)\b")
+# Solo estas las redacta el modelo; «ayuda» y el acuse salen siempre de la plantilla.
+REDACTA = ("saludo", "gracias", "despedida")
+
 # Un número escrito con palabras también es una cifra. «un», «una» y «uno» no cuentan: son artículos en un saludo.
 EN_PALABRAS = re.compile(
     r"\b(?:cero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|diecis[eé]is"
     r"|diecisiete|dieciocho|diecinueve|veint\w*|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa"
-    r"|cien(?:to)?|\w+cient[oa]s|quinient[oa]s|mil|mill[oó]n(?:es)?|por\s+ciento|docenas?)\b", re.IGNORECASE)
+    r"|cien(?:to)?|\w+cient[oa]s|quinient[oa]s|mil|mill[oó]n(?:es)?|por\s+ciento|docenas?"
+    r"|par|vari[oa]s|ning[uú]n[oa]?|mitad|doble|triple|medi[oa])\b", re.IGNORECASE)
 # Decir cómo va el grifo es un dato, y en una conversación no se consultó ninguno.
 AFIRMACION = re.compile(
     r"\b(?:est[aá]n?|va|van|anda|andan|marcha|marchan|sigue|siguen|qued[aó]|quedan)\s+(?:todo\s+|muy\s+|bastante\s+)?"
     r"(?:bien|mal|normal(?:es)?|estables?|en\s+orden|tranquil[oa]s?|llen[oa]s?|vac[ií][oa]s?|baj[oa]s?|alt[oa]s?"
     r"|al\s+d[ií]a|sin\s+(?:problemas|novedad(?:es)?))\b"
     r"|\bno\s+hay\s+(?:problemas|novedad(?:es)?|alertas?|merma|faltas)\b|\bsin\s+novedad(?:es)?\b", re.IGNORECASE)
+
+
+# El modelo no nombra nada del grifo en una conversación: los temas los agrega el código. Así una redacción no puede
+# colar un dato («hay alertas de precios», «Rosa llegó tarde») ni una promesa («yo me encargo de revisar»).
+DOMINIO = re.compile(
+    r"\b(?:venta\w*|vend\w+|tanques?|merma\w*|precios?|alertas?|nivel(?:es)?|gal[oó]n(?:es)?|combustibles?|di[eé]sel"
+    r"|gasohol|gasolina|glp|gnv|turnos?|cisternas?|novedad(?:es)?|problemas?|stock|cajas?|personal|operador\w*"
+    r"|trabajador\w*|sedes?|grifos?|estaci[oó]n(?:es)?|surtidor\w*|mangueras?|islas?|comprobantes?|sunat|inventario"
+    r"|faltas?|tardanzas?|tarde|asistencia|horarios?|anomal[ií]as?|lleg[oó]|subi[oó]|baj[oó]|acab\w+)\b", re.IGNORECASE)
+PROMESA = re.compile(
+    r"\bme\s+encargo\b|\b(?:reviso|vigilo|superviso|monitoreo|controlo)\b|\b(?:revisando|vigilando|monitoreando)\b"
+    r"|\bno\s+te\s+preocupes\b|\btranquil[oa]s?\b|\btodo\s+(?:bien|en\s+orden|marcha|va)\b|\bde\s+maravilla\b",
+    re.IGNORECASE)
 
 
 def primer_nombre(yo: dict) -> str | None:
@@ -59,6 +78,8 @@ def tipo_de(pregunta: str) -> str | None:
         return "despedida"
     if SALUDO.search(texto):
         return "saludo"
+    if ACUSE.search(texto) and len(texto.split()) <= 3:
+        return "acuse"
     return None
 
 
@@ -77,6 +98,8 @@ def plantilla(tipo: str | None, nombre: str | None, rol: str, ahora: datetime) -
         return f"Con gusto{_a(nombre)}. Si necesitas algo más, aquí estoy."
     if tipo == "despedida":
         return f"Hasta luego{_a(nombre)}. Que te vaya muy bien."
+    if tipo == "acuse":
+        return f"Perfecto{_a(nombre)}. Si necesitas algo más, aquí estoy."
     if tipo == "ayuda":
         inicio = f"{nombre}, puedo" if nombre else "Puedo"
         return f"{inicio} contarte de {temas}. Pregúntame, por ejemplo: {EJEMPLO.get(rol, EJEMPLO['DUENO'])}"
@@ -96,8 +119,14 @@ def sin_cifras(texto: str) -> bool:
 
 
 def sin_afirmaciones(texto: str) -> bool:
-    """No dice cómo va el grifo: eso sería un dato que nadie consultó."""
-    return not AFIRMACION.search(texto)
+    """No dice cómo va el grifo, no nombra nada de él y no promete nada: sería un dato que nadie consultó."""
+    return not (AFIRMACION.search(texto) or DOMINIO.search(texto) or PROMESA.search(texto))
+
+
+def con_temas(texto: str, rol: str) -> str:
+    """El saludo del modelo y, detrás, lo que el asistente puede contar: eso lo dice el código, no el modelo."""
+    cierre = "" if texto.rstrip().endswith((".", "?", "!", "…")) else "."
+    return f"{texto.rstrip()}{cierre} Puedo contarte de {TEMAS.get(rol, TEMAS['DUENO'])}."
 
 
 def aceptable(texto: str) -> bool:

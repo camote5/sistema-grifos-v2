@@ -11,6 +11,7 @@ from . import config
 from .api_grifo import ClienteGrifo, ErrorApi
 
 VIGENCIA = 300  # segundos que se recuerdan los nombres
+SIN_CENTRO = 30  # y los que se espera para volver a pedirlos si el centro no respondió
 _recordado: dict = {"hasta": 0.0, "nombres": {}}
 
 # Palabras que no distinguen a una sede de otra: «Sede Norte» se distingue por «norte».
@@ -47,7 +48,10 @@ def nombres(abrir: Callable[[], ClienteGrifo] | None) -> dict[str, str]:
             if codigo in conocidos and str(sede.get("nombre") or "").strip():
                 conocidos[codigo] = " ".join(str(sede["nombre"]).split())
     except (ErrorApi, ValueError, TypeError, AttributeError):
-        return {codigo: codigo for codigo in config.SEDES}
+        # Sin el centro quedan los códigos. Se recuerda poco rato: no se le pregunta otra vez en cada mensaje.
+        conocidos = {codigo: codigo for codigo in config.SEDES}
+        _recordado.update(hasta=time.monotonic() + SIN_CENTRO, nombres=conocidos)
+        return conocidos
     finally:
         cliente.cerrar()
     _recordado.update(hasta=time.monotonic() + VIGENCIA, nombres=conocidos)
@@ -55,29 +59,68 @@ def nombres(abrir: Callable[[], ClienteGrifo] | None) -> dict[str, str]:
 
 
 def _distintivo(nombre: str) -> str:
-    return " ".join(p for p in _plano(nombre).split() if p not in GENERICAS)
+    """Lo que distingue a una sede: su nombre sin las palabras genéricas del inicio («Sede Norte» → «norte»)."""
+    palabras = _plano(nombre).split()
+    while palabras and palabras[0] in GENERICAS:
+        palabras.pop(0)
+    return " ".join(palabras)
 
 
-def nombradas(pregunta: str, de: dict[str, str]) -> list[str]:
+DE_SEDE = r"(?:sede|estacion|grifo|local|sucursal|tienda)\s+(?:de\s+|del\s+)?(?:la\s+|el\s+)?"
+TRAS_PREPOSICION = r"(?:en|de|del|para)\s+(?:la\s+|el\s+)?"
+# Tras una preposición, lo que distingue a la sede solo vale si cierra la idea: «en norte», «en norte ayer». Con un
+# sustantivo detrás («del principal combustible», «en el sur del país») no es la sede.
+Y_NADA_MAS = r"(?=$|\s+(?:hoy|ayer|ahora|esta|este|en|y|o|durante|la\s+semana|el\s+mes)(?![a-z0-9ñ]))"
+
+
+def _formas(codigo: str, nombre: str, propio_unico: bool, suelto: bool) -> list[str]:
+    formas = [re.escape(_plano(codigo))]
+    if _plano(nombre) == _plano(codigo):
+        return formas
+    formas.append(re.escape(_plano(nombre)))
+    propio = _distintivo(nombre)
+    if len(propio) >= 3 and propio_unico:
+        formas.append(DE_SEDE + re.escape(propio))
+        formas.append(TRAS_PREPOSICION + re.escape(propio) + Y_NADA_MAS)
+        if suelto:
+            formas.append(re.escape(propio))
+    return formas
+
+
+def nombradas(pregunta: str, de: dict[str, str], suelto: bool = False) -> list[str]:
     """
-    Los códigos de las sedes que la pregunta nombra, en el orden de «de». Vale el código, el nombre completo y, tras una
-    preposición o la palabra «sede», lo que la distingue («en norte», «la sede sur»). Siempre palabras completas: «sur»
-    no está en «surtidor», y «el principal problema» no es la Estación principal.
+    Los códigos de las sedes que la pregunta nombra, en el orden de «de». Vale el código, el nombre completo y, tras la
+    palabra «sede» o una preposición, lo que la distingue («la sede sur», «en norte»). Con «suelto» (una pregunta corta
+    de seguimiento) vale también esa palabra sola: «¿y la norte?». Siempre palabras completas: «sur» no está en
+    «surtidor». Si un nombre contiene a otro («San Juan» y «San Juan de Lurigancho»), gana el más largo.
     """
     texto = _plano(pregunta)
     distintivos = [_distintivo(nombre) for nombre in de.values()]
-    encontradas = []
+    halladas: list[tuple[int, int, str]] = []
     for codigo, nombre in de.items():
-        formas = [re.escape(_plano(codigo))]
-        if _plano(nombre) != _plano(codigo):
-            formas.append(re.escape(_plano(nombre)))
-            propio = _distintivo(nombre)
-            if len(propio) >= 3 and distintivos.count(propio) == 1:
-                formas.append(r"(?:(?:sede|estacion|grifo|local|sucursal|tienda)\s+(?:de\s+|del\s+)?(?:la\s+|el\s+)?"
-                              r"|(?:en|de|del|para)\s+(?:la\s+|el\s+)?)" + re.escape(propio))
-        if any(re.search(rf"(?<![a-z0-9ñ])(?:{forma})(?![a-z0-9ñ])", texto) for forma in formas):
-            encontradas.append(codigo)
-    return encontradas
+        for forma in _formas(codigo, nombre, distintivos.count(_distintivo(nombre)) == 1, suelto):
+            for m in re.finditer(rf"(?<![a-z0-9ñ])(?:{forma})(?![a-z0-9ñ])", texto):
+                halladas.append((m.start(), m.end(), codigo))
+    firmes = {codigo for inicio, fin, codigo in halladas
+              if not any(otra != codigo and i <= inicio and fin <= f and (f - i) > (fin - inicio)
+                         for i, f, otra in halladas)}
+    return [codigo for codigo in de if codigo in firmes]
+
+
+HABLA_DE_SEDES = re.compile(r"\b(?:sedes?|grifos?|estacion(?:es)?|local(?:es)?|sucursal(?:es)?|otr[ao]s?|demas|amb[ao]s"
+                            r"|total|tod[ao]s)\b")
+
+
+def habla_de_sedes(pregunta: str, de: dict[str, str]) -> bool:
+    """
+    La pregunta dice algo de sedes aunque no se reconozca cuál («la sede Chiclayo», «la otra», «en total», «norte»
+    suelto). Entonces no se hereda la sede del turno anterior: se pide elegir, antes que responder de la que no era.
+    """
+    texto = _plano(pregunta)
+    if HABLA_DE_SEDES.search(texto):
+        return True
+    return any(len(d) >= 3 and re.search(rf"(?<![a-z0-9ñ]){re.escape(d)}(?![a-z0-9ñ])", texto)
+               for d in (_distintivo(nombre) for codigo, nombre in de.items() if _plano(nombre) != _plano(codigo)))
 
 
 def de_toda_la_empresa(pregunta: str) -> bool:

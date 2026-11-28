@@ -172,8 +172,8 @@ def _operador_nombrado(texto: str, patron: re.Pattern = OPERADOR) -> str | None:
     return " ".join(palabras).title() or None
 
 
-# Una pregunta de seguimiento: empieza por «y», «entonces», «ahora»…, o es muy corta. Sin modelo solo se sigue la
-# conversación con estas; una pregunta larga que no es del grifo sigue fuera de alcance.
+# Una pregunta de seguimiento: empieza por «y», «entonces», «ahora»…, o trae solo un periodo («ayer»). Sin modelo solo
+# se sigue la conversación con estas; lo demás que no es del grifo sigue fuera de alcance.
 SEGUIMIENTO = re.compile(r"^\W*(?:y|e|o|entonces|ahora|tambi[eé]n|pero|eso|esa|ese)\b")
 CON_PERIODO = re.compile(r"\bhoy\b|\bayer\b|semana|\bmes\b|quincena")
 
@@ -182,8 +182,8 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO", historial: list[dict]
     eleccion = _por_palabras(pregunta, rol)
     texto = pregunta.lower().strip()
     if (eleccion["herramienta"] != "fuera_de_alcance" or not historial
-            or not (SEGUIMIENTO.search(texto) or len(texto.split()) <= 3)):
-        return eleccion
+            or not (SEGUIMIENTO.search(texto) or CON_PERIODO.search(texto))):
+        return eleccion  # «ok» o «no entiendo» no repiten la consulta anterior
     anterior = historial[-1]
     periodo = eleccion["periodo"] if CON_PERIODO.search(texto) else anterior.get("periodo") or "hoy"
     seguida = {"herramienta": anterior["herramienta"], "periodo": periodo,
@@ -265,6 +265,5 @@ def redactar(pregunta: str, hechos: dict, nombre: str | None = None) -> proveedo
 
 def conversar(pregunta: str, nombre: str | None, rol: str, ahora: datetime) -> proveedores.Respuesta:
     """Un saludo, un «gracias» o un «¿qué puedes hacer?»: sin datos. Quien llama comprueba que no traiga cifras."""
-    usuario = (f"NOMBRE: {nombre or 'no se sabe'}\nMOMENTO: {conversacion.momento(ahora)}\n"
-               f"TEMAS: {conversacion.TEMAS.get(rol, conversacion.TEMAS['DUENO'])}\nMENSAJE: {pregunta}")
+    usuario = f"NOMBRE: {nombre or 'no se sabe'}\nMOMENTO: {conversacion.momento(ahora)}\nMENSAJE: {pregunta}"
     return _chat((PROMPTS / "conversar.md").read_text(encoding="utf-8"), usuario)

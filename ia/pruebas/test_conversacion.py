@@ -137,7 +137,7 @@ class ServicioTests(unittest.TestCase):
     def test_un_saludo_lo_redacta_el_modelo(self, _, conversar):
         r = self.preguntar(self.con({"rol": "ADMIN", "nombre": "Manuel Vega", "username": "mvega"}), "hola")
         self.assertEqual((r["herramienta"], r["origen"], r["modelo"]), ("conversacion", "modelo", "prueba"))
-        self.assertEqual(r["respuesta"], "¡Hola, Manuel! Qué gusto. ¿En qué te ayudo hoy?")
+        self.assertTrue(r["respuesta"].startswith("¡Hola, Manuel! Qué gusto. ¿En qué te ayudo hoy?"))
         self.assertIsNone(r["datos"])
         self.assertEqual(conversar.call_args.args[1], "Manuel")
 
@@ -214,3 +214,53 @@ class RedaccionConNombreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RevisionTests(unittest.TestCase):
+    """Hallazgos de la revisión del 27/11/26: lo que el modelo no puede decir en una conversación."""
+
+    def test_el_modelo_no_puede_nombrar_nada_del_grifo(self):
+        for texto in ("Tienes un par de alertas pendientes.", "Hay varias alertas de precios.", "Todo en orden por el grifo.",
+                      "Las ventas van excelente.", "El tanque de diésel está a la mitad.", "No hubo ninguna venta anulada.",
+                      "El diésel se acaba mañana.", "El precio subió esta semana.", "Rosa llegó tarde hoy.",
+                      "No te preocupes, yo me encargo de revisar todo.", "Aquí todo tranquilo por mi parte.",
+                      "No tengo novedades por ahora.", "El turno III vendió más que el II."):
+            self.assertFalse(conversacion.aceptable(texto), texto)
+
+    def test_un_saludo_limpio_si_pasa(self):
+        for texto in ("¡Buenos días, Manuel! Qué gusto saludarte. ¿En qué te puedo ayudar hoy?",
+                      "Con mucho gusto, Ana. Aquí estoy para lo que necesites.", "Chau, Manuel, hasta mañana."):
+            self.assertTrue(conversacion.aceptable(texto), texto)
+
+    def test_un_ok_es_un_acuse_y_no_una_consulta(self):
+        for texto in ("ok", "listo", "perfecto", "sí, entendido", "vale"):
+            self.assertEqual(conversacion.tipo_de(texto), "acuse", texto)
+            self.assertEqual(modelo.elegir_por_palabras(texto)["herramienta"], "conversacion")
+
+
+class ServicioTrasLaRevisionTests(ServicioTests):
+
+    @patch.object(modelo, "conversar", return_value=Respuesta("¡Buenos días, Manuel! Qué gusto saludarte.", "prueba"))
+    @patch.object(modelo, "elegir", return_value=CONVERSA)
+    def test_los_temas_los_agrega_el_codigo_no_el_modelo(self, *_):
+        r = self.preguntar(self.con({"rol": "ADMIN", "nombre": "Manuel Vega", "username": "mvega"}), "hola")
+        self.assertEqual(r["origen"], "modelo")
+        self.assertTrue(r["respuesta"].startswith("¡Buenos días, Manuel! Qué gusto saludarte."))
+        self.assertIn(conversacion.TEMAS["ADMIN"], r["respuesta"])
+
+    @patch.object(modelo, "conversar", return_value=Respuesta("No te preocupes, todo marcha de maravilla.", "prueba"))
+    @patch.object(modelo, "elegir", return_value=CONVERSA)
+    def test_lo_que_no_es_saludo_gracias_ni_despedida_no_lo_redacta_el_modelo(self, _, conversar):
+        cliente = self.con({"rol": "ADMIN", "nombre": "Manuel Vega", "username": "mvega"})
+        for pregunta in ("¿todo tranquilo por allá?", "¿qué puedes hacer?", "ok"):
+            r = self.preguntar(cliente, pregunta)
+            self.assertEqual(r["origen"], "plantilla", pregunta)
+            self.assertNotIn("maravilla", r["respuesta"])
+        conversar.assert_not_called()
+
+    @patch.object(modelo, "conversar", return_value=Respuesta("De nada, Manuel. Las ventas van muy bien, tranquilo.", "prueba"))
+    @patch.object(modelo, "elegir", return_value=CONVERSA)
+    def test_un_gracias_con_un_dato_colado_se_descarta(self, *_):
+        r = self.preguntar(self.con({"rol": "ADMIN", "nombre": "Manuel Vega", "username": "mvega"}), "gracias")
+        self.assertEqual(r["origen"], "plantilla")
+        self.assertNotIn("ventas van", r["respuesta"])
