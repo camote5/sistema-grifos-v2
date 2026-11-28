@@ -146,3 +146,26 @@
   font-size: 13px;
   opacity: 0.85;
 }
+
+/* Historial: el corte de una conversación nueva y el botón de turnos anteriores. */
+.asistente-separador {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.asistente-separador::before,
+.asistente-separador::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--g-borde-tarjeta);
+}
+.asistente-anteriores {
+  justify-self: center;
+}
+.asistente-chat__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

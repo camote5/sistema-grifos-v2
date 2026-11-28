@@ -14,7 +14,10 @@ const RESPUESTA = {
   generadoEn: '2026-11-22T19:05:00-05:00',
 };
 
-type Pedido = { cuerpo: { pregunta: string; historial?: unknown[] }; autorizacion: string | null; cliente: string | null };
+type Pedido = { cuerpo: { pregunta: string; historial?: unknown[]; nueva?: boolean }; autorizacion: string | null; cliente: string | null };
+
+/** Lo guardado en el asistente; cada prueba pone lo suyo. Vacío: una persona que aún no conversó. */
+let guardado: { turnos: unknown[]; hayMas: boolean } | Response = { turnos: [], hayMas: false };
 
 /** Sesión del rol dado; el asistente responde lo que digan las pruebas (sin modelo real: solo MSW). */
 function preparar(responder: (n: number) => Response | Promise<Response> = () => HttpResponse.json(RESPUESTA), rol = 'ADMIN') {
@@ -24,6 +27,7 @@ function preparar(responder: (n: number) => Response | Promise<Response> = () =>
   servidor.use(
     http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken(rol)),
     http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+    http.get(`${BASE}/api/v1/asistente/historial`, () => (guardado instanceof Response ? guardado : HttpResponse.json(guardado))),
     http.post(`${BASE}/api/v1/asistente/preguntar`, async ({ request }) => {
       pedidos.push({
         cuerpo: (await request.json()) as Pedido['cuerpo'],
@@ -49,7 +53,10 @@ const campo = () => screen.getByLabelText('Tu pregunta');
 const enviar = () => screen.getByRole('button', { name: 'Enviar' });
 
 describe('Asistente', () => {
-  beforeEach(() => fingirPantalla(true));
+  beforeEach(() => {
+    fingirPantalla(true);
+    guardado = { turnos: [], hayMas: false };
+  });
   afterEach(() => {
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     vi.unstubAllGlobals();
@@ -239,7 +246,93 @@ describe('Asistente', () => {
     expect(pedidos[0]!.cuerpo.pregunta).toBe('¿Quién llegó tarde hoy?');
   });
 
-  it('la conversacion no va al almacenamiento del navegador y «Nueva conversación» la vacia', async () => {
+  it('al abrir carga lo ya conversado, con su estructura, el corte de cada conversación y la memoria del último hilo', async () => {
+    const de = (herramienta: string) => ({ herramienta, periodo: 'hoy', fecha: null, trabajador: null, elemento: null, comprobante: null, sede: null });
+    guardado = {
+      hayMas: false,
+      turnos: [
+        { id: 1, cuando: '2026-11-20T09:00:00-05:00', pregunta: '¿merma del mes?', inicio: true, respuesta: { ...RESPUESTA, respuesta: 'Merma vieja.', herramienta: 'merma', contexto: de('merma') } },
+        { id: 2, cuando: '2026-11-27T21:30:00-05:00', pregunta: '¿Quién trabaja mañana?', inicio: true, respuesta: { ...RESPUESTA, respuesta: 'Horario en prosa.', herramienta: 'horario', contexto: de('horario'), resumen: null, bloques: [{ titulo: 'Horario de mañana', grupos: [{ titulo: null, renglones: ['Mañana: Ana'] }], nota: null }] } },
+        { id: 3, cuando: '2026-11-27T21:31:00-05:00', pregunta: 'gracias', inicio: false, respuesta: { ...RESPUESTA, respuesta: 'Con gusto.', herramienta: 'conversacion', contexto: de('conversacion') } },
+      ],
+    };
+    const pedidos = preparar();
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findByText('Merma vieja.')).toBeInTheDocument();
+    expect(registro.getByText('Horario de mañana')).toBeInTheDocument();
+    expect(registro.getByRole('listitem')).toHaveTextContent('Mañana: Ana');
+    expect(registro.getAllByText('Nueva conversación')).toHaveLength(1); // el corte entre las dos; el primer turno no lleva
+    expect(registro.getAllByText('20/11 09:00', { exact: false })).toHaveLength(2); // un mensaje de otro día dice su día
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿y pasado mañana?');
+    await usuario.click(enviar());
+    await waitFor(() => expect(pedidos).toHaveLength(1));
+    // Solo el último hilo y solo las consultas con datos: ni la merma de la conversación anterior ni el «gracias».
+    expect(pedidos[0]!.cuerpo).toEqual({ pregunta: '¿y pasado mañana?', historial: [{ pregunta: '¿Quién trabaja mañana?', ...de('horario') }] });
+  });
+
+  it('«Ver mensajes anteriores» trae la página anterior del historial y la pone arriba', async () => {
+    const turno = (id: number) => ({ id, cuando: '2026-11-27T10:00:00-05:00', pregunta: `pregunta ${id}`, inicio: false, respuesta: { ...RESPUESTA, respuesta: `respuesta ${id}` } });
+    preparar();
+    const pedidas: Array<string | null> = [];
+    servidor.use(
+      http.get(`${BASE}/api/v1/asistente/historial`, ({ request }) => {
+        const antes = new URL(request.url).searchParams.get('antes');
+        pedidas.push(antes);
+        return HttpResponse.json(antes === null ? { turnos: [turno(7), turno(8)], hayMas: true } : { turnos: [turno(5), turno(6)], hayMas: false });
+      }),
+    );
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    await registro.findByText('respuesta 8');
+    const usuario = userEvent.setup();
+    await usuario.click(screen.getByRole('button', { name: 'Ver mensajes anteriores' }));
+    await registro.findByText('respuesta 5');
+    expect(pedidas).toEqual([null, '7']);
+    expect(screen.queryByRole('button', { name: 'Ver mensajes anteriores' })).not.toBeInTheDocument();
+    const textos = registro.getAllByText(/^respuesta \d$/).map((p) => p.textContent);
+    expect(textos).toEqual(['respuesta 5', 'respuesta 6', 'respuesta 7', 'respuesta 8']);
+  });
+
+  it('si el historial no responde, el asistente se abre en blanco y funciona', async () => {
+    guardado = new HttpResponse(null, { status: 404 });
+    preparar();
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+  });
+
+  it('«Borrar historial» pide confirmación, borra en el asistente y vacía la conversación', async () => {
+    let borrados = 0;
+    preparar();
+    servidor.use(
+      http.delete(`${BASE}/api/v1/asistente/historial`, () => {
+        borrados += 1;
+        return HttpResponse.json({ borrados: 1 });
+      }),
+    );
+    montar('/asistente');
+    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), 'hola');
+    await usuario.click(enviar());
+    await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+    await usuario.click(screen.getByRole('button', { name: 'Borrar historial' }));
+    expect(borrados).toBe(0); // todavía no: falta confirmar
+    await usuario.click(await screen.findByRole('button', { name: 'Sí, borrar' }));
+    await waitFor(() => expect(screen.queryByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).not.toBeInTheDocument());
+    expect(borrados).toBe(1);
+    expect(screen.getByText('Historial borrado.')).toBeInTheDocument();
+  });
+
+  it('la conversacion no va al almacenamiento del navegador y «Nueva conversación» corta el hilo sin borrarla', async () => {
     preparar();
     montar('/asistente');
     await screen.findByRole('heading', { level: 1, name: 'Asistente' });
@@ -251,7 +344,10 @@ describe('Asistente', () => {
     expect(sessionStorage.length).toBe(0);
 
     await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' }));
-    expect(screen.queryByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' })); // dos veces no pone dos cortes
+    const registro = within(screen.getByRole('log'));
+    expect(registro.getByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+    expect(registro.getAllByText('Nueva conversación')).toHaveLength(1);
   });
 
   it('cada pregunta lleva los turnos anteriores con su contexto, y «Nueva conversación» los olvida', async () => {
@@ -276,7 +372,9 @@ describe('Asistente', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Nueva conversación' }));
     await preguntar('otra vez', 7);
-    expect(pedidos[6]!.cuerpo).toEqual({ pregunta: 'otra vez' });
+    expect(pedidos[6]!.cuerpo).toEqual({ pregunta: 'otra vez', nueva: true }); // sin historial, y marcada como inicio
+    await preguntar('y otra', 8);
+    expect(pedidos[7]!.cuerpo.nueva).toBeUndefined(); // solo la primera tras el corte
   });
 
   it('un saludo no ocupa sitio en el historial: solo se guardan las consultas con datos', async () => {

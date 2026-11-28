@@ -1,11 +1,13 @@
 import { ErrorDeApi, TURNOS_DE_MEMORIA } from '@grifo/compartido/api';
-import type { TurnoAnterior } from '@grifo/compartido/api';
+import type { RespuestaAsistente, TurnoAnterior, TurnoGuardado } from '@grifo/compartido/api';
 import { Boton, Pastilla } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, SyntheticEvent } from 'react';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { horaDeLima } from '../../componentes/texto';
+import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
+import { asistenteApi } from '../../consultas/cliente';
+import { horaDeLima, hoyEnLima } from '../../componentes/texto';
 import { usePreguntar } from '../../consultas/usePreguntar';
 import { Conversacion, pieDeRespuesta } from './Conversacion';
 import type { Mensaje } from './Conversacion';
@@ -21,9 +23,18 @@ const esCancelacion = (error: unknown) => error instanceof Error && error.name =
 
 const SIN_DATOS = ['conversacion', 'fuera_de_alcance'];
 
+/** La hora de un mensaje guardado: sola si es de hoy; con su día si es anterior. */
+function horaDeGuardado(iso: string): string {
+  const hora = horaDeLima(iso);
+  const dia = iso.slice(0, 10);
+  return dia === hoyEnLima() || dia.length < 10 ? hora : `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hora}`;
+}
+
+const conDatos = (respuesta: RespuestaAsistente) => respuesta.contexto != null && !SIN_DATOS.includes(respuesta.contexto.herramienta);
+
 /**
- * Chat con el asistente de IA. La conversación vive solo en la memoria de esta sección: se pierde al
- * recargar o salir (puede traer datos del personal; no va a ningún almacenamiento del navegador).
+ * Chat con el asistente de IA. La conversación la guarda el asistente en su máquina, por persona: al abrir la
+ * sección se carga lo ya conversado y nada va al almacenamiento del navegador (puede traer datos del personal).
  */
 export function Asistente() {
   const { estado } = useSesion();
@@ -38,10 +49,99 @@ export function Asistente() {
   // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
   const turnos = useRef<TurnoAnterior[]>([]);
   const fin = useRef<HTMLDivElement>(null);
+  // La siguiente pregunta empieza una conversación: se marca así en el historial guardado.
+  const nueva = useRef(false);
+  // El turno más viejo que ya se cargó del historial y si quedan anteriores.
+  const [masViejo, setMasViejo] = useState<number | null>(null);
+  const [hayMas, setHayMas] = useState(false);
+  const [cargandoAnteriores, setCargandoAnteriores] = useState(false);
+  const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
+  // Al traer turnos más viejos no se baja al final: se está leyendo hacia arriba.
+  const sinBajar = useRef(false);
 
   useEffect(() => {
+    if (sinBajar.current) {
+      sinBajar.current = false;
+      return;
+    }
     fin.current?.scrollIntoView?.({ block: 'end' });
   }, [mensajes, pendiente]);
+
+  /** Los turnos guardados como mensajes: la pregunta, su respuesta y, donde empezó otra conversación, el corte. */
+  function comoMensajes(guardados: ReadonlyArray<TurnoGuardado>, primeroDeTodos: boolean): Mensaje[] {
+    return guardados.flatMap((turno, i) => {
+      const hora = horaDeGuardado(turno.cuando);
+      const r = turno.respuesta;
+      return [
+        ...(turno.inicio && !(primeroDeTodos && i === 0) ? [{ id: siguienteId.current++, tipo: 'separador' as const }] : []),
+        { id: siguienteId.current++, tipo: 'persona' as const, texto: turno.pregunta, hora },
+        {
+          id: siguienteId.current++,
+          tipo: 'asistente' as const,
+          texto: r.respuesta,
+          pie: pieDeRespuesta(r),
+          hora,
+          ...(r.bloques != null && { bloques: r.bloques, resumen: r.resumen ?? null }),
+        },
+      ];
+    });
+  }
+
+  // Al abrir: lo ya conversado. Si el historial no responde (o el asistente aún no lo tiene), se empieza en blanco.
+  useEffect(() => {
+    let vigente = true;
+    asistenteApi()
+      .historial()
+      .then((pagina) => {
+        if (!vigente || pagina.turnos.length === 0) return;
+        const desde = pagina.turnos.map((t) => t.inicio).lastIndexOf(true);
+        turnos.current = pagina.turnos
+          .slice(Math.max(desde, 0))
+          .filter((t) => conDatos(t.respuesta))
+          .map((t) => ({ pregunta: t.pregunta, ...t.respuesta.contexto }))
+          .slice(-TURNOS_DE_MEMORIA);
+        setMasViejo(pagina.turnos[0]!.id);
+        setHayMas(pagina.hayMas);
+        // Delante de lo que se haya preguntado mientras cargaba.
+        setMensajes((previos) => [...comoMensajes(pagina.turnos, !pagina.hayMas), ...previos]);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+    // Solo al montar: `comoMensajes` no depende de nada que cambie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function verAnteriores() {
+    if (masViejo === null || cargandoAnteriores) return;
+    setCargandoAnteriores(true);
+    asistenteApi()
+      .historial(masViejo)
+      .then((pagina) => {
+        setHayMas(pagina.hayMas);
+        if (pagina.turnos.length === 0) return;
+        setMasViejo(pagina.turnos[0]!.id);
+        sinBajar.current = true;
+        setMensajes((previos) => [...comoMensajes(pagina.turnos, !pagina.hayMas), ...previos]);
+      })
+      .catch(() => setAviso('No se pudieron traer los mensajes anteriores. Intenta de nuevo.'))
+      .finally(() => setCargandoAnteriores(false));
+  }
+
+  async function borrarHistorial() {
+    try {
+      await asistenteApi().borrarHistorial();
+      turnos.current = [];
+      nueva.current = false;
+      setMensajes([]);
+      setMasViejo(null);
+      setHayMas(false);
+      setAviso('Historial borrado.');
+    } catch {
+      setAviso('No se pudo borrar el historial. Intenta de nuevo.');
+    }
+  }
 
   /** Envía una pregunta; con `reintentoDe` repite la ya mostrada en vez de agregarla otra vez. */
   function enviar(pregunta: string, reintentoDe?: number) {
@@ -51,10 +151,11 @@ export function Asistente() {
     const id = reintentoDe ?? siguienteId.current++;
     setAviso('');
     if (reintentoDe === undefined) setMensajes((previos) => [...previos, { id, tipo: 'persona', texto: limpia, hora: ahora() }]);
-    preguntar({ pregunta: limpia, historial: turnos.current }, {
+    preguntar({ pregunta: limpia, historial: turnos.current, nueva: nueva.current }, {
       onSuccess: (respuesta) => {
+        nueva.current = false;
         // Solo las consultas con datos: un saludo o un «eso no lo respondo» no ayudan a entender la siguiente pregunta.
-        if (respuesta.contexto !== undefined && !SIN_DATOS.includes(respuesta.contexto.herramienta)) {
+        if (respuesta.contexto != null && conDatos(respuesta)) {
           turnos.current = [...turnos.current, { pregunta: limpia, ...respuesta.contexto }].slice(-TURNOS_DE_MEMORIA);
         }
         setMensajes((previos) => [
@@ -97,9 +198,11 @@ export function Asistente() {
     });
   }
 
+  /** Corta el hilo: la siguiente pregunta no hereda nada. Lo ya conversado sigue a la vista y en el historial. */
   function nuevaConversacion() {
     turnos.current = [];
-    setMensajes([]);
+    nueva.current = true;
+    setMensajes((previos) => (previos.at(-1)?.tipo === 'separador' ? previos : [...previos, { id: siguienteId.current++, tipo: 'separador' }]));
   }
 
   function alReintentar(error: Extract<Mensaje, { tipo: 'error' }>) {
@@ -135,11 +238,40 @@ export function Asistente() {
       <section aria-label="Chat con el asistente" className="g-tarjeta asistente-chat">
         <div className="asistente-chat__cabecera">
           <strong>Asistente</strong>
-          <Boton disabled={pendiente || mensajes.length === 0} onClick={nuevaConversacion}>
-            Nueva conversación
-          </Boton>
+          <div className="asistente-chat__acciones">
+            <Boton disabled={pendiente || mensajes.length === 0} onClick={nuevaConversacion}>
+              Nueva conversación
+            </Boton>
+            <Boton disabled={pendiente || mensajes.length === 0} onClick={() => setConfirmandoBorrado(true)}>
+              Borrar historial
+            </Boton>
+          </div>
         </div>
-        <Conversacion mensajes={mensajes} alReintentar={alReintentar} deshabilitado={pendiente} fin={fin} />
+        <Conversacion
+          mensajes={mensajes}
+          alReintentar={alReintentar}
+          deshabilitado={pendiente}
+          fin={fin}
+          antes={
+            hayMas && (
+              <div className="asistente-anteriores">
+                <Boton disabled={cargandoAnteriores} onClick={verAnteriores}>
+                  Ver mensajes anteriores
+                </Boton>
+              </div>
+            )
+          }
+        />
+        <DialogoDeConfirmacion
+          abierto={confirmandoBorrado}
+          titulo="Borrar historial"
+          confirmar="Sí, borrar"
+          variante="peligro"
+          onCerrar={() => setConfirmandoBorrado(false)}
+          onConfirmar={borrarHistorial}
+        >
+          <p>Se borran todas tus conversaciones con el asistente guardadas en esta sede. No se puede deshacer.</p>
+        </DialogoDeConfirmacion>
         {/* Siempre en la página: así se anuncia lo que aparece dentro (guía de accesibilidad de MWG). */}
         <div role="status" aria-live="polite" className="asistente-estado">
           {pendiente ? (

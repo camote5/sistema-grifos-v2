@@ -46,6 +46,20 @@ export type ContextoDeTurno = {
 /** Un turno anterior de la conversación: la pregunta y el contexto de su respuesta. */
 export type TurnoAnterior = { pregunta: string } & Partial<ContextoDeTurno>;
 
+/** Un turno guardado en el historial del asistente (en su máquina): la pregunta y la respuesta tal como se entregó. */
+export type TurnoGuardado = {
+  id: number;
+  /** Cuándo se respondió (ISO con desfase). */
+  cuando: string;
+  pregunta: string;
+  /** Empezó una conversación: los turnos anteriores no cuentan para entender una pregunta de seguimiento. */
+  inicio: boolean;
+  respuesta: RespuestaAsistente;
+};
+
+/** Una página del historial, del turno más viejo al más nuevo. `hayMas`: quedan turnos anteriores. */
+export type PaginaDeHistorial = { turnos: ReadonlyArray<TurnoGuardado>; hayMas: boolean };
+
 /** Cuántos turnos anteriores se reenvían; el asistente tampoco mira más. */
 export const TURNOS_DE_MEMORIA = 4;
 
@@ -62,16 +76,39 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
      * `historial` son los turnos anteriores de esta conversación: el asistente los usa solo para entender una
      * pregunta de seguimiento («¿y ayer?»), nunca para redactar. Vacío o ausente, el cuerpo es solo la pregunta.
      */
-    async preguntar(pregunta: string, señal?: AbortSignal, historial: ReadonlyArray<TurnoAnterior> = []): Promise<RespuestaAsistente> {
+    async preguntar(
+      pregunta: string,
+      señal?: AbortSignal,
+      historial: ReadonlyArray<TurnoAnterior> = [],
+      /** La primera pregunta tras «Nueva conversación»: queda marcada así en el historial guardado. */
+      nueva = false,
+    ): Promise<RespuestaAsistente> {
       const peticion = new Request(`${base}/api/v1/asistente/preguntar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(historial.length > 0 ? { pregunta, historial: historial.slice(-TURNOS_DE_MEMORIA) } : { pregunta }),
+        body: JSON.stringify({
+          pregunta,
+          ...(historial.length > 0 && { historial: historial.slice(-TURNOS_DE_MEMORIA) }),
+          ...(nueva && { nueva: true }),
+        }),
         ...(señal !== undefined && { signal: señal }),
       });
       const response = await enviar(peticion);
       const cuerpo: unknown = await response.json().catch(() => undefined);
       return exigir<RespuestaAsistente>(response.ok ? { data: cuerpo as RespuestaAsistente, response } : { error: cuerpo, response });
+    },
+    /** El historial guardado de quien tiene la sesión; `antes` (el `id` del turno más viejo ya cargado) pide la página anterior. */
+    async historial(antes?: number): Promise<PaginaDeHistorial> {
+      const consulta = antes === undefined ? '' : `?antes=${antes}`;
+      const response = await enviar(new Request(`${base}/api/v1/asistente/historial${consulta}`, { headers: { Accept: 'application/json' } }));
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      return exigir<PaginaDeHistorial>(response.ok ? { data: cuerpo as PaginaDeHistorial, response } : { error: cuerpo, response });
+    },
+    /** Borra el historial guardado de quien tiene la sesión. */
+    async borrarHistorial(): Promise<void> {
+      const response = await enviar(new Request(`${base}/api/v1/asistente/historial`, { method: 'DELETE', headers: { Accept: 'application/json' } }));
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      exigir<unknown>(response.ok ? { data: cuerpo ?? {}, response } : { error: cuerpo, response });
     },
   };
 }
