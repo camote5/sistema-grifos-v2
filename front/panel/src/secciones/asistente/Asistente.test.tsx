@@ -319,6 +319,65 @@ describe('Asistente', () => {
     expect(screen.getByText('Conversación · sin datos del sistema')).toBeInTheDocument();
   });
 
+  it('una respuesta con bloques se pinta con su título, sus grupos y un renglón por elemento, no como un párrafo', async () => {
+    preparar(() =>
+      HttpResponse.json({
+        ...RESPUESTA,
+        respuesta: 'Horario de mañana (28/11/2026): Mañana: Ana, Rosa; Tarde: Luis.',
+        origen: 'plantilla',
+        herramienta: 'horario',
+        resumen: null,
+        bloques: [
+          {
+            titulo: 'Horario de mañana (28/11/2026)',
+            grupos: [
+              { titulo: null, renglones: ['Mañana: Ana, Rosa', 'Tarde: Luis'] },
+              { titulo: 'Descansan', renglones: ['Elena'] },
+            ],
+            nota: 'Programación vigente.',
+          },
+        ],
+      }),
+    );
+    const usuario = userEvent.setup();
+    await montar('/asistente');
+    await usuario.type(await screen.findByLabelText('Tu pregunta'), '¿Quién trabaja mañana?{Enter}');
+    const registro = within(screen.getByRole('log'));
+    expect(await registro.findByText('Horario de mañana (28/11/2026)')).toBeInTheDocument();
+    expect(registro.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mañana: Ana, Rosa', 'Tarde: Luis', 'Elena']);
+    expect(registro.getByText('Descansan')).toBeInTheDocument();
+    expect(registro.getByText('Programación vigente.')).toBeInTheDocument();
+    // El párrafo de siempre no se repite debajo de la estructura.
+    expect(registro.queryByText(/Mañana: Ana, Rosa; Tarde: Luis/)).not.toBeInTheDocument();
+  });
+
+  it('si redactó la IA, su frase va como resumen sobre los bloques', async () => {
+    preparar(() =>
+      HttpResponse.json({
+        ...RESPUESTA,
+        resumen: RESPUESTA.respuesta,
+        bloques: [{ titulo: 'Ventas de ayer', grupos: [{ titulo: null, renglones: ['Total vendido: S/ 1,024.80 en 42 ventas'] }], nota: null }],
+      }),
+    );
+    const usuario = userEvent.setup();
+    await montar('/asistente');
+    await usuario.type(await screen.findByLabelText('Tu pregunta'), 'ventas de ayer{Enter}');
+    const registro = within(screen.getByRole('log'));
+    expect(await registro.findByText(RESPUESTA.respuesta)).toBeInTheDocument();
+    expect(registro.getByText('Ventas de ayer')).toBeInTheDocument();
+    expect(registro.getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('sin bloques (un asistente sin actualizar) pinta el texto de la respuesta', async () => {
+    preparar();
+    const usuario = userEvent.setup();
+    await montar('/asistente');
+    await usuario.type(await screen.findByLabelText('Tu pregunta'), 'ventas de ayer{Enter}');
+    const registro = within(screen.getByRole('log'));
+    expect(await registro.findByText(RESPUESTA.respuesta)).toBeInTheDocument();
+    expect(registro.queryByRole('list')).not.toBeInTheDocument();
+  });
+
   it('el contador cuenta hasta 500 y el campo no admite mas', async () => {
     preparar();
     montar('/asistente');

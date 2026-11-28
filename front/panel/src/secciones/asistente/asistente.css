@@ -107,3 +107,41 @@
   font-size: 13px;
   color: var(--g-texto-suave);
 }
+
+/* Respuesta con estructura: título, renglones en lista y grupos con subtítulo. */
+.asistente-estructura,
+.asistente-bloque {
+  display: grid;
+  gap: 8px;
+}
+.asistente-estructura__resumen {
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--g-borde-tarjeta);
+}
+.asistente-bloque__titulo {
+  font-weight: 700;
+}
+.asistente-bloque + .asistente-bloque {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--g-borde-tarjeta);
+}
+.asistente-grupo {
+  display: grid;
+  gap: 2px;
+}
+.asistente-grupo__titulo {
+  font-weight: 600;
+  font-size: 14px;
+}
+.asistente-grupo__renglones {
+  margin: 0;
+  padding-inline-start: 18px;
+  list-style: disc;
+}
+.asistente-grupo__renglones li {
+  padding-block: 1px;
+}
+.asistente-bloque__nota {
+  font-size: 13px;
+  opacity: 0.85;
+}

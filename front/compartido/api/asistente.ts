@@ -16,6 +16,20 @@ export type RespuestaAsistente = {
   generadoEn: string;
   /** Lo que se eligió en este turno, sin cifras: se guarda con la pregunta y se reenvía en `historial`. */
   contexto?: ContextoDeTurno;
+  /**
+   * La misma respuesta con estructura, armada en código con los datos: es lo que se pinta. Un asistente sin
+   * actualizar no la envía; entonces se pinta `respuesta`.
+   */
+  bloques?: ReadonlyArray<BloqueDeRespuesta>;
+  /** La frase que redactó la IA (con cifras verificadas), si redactó; va sobre los bloques. */
+  resumen?: string | null;
+};
+
+/** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
+export type BloqueDeRespuesta = {
+  titulo: string;
+  grupos: ReadonlyArray<{ titulo: string | null; renglones: ReadonlyArray<string> }>;
+  nota: string | null;
 };
 
 /** La consulta elegida y sus parámetros. No lleva cifras ni el texto de la respuesta. */

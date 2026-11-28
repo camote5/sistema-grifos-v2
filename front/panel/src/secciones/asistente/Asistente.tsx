@@ -59,7 +59,14 @@ export function Asistente() {
         }
         setMensajes((previos) => [
           ...previos,
-          { id: siguienteId.current++, tipo: 'asistente', texto: respuesta.respuesta, pie: pieDeRespuesta(respuesta), hora: ahora() },
+          {
+            id: siguienteId.current++,
+            tipo: 'asistente',
+            texto: respuesta.respuesta,
+            pie: pieDeRespuesta(respuesta),
+            hora: ahora(),
+            ...(respuesta.bloques !== undefined && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
+          },
         ]);
       },
       onError: (error) => {
