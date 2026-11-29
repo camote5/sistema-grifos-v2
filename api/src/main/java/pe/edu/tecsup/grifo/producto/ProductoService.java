@@ -25,6 +25,7 @@ import pe.edu.tecsup.grifo.correccion.HistorialConfiguracion;
 import pe.edu.tecsup.grifo.estacion.Estacion;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
 import pe.edu.tecsup.grifo.estacion.ModoCelda;
+import pe.edu.tecsup.grifo.novedad.HechosParaNovedad;
 import pe.edu.tecsup.grifo.producto.dto.PrecioPorEstacionResponse;
 import pe.edu.tecsup.grifo.producto.dto.PrecioResponse;
 import pe.edu.tecsup.grifo.producto.dto.ProductoActualizacion;
@@ -238,6 +239,8 @@ public class ProductoService {
         }
         PrecioProducto nuevo = precios.save(new PrecioProducto(producto, nuevoPrecio, momento, usuarioId));
         eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(producto.getId(), nuevoPrecio, null));
+        eventos.publishEvent(new HechosParaNovedad.PrecioAplicado(producto.getId(), null,
+                anterior == null ? null : anterior.getPrecio(), nuevoPrecio, null, usuarioId));
         return respuesta(producto, nuevo);
     }
 

@@ -202,7 +202,8 @@ la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La 
      pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
      cambia el estado ante SUNAT; un reintento que lo deja igual no avisa), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
      entregar, cerrar), `precio` `{productoId, precio}` (llega a todos) y `bloqueo`
-     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`.
+     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`. Además, `novedad` `{numero}` solo a
+     administradores y dueños, al confirmarse una novedad (4.29).
 6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
    `/auth/login-pin` y `/auth/renovar`. Con esa cabecera el token de acceso dura **15 minutos**
    (`GRIFO_ACCESO_NAVEGADOR`) y la respuesta deja la cookie `grifo_renovacion` (`HttpOnly; Secure;
@@ -1732,6 +1733,43 @@ turno anterior de la conversación, con su título como pregunta.
 el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
 «Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada.
 
+### 4.29 Novedades: la sede anota lo importante y lo entrega
+
+Primera parte de **PetroIA** (29/11/26): cada vez que pasa algo que el administrador o el dueño deben saber, la sede
+anota una **novedad** (tabla `novedad`, V36) con los datos para contarlo en una frase. El asistente la convierte después
+en un mensaje del chat con una plantilla, sin el modelo.
+
+| Tipo | Cuándo nace | `datos` | Clave | Autor |
+|---|---|---|---|---|
+| `comprobante_rechazado` | un comprobante pasa a `RECHAZADO` | `{comprobante: "B003-00047075", motivo}` (el mensaje de SUNAT) | `comprobante_rechazado:<id>` | — |
+| `caja_con_faltante` | una caja se cierra con más de S/ 1.00 de diferencia (falte o sobre); S/ 1.00 exacto no | `{operador, turno, diferencia: "-20.00"}` | `caja_con_faltante:<id>` | quien la cerró |
+| `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
+| `precio_cambiado` | cambia el precio vigente, en la sede o aplicado desde ms-precios | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
+| `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
+
+- Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que
+  informa ms-precios (`AUTOMATICO`, `MANUAL`, `FORZADO`, `MANUAL_EMERGENCIA`) y `null` si se cambió en la sede.
+- `autor` es siempre el `username` en minúsculas: el asistente no le avisa en rojo a quien hizo la acción.
+- **Nunca frena la operación.** `OyenteDeNovedades` escucha los eventos después del commit (los de 4.2, más
+  `HechosParaNovedad.PrecioAplicado` y `BloqueoCambiado`, que traen el precio anterior, el origen y quién fue), lee lo
+  que falta en una transacción de lectura propia y anota en otra (`Novedades.anotar`). Cualquier error queda en el log
+  como WARN y la operación responde igual.
+- **Sin duplicados.** Un hecho que se avisa dos veces (un reintento) tiene la misma clave: `ON CONFLICT DO NOTHING` y
+  `anotar` devuelve `false`.
+- **Sin saltos.** Las inserciones toman un candado (`pg_advisory_xact_lock`) antes del `INSERT`: los números se
+  confirman en orden y quien pide «después de n» no se salta ninguna.
+- **En vivo.** Al confirmarse, sale el evento SSE `novedad` a los administradores con `{numero}`: solo la señal para
+  que el panel consulte en ese momento.
+- `GET /novedades?despuesDe=<n>&limite=<1..100>` (`ADMIN` y `DUENO`; `limite` 50 por defecto) →
+  `{novedades: [{numero, tipo, sede, sedeNombre, cuando, autor, datos}], ultimo, total}`. Con `despuesDe`, las
+  siguientes en orden ascendente; sin él, las últimas `limite`, también en orden ascendente. `ultimo` es el mayor
+  número existente (0 si no hay) y `total`, cuántas hay después de `despuesDe`. `sede` es `GRIFO_SEDE_CODIGO` y
+  `sedeNombre` el nombre de esa estación; fuera del modo celda, ambos `null`.
+- **Al centro.** La tabla tiene su vista `analitica.novedad` y su disparador de la bandeja de salida (4.21), solo al
+  insertar y nunca para `ingreso_pendiente` (lo aprueba el administrador de la sede). El envío de esas filas al centro
+  todavía no está hecho.
+- Se conservan **30 días**: una tarea diaria borra las más viejas.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -1745,6 +1783,7 @@ el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón d
 | `/monitoreo/**`, `GET /analisis-ia` | ✔ | — | ✔ | — |
 | `POST /analisis-ia` | — | — | — | ✔ |
 | `GET /historial-configuracion` | ✔ | — | ✔ | — |
+| `GET /novedades` (4.29) | ✔ | — | ✔ | — |
 | `GET /combustibles/catalogo` (4.18) | ✔ | — | ✔ | — |
 | `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
 | `GET /jornadas/actual`, `POST /jornadas/actual/cierre` (la propia) | — | ✔ | — | — |
@@ -1769,6 +1808,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
 | Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
+| Novedades | `GET /novedades?despuesDe=&limite=` (4.29) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, bloques, resumen, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |

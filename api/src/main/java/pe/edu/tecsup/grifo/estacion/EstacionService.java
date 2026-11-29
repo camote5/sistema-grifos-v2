@@ -18,6 +18,7 @@ import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EmpresaResponse;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EstacionActualizacion;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EstacionRequest;
 import pe.edu.tecsup.grifo.estacion.dto.EstacionDtos.EstacionResponse;
+import pe.edu.tecsup.grifo.novedad.HechosParaNovedad;
 
 /** Estaciones de la empresa y los datos de la empresa como emisor (v2). */
 @Service
@@ -118,6 +119,8 @@ public class EstacionService {
         }
         eventos.publishEvent(new EventosDeOperacion.EstacionBloqueada(estacion.getId(), estacion.estaBloqueada(),
                 estacion.getBloqueoMotivo()));
+        eventos.publishEvent(new HechosParaNovedad.BloqueoCambiado(estacion.getId(), estacion.estaBloqueada(),
+                estacion.getBloqueoMotivo(), usuarioId));
         return EstacionResponse.de(estacion);
     }
 
