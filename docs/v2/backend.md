@@ -256,9 +256,20 @@ En **una sola transacción**:
 2. Se valida: sesión de terminal vigente, caja abierta del operador en esa estación, mangueras
    activas de la estación, precio vigente, datos del cliente según el comprobante y pagos que suman
    el total.
-3. Se crean los despachos, la venta, su detalle y sus pagos. Si es a crédito, se descuenta el
+3. **Venta parecida.** Se calculan las líneas (manguera e importe, a 2 decimales) y, después de validar los pagos y
+   antes de guardar nada, se busca en la **misma caja** (`turno_caja`) una venta **no anulada** hecha hace
+   `grifo.venta.parecida-segundos` (120; `0` lo apaga) o menos, con el mismo conjunto de líneas (sin importar el orden)
+   y de pagos (medio y monto). Si la hay y la solicitud no trae `confirmaParecida: true`, la API no guarda nada (ni
+   despacho, ni correlativo, ni stock, ni caja) y responde **409** con `codigo: VENTA_PARECIDA` y
+   `parecida: {ventaId, comprobante, fechaHora, total, haceSegundos}` de la más reciente (`comprobante` es el número
+   completo, o nulo si no tiene). Con `confirmaParecida: true` guarda y marca `venta.confirmo_parecida` (V35); si no había
+   venta parecida, la marca queda en falso. Un reenvío con el `uuid` de una venta ya guardada se resuelve en el paso 1,
+   sin 409. La terminal pregunta «¿Es otra venta?» y, si el operador confirma, reenvía con el mismo `uuid`; nunca se
+   impide la venta, solo se pide confirmar. `confirmaParecida` es opcional: los clientes que no lo envían (semillas y
+   bancos de carga lo mandan en `true`) se comportan como `false`.
+4. Se crean los despachos, la venta, su detalle y sus pagos. Si es a crédito, se descuenta el
    disponible del cliente (con bloqueo de fila).
-4. Se toma el correlativo de la serie (`UPDATE … RETURNING`, bloquea la fila) y se crea el
+5. Se toma el correlativo de la serie (`UPDATE … RETURNING`, bloquea la fila) y se crea el
    comprobante en `PENDIENTE`.
 
 Después del commit, el emisor intenta enviarlo de inmediato; si el PSE no responde, queda en cola.

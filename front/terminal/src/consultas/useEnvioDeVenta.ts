@@ -1,5 +1,5 @@
 import { ErrorDeApi, exigir } from '@grifo/compartido/api';
-import type { components } from '@grifo/compartido/api';
+import type { components, VentaParecida } from '@grifo/compartido/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clienteApi } from './cliente';
@@ -22,6 +22,8 @@ export type EstadoDeEnvio =
   | { tipo: 'enviando'; intento: number; de: 5; uuid: string; resumen: string }
   | { tipo: 'por-confirmar'; intento: number; de: 5; proximoEnSegundos: number; uuid: string; resumen: string }
   | { tipo: 'sin-confirmar'; uuid: string; resumen: string; mensaje?: string | undefined }
+  /** La API no la guardó: se parece a una reciente de la caja. Se pregunta «¿Es otra venta?» antes de reenviarla. */
+  | { tipo: 'parecida'; uuid: string; resumen: string; parecida: VentaParecida }
   | { tipo: 'registrada'; venta: VentaRegistrada }
   | { tipo: 'rechazada'; mensaje: string };
 
@@ -53,6 +55,8 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
   const dudosa = useRef(false);
   const siguiente = useRef<number | null>(null);
   const montado = useRef(true);
+  const estadoActual = useRef<EstadoDeEnvio>(estado);
+  estadoActual.current = estado;
   const reloj = useRef<{ espera?: ReturnType<typeof setTimeout> | undefined; cuenta?: ReturnType<typeof setInterval>; control?: AbortController }>({});
   const alRegistrarActual = useRef(alRegistrar);
   alRegistrarActual.current = alRegistrar;
@@ -107,6 +111,12 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
       } catch (error) {
         if (!montado.current || envio.current !== actual) return;
         const http = error instanceof ErrorDeApi ? error.estado : null;
+        if (http !== null && (error as ErrorDeApi).codigo === 'VENTA_PARECIDA' && (error as ErrorDeApi).parecida !== undefined) {
+          // Nada se guardó (ni un intento anterior: la API habría devuelto esa venta por su uuid). Se espera la respuesta del operador.
+          olvidarVentaPendiente();
+          setEstado({ tipo: 'parecida', uuid, resumen, parecida: (error as ErrorDeApi).parecida! });
+          return;
+        }
         if (http !== null && http < 500) {
           if (!dudosa.current) {
             // Primer intento: nada pudo registrarse. La venta no existe y el siguiente intento es otra (uuid nuevo).
@@ -182,6 +192,24 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
     [intentar],
   );
 
+  /** «Sí, registrar»: es otra venta. Se reenvía con el mismo `uuid`, marcada como confirmada. */
+  const confirmarParecida = useCallback(() => {
+    const actual = envio.current;
+    if (actual === null || estadoActual.current.tipo !== 'parecida') return;
+    envio.current = { ...actual, venta: { ...actual.venta, confirmaParecida: true } };
+    marcarVentaPendiente();
+    void intentar(1);
+  }, [intentar]);
+
+  /** «No, cancelar»: no se vende; el formulario queda como estaba y la próxima venta lleva otro uuid. */
+  const cancelarParecida = useCallback(() => {
+    if (envio.current === null || estadoActual.current.tipo !== 'parecida') return;
+    envio.current = null;
+    enCurso.current = false;
+    dudosa.current = false;
+    setEstado({ tipo: 'libre' });
+  }, []);
+
   /** Vuelve a enviar con el mismo `uuid` una venta que quedó «sin confirmar». */
   const reintentar = useCallback(() => {
     if (envio.current === null || !sinConfirmar.current) return;
@@ -210,7 +238,7 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
     [detenerReloj, registrada],
   );
 
-  return { enviar, reintentar, descartar, resolverComoRegistrada, estado };
+  return { enviar, reintentar, descartar, resolverComoRegistrada, confirmarParecida, cancelarParecida, estado };
 }
 
 export type EnvioDeVenta = ReturnType<typeof useEnvioDeVenta>;

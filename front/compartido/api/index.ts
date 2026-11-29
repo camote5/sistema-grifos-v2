@@ -6,5 +6,6 @@ export { crearArchivos, nombreDeDescarga } from './archivos';
 export type { BloqueDeRespuesta, ContextoDeTurno, PaginaDeHistorial, RespuestaAsistente, RevisionDeAvisos, TurnoAnterior, TurnoGuardado } from './asistente';
 export type { FuenteDeToken, OpcionesCliente } from './cliente';
 export { ErrorDeApi, exigir } from './errores';
+export type { VentaParecida } from './errores';
 export { claves } from './claves';
 export type { FiltrosCajas, FiltrosComprobantes, FiltrosHistorial, FiltrosProductos } from './claves';

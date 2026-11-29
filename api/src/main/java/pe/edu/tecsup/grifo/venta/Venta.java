@@ -85,6 +85,10 @@ public class Venta {
     @Column(name = "motivo_anulacion", length = 200)
     private String motivoAnulacion;
 
+    /** El operador confirmó que era otra venta cuando se parecía a una reciente de su caja. */
+    @Column(name = "confirmo_parecida", nullable = false)
+    private boolean confirmoParecida;
+
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL)
     @OrderBy("id")
     private List<VentaDetalle> detalles = new ArrayList<>();
@@ -111,6 +115,14 @@ public class Venta {
     public void asignarUnidad(UnidadCliente unidad, Integer kilometraje) {
         this.unidad = unidad;
         this.kilometraje = kilometraje;
+    }
+
+    public void confirmarParecida() {
+        this.confirmoParecida = true;
+    }
+
+    public boolean confirmoParecida() {
+        return confirmoParecida;
     }
 
     public UnidadCliente getUnidad() {

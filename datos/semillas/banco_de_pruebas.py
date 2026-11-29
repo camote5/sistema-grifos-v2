@@ -376,7 +376,7 @@ class Banco:
             else:
                 item["galones"] = Decimal(self.azar.choice(["2.500", "5.000", "8.250", "10.000"]))
                 importe = self.cotizar(token, item)
-            venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA"}
+            venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA", "confirmaParecida": True}
             caso = i % 6
             if caso == 4:  # factura a un cliente con RUC
                 cliente = clientes[i % len(clientes)]

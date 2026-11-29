@@ -2389,6 +2389,7 @@ export interface components {
             unidadId?: number;
             /** Format: int32 */
             kilometraje?: number;
+            confirmaParecida?: boolean;
         };
         ComprobanteResponse: {
             /** Format: int64 */

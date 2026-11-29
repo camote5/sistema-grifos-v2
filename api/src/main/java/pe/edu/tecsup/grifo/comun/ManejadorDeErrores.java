@@ -17,6 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import pe.edu.tecsup.grifo.auth.CredencialesInvalidasException;
 import pe.edu.tecsup.grifo.auth.DemasiadosIntentosException;
 import pe.edu.tecsup.grifo.auth.UsuarioDuplicadoException;
+import pe.edu.tecsup.grifo.venta.VentaParecidaException;
 
 /**
  * Traduce las excepciones a respuestas con formato Problem Details (RFC 9457), el mismo
@@ -53,6 +54,22 @@ public class ManejadorDeErrores extends ResponseEntityExceptionHandler {
     @ExceptionHandler(OperacionBloqueadaException.class)
     ProblemDetail bloqueada(OperacionBloqueadaException e) {
         return problema(HttpStatus.CONFLICT, "Operación bloqueada", e.getMessage());
+    }
+
+    /** La venta se parece a una reciente: la terminal pregunta si es otra y la reenvía confirmada. */
+    @ExceptionHandler(VentaParecidaException.class)
+    ProblemDetail ventaParecida(VentaParecidaException e) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Venta parecida", e.getMessage());
+        problema.setProperty("codigo", VentaParecidaException.CODIGO);
+        var p = e.getParecida();
+        Map<String, Object> parecida = new LinkedHashMap<>();
+        parecida.put("ventaId", p.ventaId());
+        parecida.put("comprobante", p.comprobante());
+        parecida.put("fechaHora", Fechas.enPeru(p.fechaHora()));
+        parecida.put("total", p.total());
+        parecida.put("haceSegundos", p.haceSegundos());
+        problema.setProperty("parecida", parecida);
+        return problema;
     }
 
     @ExceptionHandler(DatoDuplicadoException.class)

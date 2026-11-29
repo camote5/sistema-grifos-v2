@@ -15,6 +15,7 @@ public final class VentaJson {
     private Integer kilometraje;
     private String cliente;
     private Integer clienteCredito;
+    private boolean confirmaParecida;
 
     public static VentaJson boleta() {
         return new VentaJson();
@@ -65,6 +66,12 @@ public final class VentaJson {
         return this;
     }
 
+    /** El operador confirma que es otra venta, aunque se parezca a la anterior. */
+    public VentaJson confirmaParecida() {
+        this.confirmaParecida = true;
+        return this;
+    }
+
     public UUID uuid() {
         return uuid;
     }
@@ -74,6 +81,7 @@ public final class VentaJson {
                 + "],\"pagos\":[" + String.join(",", pagos) + "]"
                 + (cliente != null ? ",\"cliente\":" + cliente : "")
                 + (clienteCredito != null ? ",\"clienteCreditoId\":" + clienteCredito : "")
+                + (confirmaParecida ? ",\"confirmaParecida\":true" : "")
                 + (unidad != null ? ",\"unidadId\":" + unidad + ",\"kilometraje\":" + kilometraje : "") + "}";
     }
 }

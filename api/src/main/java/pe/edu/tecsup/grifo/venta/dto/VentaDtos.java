@@ -121,7 +121,10 @@ public final class VentaDtos {
             /** Unidad del padrón y kilometraje: obligatorios con el RUC de una empresa con línea de crédito. */
             Integer unidadId,
 
-            Integer kilometraje) {
+            Integer kilometraje,
+
+            /** El operador confirma que es otra venta aunque se parezca a una reciente de su caja (nulo = no). */
+            Boolean confirmaParecida) {
     }
 
     public record ItemResponse(Long despachoId, Integer mangueraId, Short mangueraNumero, String surtidor,

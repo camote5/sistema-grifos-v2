@@ -22,4 +22,23 @@ describe('exigir', () => {
       expect((error as ErrorDeApi).codigo).toBeUndefined();
     }
   });
+
+  it('un 409 VENTA_PARECIDA conserva la venta anterior; sin comprobante queda nulo', () => {
+    const parecida = { ventaId: 30, comprobante: null, fechaHora: '2026-11-29T10:00:00-05:00', total: 20, haceSegundos: 45 };
+    try {
+      exigir({ error: { title: 'Venta parecida', detail: 'd', codigo: 'VENTA_PARECIDA', parecida }, response: respuesta(409) });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as ErrorDeApi).parecida).toEqual(parecida);
+    }
+  });
+
+  it('una `parecida` incompleta se ignora', () => {
+    try {
+      exigir({ error: { title: 't', detail: 'd', codigo: 'VENTA_PARECIDA', parecida: { ventaId: 30 } }, response: respuesta(409) });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as ErrorDeApi).parecida).toBeUndefined();
+    }
+  });
 });

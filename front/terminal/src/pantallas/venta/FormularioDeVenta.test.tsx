@@ -300,7 +300,7 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
   const VENTA_REGISTRADA = { id: 31, uuid: 'x', total: 100, estado: 'EMITIDA', comprobante: { numeroCompleto: 'B001-00000007' } };
 
   /** Lista para vender S/ 100 de Regular; `respuestas` decide qué contesta cada POST /ventas (por orden). */
-  async function prepararVenta(respuestas: Array<'ok' | 'red' | 'rechazo'> = ['ok']) {
+  async function prepararVenta(respuestas: Array<'ok' | 'red' | 'rechazo' | 'parecida' | 'parecida-sin-comprobante'> = ['ok']) {
     const cuerpos: Array<Record<string, unknown>> = [];
     const cola = [...respuestas];
     const montada = formulario();
@@ -309,6 +309,18 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
         cuerpos.push((await request.json()) as Record<string, unknown>);
         const siguiente = cola.shift() ?? 'ok';
         if (siguiente === 'red') return HttpResponse.error();
+        if (siguiente === 'parecida' || siguiente === 'parecida-sin-comprobante') {
+          return HttpResponse.json(
+            {
+              title: 'Venta parecida',
+              status: 409,
+              detail: 'Hace 45 s registraste una venta igual. Confirma si es otra venta',
+              codigo: 'VENTA_PARECIDA',
+              parecida: { ventaId: 30, comprobante: siguiente === 'parecida' ? 'B003-152' : null, fechaHora: '2026-11-29T10:00:00-05:00', total: 20, haceSegundos: 45 },
+            },
+            { status: 409 },
+          );
+        }
         if (siguiente === 'rechazo') {
           return HttpResponse.json({ title: 'Regla de negocio', status: 422, detail: 'Abre tu caja antes de vender' }, { status: 422 });
         }
@@ -372,6 +384,42 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
     expect(cuerpos).toHaveLength(2);
     expect(cuerpos[1]!['uuid']).toBe(cuerpos[0]!['uuid']);
     expect(screen.queryByText(/Venta por confirmar/)).not.toBeInTheDocument();
+  });
+
+  it('ante una venta parecida pregunta «¿Es otra venta?» y «Sí, registrar» reenvía con el mismo uuid y confirmaParecida', async () => {
+    const { cuerpos, usuaria } = await prepararVenta(['parecida', 'ok']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Venta parecida' });
+    expect(dialogo).toHaveTextContent('Hace 45 s registraste una venta igual (B003-152, S/ 20.00). ¿Es otra venta?');
+    expect(cuerpos).toHaveLength(1);
+    expect(cuerpos[0]).not.toHaveProperty('confirmaParecida');
+
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'Sí, registrar' }));
+    await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
+    expect(cuerpos).toHaveLength(2);
+    expect(cuerpos[1]!['uuid']).toBe(cuerpos[0]!['uuid']);
+    expect(cuerpos[1]!['confirmaParecida']).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('«No, cancelar» cierra el diálogo y deja el formulario como estaba, sin enviar de nuevo', async () => {
+    const { cuerpos, usuaria } = await prepararVenta(['parecida']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Venta parecida' });
+
+    await usuaria.click(within(dialogo).getByRole('button', { name: 'No, cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(cuerpos).toHaveLength(1);
+    expect(screen.getByRole('status', { name: 'Monto' })).toHaveTextContent('S/ 100');
+    expect(screen.getByRole('button', { name: /Regular/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+  });
+
+  it('si el 409 llega sin comprobante omite el número', async () => {
+    const { usuaria } = await prepararVenta(['parecida-sin-comprobante']);
+    await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Venta parecida' });
+    expect(dialogo).toHaveTextContent('Hace 45 s registraste una venta igual (S/ 20.00). ¿Es otra venta?');
   });
 
   it('un rechazo de la API muestra su mensaje y deja volver a intentar con los datos escritos', async () => {

@@ -2,6 +2,7 @@ package pe.edu.tecsup.grifo.venta;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -88,13 +89,14 @@ public class VentaService {
     private final LibroCredito libro;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher eventos;
+    private final ConfiguracionVenta configVenta;
 
     public VentaService(VentaRepository ventas, CajaService cajas, TerminalService terminales,
             TrabajadorRepository trabajadores, MangueraRepository mangueras, PrecioProductoRepository precios,
             DespachoRepository despachos, ClienteRepository clientes, ComprobanteService emision,
             ComprobanteRepository comprobantes, ConfiguracionFacturacion config,
             VerificacionDocumentos verificacion, UnidadService unidades, LibroCredito libro,
-            JdbcTemplate jdbc, ApplicationEventPublisher eventos) {
+            JdbcTemplate jdbc, ApplicationEventPublisher eventos, ConfiguracionVenta configVenta) {
         this.ventas = ventas;
         this.cajas = cajas;
         this.terminales = terminales;
@@ -111,6 +113,7 @@ public class VentaService {
         this.libro = libro;
         this.jdbc = jdbc;
         this.eventos = eventos;
+        this.configVenta = configVenta;
     }
 
     /** nueva es false si el uuid ya estaba registrado: se devuelve esa venta y no se duplica. */
@@ -148,18 +151,31 @@ public class VentaService {
                         "Tu usuario no está vinculado a un trabajador activo; pide al administrador que lo vincule"));
         OffsetDateTime ahora = Fechas.ahora();
 
-        // 1. Despachos: precio vigente ahora; galones o importe.
-        List<Despacho> lineas = new ArrayList<>();
+        // 1. Cada despacho al precio vigente ahora; galones o importe. Todavía no se guarda nada.
+        List<Calculo> calculos = new ArrayList<>();
         Montos.Desglose suma = Montos.CERO;
         for (ItemRequest item : solicitud.items()) {
-            Despacho despacho = despachar(item, terminal, trabajador, ahora);
-            lineas.add(despacho);
-            suma = suma.sumar(Montos.desglosar(despacho.getMonto(), config.tasaIgv()));
+            Calculo c = calcular(item, terminal, ahora);
+            calculos.add(c);
+            suma = suma.sumar(Montos.desglosar(c.importe(), config.tasaIgv()));
         }
         BigDecimal total = suma.total();
 
-        // 2. Pagos y crédito.
+        // 2. Pagos, venta parecida y crédito.
         BigDecimal aCredito = validarPagos(solicitud.pagos(), total);
+        boolean confirmoParecida = false;
+        VentaParecidaException.Parecida parecida = buscarParecida(caja, calculos, solicitud.pagos(), ahora);
+        if (parecida != null) {
+            if (!Boolean.TRUE.equals(solicitud.confirmaParecida())) {
+                throw new VentaParecidaException(parecida);
+            }
+            confirmoParecida = true;
+        }
+        List<Despacho> lineas = new ArrayList<>();
+        for (Calculo c : calculos) {
+            lineas.add(despachos.save(new Despacho(UUID.randomUUID(), c.manguera(), trabajador, ahora, c.galones(),
+                    c.precio(), c.importe(), ahora)));
+        }
         Cliente clienteCredito = null;
         DatosCliente datos;
         if (aCredito.signum() > 0) {
@@ -214,6 +230,9 @@ public class VentaService {
                 total);
         if (unidad != null) {
             venta.asignarUnidad(unidad, solicitud.kilometraje());
+        }
+        if (confirmoParecida) {
+            venta.confirmarParecida();
         }
         lineas.forEach(d -> venta.agregar(new VentaDetalle(venta, d)));
         solicitud.pagos().forEach(p -> venta.agregar(new PagoVenta(venta, p.medio(),
@@ -321,10 +340,34 @@ public class VentaService {
 
     // ---------- reglas ----------
 
-    private Despacho despachar(ItemRequest item, Terminal terminal, Trabajador trabajador, OffsetDateTime ahora) {
-        Calculo c = calcular(item, terminal, ahora);
-        return despachos.save(new Despacho(UUID.randomUUID(), c.manguera(), trabajador, ahora, c.galones(), c.precio(),
-                c.importe(), ahora));
+    /**
+     * La venta no anulada más reciente de la misma caja, de los últimos grifo.venta.parecida-segundos, con las mismas
+     * líneas (manguera e importe, sin importar el orden) y los mismos pagos (medio y monto); nulo si no hay.
+     */
+    private VentaParecidaException.Parecida buscarParecida(TurnoCaja caja, List<Calculo> calculos,
+            List<PagoRequest> pagos, OffsetDateTime ahora) {
+        if (configVenta.parecidaSegundos() == 0) {
+            return null;
+        }
+        List<String> lineas = calculos.stream().map(c -> c.manguera().getId() + "|" + c.importe().toPlainString())
+                .sorted().toList();
+        List<String> medios = pagos.stream().map(p -> p.medio() + "|" + p.monto().setScale(2).toPlainString())
+                .sorted().toList();
+        for (Venta anterior : ventas.recientesDeCaja(caja.getId(), ahora.minusSeconds(configVenta.parecidaSegundos()))) {
+            List<String> lineasDe = anterior.getDetalles().stream()
+                    .map(d -> d.getDespacho().getManguera().getId() + "|" + d.getImporte().toPlainString()).sorted()
+                    .toList();
+            List<String> mediosDe = anterior.getPagos().stream()
+                    .map(p -> p.getMedioPago() + "|" + p.getMonto().toPlainString()).sorted().toList();
+            if (lineasDe.equals(lineas) && mediosDe.equals(medios)) {
+                String numero = comprobantes.vigenteDeVenta(anterior.getId()).map(Comprobante::numeroCompleto)
+                        .orElse(null);
+                return new VentaParecidaException.Parecida(anterior.getId(), numero,
+                        anterior.getFechaHora(), anterior.getTotal(),
+                        Math.max(0, Duration.between(anterior.getFechaHora(), ahora).toSeconds()));
+            }
+        }
+        return null;
     }
 
     /** Lo que sale de cobrar un despacho al precio vigente: la venta y la cotización lo calculan aquí, una sola vez. */
