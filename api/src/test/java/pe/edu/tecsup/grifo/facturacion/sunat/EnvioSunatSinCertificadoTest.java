@@ -95,6 +95,10 @@ class EnvioSunatSinCertificadoTest {
 
         assertThat(jdbc.queryForObject("SELECT estado FROM comprobante WHERE id = ?", String.class, id))
                 .isIn("PENDIENTE", "ENVIADO");
+        jdbc.update("UPDATE comprobante SET proximo_intento = now() - interval '1 second' WHERE id = ?", id);
+        emisor.procesarCola();
+        assertThat(jdbc.queryForObject("SELECT causa_espera FROM comprobante WHERE id = ?", String.class, id))
+                .isEqualTo("SIN_FIRMAR");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM comprobante_archivo WHERE comprobante_id = ?",
                 Long.class, id)).isZero();
         assertThat(SUNAT.pedidos()).isEmpty();
@@ -119,6 +123,8 @@ class EnvioSunatSinCertificadoTest {
                 .isEqualTo("ENVIADO");
         assertThat(jdbc.queryForObject("SELECT en_duda_desde IS NOT NULL FROM comprobante WHERE id = ?",
                 Boolean.class, id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT causa_espera FROM comprobante WHERE id = ?", String.class, id))
+                .isEqualTo("EN_DUDA");
         int envios = SUNAT.enviosDe("z-duda.zip");
         assertThat(envios).isEqualTo(1);
 

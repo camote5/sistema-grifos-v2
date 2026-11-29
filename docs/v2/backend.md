@@ -321,6 +321,12 @@ al OSE (RS 044-2019 solo obliga a principales contribuyentes con ingresos ≥ 30
   (registrado previamente) → **en duda** (`en_duda_desde`): sigue ENVIADO y vigente para su venta y
   se resuelve consultando el CDR (`getStatusCdr`, `GRIFO_SUNAT_URL_CONSULTA`, solo en producción);
   sin consulta, espera sin reenviarse y aparece en las alertas.
+- **Causa de la espera** (`comprobante.causa_espera`, V35): cada intento que no termina en respuesta
+  definitiva deja un código fijo de por qué sigue en cola; `ACEPTADO`, `OBSERVADO` y `RECHAZADO` lo limpian.
+  `SIN_RESPUESTA` (sin conexión, tiempo agotado o error de red), `SUNAT_NO_ATIENDE` (Fault 0100–0999 o sin
+  código, HTTP sin SOAP como el 401 del beta a envíos seguidos, CDR sin código), `SIN_FIRMAR`,
+  `FALTAN_DATOS_EMPRESA`, `EN_DUDA` (Fault 1033 o sin servicio de consulta) y `OTRA` (fallo inesperado).
+  Nula mientras no se intentó. Los mensajes reales del beta aún no se miden: la clasificación sale del código.
 - Las boletas y sus notas no se consultan (`getStatusCdr` solo atiende facturas y sus notas, por
   confirmar en producción): tras una falla se reenvían con el mismo XML, que el beta acepta.
 - Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta. La
@@ -403,6 +409,10 @@ ven en su panel. El dueño también puede cambiar precios desde la app.
 más de 1 hora, que vencen su plazo en menos de 24 horas, que ya lo vencieron, en duda, sin firmar,
 faltan los datos de la empresa, y certificado digital por vencer (30 días) o ausente. El resumen
 cuenta además todos los rechazados sin resolver.
+
+`causas` explica por qué están en cola: una fila por causa (`SIN_INTENTAR` para los que aún no tienen
+`causa_espera`), de la que más comprobantes tiene a la que menos, con `cantidad`, `desde` (emisión del más antiguo),
+`mensaje` (lo que respondió el proveedor en el más reciente, puede ser nulo) y `ejemplo` (su número completo).
 
 **Lo que no hace el sistema:** no lee los surtidores en vivo. El estado de un surtidor es
 `DISPONIBLE` o `FUERA_DE_SERVICIO` y su actividad es la del último despacho registrado.

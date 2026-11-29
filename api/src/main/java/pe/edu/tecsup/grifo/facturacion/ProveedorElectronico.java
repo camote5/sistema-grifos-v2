@@ -55,11 +55,17 @@ public interface ProveedorElectronico {
         NO_DISPONIBLE
     }
 
+    /** causa: por qué sigue en cola; solo con ERROR_TEMPORAL y EN_DUDA, nula en las demás. */
     record Respuesta(Resultado resultado, String codigo, String mensaje, String hash, String qr, String enlacePdf,
-            String enlaceXml, String enlaceCdr, byte[] cdr) {
+            String enlaceXml, String enlaceCdr, byte[] cdr, CausaDeEspera causa) {
 
-        public static Respuesta errorTemporal(String mensaje) {
-            return new Respuesta(Resultado.ERROR_TEMPORAL, null, mensaje, null, null, null, null, null, null);
+        public Respuesta(Resultado resultado, String codigo, String mensaje, String hash, String qr, String enlacePdf,
+                String enlaceXml, String enlaceCdr, byte[] cdr) {
+            this(resultado, codigo, mensaje, hash, qr, enlacePdf, enlaceXml, enlaceCdr, cdr, null);
+        }
+
+        public static Respuesta errorTemporal(CausaDeEspera causa, String mensaje) {
+            return new Respuesta(Resultado.ERROR_TEMPORAL, null, mensaje, null, null, null, null, null, null, causa);
         }
 
         public static Respuesta noExiste() {
@@ -67,7 +73,8 @@ public interface ProveedorElectronico {
         }
 
         public static Respuesta enDuda(String codigo, String mensaje) {
-            return new Respuesta(Resultado.EN_DUDA, codigo, mensaje, null, null, null, null, null, null);
+            return new Respuesta(Resultado.EN_DUDA, codigo, mensaje, null, null, null, null, null, null,
+                    CausaDeEspera.EN_DUDA);
         }
 
         public static Respuesta noDisponible() {

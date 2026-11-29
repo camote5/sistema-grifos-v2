@@ -3598,6 +3598,15 @@ export interface components {
             /** Format: date-time */
             sincronizadoEn?: string;
         };
+        Causa: {
+            causa?: string;
+            /** Format: int64 */
+            cantidad?: number;
+            /** Format: date-time */
+            desde?: string;
+            mensaje?: string;
+            ejemplo?: string;
+        };
         EnviosSunatResponse: {
             /** Format: int64 */
             enCola?: number;
@@ -3616,6 +3625,7 @@ export interface components {
             certificadoVence?: string;
             faltaCertificado?: boolean;
             faltanDatosEmpresa?: boolean;
+            causas?: components["schemas"]["Causa"][];
         };
         PorVencer: {
             /** Format: int64 */

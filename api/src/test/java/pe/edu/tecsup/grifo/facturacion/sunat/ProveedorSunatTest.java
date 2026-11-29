@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pe.edu.tecsup.grifo.facturacion.CausaDeEspera;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Firmado;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Respuesta;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico.Resultado;
@@ -99,6 +100,38 @@ class ProveedorSunatTest {
     void falla0130EsTemporal() {
         sunat.responderFalla("soap-env:Server.0130", "El sistema no puede responder su solicitud");
         assertThat(enviar().resultado()).isEqualTo(Resultado.ERROR_TEMPORAL);
+    }
+
+    @Test
+    void laCausaDeCadaFalla() {
+        sunat.reiniciar();
+        sunat.responderFalla("soap-env:Server.0109", "El sistema no esta disponible");
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.SUNAT_NO_ATIENDE);
+        sunat.reiniciar();
+        sunat.responderFalla("soap-env:Server", "Sin codigo");
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.SUNAT_NO_ATIENDE);
+        sunat.reiniciar();
+        sunat.responderFalla("soap-env:Client.1033", "registrado previamente");
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.EN_DUDA);
+        sunat.reiniciar();
+        sunat.responderFalla("soap-env:Client.2017", "RUC no valido");
+        assertThat(enviar().causa()).isNull();
+        sunat.reiniciar();
+        sunat.responderCdr("", "", List.of());
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.SUNAT_NO_ATIENDE);
+        sunat.reiniciar();
+        sunat.responderTexto(401, "<html>Unauthorized</html>");
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.SUNAT_NO_ATIENDE);
+        sunat.close();
+        assertThat(enviar().causa()).isEqualTo(CausaDeEspera.SIN_RESPUESTA);
+    }
+
+    @Test
+    void traducirUnaFallaPorSuCodigo() {
+        assertThat(ProveedorSunat.traducir(new FallaSunat("soap-env:Server.0109", "x")).causa())
+                .isEqualTo(CausaDeEspera.SUNAT_NO_ATIENDE);
+        assertThat(ProveedorSunat.traducir(new FallaSunat("soap-env:Client.1033", "x")).causa())
+                .isEqualTo(CausaDeEspera.EN_DUDA);
     }
 
     @Test

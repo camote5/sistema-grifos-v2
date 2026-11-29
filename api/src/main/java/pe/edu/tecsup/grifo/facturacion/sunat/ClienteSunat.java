@@ -26,6 +26,13 @@ class ClienteSunat {
     record EstadoCdr(String codigo, String mensaje, byte[] cdr) {
     }
 
+    /** SUNAT respondió, pero no con un resultado: HTTP sin SOAP, HTTP de error sin Fault o respuesta vacía. */
+    static class SinAtencion extends IOException {
+        SinAtencion(String mensaje) {
+            super(mensaje);
+        }
+    }
+
     private static final String SOAP = "http://schemas.xmlsoap.org/soap/envelope/";
 
     private final URI servicio;
@@ -53,7 +60,7 @@ class ClienteSunat {
         Document respuestaSoap = llamar(servicio, cuerpo);
         String cdr = texto(respuestaSoap, "applicationResponse");
         if (cdr == null) {
-            throw new IOException("SUNAT respondió sin CDR");
+            throw new SinAtencion("SUNAT respondió sin CDR");
         }
         return Base64.getMimeDecoder().decode(cdr);
     }
@@ -91,14 +98,14 @@ class ClienteSunat {
         }
         Document documento = leer(recibido.body());
         if (documento == null) {
-            throw new IOException("SUNAT respondió HTTP " + recibido.statusCode() + " sin SOAP");
+            throw new SinAtencion("SUNAT respondió HTTP " + recibido.statusCode() + " sin SOAP");
         }
         Node falla = documento.getElementsByTagNameNS(SOAP, "Fault").item(0);
         if (falla != null) {
             throw new FallaSunat(texto(documento, "faultcode"), texto(documento, "faultstring"));
         }
         if (recibido.statusCode() != 200) {
-            throw new IOException("SUNAT respondió HTTP " + recibido.statusCode());
+            throw new SinAtencion("SUNAT respondió HTTP " + recibido.statusCode());
         }
         return documento;
     }

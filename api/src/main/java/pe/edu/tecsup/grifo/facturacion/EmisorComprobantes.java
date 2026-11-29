@@ -124,11 +124,13 @@ public class EmisorComprobantes {
         Respuesta respuesta;
         try {
             respuesta = envio.documento() == null
-                    ? Respuesta.errorTemporal("Faltan los datos de la empresa emisora (PUT /api/v1/empresa)")
-                    : envio.sinFirma() != null ? Respuesta.errorTemporal(envio.sinFirma()) : enviar(envio);
+                    ? Respuesta.errorTemporal(CausaDeEspera.FALTAN_DATOS_EMPRESA,
+                            "Faltan los datos de la empresa emisora (PUT /api/v1/empresa)")
+                    : envio.sinFirma() != null ? Respuesta.errorTemporal(CausaDeEspera.SIN_FIRMAR, envio.sinFirma())
+                    : enviar(envio);
         } catch (RuntimeException error) {
             LOG.warn("Falló el envío del comprobante {}", id, error);
-            respuesta = Respuesta.errorTemporal("Error al enviar: " + error.getMessage());
+            respuesta = Respuesta.errorTemporal(CausaDeEspera.OTRA, "Error al enviar: " + error.getMessage());
         }
         Respuesta definitiva = respuesta;
         tx.executeWithoutResult(estado -> registrar(id, definitiva, envio.estadoAntes()));
@@ -213,7 +215,7 @@ public class EmisorComprobantes {
             // La consulta a SUNAT no trae el hash: se conserva el de la firma (el del ticket).
             respuesta = new Respuesta(respuesta.resultado(), respuesta.codigo(), respuesta.mensaje(),
                     comprobante.getHash(), comprobante.getQr(), respuesta.enlacePdf(), respuesta.enlaceXml(),
-                    respuesta.enlaceCdr(), respuesta.cdr());
+                    respuesta.enlaceCdr(), respuesta.cdr(), respuesta.causa());
         }
         ArchivoComprobante archivo = archivos.findById(id).orElse(null);
         if (archivo != null) {
@@ -224,7 +226,7 @@ public class EmisorComprobantes {
             String base = "/api/v1/comprobantes/" + id;
             respuesta = new Respuesta(respuesta.resultado(), respuesta.codigo(), respuesta.mensaje(), respuesta.hash(),
                     respuesta.qr(), respuesta.enlacePdf(), base + "/xml",
-                    archivo.getCdr() != null ? base + "/cdr" : null, respuesta.cdr());
+                    archivo.getCdr() != null ? base + "/cdr" : null, respuesta.cdr(), respuesta.causa());
         }
         comprobante.registrar(respuesta, ahora);
         if (comprobante.esValidoAnteSunat() && comprobante.getReferencia() != null) {
