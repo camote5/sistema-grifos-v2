@@ -954,6 +954,25 @@ el precio de cualquier combustible (motivo 10–200, origen `MANUAL_EMERGENCIA`,
 que una lista nueva pase el revisor (el modo automático vuelve solo, con evento y auditoría que lo dicen) o el dueño lo
 libere (`POST /precios/emergencia/{sede}/{producto}/liberar`). La API lo trata como cualquier precio publicado.
 
+**Topes al precio del dueño (28/11/26).** Para que un error de dedo (16.50 escrito como 1.65) no llegue a las
+terminales, `POST /precios/emergencia` compara el precio con el **último publicado** de ese combustible en esa sede,
+igual al subir que al bajar:
+
+| Cambio | Qué pasa |
+|---|---|
+| Dentro del máximo configurado (`max_cambio` del parámetro; sin parámetro, hasta 5 %) | Se publica |
+| Mayor que el máximo y menor que 25 % | 409 con `confirmacion: "CONFIRMAR"` hasta que la petición trae `confirmado: true` |
+| 25 % o más | 409 con `confirmacion: "REPETIR"` hasta que trae `precioRepetido` igual al precio (escrito dos veces) |
+
+El 409 lleva `precioAnterior`, `precioNuevo`, `variacionPct` (con signo) y un `detail` listo para mostrar («Vas a bajar
+GASOHOL_REGULAR en E01 de S/ 17.33 a S/ 15.80 (-8.8 %). ¿Confirmas?»). **Nunca se rechaza por el tamaño del salto:** el
+dueño es la última instancia; con la comprobación se publica y la `advertencia` de siempre lo deja dicho. Sin precio
+previo no hay con qué comparar y se publica. Nada se guarda hasta que la comprobación llega.
+
+La app del dueño usa este camino desde «Precios → Cambiar precio» (por la entrada del centro, `/precios/api/…`); para
+saber de qué combustible se trata, `GET /api/v1/productos` del centro devuelve además su `clave` del catálogo. El
+`PUT /productos/{id}/precio` del centro sigue respondiendo 409: ya nadie lo llama.
+
 **Permisos en ms-precios.** Escritura solo DUENO; lectura DUENO y ADMIN (las sedes, solo DUENO); la API lee los
 vigentes con la clave de servicio. Tokens RS256 de la API, verificados con su JWKS.
 

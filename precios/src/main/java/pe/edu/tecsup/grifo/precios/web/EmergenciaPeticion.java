@@ -16,7 +16,11 @@ public record EmergenciaPeticion(
         @DecimalMax(value = "100", message = "no puede pasar de 100")
         @Digits(integer = 3, fraction = 2, message = "admite hasta 2 decimales") BigDecimal precio,
         @NotBlank(message = "es obligatorio") @Size(min = 10, max = 200, message = "debe tener entre 10 y 200 caracteres")
-        String motivo) {
+        String motivo,
+        /** El dueño vio el salto respecto del último precio y lo confirmó (si pasa del máximo configurado). */
+        Boolean confirmado,
+        /** El precio escrito por segunda vez (si el salto pasa del tope de doble escritura). */
+        BigDecimal precioRepetido) {
 
     /** El motivo se recorta ANTES de validarse: diez espacios y una letra no son un motivo. */
     public EmergenciaPeticion {

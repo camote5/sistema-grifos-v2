@@ -73,6 +73,7 @@ fun PreciosScreen(viewModel: PreciosViewModel, perfil: @Composable () -> Unit) {
         alReintentar = viewModel::reintentar, alReintentarHistorial = viewModel::reintentarHistorial,
         alAbrirDialogo = viewModel::abrirDialogo, alCerrarDialogo = viewModel::cerrarDialogo,
         alGuardarPrecio = viewModel::cambiarPrecio, alMostrarMensaje = viewModel::mensajeMostrado,
+        alCorregirPrecio = viewModel::corregirPrecio,
     )
 }
 
@@ -88,8 +89,9 @@ fun PreciosContenido(
     alReintentarHistorial: () -> Unit,
     alAbrirDialogo: (Int) -> Unit,
     alCerrarDialogo: () -> Unit,
-    alGuardarPrecio: (String) -> Unit,
+    alGuardarPrecio: (String, String, String?) -> Unit,
     alMostrarMensaje: () -> Unit,
+    alCorregirPrecio: () -> Unit = {},
 ) {
     val sedes = estado.sedes
     val avisos = remember { SnackbarHostState() }
@@ -128,7 +130,7 @@ fun PreciosContenido(
         }
         SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter))
     }
-    estado.dialogo?.let { CambiarPrecioDialogo(it, estado.cambioBloqueado, alGuardarPrecio, alCerrarDialogo) }
+    estado.dialogo?.let { CambiarPrecioDialogo(it, estado.cambioBloqueado, alGuardarPrecio, alCerrarDialogo, alCorregirPrecio) }
 }
 
 @Composable
@@ -321,18 +323,18 @@ private fun ejemplo(): PreciosUiState {
 @Preview(showBackground = true, heightDp = 1200)
 @Composable
 private fun PreciosPreview() {
-    GrifoTheme { PreciosContenido(ejemplo(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { PreciosContenido(ejemplo(), {}, {}, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, {}) }
 }
 
 @Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun PreciosSinCambiosPreview() {
     GrifoTheme { PreciosContenido(ejemplo().copy(historial = emptyList(), movimientos = movimientosDe(emptyList(), Instant.parse("2026-11-25T20:00:00Z"))),
-        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        {}, {}, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, {}) }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun PreciosErrorPreview() {
-    GrifoTheme { PreciosContenido(PreciosUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+    GrifoTheme { PreciosContenido(PreciosUiState(cargando = false, error = ErrorCarga.SIN_CONEXION), {}, {}, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, {}) }
 }

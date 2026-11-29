@@ -463,9 +463,16 @@ public class ServicioDePrecios {
      * aleja más del máximo configurado del último publicado, solo se advierte. Queda en vigor hasta que llegue una
      * lista nueva que pase el revisor (el automático vuelve solo) o el dueño lo libere.
      */
+    /**
+     * El precio de emergencia del dueño, con los topes que evitan un error de dedo (16.50 escrito como 1.65). Se
+     * compara con el último precio publicado, igual al subir que al bajar:
+     * dentro del máximo configurado se publica; por encima hace falta {@code confirmado}; y desde
+     * {@link #REPETIR_DESDE_PCT} % hace falta haberlo escrito dos veces ({@code precioRepetido}). Nunca se rechaza por
+     * el tamaño del salto: el dueño es la última instancia.
+     */
     @Transactional
     public ResultadoEmergencia publicarEmergencia(String codigoSede, String codigoProducto, BigDecimal precio,
-            String motivo, Integer usuarioId) {
+            String motivo, Integer usuarioId, boolean confirmado, BigDecimal precioRepetido) {
         if (precio == null || precio.signum() <= 0) {
             throw new ReglaDeNegocioException("El precio debe ser mayor que cero");
         }
@@ -481,6 +488,7 @@ public class ServicioDePrecios {
                 .map(PrecioPublicado::getPrecio).orElse(null);
         Long listaBase = listaQueRige(ahora).map(ListaPetroperu::getId).orElse(null);
         BigDecimal nuevo = precio.setScale(2, RoundingMode.HALF_UP);
+        exigirComprobacion(sede, producto, anterior, nuevo, confirmado, precioRepetido);
         PrecioPublicado publicado = publicar(sede.getId(), producto.getId(), nuevo, ahora, "MANUAL_EMERGENCIA", null,
                 usuarioId, motivo);
         terminarEmergencia(sede.getId(), producto.getId(), PrecioEmergencia.REEMPLAZADO,
@@ -501,6 +509,41 @@ public class ServicioDePrecios {
         log.warn("Precio de emergencia de {} en {}: S/ {} (antes {}), por el usuario {}: {}", producto.getCodigo(),
                 sede.getCodigo(), nuevo, anterior, usuarioId, motivo);
         return new ResultadoEmergencia(publicado, anterior, advertencia);
+    }
+
+    /** Desde este cambio (en %, hacia arriba o hacia abajo) el precio de emergencia se escribe dos veces. */
+    static final BigDecimal REPETIR_DESDE_PCT = new BigDecimal("25");
+    /** Sin máximo configurado para ese combustible, se pide confirmar desde este cambio en %. */
+    static final BigDecimal CONFIRMAR_DESDE_PCT = new BigDecimal("5");
+
+    private void exigirComprobacion(Sede sede, Producto producto, BigDecimal anterior, BigDecimal nuevo,
+            boolean confirmado, BigDecimal precioRepetido) {
+        if (anterior == null || anterior.signum() <= 0 || nuevo.compareTo(anterior) == 0) {
+            return;   // sin precio previo no hay con qué comparar
+        }
+        BigDecimal diferencia = nuevo.subtract(anterior);
+        BigDecimal pct = diferencia.multiply(BigDecimal.valueOf(100)).divide(anterior, 1, RoundingMode.HALF_UP);
+        String salto = "Vas a " + (diferencia.signum() > 0 ? "subir" : "bajar") + " " + producto.getCodigo() + " en "
+                + sede.getCodigo() + " de S/ " + anterior.toPlainString() + " a S/ " + nuevo.toPlainString() + " ("
+                + (pct.signum() > 0 ? "+" : "") + pct.toPlainString() + " %)";
+        if (pct.abs().compareTo(REPETIR_DESDE_PCT) >= 0) {
+            boolean repetido = precioRepetido != null
+                    && precioRepetido.setScale(2, RoundingMode.HALF_UP).compareTo(nuevo) == 0;
+            if (!repetido) {
+                throw new ConfirmacionRequeridaException(ConfirmacionRequeridaException.REPETIR, anterior, nuevo, pct,
+                        salto + ". Es un cambio grande: escribe el precio otra vez para confirmarlo"
+                                + (precioRepetido == null ? "" : " (los dos precios no coinciden)"));
+            }
+            return;
+        }
+        BigDecimal tope = parametros.findBySedeIdAndProductoId(sede.getId(), producto.getId())
+                .map(ParametroPrecio::getMaxCambio).orElse(null);
+        boolean pasaDelTope = tope != null ? diferencia.abs().compareTo(tope) > 0
+                : pct.abs().compareTo(CONFIRMAR_DESDE_PCT) > 0;
+        if (pasaDelTope && !confirmado) {
+            throw new ConfirmacionRequeridaException(ConfirmacionRequeridaException.CONFIRMAR, anterior, nuevo, pct,
+                    salto + ". ¿Confirmas?");
+        }
     }
 
     /**

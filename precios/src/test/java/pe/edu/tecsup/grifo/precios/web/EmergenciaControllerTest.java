@@ -21,9 +21,67 @@ class EmergenciaControllerTest extends PruebaWeb {
 
     static final String MOTIVO = "Petroperú sin lista por el feriado";
 
+    /** Con las dos comprobaciones del salto ya hechas (confirmado y precio repetido): lo que envía la app al final. */
     private String cuerpo(String sede, String producto, String precio, String motivo) {
         return "{\"sede\":\"" + sede + "\",\"producto\":\"" + producto + "\",\"precio\":" + precio + ",\"motivo\":\""
-                + motivo + "\"}";
+                + motivo + "\",\"confirmado\":true,\"precioRepetido\":" + precio + "}";
+    }
+
+    /** Solo lo que escribe el dueño la primera vez, más lo que se indique en «extra». */
+    private org.springframework.test.web.servlet.ResultActions pedir(String precio, String extra) throws Exception {
+        return mvc.perform(post("/api/v1/precios/emergencia").header("Authorization", dueno())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"sede\":\"E01\",\"producto\":\"GASOHOL_REGULAR\","
+                        + "\"precio\":" + precio + ",\"motivo\":\"" + MOTIVO + "\"" + extra + "}"));
+    }
+
+    // ---------- topes al subir y al bajar (el último publicado es 17.33 y el máximo configurado, S/ 1.00) ----------
+
+    @Test
+    void dentro_del_maximo_configurado_se_publica_sin_pedir_nada_al_subir_y_al_bajar() throws Exception {
+        pedir("18.30", "").andExpect(status().isCreated());
+        pedir("17.40", "").andExpect(status().isCreated());   // baja 0.90 desde 18.30
+    }
+
+    @Test
+    void por_encima_del_maximo_pide_confirmar_y_no_publica_hasta_que_se_confirma() throws Exception {
+        pedir("19.00", "").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.confirmacion").value("CONFIRMAR"))
+                .andExpect(jsonPath("$.precioAnterior").value(17.33))
+                .andExpect(jsonPath("$.precioNuevo").value(19.00))
+                .andExpect(jsonPath("$.variacionPct").value(9.6))
+                .andExpect(jsonPath("$.detail").value(
+                        "Vas a subir GASOHOL_REGULAR en E01 de S/ 17.33 a S/ 19.00 (+9.6 %). ¿Confirmas?"));
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
+        assertThat(contar("SELECT count(*) FROM precio_emergencia")).isZero();
+        pedir("19.00", ",\"confirmado\":true").andExpect(status().isCreated());
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("19.00");
+    }
+
+    @Test
+    void al_bajar_rigen_los_mismos_topes() throws Exception {
+        pedir("15.80", "").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.confirmacion").value("CONFIRMAR"))
+                .andExpect(jsonPath("$.variacionPct").value(-8.8))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("Vas a bajar GASOHOL_REGULAR")));
+        pedir("12.00", ",\"confirmado\":true").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.confirmacion").value("REPETIR"));
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
+    }
+
+    @Test
+    void un_salto_grande_exige_escribir_el_precio_dos_veces_y_un_error_de_dedo_no_se_publica() throws Exception {
+        // 16.50 escrito como 1.65: confirmar no basta
+        pedir("1.65", ",\"confirmado\":true").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.confirmacion").value("REPETIR"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("escribe el precio otra vez")));
+        // la segunda escritura no coincide
+        pedir("22.00", ",\"precioRepetido\":2.20").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("no coinciden")));
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("17.33");
+        // escrito dos veces igual, se publica: el dueño es la última instancia
+        pedir("22.00", ",\"precioRepetido\":22.00").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.advertencia").value(org.hamcrest.Matchers.containsString("máximo")));
+        assertThat(publicado("E01", "GASOHOL_REGULAR")).isEqualByComparingTo("22.00");
     }
 
     private void emergencia(String precio) throws Exception {

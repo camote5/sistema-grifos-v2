@@ -3,9 +3,18 @@ package com.tecsup.grifo.movil.datos.remoto.dto
 import java.math.BigDecimal
 
 data class ProductoDto(val id: Int, val codigo: String, val nombre: String, val precioVigente: BigDecimal?,
-    val unidad: String? = null)
+    val unidad: String? = null,
+    /** La clave del catálogo de combustibles (GASOHOL_REGULAR…): con ella ms-precios sabe de qué combustible se habla. */
+    val clave: String? = null)
 
-data class PrecioRequest(val precio: BigDecimal)
+/**
+ * El precio que fija el dueño a mano en una sede (ms-precios, «emergencia»). confirmado: ya vio el salto respecto del
+ * precio actual; precioRepetido: lo escribió por segunda vez (cambios de 25 % o más).
+ */
+data class PrecioDeEmergenciaRequest(val sede: String, val producto: String, val precio: BigDecimal, val motivo: String,
+    val confirmado: Boolean? = null, val precioRepetido: BigDecimal? = null)
+
+data class PrecioDeEmergenciaDto(val precio: BigDecimal?, val precioAnterior: BigDecimal? = null, val advertencia: String? = null)
 
 /**
  * El precio que cobra una estación. origen: ESTACION si tiene precio propio (el que publica ms-precios)

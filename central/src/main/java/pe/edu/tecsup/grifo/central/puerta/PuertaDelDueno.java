@@ -444,12 +444,14 @@ public class PuertaDelDueno {
         // Una fila por combustible aunque dos sedes escriban su código distinto («002» y «2»): manda el número. De las
         // filas de un mismo combustible se prefiere la que trae nombre.
         jdbc.query("SELECT DISTINCT ON (codigo::int) codigo::int AS numero, COALESCE(nombre, lpad(codigo, 3, '0')) AS nombre,"
-                + " unidad FROM consolidado.producto WHERE combustible_clave IS NOT NULL AND codigo ~ '^[0-9]{1,6}$'"
+                + " unidad, combustible_clave FROM consolidado.producto WHERE combustible_clave IS NOT NULL AND codigo ~ '^[0-9]{1,6}$'"
                 + " ORDER BY codigo::int, (nombre IS NULL), sede_id", rs -> {
                     ObjectNode producto = lista.addObject();
                     producto.put("id", rs.getInt("numero")).put("codigo", String.format("%03d", rs.getInt("numero")))
                             .put("nombre", rs.getString("nombre")).putNull("precioVigente");
                     producto.put("unidad", rs.getString("unidad"));
+                    // La clave del catálogo: con ella la app pide a ms-precios el precio de emergencia de ese combustible.
+                    producto.put("clave", rs.getString("combustible_clave"));
                 });
         return lista;
     }

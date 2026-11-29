@@ -49,18 +49,22 @@ class PreciosRepositoryTest {
     }
 
     @Test
-    fun elCambioDePrecioLlegaALaApi() = runTest {
-        assertTrue(repositorio.cambiarPrecio(1, BigDecimal("17.10")) is Resultado.Exito)
-        assertEquals(BigDecimal("17.10"), api.precios.single().second.precio)
+    fun elPrecioDelDuenoLlegaAMsPreciosConSedeClaveYMotivo() = runTest {
+        assertTrue(repositorio.fijarPrecio("E01", "GASOHOL_REGULAR", BigDecimal("17.10"), "Sin lista por el feriado", false, null) is Resultado.Exito)
+        val enviado = api.precios.single()
+        assertEquals(listOf("E01", "GASOHOL_REGULAR", "Sin lista por el feriado"), listOf(enviado.sede, enviado.producto, enviado.motivo))
+        assertEquals(BigDecimal("17.10"), enviado.precio)
+        assertEquals(null, enviado.confirmado)   // sin confirmar no viaja el campo
     }
 
     @Test
-    fun un409TraeSuMensajeYSuCodigo() = runTest {
-        api.precio = { _, _ -> throw errorHttp(409, "Los precios los publica ms-precios") }
-        val fallo = repositorio.cambiarPrecio(1, BigDecimal("17.10")) as Resultado.Fallo
+    fun un409DePreciosTraeSuMensajeSuCodigoYQueComprobacionFalta() = runTest {
+        api.precio = { throw errorHttp(409, "Vas a subir GASOHOL_REGULAR en E01 de S/ 17.33 a S/ 19.00 (+9.6 %). ¿Confirmas?", "CONFIRMAR") }
+        val fallo = repositorio.fijarPrecio("E01", "GASOHOL_REGULAR", BigDecimal("19.00"), "Sin lista por el feriado", false, null) as Resultado.Fallo
         assertEquals(ErrorCarga.REGLA, fallo.error)
-        assertEquals("Los precios los publica ms-precios", fallo.mensaje)
+        assertEquals("Vas a subir GASOHOL_REGULAR en E01 de S/ 17.33 a S/ 19.00 (+9.6 %). ¿Confirmas?", fallo.mensaje)
         assertEquals(409, fallo.codigo)
+        assertEquals("CONFIRMAR", fallo.confirmacion)
     }
 
     @Test

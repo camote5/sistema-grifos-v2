@@ -37,8 +37,8 @@ fun token(rol: String, username: String = "maria.vargas") =
     TokenDto("token-de-$username", "Bearer", 28_800, UsuarioDto(7, username, rol, true, "María Vargas"))
 
 /** Un error HTTP de la API con su cuerpo RFC 9457. */
-fun errorHttp(codigo: Int, detalle: String? = null) = HttpException(Response.error<Any>(codigo,
-    (if (detalle != null) """{"status":$codigo,"detail":"$detalle"}""" else "{}").toResponseBody()))
+fun errorHttp(codigo: Int, detalle: String? = null, confirmacion: String? = null) = HttpException(Response.error<Any>(codigo,
+    (if (detalle != null) """{"status":$codigo,"detail":"$detalle"${if (confirmacion != null) ""","confirmacion":"$confirmacion"""" else ""}}""" else "{}").toResponseBody()))
 
 /** Hace que viewModelScope corra en el hilo de la prueba. */
 @OptIn(ExperimentalCoroutinesApi::class)
