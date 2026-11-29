@@ -587,6 +587,29 @@ describe('Asistente · avisos por iniciativa', () => {
     });
   });
 
+  it('un aviso de SUNAT trae el botón para ver el estado de los envíos', async () => {
+    const pedidos = preparar(() => HttpResponse.json({ ...RESPUESTA, herramienta: 'envios_sunat', respuesta: 'Envíos a SUNAT: 3 pendientes.' }));
+    const sunat = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { herramienta: 'envios_sunat', periodo: 'hoy', tipo: 'sunat_pendientes', trabajador: null, sede: 'E01' } } };
+    guardado = { turnos: [sunat], hayMas: false };
+    conAvisos([], 0);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    await userEvent.setup().click(await registro.findByRole('button', { name: 'Ver los envíos a SUNAT' }));
+    expect(await registro.findByText('Envíos a SUNAT: 3 pendientes.')).toBeInTheDocument();
+    expect(pedidos[0]!.cuerpo).toMatchObject({ pregunta: '¿Cómo van los envíos a SUNAT?' });
+  });
+
+  it('un aviso sin herramienta en su contexto (venta duplicada) no trae botón', async () => {
+    preparar();
+    const duplicada = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { periodo: 'hoy', tipo: 'venta_duplicada', trabajador: null, sede: 'E01' } } };
+    guardado = { turnos: [duplicada], hayMas: false };
+    conAvisos([], 0);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findByText('Aviso del asistente')).toBeInTheDocument();
+    expect(registro.queryByRole('button', { name: /^Ver / })).not.toBeInTheDocument();
+  });
+
   it('un aviso que llega con la revisión y también está en el historial se pinta una sola vez', async () => {
     preparar();
     guardado = { turnos: [AVISO], hayMas: false };

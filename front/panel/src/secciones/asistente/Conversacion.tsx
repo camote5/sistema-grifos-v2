@@ -46,6 +46,8 @@ export function seguirDesdeAviso(contexto: RespuestaAsistente['contexto']): { te
       return { texto: 'Ver la merma de la semana', pregunta: '¿Cómo va la merma de esta semana?' };
     case 'precios':
       return { texto: 'Ver los precios', pregunta: '¿Cómo van los precios?' };
+    case 'envios_sunat':
+      return { texto: 'Ver los envíos a SUNAT', pregunta: '¿Cómo van los envíos a SUNAT?' };
     default:
       return undefined;
   }
