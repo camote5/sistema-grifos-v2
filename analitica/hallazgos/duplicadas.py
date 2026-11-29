@@ -4,8 +4,9 @@ Hallazgo de posible venta duplicada (docs/v2/backend.md 4.27): dos ventas iguale
 aquí no se decide si se avisa ni qué hacer; eso es del asistente y de quien administra.
 
 «Iguales»: la misma lista de (manguera, importe) y la misma lista de (medio de pago, monto). Cada venta se compara con
-la anterior IGUAL a ella de su caja: tres iguales seguidas son dos pares. Un par está «corregido» si alguna de sus dos
-ventas está anulada o su comprobante está ANULADO: ya no es un problema, solo se cuenta.
+la anterior IGUAL a ella de su caja: tres iguales seguidas son dos pares. Como en la API, una venta anulada (o con su
+comprobante ANULADO) no se empareja; se cuenta como «corregida» si era igual a otra de su caja con 120 s o menos.
+Un par cuya segunda venta el operador confirmó en la terminal, sin respaldo de caja, cuenta pero no es «sospechoso».
 """
 from collections import defaultdict
 from dataclasses import dataclass
@@ -38,7 +39,7 @@ class VentaVista:
     operador: str
     fecha_hora: datetime
     anulada: bool
-    comprobante: str | None                     # SERIE-NÚMERO del comprobante de la venta (tipo 01 o 03), sin ceros
+    comprobante: str | None                     # SERIE-NÚMERO (8 dígitos) del comprobante de la venta (tipo 01 o 03)
     comprobante_estado: str | None
     confirmo_parecida: bool
     lineas: tuple                               # ((manguera_id, importe), ...)
@@ -81,21 +82,29 @@ class Par:
     def segundos(self) -> int:
         return int((self.segunda.fecha_hora - self.primera.fecha_hora).total_seconds())
 
-    @property
-    def corregido(self) -> bool:
-        return self.primera.corregida or self.segunda.corregida
-
 
 def _pares(ventas: list[VentaVista], u: Umbrales) -> list[Par]:
-    """Los pares de una caja: cada venta con la anterior igual a ella, si está dentro de la ventana de segundos."""
+    """
+    Los pares de una caja: cada venta no anulada con la anterior no anulada igual a ella, si está dentro de la ventana
+    de segundos.
+    """
     pares: list[Par] = []
     ultima: dict[tuple, VentaVista] = {}
     for v in sorted(ventas, key=lambda x: (x.fecha_hora, x.venta_id)):
+        if v.corregida:
+            continue
         anterior = ultima.get(v.huella)
         if anterior is not None and (v.fecha_hora - anterior.fecha_hora).total_seconds() <= u.segundos:
             pares.append(Par(anterior, v))
         ultima[v.huella] = v
     return pares
+
+
+def _corregidas(ventas: list[VentaVista], u: Umbrales) -> list[VentaVista]:
+    """Las ventas anuladas (o con su comprobante ANULADO) que eran iguales a otra de su caja con u.segundos o menos."""
+    return [v for v in ventas if v.corregida and any(
+        w is not v and w.huella == v.huella and abs((w.fecha_hora - v.fecha_hora).total_seconds()) <= u.segundos
+        for w in ventas)]
 
 
 def _detalle(p: Par) -> dict:
@@ -106,29 +115,32 @@ def _detalle(p: Par) -> dict:
             "confirmada": s.confirmo_parecida}
 
 
-def _hallazgo_del_dia(clave: tuple, cajas: dict[int, list[Par]], hasta: date, u: Umbrales) -> dict:
+def _hallazgo_del_dia(clave: tuple, cajas: dict[int, tuple[list[Par], int, VentaVista]], hasta: date,
+                      u: Umbrales) -> dict:
+    """«cajas»: por caja, sus pares vigentes, cuántas ventas corregidas tiene y una de sus ventas (para su estado)."""
     estacion_id, estacion, operador_id, operador, fecha = clave
-    sin_corregir = {c: [p for p in ps if not p.corregido] for c, ps in cajas.items()}
-    todos = [p for ps in sin_corregir.values() for p in ps]
-    corregidos = sum(1 for ps in cajas.values() for p in ps if p.corregido)
+    todos = [p for ps, _, _ in cajas.values() for p in ps]
+    corregidos = sum(n for _, n, _ in cajas.values())
 
-    con_pares = {c: ps for c, ps in sin_corregir.items() if ps}
-    revisadas = con_pares or cajas
-    faltante, con_respaldo = CERO, 0
-    for ps in con_pares.values():
-        caja = ps[0].segunda
+    con_pares = {c: (ps, caja) for c, (ps, _, caja) in cajas.items() if ps}
+    revisadas = [caja for _, caja in con_pares.values()] or [caja for _, _, caja in cajas.values()]
+    faltante, con_respaldo, sospechosos = CERO, 0, 0
+    for ps, caja in con_pares.values():
         efectivo = sum((p.segunda.efectivo for p in ps), CERO)
         caida = -caja.caja_diferencia if caja.caja_diferencia is not None and caja.caja_diferencia < 0 else CERO
         faltante += caida
         if (caja.caja_estado != "ABIERTO" and caja.caja_diferencia is not None and efectivo > 0
                 and caida >= efectivo - u.tolerancia):
             con_respaldo += len(ps)
-    estados = [ps[0].segunda.caja_estado for ps in revisadas.values()]
+            sospechosos += len(ps)          # con el dinero faltando en caja, confirmar en la terminal no basta
+        else:
+            sospechosos += sum(1 for p in ps if not p.segunda.confirmo_parecida)
+    estados = [caja.caja_estado for caja in revisadas]
     pares = len(todos)
-    gravedad = (3 if pares >= 3 or con_respaldo >= 2 else 2 if pares == 2 or con_respaldo == 1
-                else 1 if pares == 1 else 0)
+    gravedad = (3 if sospechosos >= 3 or con_respaldo >= 2 else 2 if sospechosos == 2 or con_respaldo == 1
+                else 1 if pares else 0)
     recientes = sorted(todos, key=lambda p: (p.segunda.fecha_hora, p.segunda.venta_id), reverse=True)
-    cifras = {"fecha": fecha.isoformat(), "pares": pares, "corregidos": corregidos,
+    cifras = {"fecha": fecha.isoformat(), "pares": pares, "sospechosos": sospechosos, "corregidos": corregidos,
               "confirmadas": sum(1 for p in todos if p.segunda.confirmo_parecida),
               "montoRepetido": sum((p.segunda.importe for p in todos), CERO),
               "efectivoRepetido": sum((p.segunda.efectivo for p in todos), CERO),
@@ -152,11 +164,11 @@ def de_ventas(ventas: list[VentaVista], hasta: date, u: Umbrales = Umbrales()) -
     for v in ventas:
         if desde <= v.fecha <= hasta:
             por_caja[v.caja_id].append(v)
-    por_dia: dict[tuple, dict[int, list[Par]]] = defaultdict(dict)
+    por_dia: dict[tuple, dict[int, tuple[list[Par], int, VentaVista]]] = defaultdict(dict)
     for caja, de_la_caja in por_caja.items():
-        pares = _pares(de_la_caja, u)
-        if pares:
-            v = pares[0].primera
-            por_dia[(v.estacion_id, v.estacion, v.operador_id, v.operador, v.fecha)][caja] = pares
+        pares, corregidas = _pares(de_la_caja, u), _corregidas(de_la_caja, u)
+        if pares or corregidas:
+            v = pares[0].primera if pares else corregidas[0]
+            por_dia[(v.estacion_id, v.estacion, v.operador_id, v.operador, v.fecha)][caja] = (pares, len(corregidas), v)
     return sorted((_hallazgo_del_dia(k, c, hasta, u) for k, c in por_dia.items()),
                   key=lambda h: (-h["gravedad"], h["clave"]))

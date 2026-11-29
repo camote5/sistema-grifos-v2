@@ -6,13 +6,14 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from nucleo.pruebas.escenario import Escenario
 from nucleo.pruebas.tokens import cabecera
 
 from . import consultas
 from .calculo import Cierre, Umbrales, de_caja
+from . import duplicadas
 from .duplicadas import VentaVista, de_ventas
 
 HOY = date(2026, 11, 28)
@@ -154,7 +155,7 @@ class DuplicadasTests(SimpleTestCase):
         self.assertEqual(h["ventana"], {"desde": "2026-11-22", "hasta": "2026-11-28"})
         self.assertEqual(h["anterior"], {})
         c = h["cifras"]
-        self.assertEqual((c["fecha"], c["corregidos"], c["confirmadas"]), ("2026-11-28", 0, 0))
+        self.assertEqual((c["fecha"], c["corregidos"], c["confirmadas"], c["sospechosos"]), ("2026-11-28", 0, 0, 1))
         self.assertEqual((c["montoRepetido"], c["efectivoRepetido"]), (Decimal("50.00"), Decimal("50.00")))
         self.assertEqual((c["cajaEstado"], c["faltanteDeCaja"], c["respaldoDeCaja"]), ("CERRADO", Decimal("0.00"), False))
         (d,) = c["detalle"]
@@ -229,6 +230,17 @@ class DuplicadasTests(SimpleTestCase):
         (h,) = duplicada([venta(0, estado_comprobante="ANULADO"), venta(60)])
         self.assertEqual((h["gravedad"], h["cuenta"], h["cifras"]["corregidos"]), (0, 0, 1))
 
+    def test_una_anulada_no_se_empareja_y_las_de_sus_lados_forman_el_par(self):
+        # A, B (anulada) y C iguales: como en la API, la anulada no cuenta al buscar «la anterior igual».
+        (h,) = duplicada([venta(0), venta(50, anulada=True), venta(100)])
+        self.assertEqual((h["cifras"]["pares"], h["cifras"]["corregidos"], h["cuenta"], h["gravedad"], h["tendencia"]),
+                         (1, 1, 1, 1, "nuevo"))
+        self.assertEqual(h["cifras"]["detalle"][0]["segundos"], 100)
+
+    def test_una_anulada_sin_otra_igual_cerca_no_es_corregida(self):
+        self.assertEqual(duplicada([venta(0, anulada=True)]), [])
+        self.assertEqual(duplicada([venta(0), venta(200, anulada=True)]), [])
+
     def test_un_corregido_junto_a_uno_sin_corregir(self):
         (h,) = duplicada(par() + [venta(500), venta(560, anulada=True)])
         self.assertEqual((h["cifras"]["pares"], h["cifras"]["corregidos"], h["gravedad"], h["tendencia"]),
@@ -248,6 +260,23 @@ class DuplicadasTests(SimpleTestCase):
         self.assertEqual((h["cuenta"], h["cifras"]["confirmadas"], h["cifras"]["detalle"][0]["confirmada"]), (1, 1, True))
         (h,) = duplicada([venta(0), venta(60, estado_comprobante="ENVIADO")])
         self.assertTrue(h["cifras"]["detalle"][0]["segundaEnCola"])
+
+    def test_los_pares_confirmados_sin_respaldo_bajan_la_sospecha(self):
+        ventas = [venta(0), venta(30, confirmo=True), venta(60, confirmo=True), venta(90, confirmo=True)]
+        (h,) = duplicada(ventas)
+        c = h["cifras"]
+        self.assertEqual((c["pares"], c["confirmadas"], c["sospechosos"], h["cuenta"], h["gravedad"]), (3, 3, 0, 3, 1))
+        (h,) = duplicada([venta(0), venta(30, confirmo=True), venta(60), venta(90, confirmo=True)])
+        self.assertEqual((h["cifras"]["sospechosos"], h["gravedad"]), (1, 1))
+        (h,) = duplicada([venta(0), venta(30), venta(60), venta(90, confirmo=True)])
+        self.assertEqual((h["cifras"]["sospechosos"], h["gravedad"]), (2, 2))
+
+    def test_con_respaldo_de_caja_los_confirmados_tambien_son_sospechosos(self):
+        (h,) = duplicada(par(diferencia="-50.00", confirmo=True))
+        self.assertEqual((h["cifras"]["respaldoDeCaja"], h["cifras"]["sospechosos"], h["gravedad"]), (True, 1, 2))
+        dos_cajas = par(caja=1, diferencia="-50.00", confirmo=True) + par(caja=2, diferencia="-50.00", confirmo=True)
+        (h,) = duplicada(dos_cajas)
+        self.assertEqual((h["cifras"]["sospechosos"], h["gravedad"]), (2, 3))
 
     def test_el_detalle_trae_cinco_pares_los_mas_recientes_primero(self):
         ventas = [venta(i * 10) for i in range(8)]
@@ -293,11 +322,11 @@ class ConsultaTests(SimpleTestCase):
         self.assertEqual(a.operador, "Rosa Quispe")
         self.assertEqual((a.lineas, a.pagos), (((self.e.manguera, Decimal("33.00")),), (("EFECTIVO", Decimal("33.00")),)))
         self.assertEqual((a.caja_estado, a.caja_diferencia), ("CERRADO", Decimal("-33.00")))
-        self.assertRegex(a.comprobante, r"^BD90-\d+$")
+        self.assertRegex(a.comprobante, r"^BD90-\d{8}$")   # como lo muestran la API y la terminal
         self.assertEqual(a.comprobante_estado, "ACEPTADO")
         self.assertEqual((b.comprobante_estado, b.confirmo_parecida, a.confirmo_parecida), ("PENDIENTE", True, False))
         # de la venta anulada se toma el comprobante propio, no la nota de crédito
-        self.assertEqual((c.anulada, c.comprobante, c.comprobante_estado), (True, f"FD90-1", "ANULADO"))
+        self.assertEqual((c.anulada, c.comprobante, c.comprobante_estado), (True, "FD90-00000001", "ANULADO"))
         self.assertEqual(a.manguera_codigo, "S1-D 1")
         self.assertEqual(a.total, Decimal("33.00"))
 
@@ -357,6 +386,12 @@ class EndpointTests(SimpleTestCase):
         # «hasta» mueve la ventana de las duplicadas también
         self.assertIsNone(uno(self.pedir(hasta=(hoy - timedelta(days=8)).isoformat()).json(),
                               "venta_posible_duplicada", self.e.operador))
+
+    def test_los_umbrales_de_las_duplicadas_salen_de_la_configuracion(self):
+        # Como los de caja (GRIFO_HALLAZGOS_DUPLICADAS_*): una ventana de 0 segundos ya no empareja estas dos ventas.
+        with override_settings(HALLAZGOS_DUPLICADAS=duplicadas.Umbrales(segundos=0)):
+            self.assertIsNone(uno(self.pedir().json(), "venta_posible_duplicada", self.e.operador))
+        self.assertIsNotNone(uno(self.pedir().json(), "venta_posible_duplicada", self.e.operador))
 
     def test_otra_estacion_no_ve_estos_cierres_y_el_dueno_si(self):
         self.assertEqual(self.pedir(estacionId=self.e.estacion + 1000).json(), [])

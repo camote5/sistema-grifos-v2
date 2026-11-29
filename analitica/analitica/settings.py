@@ -11,6 +11,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from hallazgos import duplicadas
 from hallazgos.calculo import Umbrales
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -79,6 +80,13 @@ HALLAZGOS = Umbrales(
     minimo_impecable=_numero("GRIFO_HALLAZGOS_MINIMO_IMPECABLE", "8", int),
     faltante_medio=_numero("GRIFO_HALLAZGOS_FALTANTE_MEDIO", "80"),
     faltante_grave=_numero("GRIFO_HALLAZGOS_FALTANTE_GRAVE", "200"),
+)
+# Y los de la posible venta duplicada (4.27): la ventana, los segundos entre dos ventas iguales y el margen de caja.
+HALLAZGOS_DUPLICADAS = duplicadas.Umbrales(
+    dias=_numero("GRIFO_HALLAZGOS_DUPLICADAS_DIAS", "7", int),
+    segundos=_numero("GRIFO_HALLAZGOS_DUPLICADAS_SEGUNDOS", "120", int),
+    tolerancia=_numero("GRIFO_HALLAZGOS_DUPLICADAS_TOLERANCIA", "1.00"),
+    maximo_pares=_numero("GRIFO_HALLAZGOS_DUPLICADAS_MAXIMO_PARES", "5", int),
 )
 EMISOR_DEL_CENTRO = "grifo-central"
 

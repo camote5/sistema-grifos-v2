@@ -28,7 +28,7 @@ def ventas_para_duplicadas(estacion_id: int | None, desde: date, hasta: date) ->
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT v.id, c.estacion_id, e.codigo, c.id, c.operador_id, o.nombre, v.fecha_hora, v.estado = 'ANULADA',
-                   cp.serie || '-' || cp.numero::text, cp.estado, v.confirmo_parecida,
+                   cp.serie || '-' || lpad(cp.numero::text, 8, '0'), cp.estado, v.confirmo_parecida,
                    l.mangueras, l.importes, p.medios, p.montos, c.estado, c.diferencia, v.total,
                    s.codigo || ' ' || m.numero::text, c.fecha
             FROM analitica.venta v

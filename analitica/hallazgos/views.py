@@ -48,7 +48,7 @@ def lista(request):
     hasta = _hasta(request)
     estacion = _estacion(request)
     cierres = consultas.cierres(estacion, hasta - timedelta(days=2 * u.dias - 1), hasta)
-    d = duplicadas.Umbrales()
+    d = settings.HALLAZGOS_DUPLICADAS
     ventas = consultas.ventas_para_duplicadas(estacion, hasta - timedelta(days=d.dias - 1), hasta)
     # La ventana de las duplicadas es la suya (7 días); lo más grave primero y los reconocimientos al final.
     todos = calculo.de_caja(cierres, hasta, u) + duplicadas.de_ventas(ventas, hasta, d)

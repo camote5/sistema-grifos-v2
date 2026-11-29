@@ -1569,27 +1569,35 @@ de la ventana de 30 días de caja, y sale un hallazgo por **operador y día de c
 - **Par:** dos ventas **iguales y consecutivas** de la misma caja, registradas con **120 segundos o menos** de diferencia.
   «Iguales»: la misma lista de (manguera, importe) y la misma de (medio de pago, monto), sin importar el orden. Cada
   venta se compara con la anterior igual a ella de su caja (aunque haya otra distinta en medio): tres iguales seguidas
-  son dos pares.
-- **Corregido:** un par con una venta anulada o con el comprobante `ANULADO` ya no cuenta como problema. `pares` son los
-  pares sin corregir (y `cuenta`, lo mismo); `corregidos`, los demás. Si de un día solo hay pares corregidos sale un
-  hallazgo con `gravedad` 0, `cuenta` 0 y `tendencia` `mejora`; si no, la `tendencia` es `nuevo`.
+  son dos pares. Como en la API (4.3), una venta anulada o con el comprobante `ANULADO` **no se empareja**: con A, B
+  (anulada) y C iguales, A y C forman el par si están a 120 s o menos.
+- **Corregido:** `corregidos` cuenta las ventas anuladas (o con el comprobante `ANULADO`) que eran iguales a otra venta
+  de su caja con 120 s o menos de diferencia (la analítica no sabe en qué orden se anuló: no reconstruye el par). `pares`
+  son los pares entre ventas no anuladas (y `cuenta`, lo mismo). Si de un día solo hay corregidas sale un hallazgo con
+  `gravedad` 0, `cuenta` 0 y `tendencia` `mejora`; si hay pares, la `tendencia` es `nuevo`.
+- **Confirmado en la terminal:** un par cuya segunda venta tiene `confirmo_parecida` (el operador dijo que era otra
+  venta) y cuya caja no tiene respaldo baja la sospecha: `sospechosos` cuenta los pares sin confirmar más todos los
+  pares (confirmados o no) de una caja con respaldo. Dos ventas iguales legítimas son frecuentes.
 - **Respaldo de caja:** `respaldoDeCaja` es verdadero si alguna caja del día con pares ya está cerrada, repitió efectivo
   (`efectivoRepetido` > 0, el efectivo de las segundas ventas) y su faltante (`-diferencia`) es al menos ese efectivo
   menos la tolerancia (S/ 1.00): el dinero repetido falta en caja. Se evalúa caja por caja. `faltanteDeCaja` suma los
   faltantes de las cajas con pares y `cajaEstado` es `ABIERTO` si alguna sigue abierta.
-- **Gravedad:** 3 con 3 pares o más, o con 2 pares con respaldo; 2 con 2 pares, o con 1 par con respaldo; 1 con un par
-  sin respaldo; 0 si todos están corregidos.
-- **Cifras:** `fecha`, `pares`, `corregidos`, `confirmadas` (pares cuya segunda venta la caja confirmó como distinta, con
-  `confirmo_parecida`: cuentan igual), `montoRepetido` (total de las segundas ventas), `efectivoRepetido`, `cajaEstado`,
+- **Gravedad** (con `sospechosos`, no con `pares`): 3 con 3 sospechosos o más, o con 2 pares con respaldo; 2 con 2
+  sospechosos, o con 1 par con respaldo; 1 con cualquier otro par (también si todos están confirmados y sin respaldo);
+  0 si no hay pares.
+- **Cifras:** `fecha`, `pares`, `sospechosos`, `corregidos`, `confirmadas` (pares cuya segunda venta la caja confirmó
+  como distinta, con `confirmo_parecida`), `montoRepetido` (total de las segundas ventas), `efectivoRepetido`, `cajaEstado`,
   `faltanteDeCaja`, `respaldoDeCaja` y `detalle`: hasta 5 pares, los más recientes primero, con `primera` y `segunda`
-  (`SERIE-NÚMERO` del comprobante, o `null`), `hora` de la segunda (Lima), `segundos`, `manguera` (surtidor y número de
+  (`SERIE-NÚMERO` del comprobante con el número en 8 dígitos, `B003-00000152`, como lo muestran la API y la terminal; o
+  `null`), `hora` de la segunda (Lima), `segundos`, `manguera` (surtidor y número de
   la primera línea), `importe`, `medios`, `segundaEnCola` (su comprobante está `PENDIENTE` o `ENVIADO`) y `confirmada`.
 - **Datos:** una sola consulta a las vistas de analitica (`venta`, `venta_detalle`, `pago_venta`, `comprobante`, ...), igual
   en la sede y en el centro. Con 47 mil ventas pedía 2,4 s por recorrer `pago_venta` y `comprobante` por cada venta; V35
   agrega los índices por `venta_id` (el centro ya los tiene) y baja a 9 ms.
 
 Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_CAJA`, `_MINIMO_CIERRES`,
-`_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`.
+`_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`; los de la posible venta
+duplicada, `GRIFO_HALLAZGOS_DUPLICADAS_DIAS` (7), `_SEGUNDOS` (120), `_TOLERANCIA` (1.00) y `_MAXIMO_PARES` (5).
 
 **Límites.** La historia simulada no tiene descuadres: hasta sembrarlos con `datos/semillas/patrones_de_caja.sql`
 (patrones con respuesta conocida; ver `datos/semillas/README.md`), la lista solo trae reconocimientos.
