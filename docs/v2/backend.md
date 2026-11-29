@@ -1514,7 +1514,8 @@ Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `e
 Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_CAJA`, `_MINIMO_CIERRES`,
 `_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`.
 
-**Límites.** La historia simulada de la demo no tiene descuadres: hasta sembrarlos, la lista solo trae reconocimientos.
+**Límites.** La historia simulada no tiene descuadres: hasta sembrarlos con `datos/semillas/patrones_de_caja.sql`
+(patrones con respuesta conocida; ver `datos/semillas/README.md`), la lista solo trae reconocimientos.
 Faltas, tardanzas, merma y precios no salen de aquí: sus reglas ya están en Spring y en el asistente, que los llevará
 al mismo formato.
 

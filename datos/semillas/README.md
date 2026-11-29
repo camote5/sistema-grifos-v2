@@ -123,3 +123,27 @@ psql <conexión de la sede> -v ON_ERROR_STOP=1 -f historial.sql
 base real y vacía (la crea, le aplica todas las migraciones, carga un equipamiento mínimo, aplica 180 días y audita el
 cuadre con las mismas consultas de `test-rendimiento/auditoria.sh`; nunca toca la de desarrollo):
 `ADMIN_URL=postgresql://…/postgres datos/semillas/pruebas/probar_en_base.sh 180`. Ninguna de las dos corre en el CI.
+
+## Patrones de caja sembrados (para medir los hallazgos)
+
+`patrones_de_caja.sql` siembra **descuadres con respuesta conocida** sobre el historial simulado de una sede. Ese
+historial cuadra todas sus cajas en 0, así que sin esto los hallazgos de caja (docs/v2/backend.md, 4.27) no tienen nada
+que encontrar. **Solo para bases de demostración o de prueba.**
+
+| Variable | Qué siembra | Hallazgo esperado |
+|---|---|---|
+| `nuevo` | Un usuario que descuadra la mitad de sus cierres de los últimos 30 días | `caja_descuadre_operador`, tendencia `nuevo` |
+| `empeora` | Un usuario que descuadraba 1 de cada 3 cierres y ahora 2 de cada 3 | `caja_descuadre_operador`, tendencia `empeora` |
+| `mejora` | Un usuario que descuadraba la mitad hace 31 a 60 días y ahora cuadra todo | `caja_descuadre_operador`, tendencia `mejora`, gravedad 0 |
+| `turno` | Los 2 cierres más recientes de cada persona en ese turno | `caja_descuadre_turno`, sin hallazgo individual de esas personas |
+
+```bash
+psql -v ON_ERROR_STOP=1 -v nuevo=jorge.huaman -v empeora='' -v mejora=raul.castillo -v turno='' \
+     -f datos/semillas/patrones_de_caja.sql      # '' = ese patrón no se siembra
+```
+
+- Las ventanas se cuentan desde el **último cierre de la sede**, no desde hoy: para medir, pide los hallazgos con
+  `hasta=<esa fecha>`. Con el paso de los días los patrones salen de la ventana de 30 días.
+- Es **repetible**: antes de sembrar vuelve a 0 todo descuadre de esos 60 días (por eso no sirve sobre datos reales).
+- Cada caja cambiada viaja al centro sola (disparador `al_centro`), así que el dueño ve lo mismo.
+- Quien no fue sembrado y tiene 10 cierres o más sale como `caja_impecable_operador`.
