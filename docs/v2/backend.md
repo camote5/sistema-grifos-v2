@@ -1542,6 +1542,7 @@ y los compara con los **30 anteriores**. Devuelve una lista, lo más grave prime
 | `caja_descuadre_operador` | Un operador con al menos 5 cierres, 3 descuadres y 30 % de sus cierres descuadrados |
 | `caja_descuadre_turno` | Lo mismo para un turno de una sede, si descuadran **dos o más** personas (si es una sola, es hallazgo de esa persona) |
 | `caja_impecable_operador` | Un operador con 8 cierres o más y ninguno descuadrado: para reconocerlo |
+| `venta_posible_duplicada` | Un operador con al menos un par de ventas iguales seguidas en una caja de un día de los últimos 7 (ver abajo) |
 
 Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `estacionCodigo`, `sujeto`, `ventana`,
 `cifras` y `anterior` (cierres, descuadres, faltante, sobrante, neto, porcentaje, operadores con descuadre),
@@ -1555,6 +1556,33 @@ Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `e
   reconocimientos y las mejoras llevan 0.
 - **Qué no hace:** no decide si se avisa, no propone nada y no escribe en la base. Contar, sumar y comparar períodos es
   estadística; la decisión es del asistente y de la persona.
+
+**Posible venta duplicada** (`venta_posible_duplicada`, 29/11/26). Una venta cobrada y facturada dos veces deja dos ventas
+iguales con segundos de diferencia. Se busca en los **últimos 7 días** (por la fecha de la caja, hasta `hasta`), aparte
+de la ventana de 30 días de caja, y sale un hallazgo por **operador y día de caja** (`clave`:
+`venta_posible_duplicada:estación:operador:AAAA-MM-DD`).
+
+- **Par:** dos ventas **iguales y consecutivas** de la misma caja, registradas con **120 segundos o menos** de diferencia.
+  «Iguales»: la misma lista de (manguera, importe) y la misma de (medio de pago, monto), sin importar el orden. Cada
+  venta se compara con la anterior igual a ella de su caja (aunque haya otra distinta en medio): tres iguales seguidas
+  son dos pares.
+- **Corregido:** un par con una venta anulada o con el comprobante `ANULADO` ya no cuenta como problema. `pares` son los
+  pares sin corregir (y `cuenta`, lo mismo); `corregidos`, los demás. Si de un día solo hay pares corregidos sale un
+  hallazgo con `gravedad` 0, `cuenta` 0 y `tendencia` `mejora`; si no, la `tendencia` es `nuevo`.
+- **Respaldo de caja:** `respaldoDeCaja` es verdadero si alguna caja del día con pares ya está cerrada, repitió efectivo
+  (`efectivoRepetido` > 0, el efectivo de las segundas ventas) y su faltante (`-diferencia`) es al menos ese efectivo
+  menos la tolerancia (S/ 1.00): el dinero repetido falta en caja. Se evalúa caja por caja. `faltanteDeCaja` suma los
+  faltantes de las cajas con pares y `cajaEstado` es `ABIERTO` si alguna sigue abierta.
+- **Gravedad:** 3 con 3 pares o más, o con 2 pares con respaldo; 2 con 2 pares, o con 1 par con respaldo; 1 con un par
+  sin respaldo; 0 si todos están corregidos.
+- **Cifras:** `fecha`, `pares`, `corregidos`, `confirmadas` (pares cuya segunda venta la caja confirmó como distinta, con
+  `confirmo_parecida`: cuentan igual), `montoRepetido` (total de las segundas ventas), `efectivoRepetido`, `cajaEstado`,
+  `faltanteDeCaja`, `respaldoDeCaja` y `detalle`: hasta 5 pares, los más recientes primero, con `primera` y `segunda`
+  (`SERIE-NÚMERO` del comprobante, o `null`), `hora` de la segunda (Lima), `segundos`, `manguera` (surtidor y número de
+  la primera línea), `importe`, `medios`, `segundaEnCola` (su comprobante está `PENDIENTE` o `ENVIADO`) y `confirmada`.
+- **Datos:** una sola consulta a las vistas de analitica (`venta`, `venta_detalle`, `pago_venta`, `comprobante`, ...), igual
+  en la sede y en el centro. Con 47 mil ventas pedía 2,4 s por recorrer `pago_venta` y `comprobante` por cada venta; V35
+  agrega los índices por `venta_id` (el centro ya los tiene) y baja a 9 ms.
 
 Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_CAJA`, `_MINIMO_CIERRES`,
 `_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`.
