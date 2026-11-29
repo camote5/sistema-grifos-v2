@@ -1519,6 +1519,47 @@ Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_C
 Faltas, tardanzas, merma y precios no salen de aquí: sus reglas ya están en Spring y en el asistente, que los llevará
 al mismo formato.
 
+### 4.28 Avisos por iniciativa: el asistente habla primero
+
+Segunda parte del asistente con iniciativa (28/11/26). Sin que nadie pregunte, el asistente revisa los hallazgos (4.27),
+decide cuáles merecen aviso, los redacta y los deja **en el chat de la persona**, que puede seguir conversando ahí.
+Propone; **decidir es de quien administra** (el asistente sigue siendo de solo consulta).
+
+**Sin proceso propio ni credenciales.** La revisión la piden el panel o la app con el token de quien mira:
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /api/v1/asistente/avisos/revisar` | Revisa y devuelve `{nuevos, sinLeer}`. La revisión real ocurre como mucho cada `IA_AVISOS_CADA_HORAS` (6) por persona; entre medias responde sin consultar nada |
+| `GET /api/v1/asistente/avisos` | `{sinLeer}`: avisos posteriores al último marcado como leído |
+| `POST /api/v1/asistente/avisos/leidos` | Marca todo como leído |
+
+Mismos roles que el asistente (dueño y administrador; en el centro, el dueño). En una sede los hallazgos son los de esa
+sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se genera ningún aviso.
+
+**Qué se avisa lo deciden reglas fijas** (`avisos.decidir`), no el modelo:
+
+| Situación | Se avisa |
+|---|---|
+| Hallazgo nunca avisado | Si es un problema (`nuevo`) o un reconocimiento. Una mejora de algo que nunca se avisó, no |
+| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14) (`sigue`) |
+| Ya avisado como mejora o reconocimiento | Solo si ahora es un problema |
+
+Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. La memoria de lo
+avisado es **por persona** (tablas `aviso` y `revision` en el mismo archivo del historial).
+
+**Redacción.** El modelo recibe solo los hechos de ese aviso (`prompts/avisar.md`): qué pasa, por qué importa y qué
+propone revisar; no acusa ni decide. Su texto pasa por `verificacion.no_respaldados`: una cifra que no esté en los
+hechos lo descarta y sale la **plantilla** armada en código. Con gravedad 3 el aviso dice que cualquier medida le
+corresponde aprobarla al dueño.
+
+**Cómo queda guardado.** Un turno del historial con `pregunta` vacía y, en la respuesta, `aviso: true`,
+`herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta) y `contexto` (tipo, sede,
+trabajador o turno, motivo).
+
+**Límites de esta parte.** Solo hallazgos de caja; asistencia, merma y precios vienen después. El asistente todavía no
+tiene una consulta para el detalle de las cajas de una persona, así que no puede profundizar si se le pregunta. El
+panel y la app aún no piden la revisión ni distinguen un aviso: mientras tanto no se genera ninguno.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

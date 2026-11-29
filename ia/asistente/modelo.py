@@ -263,6 +263,15 @@ def redactar(pregunta: str, hechos: dict, nombre: str | None = None) -> proveedo
     return _chat((PROMPTS / "redactar.md").read_text(encoding="utf-8"), usuario)
 
 
+def avisar(hechos: dict) -> proveedores.Respuesta:
+    """
+    La redacción de un aviso por iniciativa (4.28): solo ve los hechos de ese aviso. No recibe el nombre de quien lo
+    lee: un modelo pequeño lo confundía con la persona de la que trata el aviso. Quien llama verifica el texto.
+    """
+    datos = json.dumps(hechos, ensure_ascii=False, indent=1, default=str)
+    return _chat((PROMPTS / "avisar.md").read_text(encoding="utf-8"), f"DATOS:\n{datos}")
+
+
 def conversar(pregunta: str, nombre: str | None, rol: str, ahora: datetime) -> proveedores.Respuesta:
     """Un saludo, un «gracias» o un «¿qué puedes hacer?»: sin datos. Quien llama comprueba que no traiga cifras."""
     usuario = f"NOMBRE: {nombre or 'no se sabe'}\nMOMENTO: {conversacion.momento(ahora)}\nMENSAJE: {pregunta}"
