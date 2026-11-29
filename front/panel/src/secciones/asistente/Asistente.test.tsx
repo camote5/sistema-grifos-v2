@@ -512,3 +512,97 @@ describe('Asistente', () => {
     expect(within(grupo).getByRole('link', { name: 'Asistente' })).toHaveAttribute('href', '/asistente');
   });
 });
+
+const AVISO = {
+  id: 9,
+  cuando: '2026-11-28T09:00:00-05:00',
+  pregunta: '',
+  inicio: false,
+  respuesta: {
+    respuesta: 'Jorge Huamán (E01) descuadró 5 de sus 9 cierres.',
+    resumen: 'Jorge Huamán (E01) descuadró 5 de sus 9 cierres.',
+    origen: 'modelo',
+    herramienta: 'aviso',
+    verificada: true,
+    aviso: true,
+    generadoEn: '2026-11-28T09:00:00-05:00',
+    bloques: [{ titulo: 'Cajas que no cuadran: Jorge Huamán', grupos: [{ titulo: null, renglones: ['Cierres descuadrados: 5 de 9 (55.60 %)', 'Propuesta: revisar con esa persona sus cierres.'] }], nota: null }],
+    contexto: { herramienta: 'cajas', periodo: 'mes', tipo: 'caja_descuadre_operador', trabajador: 'Jorge Huamán', sede: 'E01' },
+  },
+};
+
+describe('Asistente · avisos por iniciativa', () => {
+  beforeEach(() => {
+    fingirPantalla(true);
+    guardado = { turnos: [], hayMas: false };
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    vi.unstubAllGlobals();
+  });
+
+  /** El asistente revisa y entrega `nuevos`; cuenta cuántas veces se marcó como leído. */
+  function conAvisos(nuevos: unknown[], sinLeer: number) {
+    const marcados: number[] = [];
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos, sinLeer })),
+      http.post(`${BASE}/api/v1/asistente/avisos/leidos`, () => {
+        marcados.push(1);
+        return HttpResponse.json({ sinLeer: 0 });
+      }),
+    );
+    return marcados;
+  }
+
+  it('fuera del chat el menú cuenta los avisos sin leer', async () => {
+    preparar();
+    conAvisos([AVISO], 2);
+    montar('/reportes');
+    const enlace = await screen.findByRole('link', { name: /Asistente/ });
+    await waitFor(() => expect(enlace).toHaveTextContent('2 avisos sin leer'));
+  });
+
+  it('un aviso guardado se pinta sin pregunta, marcado como aviso, con su propuesta y el botón para ver el detalle', async () => {
+    const pedidos = preparar(() => HttpResponse.json({ ...RESPUESTA, herramienta: 'cajas', respuesta: 'Cajas del mes: 5 de 9.' }));
+    guardado = { turnos: [AVISO], hayMas: false };
+    const marcados = conAvisos([], 1);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findByText('Aviso del asistente')).toBeInTheDocument();
+    expect(registro.getByText('Cajas que no cuadran: Jorge Huamán')).toBeInTheDocument();
+    expect(registro.getByText('Propuesta: revisar con esa persona sus cierres.')).toBeInTheDocument();
+    expect(registro.getByText('Redactado por la IA con cifras verificadas · tú decides qué hacer')).toBeInTheDocument();
+    // sin burbuja de pregunta vacía
+    expect(document.querySelectorAll('.asistente-burbuja--propia')).toHaveLength(0);
+    // al abrir el chat queda leído y el contador del menú desaparece
+    await waitFor(() => expect(marcados).toHaveLength(1));
+    expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer');
+
+    await userEvent.setup().click(registro.getByRole('button', { name: 'Ver los cierres del mes' }));
+    expect(await registro.findByText('Cajas del mes: 5 de 9.')).toBeInTheDocument();
+    // la pregunta de seguimiento lleva el aviso como turno anterior, con su título como pregunta
+    expect(pedidos[0]!.cuerpo).toMatchObject({
+      pregunta: '¿Qué cajas no cuadraron este mes?',
+      historial: [{ pregunta: 'Cajas que no cuadran: Jorge Huamán', herramienta: 'cajas', periodo: 'mes', trabajador: 'Jorge Huamán' }],
+    });
+  });
+
+  it('un aviso que llega con la revisión y también está en el historial se pinta una sola vez', async () => {
+    preparar();
+    guardado = { turnos: [AVISO], hayMas: false };
+    conAvisos([AVISO], 1);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findByText('Cajas que no cuadran: Jorge Huamán')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer'));
+    expect(registro.getAllByText('Aviso del asistente')).toHaveLength(1);
+  });
+
+  it('si el asistente no puede revisar, el panel sigue igual y sin contador', async () => {
+    preparar();
+    servidor.use(http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => new HttpResponse(null, { status: 503 })));
+    montar('/asistente');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asistente' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer');
+  });
+});

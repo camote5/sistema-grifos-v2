@@ -23,7 +23,12 @@ export type RespuestaAsistente = {
   bloques?: ReadonlyArray<BloqueDeRespuesta>;
   /** La frase que redactó la IA (con cifras verificadas), si redactó; va sobre los bloques. */
   resumen?: string | null;
+  /** El asistente lo escribió por iniciativa propia (backend 4.28): el turno no tiene pregunta. */
+  aviso?: boolean;
 };
+
+/** Lo que devuelve la revisión de avisos: los que el asistente acaba de escribir y cuántos hay sin leer. */
+export type RevisionDeAvisos = { nuevos: ReadonlyArray<TurnoGuardado>; sinLeer: number };
 
 /** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
 export type BloqueDeRespuesta = {
@@ -103,6 +108,21 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
       const response = await enviar(new Request(`${base}/api/v1/asistente/historial${consulta}`, { headers: { Accept: 'application/json' } }));
       const cuerpo: unknown = await response.json().catch(() => undefined);
       return exigir<PaginaDeHistorial>(response.ok ? { data: cuerpo as PaginaDeHistorial, response } : { error: cuerpo, response });
+    },
+    /**
+     * Pide al asistente que revise si hay algo que avisar (backend 4.28). Lo hace con la sesión de quien mira y, como
+     * mucho, cada pocas horas: llamarlo seguido no cuesta nada.
+     */
+    async revisarAvisos(): Promise<RevisionDeAvisos> {
+      const response = await enviar(new Request(`${base}/api/v1/asistente/avisos/revisar`, { method: 'POST', headers: { Accept: 'application/json' } }));
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      return exigir<RevisionDeAvisos>(response.ok ? { data: cuerpo as RevisionDeAvisos, response } : { error: cuerpo, response });
+    },
+    /** Marca como leídos todos los avisos de quien tiene la sesión. */
+    async marcarAvisosLeidos(): Promise<void> {
+      const response = await enviar(new Request(`${base}/api/v1/asistente/avisos/leidos`, { method: 'POST', headers: { Accept: 'application/json' } }));
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      exigir<unknown>(response.ok ? { data: cuerpo ?? {}, response } : { error: cuerpo, response });
     },
     /** Borra el historial guardado de quien tiene la sesión. */
     async borrarHistorial(): Promise<void> {

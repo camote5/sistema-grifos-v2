@@ -1587,8 +1587,12 @@ mes?»). Las preguntas de cajas se eligen antes que las del personal: «faltante
 
 **Límites.** Las alertas que ya calcula `ms-precios` (4.17) no se convierten en avisos: siguen saliendo en la consulta
 `precios`. La verificación comprueba que cada cifra exista en los hechos, no que el modelo la rotule bien; por eso los
-bloques con las cifras exactas acompañan siempre al texto. El panel y la app aún no piden la revisión ni distinguen un
-aviso: mientras tanto no se genera ninguno.
+bloques con las cifras exactas acompañan siempre al texto.
+
+**En el panel.** El menú pide la revisión al entrar y cada 10 minutos y muestra en «Asistente» los avisos sin leer. En
+el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su propuesta y un botón que envía la pregunta de
+detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat los marca como leídos. Un aviso cuenta como
+turno anterior de la conversación, con su título como pregunta.
 
 ## 5. Permisos
 

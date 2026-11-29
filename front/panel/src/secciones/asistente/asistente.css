@@ -50,6 +50,23 @@
   background: var(--g-rojo-fondo);
   color: var(--g-rojo-texto);
 }
+/* Un aviso lo escribió el asistente por su cuenta: se distingue de una respuesta sin depender solo del color. */
+.asistente-burbuja--aviso {
+  border-inline-start: 4px solid var(--g-primario);
+}
+.asistente-burbuja__marca {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-texto-suave);
+}
+.asistente-burbuja__seguir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 4px;
+}
 .asistente-burbuja__texto {
   white-space: pre-wrap;
 }

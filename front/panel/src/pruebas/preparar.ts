@@ -11,6 +11,9 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 export const servidor = setupServer(
   http.get('http://api.prueba/api/v1/terminales/solicitudes', () => HttpResponse.json([])),
   http.get('http://api.prueba/api/v1/terminales/activaciones', () => HttpResponse.json([])),
+  // El menú pide al asistente que revise sus avisos en cada pantalla: por defecto no hay ninguno.
+  http.post('http://api.prueba/api/v1/asistente/avisos/revisar', () => HttpResponse.json({ nuevos: [], sinLeer: 0 })),
+  http.post('http://api.prueba/api/v1/asistente/avisos/leidos', () => HttpResponse.json({ sinLeer: 0 })),
 );
 
 beforeAll(() => servidor.listen({ onUnhandledFrame: 'error' }));
