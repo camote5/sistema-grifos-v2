@@ -30,7 +30,6 @@ export function Estaciones() {
     <div className="estaciones">
       <CabeceraDePagina
         titulo="Estaciones"
-        subtitulo="Cada estación es un establecimiento ante SUNAT con sus propias series de comprobantes."
       >
         {esAdmin && (
           <>

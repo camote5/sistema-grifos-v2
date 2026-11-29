@@ -154,7 +154,7 @@ function Semana({ lunes }: { lunes: string }) {
     <div className="programacion">
       <CabeceraDePagina
         titulo="Programación de turnos"
-        subtitulo={`Semana del ${fechaCorta(lunes)} al ${fechaCorta(domingo)}. Un día sin turno es descanso; un día ya trabajado no se cambia.`}
+        subtitulo={`Semana del ${fechaCorta(lunes)} al ${fechaCorta(domingo)}`}
       >
         <Link className="g-boton g-boton--secundario programacion-enlace" to={{ search: `?semana=${anterior}` }}>
           ‹ Semana anterior

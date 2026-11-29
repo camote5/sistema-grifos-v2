@@ -121,7 +121,6 @@ function Pagina() {
     <div className="solicitudes">
       <CabeceraDePagina
         titulo="Solicitudes de ingreso"
-        subtitulo="Cada operador que entra a una terminal espera tu aprobación. Al aprobar entra solo; al rechazar, su terminal vuelve al inicio y le muestra el motivo."
       />
       <ZonaDeAviso aviso={aviso} />
 

@@ -48,7 +48,7 @@ export function Cajas() {
     <div className="cajas">
       <CabeceraDePagina
         titulo="Turnos y cajas"
-        subtitulo="Cada operador cuadra su propia caja. Las entregadas esperan tu conteo y cierre."
+        subtitulo="Las entregadas esperan tu conteo y cierre."
       >
         <SelectorDeEstacion />
       </CabeceraDePagina>
