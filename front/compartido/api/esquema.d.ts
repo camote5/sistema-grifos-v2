@@ -3071,6 +3071,7 @@ export interface components {
             numero?: number;
             surtidor?: string;
             codigo?: string;
+            sinStock?: boolean;
         };
         MangueraDeSurtidor: {
             /** Format: int32 */

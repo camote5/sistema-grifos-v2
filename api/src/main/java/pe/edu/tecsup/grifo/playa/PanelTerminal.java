@@ -27,7 +27,8 @@ public record PanelTerminal(TerminalDeSesion terminal, Operador operador, Turno 
     }
 
     /** codigo: M-8-6, manguera 8 de la isla 6 (4.13). */
-    public record MangueraDeCombustible(Integer mangueraId, Short numero, String surtidor, String codigo) {
+    public record MangueraDeCombustible(Integer mangueraId, Short numero, String surtidor, String codigo,
+            boolean sinStock) {
     }
 
     /**

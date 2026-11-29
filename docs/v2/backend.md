@@ -1462,6 +1462,26 @@ la red privada. Cada cambio de estado deja una línea en el log («Cortacircuito
 - Las pruebas de `ms-central` no cargan el `application.properties` principal: los umbrales se repiten en el de
   pruebas.
 
+### 4.26 Tanque sin stock: se avisa, no se bloquea
+
+La venta **no mira el stock**: `POST /ventas` solo exige manguera, surtidor, isla y tanque activos. Con el tanque en 0
+se vende igual y el stock queda negativo. Es a propósito (decisión del 28/11/26): el stock es **teórico** (recepciones
+menos despachos, GRIFO-26), así que si falta registrar una cisterna el sistema dejaría de vender con el tanque lleno.
+
+En su lugar se avisa, cuando el stock teórico del tanque es **≤ 0**:
+
+| Dónde | Qué se ve |
+|---|---|
+| Terminal de venta | `GET /terminales/actual` marca cada manguera con `sinStock`. Al elegir una marcada: «Según el sistema este tanque está sin stock. Puedes vender; avisa al administrador.» «Generar venta» sigue habilitado |
+| Monitoreo (`alertas`) | «Gasohol 90 (T1) sin stock según el sistema: revisa si falta registrar una recepción», en vez de «al −0.1 %: nivel crítico». Llega igual al panel, al resumen del dueño y a la app móvil |
+
+- El `nivel` del tanque no cambia: sigue siendo `CRITICO` (no hay un cuarto valor).
+- Un tanque **sin ninguna recepción registrada** tiene stock 0 y también sale «sin stock».
+- En la terminal el dato llega con el panel: se refresca con los avisos en vivo o cada 30 s de respaldo, no en el
+  instante de cada venta.
+- La venta no lee el stock ni puede fallar por él: el cálculo vive solo en las lecturas (`PanelTerminalService`,
+  `MonitoreoService`).
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

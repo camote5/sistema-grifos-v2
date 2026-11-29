@@ -105,6 +105,43 @@ class PanelTerminalControllerTest {
                 .andExpect(jsonPath("$.surtidores[0].ultimoDespacho.producto").value("Gasohol 90"));
     }
 
+    /** El stock es teórico: sin stock se avisa en la terminal, pero la venta se registra igual. */
+    @Test
+    void laMangueraDeUnTanqueSinStockSeMarcaYSeSigueVendiendo() throws Exception {
+        // el tanque del escenario no tiene ninguna recepción: stock 0
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(jsonPath("$.combustibles[0].mangueras[0].sinStock").value(true));
+
+        mvc.perform(post("/api/v1/cajas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"montoInicial\":200}"));
+        mvc.perform(post("/api/v1/ventas").header("Authorization", "Bearer " + operador)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VentaJson.boleta().galones(e.manguera, "2").pago("EFECTIVO", "33.00").json()))
+                .andExpect(status().isCreated());
+        // stock -2: sigue marcada
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(jsonPath("$.combustibles[0].mangueras[0].sinStock").value(true));
+
+        // llega justo lo vendido: stock 0, aún sin stock; con algo más deja de marcarse aunque el nivel sea crítico
+        recibir("G-1", "2");
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(jsonPath("$.combustibles[0].mangueras[0].sinStock").value(true));
+        recibir("G-2", "100");
+        mvc.perform(get(PANEL).header("Authorization", "Bearer " + operador))
+                .andExpect(jsonPath("$.combustibles[0].mangueras[0].sinStock").value(false));
+    }
+
+    private void recibir(String guia, String volumen) throws Exception {
+        // el administrador entra sin terminal: la de playa la ocupa el operador
+        String admin = JsonPath.read(mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"v.admin\",\"password\":\"" + Escenario.CLAVE + "\"}"))
+                .andReturn().getResponse().getContentAsString(), "$.token");
+        mvc.perform(post("/api/v1/recepciones").header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tanqueId\":" + e.tanque
+                        + ",\"guiaRemision\":\"" + guia + "\",\"volumenGal\":" + volumen + "}"))
+                .andExpect(status().isCreated());
+    }
+
     @Test
     void unSurtidorSinManguerasOperativasQuedaFueraDeServicio() throws Exception {
         jdbc.update("UPDATE manguera SET activo = false WHERE id = ?", e.manguera);

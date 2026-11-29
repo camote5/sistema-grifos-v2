@@ -179,8 +179,11 @@ public class MonitoreoService {
             alertas.add("Estación bloqueada: " + estacion.bloqueoMotivo());
         }
         tanques.stream().filter(t -> !"NORMAL".equals(t.nivel()))
-                .forEach(t -> alertas.add(t.producto() + " (" + t.tanque() + ") al " + t.porcentaje().toPlainString()
-                        + " %: nivel " + ("CRITICO".equals(t.nivel()) ? "crítico" : "bajo")));
+                .forEach(t -> alertas.add(t.producto() + " (" + t.tanque() + ")" + (t.stockGal().signum() <= 0
+                        // el stock es teórico (recibido menos despachado): en 0 o negativo suele faltar una recepción
+                        ? " sin stock según el sistema: revisa si falta registrar una recepción"
+                        : " al " + t.porcentaje().toPlainString() + " %: nivel "
+                                + ("CRITICO".equals(t.nivel()) ? "crítico" : "bajo"))));
         if (comprobantes.rechazadosHoy() > 0) {
             alertas.add(comprobantes.rechazadosHoy() + " comprobante(s) rechazado(s) hoy");
         }
