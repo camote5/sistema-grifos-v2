@@ -52,6 +52,15 @@ services:
       GRIFO_ADMIN_USERNAME: ${GRIFO_ADMIN_USERNAME:-admin}
       GRIFO_ADMIN_PASSWORD: ${GRIFO_ADMIN_PASSWORD:?falta GRIFO_ADMIN_PASSWORD}
       GRIFO_PSE: ${GRIFO_PSE:-simulado}
+      # Envío directo a SUNAT (solo con GRIFO_PSE=sunat). Una variable VACÍA pisa el valor por defecto de la API
+      # (application.properties), por eso URL, usuario y clave llevan aquí los valores públicos del beta; el
+      # certificado, su clave y la URL de consulta sí pueden ir vacíos. La clave del certificado es un secreto.
+      GRIFO_SUNAT_URL: ${GRIFO_SUNAT_URL:-https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
+      GRIFO_SUNAT_URL_CONSULTA: ${GRIFO_SUNAT_URL_CONSULTA:-}
+      GRIFO_SUNAT_USUARIO: ${GRIFO_SUNAT_USUARIO:-MODDATOS}
+      GRIFO_SUNAT_CLAVE: ${GRIFO_SUNAT_CLAVE:-MODDATOS}
+      GRIFO_SUNAT_CERTIFICADO: ${GRIFO_SUNAT_CERTIFICADO:-}
+      GRIFO_SUNAT_CERTIFICADO_CLAVE: ${GRIFO_SUNAT_CERTIFICADO_CLAVE:-}
       GRIFO_DOCUMENTOS: ${GRIFO_DOCUMENTOS:-simulado}
       GRIFO_DOCUMENTOS_TOKEN: ${GRIFO_DOCUMENTOS_TOKEN:-}
       # El detalle de salud (base de datos, disco) no sale del contenedor.
@@ -74,6 +83,9 @@ services:
       GRIFO_CENTRAL_URL: http://central-centro:8083
       GRIFO_CELDA_CLAVE: ${GRIFO_CELDA_CLAVE:-}
       GRIFO_VERSION: ${GRIFO_VERSION:-}
+    # El certificado digital (.p12) de la sede, si lo tiene; la carpeta la crea el despliegue (scripts/vm.sh).
+    volumes:
+      - ./certificado:/certificado:ro
     read_only: true
     tmpfs: ["/tmp"]
     cap_drop: [ALL]

@@ -285,3 +285,43 @@ se recrea sin las opciones del repositorio.
 
 `bash despliegue/scripts/pruebas/probar_config.sh` (sin máquinas ni Docker). Corren en el CI con cada cambio de
 `despliegue/`. No prueban el despliegue real: eso es el paso 4 de la puesta en marcha.
+
+## 9. E03 envía sus comprobantes al beta de SUNAT
+
+Solo `sede-e03` (`maquinas/sede-e03.env`: `GRIFO_PSE=sunat` y `GRIFO_SUNAT_CERTIFICADO=/certificado/grifo-prueba.p12`).
+Las demás sedes siguen con `GRIFO_PSE` simulado. El envío es directo desde la API de la celda (docs/v2/backend.md 4.4),
+al ambiente **beta** de SUNAT, que no tiene valor tributario.
+
+- `celda/compose.yml` pasa a la API `GRIFO_SUNAT_URL`, `GRIFO_SUNAT_URL_CONSULTA`, `GRIFO_SUNAT_USUARIO`,
+  `GRIFO_SUNAT_CLAVE`, `GRIFO_SUNAT_CERTIFICADO` y `GRIFO_SUNAT_CERTIFICADO_CLAVE`. Una variable **vacía** pisa el valor
+  por defecto de la API (Spring toma la cadena vacía), así que la URL, el usuario y la clave llevan en el `compose` los
+  valores públicos del beta (`MODDATOS`/`MODDATOS`); solo el certificado, su clave y la URL de consulta van vacíos por
+  defecto. Una sede que pase a producción define su URL, usuario SOL secundario y clave en su `maquina.env` / `.env`.
+- El `compose` monta `./certificado` de la máquina (`/srv/grifo/certificado`) como `/certificado`, de solo lectura, en
+  **todas** las celdas. El despliegue con la configuración desde el repositorio (sección 8) crea la carpeta vacía; si no
+  está encendido, hay que crearla a mano (`mkdir -p /srv/grifo/certificado`), porque Docker la crearía como `root`.
+- La API corre en el contenedor como el usuario `grifo` (uid 10001, `despliegue/imagenes/api/Dockerfile`): el `.p12`
+  debe ser legible por él (`chmod 644`, o `chown 10001`). El certificado **no** va en el repositorio.
+
+### Generar el certificado de prueba
+
+El beta acepta un certificado autofirmado (docs/v2/backend.md 4.4). Con `keytool`, en cualquier equipo con Java:
+
+```bash
+keytool -genkeypair -alias grifo -keyalg RSA -keysize 2048 -storetype PKCS12 -validity 365 \
+  -dname "CN=GRIFO PRUEBA" -keystore grifo-prueba.p12
+# pide la clave del .p12 (la que irá en GRIFO_SUNAT_CERTIFICADO_CLAVE)
+scp grifo-prueba.p12 grifo@10.10.50.13:/srv/grifo/certificado/
+ssh grifo@10.10.50.13 chmod 644 /srv/grifo/certificado/grifo-prueba.p12
+```
+
+### La clave del certificado (secreto)
+
+`GRIFO_SUNAT_CERTIFICADO_CLAVE` **no** va en `sede-e03.env` (el despliegue lo rechaza). Dos caminos:
+
+1. Cifrada con age, solo para E03 (sección 8, «Claves cifradas»):
+   `age -r "$(grep '^age1' secretos/llave-publica.txt)" -o secretos/sede-e03/GRIFO_SUNAT_CERTIFICADO_CLAVE.age`
+2. A mano, en `/srv/grifo/.env` de `sede-e03`: `GRIFO_SUNAT_CERTIFICADO_CLAVE=<clave>`.
+
+Sin la clave o sin el `.p12` la API arranca igual, pero los comprobantes esperan sin firmar y hay alerta. Tras
+poner el `.p12` y la clave hay que recrear la API (`docker compose … up -d api`, con los `--env-file` de la sección 8).
