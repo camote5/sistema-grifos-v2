@@ -20,7 +20,7 @@ POR_PAGINA = 50
 # Lo que se guarda de una respuesta: lo que el panel y la app necesitan para volver a pintarla. El detalle crudo
 # («datos») no: ocupa mucho y nadie lo muestra.
 GUARDADO = ("respuesta", "bloques", "resumen", "herramienta", "origen", "verificada", "generadoEn", "contexto", "sede",
-            "sedeNombre", "modelo", "eleccion", "aviso")
+            "sedeNombre", "modelo", "eleccion", "aviso", "gesto", "novedad", "propio")
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS turno (
     id INTEGER PRIMARY KEY AUTOINCREMENT, quien TEXT NOT NULL, cuando TEXT NOT NULL, pregunta TEXT NOT NULL,
@@ -52,8 +52,10 @@ def guardar(de: str | None, pregunta: str, respuesta: dict, inicio: bool = False
             numero = conexion.execute(
                 "INSERT INTO turno (quien, cuando, pregunta, respuesta, inicio) VALUES (?, ?, ?, ?, ?)",
                 (de, datetime.now(LIMA).isoformat(timespec="seconds"), pregunta, cuerpo, int(inicio))).lastrowid
-            conexion.execute("DELETE FROM turno WHERE quien = ? AND id <= (SELECT id FROM turno WHERE quien = ? "
-                             "ORDER BY id DESC LIMIT 1 OFFSET ?)", (de, de, MAXIMO))
+            # Las novedades tienen su propio tope (novedades.GUARDADAS): aquí solo cuenta la conversación.
+            conexion.execute("DELETE FROM turno WHERE quien = ? AND json_extract(respuesta, '$.novedad') IS NULL AND "
+                             "id <= (SELECT id FROM turno WHERE quien = ? AND json_extract(respuesta, '$.novedad') "
+                             "IS NULL ORDER BY id DESC LIMIT 1 OFFSET ?)", (de, de, MAXIMO))
             return numero
     except (sqlite3.Error, OSError) as error:
         registro.warning("no se pudo guardar el historial: %s", error)

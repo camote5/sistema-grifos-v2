@@ -660,7 +660,9 @@ mismo turno.**
     `contexto`…) menos `datos`. `DELETE /api/v1/asistente/historial` borra el de quien llama (`{borrados}`). Los mismos
     roles que el asistente. `POST /preguntar` devuelve además `turnoId` (o `null` si no se guardó) y acepta
     `nueva: true` en la primera pregunta tras «Nueva conversación», que queda marcada como `inicio`.
-  - **Qué se guarda.** Solo lo respondido (un error no). Se conservan los últimos 500 turnos por persona.
+  - **Qué se guarda.** Solo lo respondido (un error no). Se conservan los últimos 500 turnos por persona, sin contar
+    las novedades (4.28), que llevan su propio tope de 200: ni las novedades expulsan la conversación ni al revés. La
+    respuesta guardada incluye `gesto`, `novedad` y `propio` cuando los trae (avisos y novedades).
   - **Para qué no se usa.** El asistente no lee este archivo para elegir ni para redactar: la memoria de seguimiento
     sigue siendo el `historial` que reenvía el cliente, que al abrir la reconstruye con los turnos posteriores al
     último `inicio`.
@@ -668,7 +670,7 @@ mismo turno.**
     turno no se guarda y queda en el registro.
   - **Límites.** El de cada sede y el del centro son independientes. El del centro vive en una sola máquina (borde).
     `despliegue/scripts/respaldo.sh` guarda una copia cifrada de cada uno (`python -m asistente.historial`). nginx
-    atiende esta ruta con el límite general, no con el de las preguntas.
+    atiende esta ruta y `POST /asistente/novedades/revisar` con el límite general, no con el de las preguntas.
 - **Memoria solo para elegir.** Cada respuesta trae `contexto` (consulta, periodo, fecha, trabajador, elemento,
   comprobante y sede: lo elegido, sin cifras ni el texto de la respuesta). El cliente guarda los últimos 4 turnos y
   los reenvía en `historial` junto a la pregunta de cada uno. El asistente los usa **solo en el paso de elegir**
@@ -1628,8 +1630,9 @@ Propone; **decidir es de quien administra** (el asistente sigue siendo de solo c
 | Ruta | Qué hace |
 |---|---|
 | `POST /api/v1/asistente/avisos/revisar` | Revisa y devuelve `{nuevos, sinLeer}`. La revisión real ocurre como mucho cada `IA_AVISOS_CADA_HORAS` (6) por persona; entre medias responde sin consultar nada |
-| `GET /api/v1/asistente/avisos` | `{sinLeer}`: avisos posteriores al último marcado como leído |
+| `GET /api/v1/asistente/avisos` | `{sinLeer}`: avisos y novedades posteriores al último marcado como leído, sin las propias |
 | `POST /api/v1/asistente/avisos/leidos` | Marca todo como leído |
+| `POST /api/v1/asistente/novedades/revisar` | Escribe en el chat las novedades (4.29) que aún no vio quien mira y devuelve `{nuevos, sinLeer}`, como la de avisos (ver «Novedades en el chat») |
 
 Mismos roles que el asistente (dueño y administrador; en el centro, el dueño). En una sede los hallazgos son los de esa
 sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se genera ningún aviso.
@@ -1656,8 +1659,52 @@ corresponde aprobarla al dueño. Un seguimiento de SUNAT o de ventas parecidas n
 renglón «Propuesta», y sus hechos no traen `propuesta`.
 
 **Cómo queda guardado.** Un turno del historial con `pregunta` vacía y, en la respuesta, `aviso: true`,
-`herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta) y `contexto` (tipo, sede,
-trabajador o turno, motivo).
+`herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta), `contexto` (tipo, sede,
+trabajador o turno, motivo) y `gesto` para PetroIA: `alerta` si el aviso trae algún problema; `contento` si es una
+mejora o un reconocimiento.
+
+**Novedades en el chat (29/11/26).** `POST /api/v1/asistente/novedades/revisar` (`novedades.py`) pide a la API de quien
+mira (la sede o, para el dueño, el centro) `GET /novedades?despuesDe=<último visto>&limite=100` y escribe cada novedad
+como un mensaje con una **plantilla fija: ninguna pasa por el modelo ni gasta GPU**. Al dueño se le añade « en
+<sede>» antes del punto o de los dos puntos; el administrador recibe solo lo de su sede porque su API solo le da eso.
+
+| Tipo | Texto | Gesto |
+|---|---|---|
+| `comprobante_rechazado` | «Se rechazó el comprobante B003-00047075: SUNAT dice «<motivo>».» (sin motivo: «…B003-00047075.») | alerta |
+| `caja_con_faltante` | «La caja de Jorge Paucar (turno Mañana) cerró con S/ 20.00 de menos.» / «…de más.» | alerta |
+| `estacion_bloqueada` | «La estación quedó bloqueada: <motivo>.» | alerta |
+| `estacion_desbloqueada` | «La estación volvió a operar.» | tranquilo |
+| `precio_cambiado` | «Gasohol Regular pasó de S/ 17.33 a S/ 17.50.» (sin anterior: «Gasohol Regular ahora está a S/ 17.50.») | tranquilo |
+| `tanque_sin_stock` | «El tanque T-01 (Diésel B5 S-50) se quedó sin stock según las ventas.» | alerta |
+| `ingreso_pendiente` | «Walter Huamán pide ingresar en la terminal T2 y espera tu aprobación.» | tranquilo |
+
+- *Guardado:* un turno con `pregunta` vacía y `respuesta` (el texto), `aviso: true`, `herramienta: "novedad"`,
+  `origen: "plantilla"`, `novedad: <tipo>`, `gesto`, `propio`, `generadoEn` (el `cuando` de la novedad), `sede` y
+  `sedeNombre`. Los gestos posibles son `tranquilo`, `alerta`, `contento` y `pensando` (este último lo pone el cliente
+  mientras espera una respuesta).
+- *Último visto:* tabla `novedad_vista (quien, numero)` en el archivo del historial. La primera vez se pide
+  `limite=1` sin `despuesDe` y se guarda `ultimo`: no se vuelca el pasado. Después se avanza hasta la mayor novedad
+  recibida; nunca retrocede, salvo que la API no traiga ninguna y su `ultimo` sea menor (números que volvieron a
+  empezar).
+- *Tope:* 20 mensajes por revisión. Con más pendientes se escriben las 19 más recientes y antes un resumen
+  («Y 16 novedades más mientras no mirabas.», `novedad: "resumen"`, alerta si alguna resumida lo era) y se avanza al
+  final. Con más de 100 pendientes, `total` dice cuántas son y las 19 últimas se piden aparte (sin `despuesDe`). En el
+  historial se conservan las 200 últimas novedades por persona, aparte de los 500 turnos de la conversación.
+- *Propio:* quien hizo la acción (`autor` igual a su usuario) recibe el mensaje en el chat con `propio: true`, que no
+  cuenta como no leído (`sinLeer` excluye los propios). El dueño no tiene cuenta propia en la sede: lo que ordena desde
+  el centro (bloquear o desbloquear) lo firma su cuenta espejo, `<usuario del centro, cortado a 33>@centro`
+  (`DuenoDelCentro.nombreLocal`), y es suyo solo cuando mira a través del centro: un administrador de la sede que se
+  llame igual no coincide con el nombre espejo. Un `precio_cambiado` con `origen` distinto de `AUTOMATICO` y no nulo
+  (fijado a mano en ms-precios) también se toma como suyo.
+- *Sin duplicados:* la API se consulta fuera de toda transacción; después, en una sola `BEGIN IMMEDIATE`, se relee el
+  último visto, se descartan las ya escritas, se escriben los turnos y se avanza. Dos pestañas o los dos procesos del
+  servicio no escriben la misma novedad dos veces.
+- *Nunca falla la pantalla:* si la API o el centro no responden (también al comprobar la sesión, que entonces da
+  `{nuevos: [], sinLeer: 0}`), responde 200 sin mensajes nuevos y no avanza: la siguiente revisión lo reintenta. Sin
+  sesión, 401; un operador, 403. Una novedad de un tipo desconocido o sin un dato se salta (queda en el log) y se da
+  por vista, para que no trabe las siguientes.
+- nginx la atiende con su `location =` exacta y el límite general en la sede y en el borde: se pide cada 20 s por
+  pantalla abierta.
 
 **De dónde salen los hallazgos.** Todos llegan al mismo formato y pasan por las mismas reglas:
 

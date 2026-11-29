@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import avisos, config, conversacion, modelo, proveedores, sedes
+from . import avisos, config, conversacion, modelo, novedades, proveedores, sedes
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -330,6 +330,28 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
     finally:
         cliente.cerrar()
     return {"nuevos": nuevos, "sinLeer": avisos.sin_leer(de)}
+
+
+@app.post("/api/v1/asistente/novedades/revisar")
+def revisar_novedades(authorization: str = Header(default="")) -> dict:
+    """
+    Lo que el panel y la app piden cada 20 s y al llegar el evento «novedad»: el asistente escribe en el chat de quien
+    mira las novedades que aún no vio, con plantillas y sin el modelo (4.28). Nunca le llega como error a la pantalla:
+    si la API o el centro no responden, ni siquiera para comprobar la sesión, no hay mensajes nuevos y no se avanza.
+    Sí responde 401 o 403 a quien no tiene sesión o no es dueño ni administrador.
+    """
+    try:
+        de, cliente = _quien_mira(authorization)
+    except HTTPException as error:
+        if error.status_code < 500:
+            raise
+        registro.warning("novedades: no se pudo comprobar la sesión: %s", error.detail)
+        return {"nuevos": [], "sinLeer": 0}
+    try:
+        rol, _, usuario = (de or "").partition(":")
+        return novedades.revisar(de, rol, usuario, cliente)
+    finally:
+        cliente.cerrar()
 
 
 @app.get("/api/v1/asistente/avisos")
