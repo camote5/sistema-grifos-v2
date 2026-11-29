@@ -247,7 +247,10 @@ class PuertaDelDuenoTest extends PruebaCentral {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[1].id").value(7)).andExpect(jsonPath("$[1].nombre").value("007"))
                 .andExpect(jsonPath("$[0].id").value(2)).andExpect(jsonPath("$[0].codigo").value("002"))
-                .andExpect(jsonPath("$[0].nombre").value("Gasohol Regular")).andExpect(jsonPath("$[0].unidad").value("GAL"));
+                .andExpect(jsonPath("$[0].nombre").value("Gasohol Regular")).andExpect(jsonPath("$[0].unidad").value("GAL"))
+                // la clave del catálogo: con ella la app pide a ms-precios el precio de emergencia
+                .andExpect(jsonPath("$[0].clave").value("GASOHOL_REGULAR"))
+                .andExpect(jsonPath("$[1].clave").value("GASOLINA_PREMIUM"));
 
         String productos = "[{\"id\":14,\"codigo\":\"002\",\"combustible\":\"GASOHOL_REGULAR\"},{\"id\":9,\"codigo\":\"001\"}]";
         celdas.expect(requestTo("http://e01.prueba:8081/api/v1/productos?tipo=COMBUSTIBLE&soloActivos=false"))

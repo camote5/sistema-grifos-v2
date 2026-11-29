@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Precios por sede, sus movimientos de 30 días y el cambio de precio. La sede y el combustible elegidos se guardan
- * en el SavedStateHandle. Con ms-precios activo la API responde 409 al cambiar un precio: se muestra su mensaje y
- * no se vuelve a ofrecer ni a enviar.
+ * en el SavedStateHandle. El cambio lo fija el dueño en ms-precios, por sede y con motivo; si el precio se aleja del
+ * actual, primero pide confirmar el salto o escribirlo dos veces (docs/v2/movil.md).
  */
 class PreciosViewModel(
     private val precios: PreciosRepository,
@@ -78,42 +78,67 @@ class PreciosViewModel(
         if (estado.cambioBloqueado) return
         val producto = estado.productos.firstOrNull { it.id == productoId } ?: return
         val vigente = estado.vigentes.firstOrNull { it.productoId == productoId }
-        _estado.update { it.copy(dialogo = DialogoDePrecio(productoId, producto.nombre, vigente?.precio)) }
+        val sede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
+        _estado.update { it.copy(dialogo = DialogoDePrecio(productoId, producto.nombre, vigente?.precio, sede = sede)) }
     }
 
     fun cerrarDialogo() = _estado.update { it.copy(dialogo = null) }
 
     fun mensajeMostrado() = _estado.update { it.copy(mensaje = null) }
 
-    /** El precio son dígitos con coma o punto y hasta 2 decimales (sin signo ni exponente), mayor que cero; se envía con 2 decimales. */
-    fun cambiarPrecio(texto: String) {
+    /** Vuelve a escribir precio y motivo (desde la confirmación o la doble escritura). */
+    fun corregirPrecio() = _estado.update { e -> e.copy(dialogo = e.dialogo?.copy(paso = PasoDePrecio.DATOS, mensajeApi = null, error = null)) }
+
+    /**
+     * Fija el precio del combustible en la sede elegida, con su motivo. El precio son dígitos con coma o punto y hasta 2
+     * decimales (sin signo ni exponente), mayor que cero; se envía con 2 decimales. Si ms-precios avisa que el precio se
+     * aleja del actual, el diálogo pasa a confirmar el salto o a pedir el precio otra vez («repetido»), igual al subir
+     * que al bajar: así un 16.50 escrito como 1.65 no llega a las terminales.
+     */
+    fun cambiarPrecio(texto: String, motivo: String, repetido: String? = null) {
         val estado = _estado.value
         val dialogo = estado.dialogo ?: return
         if (dialogo.enviando || estado.cambioBloqueado) return
-        val limpio = texto.trim()
-        val precio = if (FORMATO_DE_PRECIO.matches(limpio)) limpio.replace(',', '.').toBigDecimalOrNull() else null
+        fun precioDe(t: String) = t.trim().let { if (FORMATO_DE_PRECIO.matches(it)) it.replace(',', '.').toBigDecimalOrNull() else null }
+        val precio = precioDe(texto)
         if (precio == null || precio.signum() <= 0) {
             _estado.update { it.copy(dialogo = dialogo.copy(error = R.string.precios_invalido, mensajeApi = null)) }
             return
         }
-        _estado.update { it.copy(dialogo = dialogo.copy(enviando = true, error = null, mensajeApi = null)) }
+        val razon = motivo.trim()
+        if (razon.length !in MOTIVO_MINIMO..MOTIVO_MAXIMO) {
+            _estado.update { it.copy(dialogo = dialogo.copy(error = R.string.precios_motivo_invalido, mensajeApi = null)) }
+            return
+        }
+        val clave = estado.productos.firstOrNull { it.id == dialogo.productoId }?.clave
+        if (clave.isNullOrBlank() || dialogo.sede.isBlank()) {
+            _estado.update { it.copy(dialogo = dialogo.copy(error = R.string.precios_no_se_puede_cambiar, mensajeApi = null)) }
+            return
+        }
+        val otraVez = if (dialogo.paso == PasoDePrecio.REPETIR) precioDe(repetido.orEmpty())?.setScale(2) else null
+        if (dialogo.paso == PasoDePrecio.REPETIR && otraVez?.compareTo(precio.setScale(2)) != 0) {
+            _estado.update { it.copy(dialogo = dialogo.copy(error = R.string.precios_no_coinciden)) }
+            return
+        }
+        _estado.update { it.copy(dialogo = dialogo.copy(enviando = true, error = null)) }
         viewModelScope.launch {
-            when (val r = precios.cambiarPrecio(dialogo.productoId, precio.setScale(2))) {
+            val confirmado = dialogo.paso != PasoDePrecio.DATOS
+            when (val r = precios.fijarPrecio(dialogo.sede, clave, precio.setScale(2), razon, confirmado, otraVez)) {
                 is Resultado.Exito -> {
                     _estado.update { it.copy(dialogo = null, mensaje = R.string.precios_cambiado) }
                     cargar(conPantallaDeCarga = false)
                 }
                 is Resultado.Fallo -> _estado.update {
-                    // Solo el 409 de «los precios los publica ms-precios» cierra el cambio a mano; otro 409 admite reintento.
-                    val publicaMs = r.codigo == 409 && r.mensaje?.contains("ms-precios", ignoreCase = true) == true
-                    it.copy(
-                        cambioBloqueado = it.cambioBloqueado || publicaMs,
-                        dialogo = dialogo.copy(
-                            enviando = false,
-                            mensajeApi = r.mensaje.takeIf { r.error == ErrorCarga.REGLA },
-                            error = if (r.error == ErrorCarga.REGLA && r.mensaje != null) null else textoDeError(r.error),
-                        ),
-                    )
+                    val paso = when (r.confirmacion) {
+                        "CONFIRMAR" -> PasoDePrecio.CONFIRMAR
+                        "REPETIR" -> PasoDePrecio.REPETIR
+                        else -> dialogo.paso
+                    }
+                    it.copy(dialogo = dialogo.copy(
+                        enviando = false, paso = paso,
+                        mensajeApi = r.mensaje.takeIf { r.error == ErrorCarga.REGLA },
+                        error = if (r.error == ErrorCarga.REGLA && r.mensaje != null) null else textoDeError(r.error),
+                    ))
                 }
             }
         }
@@ -190,6 +215,8 @@ class PreciosViewModel(
     fun reintentarHistorial() = cargarHistorial()
 
     private companion object {
+        const val MOTIVO_MINIMO = 10   // lo que exige ms-precios
+        const val MOTIVO_MAXIMO = 200
         const val SEDE = "sede"
         const val PRODUCTO = "producto"
         val VIGENCIA: Duration = Duration.ofSeconds(60)

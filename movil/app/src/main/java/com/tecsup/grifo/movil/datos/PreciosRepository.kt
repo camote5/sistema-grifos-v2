@@ -4,7 +4,8 @@ import com.tecsup.grifo.movil.datos.local.AlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.ProductosApi
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
-import com.tecsup.grifo.movil.datos.remoto.dto.PrecioRequest
+import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaDto
+import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaRequest
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
 import java.math.BigDecimal
 
@@ -24,7 +25,13 @@ class PreciosRepository(
     suspend fun historial(productoId: Int, estacionId: Int?): Resultado<List<PrecioHistorialDto>> =
         llamarApi(almacen, control) { api.historial(productoId, estacionId) }
 
-    /** Con 409 la API dice que los precios los publica ms-precios: el mensaje llega en Fallo.mensaje. */
-    suspend fun cambiarPrecio(productoId: Int, precio: BigDecimal): Resultado<ProductoDto> =
-        llamarApi(almacen, control) { api.cambiarPrecio(productoId, PrecioRequest(precio)) }
+    /**
+     * El dueño fija el precio de un combustible en una sede. Un 409 con Fallo.confirmacion no es un rechazo: falta
+     * confirmar el salto (CONFIRMAR) o escribir el precio otra vez (REPETIR); el mensaje llega en Fallo.mensaje.
+     */
+    suspend fun fijarPrecio(sede: String, clave: String, precio: BigDecimal, motivo: String, confirmado: Boolean,
+        precioRepetido: BigDecimal?): Resultado<PrecioDeEmergenciaDto> =
+        llamarApi(almacen, control) {
+            api.fijarPrecio(PrecioDeEmergenciaRequest(sede, clave, precio, motivo, confirmado.takeIf { it }, precioRepetido))
+        }
 }

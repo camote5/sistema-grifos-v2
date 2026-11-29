@@ -30,7 +30,8 @@ class EmergenciaController {
     @ResponseStatus(HttpStatus.CREATED)
     EmergenciaDto fijar(@Valid @RequestBody EmergenciaPeticion peticion, @AuthenticationPrincipal Jwt jwt) {
         ServicioDePrecios.ResultadoEmergencia r = servicio.publicarEmergencia(peticion.sede(), peticion.producto(),
-                peticion.precio(), peticion.motivo().trim(), Usuarios.id(jwt));
+                peticion.precio(), peticion.motivo().trim(), Usuarios.id(jwt), Boolean.TRUE.equals(peticion.confirmado()),
+                peticion.precioRepetido());
         PrecioVigente p = consultas.aPrecio(r.publicado());
         return new EmergenciaDto(p.sede(), p.producto(), p.precio(), p.version(), Fechas.enLima(p.vigenteDesde()),
                 p.origen(), r.precioAnterior(), r.advertencia());

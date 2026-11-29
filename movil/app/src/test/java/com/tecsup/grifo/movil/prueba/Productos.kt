@@ -6,7 +6,8 @@ import com.tecsup.grifo.movil.datos.remoto.dto.BloqueoRequest
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
-import com.tecsup.grifo.movil.datos.remoto.dto.PrecioRequest
+import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaDto
+import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaRequest
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
 import java.math.BigDecimal
 import kotlinx.coroutines.CompletableDeferred
@@ -16,8 +17,8 @@ class ProductosApiFalsa : ProductosApi {
     var productos: () -> List<ProductoDto> = { listOf(ProductoDto(1, "G90", "Gasohol 90", BigDecimal("16.90"))) }
     var porEstacion: (Int) -> List<PrecioPorEstacionDto> = { listOf(precioDeEstacion(1, "E01"), precioDeEstacion(2, "E02")) }
     var deHistorial: (Int, Int?) -> List<PrecioHistorialDto> = { _, _ -> emptyList() }
-    var precio: (Int, PrecioRequest) -> ProductoDto = { id, s -> ProductoDto(id, "G90", "Gasohol 90", s.precio) }
-    val precios = mutableListOf<Pair<Int, PrecioRequest>>()
+    var precio: (PrecioDeEmergenciaRequest) -> PrecioDeEmergenciaDto = { PrecioDeEmergenciaDto(it.precio) }
+    val precios = mutableListOf<PrecioDeEmergenciaRequest>()
     val historiales = mutableListOf<Pair<Int, Int?>>()
     var consultasDePrecios = 0
 
@@ -33,10 +34,10 @@ class ProductosApiFalsa : ProductosApi {
     /** Si una prueba la pone, la llamada espera a que se complete (para simular una respuesta lenta). */
     var compuerta: CompletableDeferred<Unit>? = null
 
-    override suspend fun cambiarPrecio(productoId: Int, solicitud: PrecioRequest): ProductoDto {
-        precios += productoId to solicitud
+    override suspend fun fijarPrecio(peticion: PrecioDeEmergenciaRequest): PrecioDeEmergenciaDto {
+        precios += peticion
         compuerta?.await()
-        return precio(productoId, solicitud)
+        return precio(peticion)
     }
 }
 

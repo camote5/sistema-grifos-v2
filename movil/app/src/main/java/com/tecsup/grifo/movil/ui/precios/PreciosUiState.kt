@@ -73,6 +73,9 @@ fun movimientosDe(historial: List<PrecioHistorialDto>, ahora: Instant, dias: Lon
 internal val LIMA: java.time.ZoneId = java.time.ZoneId.of("America/Lima")
 
 /** El diálogo de cambiar precio de un combustible. error es un texto de la app; mensajeApi, el de la API tal cual. */
+/** En qué va el cambio: escribir precio y motivo, confirmar el salto que avisó ms-precios, o escribir el precio otra vez. */
+enum class PasoDePrecio { DATOS, CONFIRMAR, REPETIR }
+
 data class DialogoDePrecio(
     val productoId: Int,
     val producto: String,
@@ -80,6 +83,9 @@ data class DialogoDePrecio(
     @StringRes val error: Int? = null,
     val mensajeApi: String? = null,
     val enviando: Boolean = false,
+    val paso: PasoDePrecio = PasoDePrecio.DATOS,
+    /** La sede en la que rige el cambio (su código). */
+    val sede: String = "",
 )
 
 data class PreciosUiState(

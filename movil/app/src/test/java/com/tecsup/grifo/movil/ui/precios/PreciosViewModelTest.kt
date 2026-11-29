@@ -5,6 +5,7 @@ import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.Sesion
+import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.ProductosApiFalsa
@@ -31,12 +32,16 @@ class PreciosViewModelTest {
     val principal = ReglaDispatcherPrincipal()
 
     private val api = ProductosApiFalsa().apply {
-        productos = { listOf(ProductoDto(1, "REG", "Regular", null), ProductoDto(2, "DB5", "Diésel B5", null)) }
+        productos = { listOf(ProductoDto(1, "REG", "Regular", null, clave = "GASOHOL_REGULAR"), ProductoDto(2, "DB5", "Diésel B5", null, clave = "DIESEL_B5")) }
         porEstacion = { id ->
             listOf(precioDeEstacion(1, "E01", if (id == 1) "17.33" else "21.81"),
                 precioDeEstacion(2, "E02", if (id == 1) "17.10" else "21.50", "EMPRESA"))
         }
     }
+    private companion object {
+        const val MOTIVO = "Petroperú sin lista por el feriado"
+    }
+
     private val almacen = AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE))
     private val guardado = SavedStateHandle()
     private var ahora = Instant.parse("2026-11-25T20:00:00Z")
@@ -110,8 +115,8 @@ class PreciosViewModelTest {
     @Test
     fun unPrecioConComaSeEnviaConDosDecimales() {
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("12,5")
-        assertEquals(BigDecimal("12.50"), api.precios.single().second.precio)
+        viewModel.cambiarPrecio("12,5", MOTIVO)
+        assertEquals(BigDecimal("12.50"), api.precios.single().precio)
         assertNull(viewModel.estado.value.dialogo)
         assertEquals(R.string.precios_cambiado, viewModel.estado.value.mensaje)
     }
@@ -120,7 +125,7 @@ class PreciosViewModelTest {
     fun unPrecioInvalidoNoSeEnviaYDiceQueEsInvalido() {
         viewModel.abrirDialogo(1)
         for (texto in listOf("abc", "12.345", "0", "-1", "", "100000000")) {
-            viewModel.cambiarPrecio(texto)
+            viewModel.cambiarPrecio(texto, MOTIVO)
             assertEquals(R.string.precios_invalido, viewModel.estado.value.dialogo?.error)
         }
         assertTrue(api.precios.isEmpty())
@@ -130,7 +135,7 @@ class PreciosViewModelTest {
     fun unPrecioEnNotacionCientificaOConFormaRaraNoSeEnvia() {
         viewModel.abrirDialogo(1)
         for (texto in listOf("1e1", "1E2", "+5", "5.", ".5", "1,2,3", "１２")) {
-            viewModel.cambiarPrecio(texto)
+            viewModel.cambiarPrecio(texto, MOTIVO)
             assertEquals(texto, R.string.precios_invalido, viewModel.estado.value.dialogo?.error)
         }
         assertTrue(api.precios.isEmpty())
@@ -139,8 +144,8 @@ class PreciosViewModelTest {
     @Test
     fun unPrecioConUnDecimalOEnteroSeEnvia() {
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("13")
-        assertEquals(BigDecimal("13.00"), api.precios.single().second.precio)
+        viewModel.cambiarPrecio("13", MOTIVO)
+        assertEquals(BigDecimal("13.00"), api.precios.single().precio)
     }
 
     @Test
@@ -237,36 +242,93 @@ class PreciosViewModelTest {
     }
 
     @Test
-    fun un409QueNoEsDeMsPreciosNoCierraElCambio() {
-        api.precio = { _, _ -> throw errorHttp(409, "El dato cambió. Actualiza y vuelve a intentarlo") }
+    fun elPrecioSeFijaEnLaSedeElegidaConLaClaveDelCombustibleYSuMotivo() {
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("17.10")
-        assertFalse(viewModel.estado.value.cambioBloqueado)
-        viewModel.cambiarPrecio("17.10")
-        assertEquals(2, api.precios.size)
+        assertEquals("E01", viewModel.estado.value.dialogo?.sede)
+        viewModel.cambiarPrecio("17.80", "  $MOTIVO  ")
+        val enviado = api.precios.single()
+        assertEquals(listOf("E01", "GASOHOL_REGULAR", MOTIVO), listOf(enviado.sede, enviado.producto, enviado.motivo))
+        assertNull(enviado.confirmado)
+        assertNull(enviado.precioRepetido)
     }
 
     @Test
-    fun un409MuestraElMensajeDeLaApiYNoSeReintenta() {
-        api.precio = { _, _ -> throw errorHttp(409, "Los precios los publica ms-precios") }
+    fun sinMotivoSuficienteNoSeEnvia() {
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("17.10")
-        val estado = viewModel.estado.value
-        assertEquals("Los precios los publica ms-precios", estado.dialogo?.mensajeApi)
-        assertTrue(estado.cambioBloqueado)
+        viewModel.cambiarPrecio("17.80", "corto")
+        assertEquals(R.string.precios_motivo_invalido, viewModel.estado.value.dialogo?.error)
+        assertTrue(api.precios.isEmpty())
+    }
 
-        viewModel.cambiarPrecio("17.20")
-        viewModel.abrirDialogo(2)
-        viewModel.cambiarPrecio("17.30")
+    @Test
+    fun siElPrecioPasaDelMaximoPideConfirmarYAlConfirmarSeEnviaConfirmado() {
+        val salto = "Vas a subir GASOHOL_REGULAR en E01 de S/ 17.33 a S/ 19.00 (+9.6 %). ¿Confirmas?"
+        api.precio = { if (it.confirmado == true) PrecioDeEmergenciaDto(it.precio) else throw errorHttp(409, salto, "CONFIRMAR") }
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("19", MOTIVO)
+        val dialogo = viewModel.estado.value.dialogo!!
+        assertEquals(PasoDePrecio.CONFIRMAR, dialogo.paso)
+        assertEquals(salto, dialogo.mensajeApi)
+        assertFalse(dialogo.enviando)
+
+        viewModel.cambiarPrecio("19", MOTIVO)
+        assertEquals(listOf(null, true), api.precios.map { it.confirmado })
+        assertNull(viewModel.estado.value.dialogo)
+        assertEquals(R.string.precios_cambiado, viewModel.estado.value.mensaje)
+    }
+
+    @Test
+    fun unCambioGrandeExigeEscribirElPrecioDosVecesYUnErrorDeDedoNoSale() {
+        api.precio = {
+            if (it.precioRepetido != null) PrecioDeEmergenciaDto(it.precio)
+            else throw errorHttp(409, "Es un cambio grande: escribe el precio otra vez para confirmarlo", "REPETIR")
+        }
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("1.73", MOTIVO)   // quería 17.30
+        assertEquals(PasoDePrecio.REPETIR, viewModel.estado.value.dialogo?.paso)
+
+        // la segunda escritura no coincide: no se envía
+        viewModel.cambiarPrecio("1.73", MOTIVO, "17.30")
+        assertEquals(R.string.precios_no_coinciden, viewModel.estado.value.dialogo?.error)
         assertEquals(1, api.precios.size)
+
+        // «Corregir» vuelve a los datos; si de verdad es ese precio, escrito dos veces igual se publica
+        viewModel.corregirPrecio()
+        assertEquals(PasoDePrecio.DATOS, viewModel.estado.value.dialogo?.paso)
+        viewModel.cambiarPrecio("10", MOTIVO)
+        viewModel.cambiarPrecio("10", MOTIVO, "10,00")
+        val ultimo = api.precios.last()
+        assertEquals(BigDecimal("10.00"), ultimo.precioRepetido)
+        assertEquals(true, ultimo.confirmado)
+        assertNull(viewModel.estado.value.dialogo)
+    }
+
+    @Test
+    fun unCombustibleSinClaveNoSePuedeCambiarDesdeLaApp() {
+        api.productos = { listOf(ProductoDto(1, "REG", "Regular", null)) }
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("17.80", MOTIVO)
+        assertEquals(R.string.precios_no_se_puede_cambiar, viewModel.estado.value.dialogo?.error)
+        assertTrue(api.precios.isEmpty())
+    }
+
+    @Test
+    fun otroErrorDeLaApiSeMuestraYAdmiteReintento() {
+        api.precio = { throw errorHttp(409, "El dato cambió. Actualiza y vuelve a intentarlo") }
+        viewModel.abrirDialogo(1)
+        viewModel.cambiarPrecio("17.10", MOTIVO)
+        assertEquals("El dato cambió. Actualiza y vuelve a intentarlo", viewModel.estado.value.dialogo?.mensajeApi)
+        assertEquals(PasoDePrecio.DATOS, viewModel.estado.value.dialogo?.paso)
+        viewModel.cambiarPrecio("17.10", MOTIVO)
+        assertEquals(2, api.precios.size)
     }
 
     @Test
     fun unDobleToqueEnviaUnaSolaPeticion() {
         api.compuerta = CompletableDeferred()
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("17.10")
-        viewModel.cambiarPrecio("17.10")
+        viewModel.cambiarPrecio("17.10", MOTIVO)
+        viewModel.cambiarPrecio("17.10", MOTIVO)
         assertEquals(1, api.precios.size)
         assertTrue(viewModel.estado.value.dialogo!!.enviando)
         api.compuerta!!.complete(Unit)
@@ -275,9 +337,9 @@ class PreciosViewModelTest {
 
     @Test
     fun sinRedAlCambiarElPrecioElDialogoSigueAbiertoParaReintentar() {
-        api.precio = { _, _ -> throw IOException() }
+        api.precio = { throw IOException() }
         viewModel.abrirDialogo(1)
-        viewModel.cambiarPrecio("17.10")
+        viewModel.cambiarPrecio("17.10", MOTIVO)
         assertEquals(R.string.error_sin_conexion, viewModel.estado.value.dialogo?.error)
         assertFalse(viewModel.estado.value.dialogo!!.enviando)
         assertFalse(viewModel.estado.value.cambioBloqueado)

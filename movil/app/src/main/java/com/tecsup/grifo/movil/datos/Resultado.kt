@@ -12,7 +12,9 @@ sealed interface Resultado<out T> {
     data class Exito<T>(val dato: T) : Resultado<T>
 
     /** mensaje es el campo detail del error de la API; codigo, el estado HTTP (null si no hubo respuesta). */
-    data class Fallo(val error: ErrorCarga, val mensaje: String? = null, val codigo: Int? = null) : Resultado<Nothing>
+    data class Fallo(val error: ErrorCarga, val mensaje: String? = null, val codigo: Int? = null,
+        /** Solo en un 409 de precios: qué comprobación falta (CONFIRMAR o REPETIR). */
+        val confirmacion: String? = null) : Resultado<Nothing>
 }
 
 /**
@@ -33,7 +35,8 @@ internal suspend fun <T> llamarApi(
             control.alVencer()
             Resultado.Fallo(ErrorCarga.SESION_VENCIDA, codigo = codigo)
         }
-        in reglas -> Resultado.Fallo(ErrorCarga.REGLA, detalle(error), codigo)
+        in reglas -> cuerpo(error).let { Resultado.Fallo(ErrorCarga.REGLA, it?.get("detail")?.takeIf { d -> !d.isJsonNull }?.asString, codigo,
+            it?.get("confirmacion")?.takeIf { c -> !c.isJsonNull }?.asString) }
         else -> Resultado.Fallo(ErrorCarga.DESCONOCIDO, codigo = codigo)
     }
 } catch (error: IOException) {
@@ -42,9 +45,9 @@ internal suspend fun <T> llamarApi(
 
 internal val REGLAS_DE_LA_API = setOf(403, 409, 422)
 
-/** El campo detail del error RFC 9457 de la API. */
-private fun detalle(error: HttpException): String? = try {
-    error.response()?.errorBody()?.string()?.let { JsonParser.parseString(it).asJsonObject.get("detail")?.asString }
+/** El cuerpo del error RFC 9457 de la API (detail y, en precios, confirmacion); null si no es JSON. */
+private fun cuerpo(error: HttpException): com.google.gson.JsonObject? = try {
+    error.response()?.errorBody()?.string()?.let { JsonParser.parseString(it).asJsonObject }
 } catch (e: Exception) {
     null
 }

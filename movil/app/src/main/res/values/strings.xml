@@ -255,7 +255,15 @@
     <string name="precios_subio">sube</string>
     <string name="precios_bajo">baja</string>
     <string name="precios_dialogo_titulo">Precio de %1$s</string>
-    <string name="precios_dialogo_ayuda">Nuevo precio por unidad. Rige desde ahora para toda la empresa.</string>
+    <string name="precios_dialogo_ayuda">Nuevo precio por unidad en %1$s. Rige desde ahora, hasta la próxima lista.</string>
+    <string name="precios_dialogo_motivo">Motivo</string>
+    <string name="precios_dialogo_motivo_ayuda">De 10 a 200 letras. Queda guardado con tu usuario.</string>
+    <string name="precios_dialogo_repetir">Escribe el precio otra vez (S/)</string>
+    <string name="precios_confirmar">Sí, cambiar</string>
+    <string name="precios_corregir">Corregir</string>
+    <string name="precios_motivo_invalido">Escribe el motivo del cambio: de 10 a 200 letras.</string>
+    <string name="precios_no_coinciden">Los dos precios no coinciden. Escríbelo otra vez.</string>
+    <string name="precios_no_se_puede_cambiar">Este combustible no se puede cambiar desde la app todavía.</string>
     <string name="precios_dialogo_campo">Precio nuevo (S/)</string>
     <string name="precios_guardar">Guardar</string>
     <string name="precios_actualizado">Actualizado %1$s</string>

@@ -66,3 +66,11 @@ se actualizan los datos; «Actualizado a las …» y «Última sincronización: 
 estación pierde la pastilla fija «En vivo»; la nota del pronóstico queda en «Estimación con las señales de hoy. No cambia
 ningún precio.»; y el Asistente dice «Responde con los números reales del sistema.» (ya no «IA local»: redacta el modelo
 en la nube cuando está configurado). Se quedan los avisos de datos viejos o sin conexión y la explicación de Emergencia.
+
+## Cambiar precio con topes (28/11/26)
+
+«Precios → Cambiar precio» ya no llama al cambio que el centro rechazaba: fija el precio en `ms-precios` para la **sede
+elegida** (`POST /precios/api/v1/precios/emergencia`), con **motivo** obligatorio (10 a 200 letras). Si el precio se
+aleja del actual, el diálogo sigue según lo que responda el servicio, igual al subir que al bajar: muestra el salto y
+pide «Sí, cambiar» (pasa del máximo configurado), o pide **escribir el precio otra vez** (25 % o más); «Corregir» vuelve
+a los datos. Un combustible sin `clave` del catálogo no se puede cambiar desde la app. Detalle en `backend.md` 4.17.

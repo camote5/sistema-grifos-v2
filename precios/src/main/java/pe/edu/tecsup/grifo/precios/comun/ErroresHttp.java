@@ -28,6 +28,17 @@ public class ErroresHttp {
         return problema(HttpStatus.UNPROCESSABLE_CONTENT, "Regla del negocio", e.getMessage());
     }
 
+    /** 409: no es un rechazo, falta confirmar el salto o repetir el precio (docs/v2/backend.md 4.17). */
+    @ExceptionHandler(pe.edu.tecsup.grifo.precios.precio.ConfirmacionRequeridaException.class)
+    ProblemDetail confirmacion(pe.edu.tecsup.grifo.precios.precio.ConfirmacionRequeridaException e) {
+        ProblemDetail p = problema(HttpStatus.CONFLICT, "Confirma el precio", e.getMessage());
+        p.setProperty("confirmacion", e.getConfirmacion());
+        p.setProperty("precioAnterior", e.getPrecioAnterior());
+        p.setProperty("precioNuevo", e.getPrecioNuevo());
+        p.setProperty("variacionPct", e.getVariacionPct());
+        return p;
+    }
+
     @ExceptionHandler(DatoInvalidoException.class)
     ProblemDetail datoInvalido(DatoInvalidoException e) {
         return problema(HttpStatus.BAD_REQUEST, "Datos inválidos", e.getMessage());
