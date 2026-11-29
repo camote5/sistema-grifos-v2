@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from . import config, formato
+from . import avisos_sunat, config, formato
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import LIMA, SIN_SERVICIO, Periodo, _sin_tildes, bloque, merma
@@ -27,7 +27,7 @@ registro = logging.getLogger("asistente")
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS aviso (
     quien TEXT NOT NULL, clave TEXT NOT NULL, estado TEXT NOT NULL, gravedad INTEGER NOT NULL, cuando TEXT NOT NULL,
-    PRIMARY KEY (quien, clave));
+    cuenta INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (quien, clave));
 CREATE TABLE IF NOT EXISTS revision (quien TEXT PRIMARY KEY, cuando TEXT NOT NULL, leido INTEGER NOT NULL DEFAULT 0);
 """
 PROBLEMA, MEJORA, RECONOCIMIENTO = "problema", "mejora", "reconocimiento"
@@ -40,6 +40,7 @@ class Parte:
     clave: str
     estado: str          # problema, mejora o reconocimiento
     gravedad: int
+    cuenta: int = 0      # cuántos casos traía el hallazgo (comprobantes, pares): más casos que antes es empeorar
 
 
 @dataclass(frozen=True)
@@ -218,20 +219,22 @@ def _de_precios(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict
     return salida
 
 
-def _de_cada_sede(cliente: ClienteGrifo, hoy: date) -> list[dict]:
+def _de_cada_sede(cliente: ClienteGrifo, hoy: date, ahora: datetime | None = None) -> list[dict]:
     """
-    Merma y precios salen de la API de cada sede: en una sede, la suya; en el centro, la de cada una con el mismo token.
+    Merma, precios y envíos a SUNAT salen de la API de cada sede: en una sede, la suya; en el centro, la de cada una con el mismo token.
     Son fuentes secundarias: si una sede no responde, se sigue con lo demás.
     """
     apis = [(codigo, cliente.con_base(url)) for codigo, url in config.SEDES.items()] if config.SEDES else [(None, cliente)]
     salida = []
     try:
         for sede, api in apis:
-            for fuente in (_de_merma, _de_precios):
+            for nombre, leer in (("_de_merma", lambda: _de_merma(api, sede, hoy)),
+                                 ("_de_precios", lambda: _de_precios(api, sede, hoy)),
+                                 ("_de_sunat", lambda: avisos_sunat.de_sunat(api, sede, hoy, ahora))):
                 try:
-                    salida += fuente(api, sede, hoy)
+                    salida += leer()
                 except (ErrorApi, KeyError, TypeError, ValueError) as error:
-                    registro.warning("avisos: %s de %s no disponible: %s", fuente.__name__, sede or "la sede", error)
+                    registro.warning("avisos: %s de %s no disponible: %s", nombre, sede or "la sede", error)
     finally:
         for _, api in apis:
             if api is not cliente:
@@ -239,12 +242,13 @@ def _de_cada_sede(cliente: ClienteGrifo, hoy: date) -> list[dict]:
     return salida
 
 
-def hallazgos(cliente: ClienteGrifo, rol: str | None = None, hoy: date | None = None) -> list[dict] | None:
+def hallazgos(cliente: ClienteGrifo, rol: str | None = None, hoy: date | None = None,
+              ahora: datetime | None = None) -> list[dict] | None:
     """
     Todos los hallazgos que le corresponden a quien mira; None si lo principal (la analítica) no está disponible. Lo
     del personal es solo del administrador de una sede.
     """
-    hoy = hoy or datetime.now(LIMA).date()
+    hoy = hoy or (ahora or datetime.now(LIMA)).date()
     try:
         lista = _de_la_analitica(cliente)
         if rol == "ADMIN" and not config.SEDES:
@@ -255,7 +259,7 @@ def hallazgos(cliente: ClienteGrifo, rol: str | None = None, hoy: date | None = 
         raise
     except ValueError:
         return None
-    return lista + _de_cada_sede(cliente, hoy)
+    return lista + _de_cada_sede(cliente, hoy, ahora)
 
 
 # ---------- decidir ----------
@@ -271,10 +275,11 @@ def _estado(h: dict) -> str:
 
 def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date) -> list[tuple[dict, str]]:
     """
-    Qué hallazgos se avisan ahora y por qué. «avisados»: clave → {estado, gravedad, cuando} de lo ya dicho.
+    Qué hallazgos se avisan ahora y por qué. «avisados»: clave → {estado, gravedad, cuenta, cuando} de lo ya dicho.
     - Nunca avisado: se avisa un problema o un reconocimiento. Una mejora de algo que nunca se avisó no dice nada.
-    - Ya avisado como problema: se vuelve si se corrigió (seguimiento), si subió de gravedad, o como recordatorio
-      pasados IA_AVISOS_RECORDAR_DIAS.
+    - Ya avisado como problema: se vuelve si se corrigió (seguimiento), si subió de gravedad o trae más casos
+      («cuenta») que lo avisado, o como recordatorio pasados IA_AVISOS_RECORDAR_DIAS (los de SUNAT y las ventas
+      parecidas, IA_AVISOS_RECORDAR_DIAS_URGENTE).
     - Ya avisado como mejora o reconocimiento: solo se vuelve si ahora es un problema.
     Lo más grave primero. El tope se aplica después de agrupar por persona.
     """
@@ -285,9 +290,12 @@ def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date) -> list[tup
             motivo = "nuevo" if estado == PROBLEMA else "reconocimiento" if estado == RECONOCIMIENTO else None
         elif antes["estado"] == PROBLEMA:
             dias = (hoy - date.fromisoformat(antes["cuando"][:10])).days
+            recordar = config.AVISOS_RECORDAR_DIAS_URGENTE if avisos_sunat.es_urgente(h["tipo"]) \
+                else config.AVISOS_RECORDAR_DIAS
             motivo = ("mejoro" if estado == MEJORA
-                      else "empeoro" if estado == PROBLEMA and h["gravedad"] > antes["gravedad"]
-                      else "sigue" if estado == PROBLEMA and dias >= config.AVISOS_RECORDAR_DIAS else None)
+                      else "empeoro" if estado == PROBLEMA and (h["gravedad"] > antes["gravedad"]
+                                                                or h.get("cuenta", 0) > antes.get("cuenta", 0))
+                      else "sigue" if estado == PROBLEMA and dias >= recordar else None)
         else:
             motivo = "nuevo" if estado == PROBLEMA else None
         if motivo:
@@ -434,7 +442,7 @@ def _de_un_precio(h: dict, estado: str, donde: str, desde: str, hasta: str) -> t
 
 
 SIGUE_CON = {"caja": ("cajas", "mes"), "asistencia": ("asistencia", "mes"), "merma": ("merma", "semana"),
-             "precio": ("precios", "hoy")}
+             "precio": ("precios", "hoy"), "sunat": ("envios_sunat", "hoy"), "venta": None}   # venta: sin consulta
 
 
 def _mayuscula(texto: str) -> str:
@@ -446,7 +454,8 @@ def armar(h: dict, motivo: str) -> Aviso:
     estado, nombre, sede = _estado(h), h["sujeto"]["nombre"], h.get("estacionCodigo")
     desde, hasta = _fecha(h["ventana"]["desde"]), _fecha(h["ventana"]["hasta"])
     de_caja, es_turno = h["tipo"].startswith("caja_"), h["tipo"] == "caja_descuadre_turno"
-    campo = {"turno": "turno", "tanque": "combustible", "combustible": "combustible"}.get(h["sujeto"]["tipo"], "trabajador")
+    campo = {"turno": "turno", "tanque": "combustible", "combustible": "combustible", "sede": "sede"}.get(
+        h["sujeto"]["tipo"], "trabajador")
     # El precio lo fija el dueño: todo problema de precios es suyo. Lo demás, solo lo grave.
     requiere_dueno = estado == PROBLEMA and (h["gravedad"] >= 3 or h["tipo"] == "precio_irregular")
     hechos = {"tipo": h["tipo"], "motivo_del_aviso": motivo, campo: nombre,
@@ -461,6 +470,9 @@ def armar(h: dict, motivo: str) -> Aviso:
         titulo, texto, cifras, propuesta = _de_un_precio(h, estado, donde, desde, hasta)
         hechos |= {"dias_del_periodo": DIAS, "periodo": _cifras_de_precio(h["cifras"]),
                    "periodo_anterior": _cifras_de_precio(h["anterior"])}
+    elif avisos_sunat.es_de_este_modulo(h["tipo"]):
+        titulo, texto, cifras, propuesta = avisos_sunat.armar(h, estado, donde)
+        hechos |= avisos_sunat.hechos(h)
     elif de_caja:
         hechos["dias_del_periodo"] = DIAS
         quien = f"el turno {nombre} de {sede}" if es_turno else f"{nombre} ({sede})"
@@ -482,10 +494,10 @@ def armar(h: dict, motivo: str) -> Aviso:
         plantilla += f" Por la frecuencia o el monto, {aprueba[0].lower()}{aprueba[1:]}"
         renglones.append(aprueba)
     # «herramienta» y «periodo» son la consulta con la que sigue la conversación si la persona pregunta por el aviso.
-    consulta, periodo_de = SIGUE_CON[h["tipo"].split("_")[0]]
-    contexto = {"herramienta": consulta, "periodo": periodo_de, "tipo": h["tipo"], "motivo": motivo, campo: nombre} \
-        | ({"sede": sede} if sede else {})
-    return Aviso([Parte(h["clave"], estado, h.get("gravedad", 0))], motivo, hechos, plantilla,
+    sigue = SIGUE_CON[h["tipo"].split("_")[0]]
+    contexto = ({"herramienta": sigue[0], "periodo": sigue[1]} if sigue else {}) \
+        | {"tipo": h["tipo"], "motivo": motivo, campo: nombre} | ({"sede": sede} if sede else {})
+    return Aviso([Parte(h["clave"], estado, h.get("gravedad", 0), h.get("cuenta", 0))], motivo, hechos, plantilla,
                  prefijo + _mayuscula(titulo) if prefijo else _mayuscula(titulo), renglones, contexto)
 
 
@@ -582,21 +594,27 @@ def _abrir() -> sqlite3.Connection:
     conexion = sqlite3.connect(config.HISTORIAL, timeout=5)
     conexion.execute("PRAGMA journal_mode=WAL")
     conexion.executescript(guardado.ESQUEMA + ESQUEMA)   # los avisos se cuentan sobre la tabla de turnos
+    # Una instalación en uso tiene la tabla «aviso» de antes de la columna «cuenta»: se le añade una sola vez.
+    if "cuenta" not in {fila[1] for fila in conexion.execute("PRAGMA table_info(aviso)")}:
+        with conexion:
+            conexion.execute("ALTER TABLE aviso ADD COLUMN cuenta INTEGER NOT NULL DEFAULT 0")
     return conexion
 
 
 def avisados(de: str) -> dict[str, dict]:
     with closing(_abrir()) as conexion:
-        return {clave: {"estado": estado, "gravedad": gravedad, "cuando": cuando} for clave, estado, gravedad, cuando
-                in conexion.execute("SELECT clave, estado, gravedad, cuando FROM aviso WHERE quien = ?", (de,))}
+        return {clave: {"estado": estado, "gravedad": gravedad, "cuenta": cuenta, "cuando": cuando}
+                for clave, estado, gravedad, cuenta, cuando
+                in conexion.execute("SELECT clave, estado, gravedad, cuenta, cuando FROM aviso WHERE quien = ?", (de,))}
 
 
 def _anotar(de: str, aviso: Aviso, ahora: datetime) -> None:
     with closing(_abrir()) as conexion, conexion:
-        conexion.executemany("INSERT INTO aviso (quien, clave, estado, gravedad, cuando) VALUES (?, ?, ?, ?, ?) "
-                             "ON CONFLICT (quien, clave) DO UPDATE SET estado = excluded.estado, "
-                             "gravedad = excluded.gravedad, cuando = excluded.cuando",
-                             [(de, p.clave, p.estado, p.gravedad, ahora.isoformat(timespec="seconds"))
+        conexion.executemany("INSERT INTO aviso (quien, clave, estado, gravedad, cuando, cuenta) "
+                             "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (quien, clave) DO UPDATE SET "
+                             "estado = excluded.estado, gravedad = excluded.gravedad, cuando = excluded.cuando, "
+                             "cuenta = excluded.cuenta",
+                             [(de, p.clave, p.estado, p.gravedad, ahora.isoformat(timespec="seconds"), p.cuenta)
                               for p in aviso.partes])
 
 
@@ -676,7 +694,7 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
         if anterior is None:
             return []
         try:
-            lista = hallazgos(cliente, de.split(":")[0], ahora.date())
+            lista = hallazgos(cliente, de.split(":")[0], ahora.date(), ahora)
         except BaseException:
             _soltar(de, anterior)
             raise

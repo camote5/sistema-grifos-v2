@@ -1614,7 +1614,7 @@ sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se g
 | Situación | Se avisa |
 |---|---|
 | Hallazgo nunca avisado | Si es un problema (`nuevo`) o un reconocimiento. Una mejora de algo que nunca se avisó, no |
-| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14) (`sigue`) |
+| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad **o trae más casos (`cuenta`) que lo avisado** (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14), o `IA_AVISOS_RECORDAR_DIAS_URGENTE` (1) en los avisos de SUNAT y de ventas parecidas (`sigue`) |
 | Ya avisado como mejora o reconocimiento | Solo si ahora es un problema |
 
 Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. La memoria de lo
@@ -1636,9 +1636,28 @@ trabajador o turno, motivo).
 | Cajas que no cuadran (operador, turno) y cajas impecables | Analítica (4.27) | Administrador de la sede; dueño (todas las sedes) |
 | `asistencia_faltas`, `asistencia_tardanzas`, `asistencia_puntual` | `GET /personal/resumen` de los últimos 30 días completos y de los 30 anteriores: las faltas y tardanzas las cuenta la API (4.14); aquí solo el umbral (`IA_AVISOS_FALTAS` 3, `IA_AVISOS_TARDANZAS` 4, puntual con 12 días programados o más) | Solo el administrador de la sede |
 | `merma_tanque` | Las reglas de `merma.py` (4.12) sobre los últimos 7 días: operativa (2) o posible fuga (3); tolerable solo sirve de seguimiento | Administrador y dueño, sede por sede |
+| `sunat_sin_entregar` | `GET /comprobantes/envios` (4.9) de cada sede, con su desglose por `causas`. Sale siempre que la sede responde. Gravedad 1: hay cola desde hace más de `IA_AVISOS_SUNAT_HORAS_EN_COLA` (1); 2: algún comprobante en cola (`PENDIENTE` o `ENVIADO`) vence en menos de 24 horas; 3: alguno ya venció; 0 (cola limpia, o menos de una hora y sin plazos): solo sirve de seguimiento. `cuenta` = en cola por vencer + vencidos | Administrador y dueño, sede por sede |
+| `sunat_rechazados` | Los `rechazadosRecientes` de la misma consulta. Gravedad 2; 3 si un rechazado ya está en `vencidos`. `cuenta` = rechazados recientes. Sin seguimiento: con la lista vacía no se emite | Administrador y dueño, sede por sede |
+| `sunat_certificado` | `certificadoVence` y `faltaCertificado`: gravedad 1 a `IA_AVISOS_CERTIFICADO_DIAS` (30) días o menos, 2 a `IA_AVISOS_CERTIFICADO_DIAS_URGENTE` (7) o menos, 3 si venció o falta; más de 30 días no se emite | Administrador y dueño, sede por sede |
+| `venta_posible_duplicada` | Analítica (4.27): pares de ventas iguales con menos de 2 minutos entre una y otra, por operador y día de caja. `cuenta` = pares sin corregir; con todos corregidos sale como seguimiento | Administrador de la sede; dueño |
 | `precio_irregular` | El historial de precios de cada combustible: 4 cambios o más en 30 días (`IA_AVISOS_CAMBIOS_DE_PRECIO`) que además cambian de sentido 2 veces o doblan los del período anterior | Administrador y dueño, sede por sede |
 
-Merma y precios son fuentes secundarias: si una sede no responde, se avisa lo demás. Sin analítica no se da por hecha
+Merma, precios y SUNAT son fuentes secundarias: si una sede no responde, se avisa lo demás (un 403 o 404 de
+`/comprobantes/envios` es «sin hallazgos de SUNAT», no un error). Una sede de versión anterior no trae `causas`: el aviso
+sale sin desglose. Lo de SUNAT y de ventas parecidas es urgente: se recuerda cada día mientras siga (`sigue`), y vuelve
+(`empeoro`) apenas hay más comprobantes por vencer o más pares sin corregir. La tabla `aviso` guarda esa `cuenta`
+(columna añadida con `ALTER TABLE` si falta, sin perder lo ya avisado). La fuente y el armado de estos avisos están en
+`avisos_sunat.py`.
+
+**Redacción de SUNAT y ventas parecidas.** El desglose usa una frase fija por causa (`SIN_RESPUESTA`: «SUNAT no
+respondió»; `SUNAT_NO_ATIENDE`: «SUNAT respondió que no puede atender ahora»; `SIN_FIRMAR`; `FALTAN_DATOS_EMPRESA`;
+`EN_DUDA`; `SIN_INTENTAR`; `OTRA`: el mensaje recibido) y cita entre comillas el mensaje literal de la causa principal; la
+propuesta depende de ella (revisar la conexión, esperar y revisar el usuario SOL, cargar el certificado, etc.). El aviso
+de venta duplicada dice «posible», detalla cada par (comprobantes, hora, manguera, importe, medios), cita el faltante de
+caja si coincide con lo repetido en efectivo o que la caja sigue abierta, y propone revisarlo con el operador y, si se
+confirma, anular la segunda venta con una nota de crédito (cuando SUNAT acepte su comprobante, si sigue en cola). Su
+`contexto` no lleva consulta de seguimiento (`herramienta`); los de SUNAT siguen con `envios_sunat`. Los de SUNAT no se
+agrupan por persona; el de ventas parecidas sí, con los demás de ese operador. Sin analítica no se da por hecha
 la revisión y se reintenta en la siguiente.
 
 **Cruce por persona.** Los avisos de una misma persona (por su nombre, sin tildes ni orden) salen como uno solo:
