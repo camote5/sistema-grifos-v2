@@ -36,6 +36,7 @@ export function Burbuja() {
   const [guardado, setGuardado] = useState<Mensaje | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const contador = useRef<HTMLSpanElement>(null);
   const idTitulo = useId();
   const idPanel = useId();
   const enAsistente = pathname === RUTA_DEL_ASISTENTE;
@@ -43,6 +44,14 @@ export function Burbuja() {
 
   useEffect(() => {
     if (globito === null) return;
+    // Con un globito ya a la vista la clase `--llego` sigue puesta: el rebote y el «pop» se reinician para este mensaje.
+    // Sin animaciones (movimiento reducido, o un navegador sin la API) no hay nada que reiniciar.
+    for (const elemento of [boton.current, contador.current]) {
+      elemento?.getAnimations?.().forEach((animacion) => {
+        animacion.cancel();
+        animacion.play();
+      });
+    }
     const temporizador = setTimeout(() => setGuardado(globito), GLOBITO_MS);
     return () => clearTimeout(temporizador);
   }, [globito]);
@@ -106,7 +115,8 @@ export function Burbuja() {
       {/* Siempre en la página, vacía si no hay nada que decir: así se anuncia lo que aparece, sin tomar el foco. */}
       <div role="status" aria-live="polite" aria-label="PetroIA dice" className="petroia-globito">
         {globito !== null && globito.tipo === 'asistente' && (
-          <div className="petroia-globito__burbuja">
+          // Un nodo por mensaje: su animación de 6 s empieza de cero aunque el anterior siga a la vista.
+          <div key={globito.id} className="petroia-globito__burbuja">
             <p className={`petroia-globito__quien${gesto === 'alerta' ? ' petroia-globito__quien--alerta' : ''}`}>PetroIA · ahora</p>
             <p className="petroia-globito__texto">{globito.texto}</p>
             {nuevos > 1 && (
@@ -130,7 +140,7 @@ export function Burbuja() {
         <PetroIA gesto={gesto} tamano={44} />
       </button>
       {sinLeer > 0 && (
-        <span className="petroia-burbuja__contador" aria-hidden="true">
+        <span ref={contador} className="petroia-burbuja__contador" aria-hidden="true">
           {sinLeer}
         </span>
       )}

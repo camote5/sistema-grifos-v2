@@ -7,7 +7,7 @@ type ArchivosApi = ReturnType<typeof crearArchivos>;
 
 /*
  * Cliente único de la API del panel. Es un módulo (no un contexto: frontend.md §3.5 limita los
- * contextos a sesión, terminal y conexión en vivo): `App` lo crea una vez con el gestor de sesión y
+ * contextos a sesión, terminal, conexión en vivo y conversación con el asistente): `App` lo crea una vez con el gestor de sesión y
  * los hooks de consultas de las secciones lo leen con `clienteApi()`.
  */
 let cliente: ClienteApi | null = null;

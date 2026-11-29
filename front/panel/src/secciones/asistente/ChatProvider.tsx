@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { asistenteApi } from '../../consultas/cliente';
 import { horaDeLima, hoyEnLima } from '../../componentes/texto';
-import { useAvisosDelAsistente, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
+import { useAvisosDelAsistente, useMarcarAvisosLeidos, useRevisionDeAvisosCadaDiezMinutos } from '../../consultas/useAvisosDelAsistente';
 import { usePreguntar } from '../../consultas/usePreguntar';
 import { pieDeRespuesta, seguirDesdeAviso } from './Conversacion';
 import type { Mensaje } from './Conversacion';
@@ -68,6 +68,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [ultimoNuevo, setUltimoNuevo] = useState<Mensaje | null>(null);
   const avisosNuevos = useAvisosDelAsistente().data?.nuevos;
   const marcarAvisosLeidos = useMarcarAvisosLeidos();
+  useRevisionDeAvisosCadaDiezMinutos();
 
   /**
    * Los turnos guardados como mensajes: la pregunta, su respuesta y, donde empezó otra conversación, el corte. Un aviso

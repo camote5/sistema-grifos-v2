@@ -1,7 +1,7 @@
 import type { RevisionDeAvisos } from '@grifo/compartido/api';
 import { useAlRecibir } from '@grifo/compartido/en-vivo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { asistenteApi } from '../../consultas/cliente';
 import { CLAVE_AVISOS } from '../../consultas/useAvisosDelAsistente';
 import { useChat } from '../../secciones/asistente/useChat';
@@ -11,7 +11,7 @@ const CADA_VEINTE_SEGUNDOS = 20_000;
 
 /**
  * Las novedades de la sede en el chat (backend 4.28, «Novedades en el chat»): pide la revisión al entrar, cada 20 s
- * y al llegar el evento en vivo `novedad`. Lo nuevo va a `useChat().recibir` y el `sinLeer` del servidor a la caché de
+ * y al llegar el evento en vivo `novedad` (si llega con una revisión en curso, se pide otra apenas termina). Lo nuevo va a `useChat().recibir` y el `sinLeer` del servidor a la caché de
  * los avisos, que leen el menú y la burbuja: los dos dicen el mismo número.
  *
  * La revisión entrega cada novedad una sola vez: se reparte apenas responde, dentro de la consulta, para que ninguna
@@ -24,11 +24,14 @@ export function useNovedades(): void {
   recibirActual.current = recibir;
   const cache = useQueryClient();
 
-  const { refetch } = useQuery({
+  // Un evento `novedad` llegado con una revisión en curso: esa revisión pudo salir antes de que la sede la anotara.
+  const otraVuelta = useRef(false);
+
+  const { refetch, isFetching } = useQuery({
     queryKey: CLAVE_NOVEDADES,
     queryFn: async () => {
       const revision = await asistenteApi().revisarNovedades();
-      // Solo si cambió: cada escritura reinicia el intervalo de 10 minutos de la revisión de avisos, que así nunca llegaría.
+      // Solo si cambió: el menú y la burbuja no tienen por qué volver a pintar lo mismo.
       const previo = cache.getQueryData<RevisionDeAvisos>(CLAVE_AVISOS);
       if (previo?.sinLeer !== revision.sinLeer) {
         cache.setQueryData<RevisionDeAvisos>(CLAVE_AVISOS, previo === undefined ? { nuevos: [], sinLeer: revision.sinLeer } : { ...previo, sinLeer: revision.sinLeer });
@@ -40,6 +43,18 @@ export function useNovedades(): void {
     retry: false,
   });
 
-  // Sin cancelar una revisión en curso: su respuesta ya trae novedades que no se vuelven a entregar.
-  useAlRecibir(['novedad'], () => void refetch({ cancelRefetch: false }));
+  // Sin cancelar una revisión en curso (su respuesta trae novedades que no se vuelven a entregar): se pide otra al terminar.
+  useAlRecibir(['novedad'], () => {
+    if (cache.isFetching({ queryKey: CLAVE_NOVEDADES }) > 0) {
+      otraVuelta.current = true;
+      return;
+    }
+    void refetch();
+  });
+
+  useEffect(() => {
+    if (isFetching || !otraVuelta.current) return;
+    otraVuelta.current = false;
+    void refetch();
+  }, [isFetching, refetch]);
 }

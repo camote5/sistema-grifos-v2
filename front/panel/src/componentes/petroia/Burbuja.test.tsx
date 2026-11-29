@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BASE, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
+import { BASE, FuenteFalsa, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
 
@@ -106,6 +106,48 @@ describe('Burbuja de PetroIA', () => {
     expect(globito()).toBeEmptyDOMElement();
     // El contador sigue: el globito se guarda, el mensaje sigue sin leer.
     expect(burbuja()).toHaveAccessibleName('Abrir PetroIA, 1 mensaje sin leer');
+  });
+
+  it('un segundo mensaje con el globito a la vista se muestra entero: globito nuevo y la burbuja vuelve a rebotar', async () => {
+    vi.stubGlobal('EventSource', FuenteFalsa);
+    FuenteFalsa.todas = [];
+    // Las animaciones de la burbuja y del contador, a la vista de la prueba (jsdom no las tiene).
+    const reinicios: Element[] = [];
+    const animacionDe = (elemento: Element) => ({ cancel: () => undefined, play: () => reinicios.push(elemento) });
+    (Element.prototype as unknown as { getAnimations: () => unknown[] }).getAnimations = function (this: Element) {
+      return [animacionDe(this)];
+    };
+    try {
+      preparar({ nuevos: [novedad(1, { respuesta: 'La estación volvió a operar.' })], sinLeer: 1 });
+      let otra = false;
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => HttpResponse.json({ ticket: 't' })),
+        http.post(`${BASE}/api/v1/asistente/novedades/revisar`, () =>
+          HttpResponse.json(
+            otra
+              ? { nuevos: [novedad(2, { respuesta: 'Gasohol Regular pasó de S/ 17.33 a S/ 17.50.' })], sinLeer: 2 }
+              : { nuevos: [novedad(1, { respuesta: 'La estación volvió a operar.' })], sinLeer: 1 },
+          ),
+        ),
+      );
+      montar('/');
+      await waitFor(() => expect(globito()).toHaveTextContent('La estación volvió a operar.'));
+      const primero = globito().firstElementChild;
+      const reiniciosAntes = reinicios.length;
+      await waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+      otra = true;
+      act(() => FuenteFalsa.todas[0]!.emitir('open'));
+      act(() => FuenteFalsa.todas[0]!.emitir('novedad'));
+      await waitFor(() => expect(globito()).toHaveTextContent('Gasohol Regular pasó de S/ 17.33 a S/ 17.50.'));
+      // Otro nodo: su animación de 6 s empieza de cero en vez de quedar al final (invisible) de la del primero.
+      expect(globito().firstElementChild).not.toBe(primero);
+      // El rebote y el «pop» vuelven a empezar para el mensaje nuevo.
+      const nuevos = reinicios.slice(reiniciosAntes);
+      expect(nuevos).toContain(burbuja());
+      expect(nuevos).toContain(document.querySelector('.petroia-burbuja__contador'));
+    } finally {
+      delete (Element.prototype as unknown as { getAnimations?: unknown }).getAnimations;
+    }
   });
 
   it('con varios nuevos el globito muestra el más grave y «+2»', async () => {
