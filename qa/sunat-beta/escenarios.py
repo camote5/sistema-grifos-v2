@@ -57,6 +57,13 @@ UPDATE comprobante
    AND (fecha_emision AT TIME ZONE 'America/Lima')::date = (now() AT TIME ZONE 'America/Lima')::date;
 -- psql dice cuántas filas cambió (debe ser la cola de hoy). Si es correcto escribe COMMIT; si no, ROLLBACK;
 -- Verifica: curl -s -H "Authorization: Bearer <token del admin>" <api>/api/v1/comprobantes/envios  (campo vencidos)
+-- REVERSA (solo si hace falta; pegar UNA vez y despues de revisar): las filas ya no son "de hoy", se buscan por
+-- haber quedado emitidas hace 8 dias. Pegar el UPDATE de ida dos veces las mueve 16 dias.
+-- BEGIN;
+-- UPDATE comprobante
+--    SET fecha_emision = fecha_emision + interval '8 days'
+--  WHERE estado IN ('PENDIENTE', 'ENVIADO')
+--    AND (fecha_emision AT TIME ZONE 'America/Lima')::date = (now() AT TIME ZONE 'America/Lima')::date - 8;
 -- Efecto en lo ya firmado: el XML guardado (comprobante_archivo) conserva la fecha original y es el que se
 -- reenvía; solo cambia lo que ve la API y el aviso. Los que aún no se firmaron se firmarán con la fecha
 -- retrasada (y SUNAT podría rechazarlos por fuera de plazo). Para el aviso basta con esta fecha: el cálculo de
@@ -312,9 +319,6 @@ class Guion:
             print(f"  Caja {cierre['id']} cerrada ({cierre['estado']}): esperado S/ {cierre['efectivoEsperado']}, "
                   f"contado S/ {cierre['efectivoContado']}, diferencia S/ {cierre['diferencia']}")
         self.salir()
-
-    def plazo_vencido(self) -> None:
-        print(SQL_PLAZO_VENCIDO)
 
 
 def main() -> int:

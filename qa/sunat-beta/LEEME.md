@@ -16,7 +16,7 @@ máquina de la sede de pruebas (más abajo).
 - Una sede de pruebas con la API en modo celda y `GRIFO_PSE=sunat` (envío directo al beta, con firma local). Las
   variables `GRIFO_SUNAT_*` (URL del beta, usuario y clave `MODDATOS`, ruta del `.p12` y su clave) y los datos de la
   empresa (`PUT /api/v1/empresa`) deben estar puestos: sin ellos todo queda en cola con `FALTAN_DATOS_EMPRESA` o
-  `SIN_FIRMAR`. Detalle en docs/v2/backend.md 4.4 y en `despliegue/README.md` (sección 9, cuando esté en tu rama; en esta aún no existe).
+  `SIN_FIRMAR`. Detalle en docs/v2/backend.md 4.4 y en `despliegue/README.md` sección 9 (E03 envía al beta: `GRIFO_PSE=sunat`, certificado en `/certificado`, su clave).
 - La sede cargada con `datos/semillas/banco_de_celda.py`, que deja dos archivos fuera del repositorio:
   `--estado` (credenciales de las terminales activadas) y `--salida` (PIN de los operadores). Este guion **no activa
   terminales ni crea operadores**: usa los de esos archivos.
@@ -74,7 +74,8 @@ retrasarla 8 días (cubre ambos plazos).
 Efecto en lo ya firmado: el XML firmado se guarda una sola vez (`comprobante_archivo`) y es el que se reenvía; mover
 `fecha_emision` **no cambia ese XML** (conserva la fecha original), solo lo que ve la API. Los comprobantes que aún
 no se firmaron (por ejemplo, sin certificado) se firmarán después con la fecha retrasada y SUNAT podría rechazarlos
-por fuera de plazo. Para volver atrás: sumar los 8 días con el mismo `UPDATE` (signo contrario) a esas mismas filas.
+por fuera de plazo. Para volver atrás, el SQL impreso trae (comentado) el `UPDATE` de vuelta, con un predicado que sí encuentra las filas
+ya retrasadas (en cola y emitidas hace 8 días). **No pegues el `UPDATE` de ida dos veces**: las mueve 16 días.
 
 ## Pasos manuales de red y de certificado
 
@@ -82,36 +83,19 @@ Se hacen **dentro de la máquina de la sede de pruebas** (con `sudo`) y siempre 
 cada uno anota la hora: sirve para cruzarla con lo que diga el asistente. Después de deshacerlo, la cola se entrega
 sola en el siguiente ciclo del emisor (o con `POST /comprobantes/{id}/reintentar`).
 
-Dos formas de cortar la red. **Prefiere la 1B o la 1C**: la 1A corta TODO el tráfico de la máquina.
+**Los comandos de red de esta sección (`tc`, `nsenter`, `iptables`) todavía no se han probado en la máquina de E03:
+se probarán al correr el guion. Si algo no responde como se describe, anótalo en los resultados.**
+
+La API de la celda está en cuatro redes de Docker (`despliegue/celda/compose.yml`): `datos` (PostgreSQL), `interna`
+(nginx, analítica, IA: por ahí llegan las terminales), `enlace` (el centro) y `salida`, la única con salida a internet.
+Cada red es una interfaz distinta dentro del contenedor. Por eso **no sirve** poner `netem loss 100%` en el qdisc raíz
+de cualquier interfaz del contenedor: si es la de `datos` o `interna`, la API pierde la base o las terminales, queda
+inservible y no se produce `SIN_RESPUESTA`. Hay tres formas, de la más segura a la menos:
 
 ### 1. Sin salida a internet (esperado: `SIN_RESPUESTA`)
 
-**1A. Toda la máquina con `tc` (peligroso).** Halla la interfaz de salida con `ip route get 1.1.1.1` (el nombre
-que sigue a `dev`, por ejemplo `enp1s0`).
-
-```sh
-sudo tc qdisc add dev <interfaz> root netem loss 100%     # cortar
-sudo tc qdisc del dev <interfaz> root                     # restaurar
-```
-
-Advertencia: esto descarta **todo** el tráfico que sale de esa interfaz, incluida tu sesión SSH si entra por ella: te
-quedas sin acceso y no puedes ejecutar la reversa. Úsalo solo con consola local, o programa la reversa antes de
-cortar: `sudo sh -c 'sleep 120; tc qdisc del dev <interfaz> root' &`.
-
-**1B. Solo el contenedor de la API (recomendada).** El corte vive en el espacio de red del contenedor: el host y el
-SSH no se tocan. El nombre del contenedor sale de `docker ps` (por ejemplo `grifo_e03_api`).
-
-```sh
-PID=$(docker inspect -f '{{.State.Pid}}' grifo_e03_api)
-sudo nsenter -t $PID -n ip route get 1.1.1.1              # muestra "dev ethN": la interfaz hacia internet
-sudo nsenter -t $PID -n tc qdisc add dev <ethN> root netem loss 100%      # cortar
-sudo nsenter -t $PID -n tc qdisc del dev <ethN> root                      # restaurar
-```
-
-Si cambias el contenedor (recrearlo), el `PID` y el corte se pierden: repite el paso.
-
-**1C. Solo el host de SUNAT, con `iptables` (también segura).** Bloquea lo que los contenedores envían al beta, en la
-cadena `DOCKER-USER`; el resto del tráfico, del host y de los contenedores, sigue igual.
+**1A. RECOMENDADA: `iptables` en `DOCKER-USER` contra el host de SUNAT.** Bloquea solo lo que los contenedores envían al
+beta; la base, las terminales, el centro, el SSH y el resto del tráfico no se tocan.
 
 ```sh
 getent ahostsv4 e-beta.sunat.gob.pe | awk '{print $1}' | sort -u > /tmp/ips-beta-sunat.txt
@@ -120,31 +104,66 @@ for ip in $(cat /tmp/ips-beta-sunat.txt); do sudo iptables -D DOCKER-USER -d $ip
 ```
 
 La lista de IP se guarda para que la reversa borre exactamente lo que se puso aunque el DNS cambie. Con `DROP` la
-conexión se queda esperando hasta el tiempo de espera de la API (es lo que produce `SIN_RESPUESTA`).
+conexión espera hasta el tiempo de espera de la API: es lo que produce `SIN_RESPUESTA`. Comprueba con
+`sudo iptables -S DOCKER-USER` que las reglas están (o ya no).
 
-Con cualquiera de las tres: haz ventas (`normales`: quedarán `PENDIENTE`), espera un ciclo del emisor y mira
+**1B. `tc` solo en la interfaz de la red `salida` del contenedor.** Límite: corta todo lo que la API envía por `salida`,
+no solo SUNAT; también la consulta de DNI/RUC (esa red existe para ambas cosas). No toca la base ni las terminales
+porque van por otras interfaces. El nombre del contenedor sale de `docker ps` (por ejemplo `grifo_e03_api`).
+
+```sh
+PID=$(docker inspect -f '{{.State.Pid}}' grifo_e03_api)
+docker network ls | grep salida                                   # el nombre real de la red (p. ej. grifo-e03_salida)
+docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' <red-salida>    # su subred
+sudo nsenter -t $PID -n ip -o -4 addr show                        # la interfaz ethN cuya IP cae en esa subred
+sudo nsenter -t $PID -n tc qdisc add dev <ethN-de-salida> root netem loss 100%   # cortar
+sudo nsenter -t $PID -n tc qdisc del dev <ethN-de-salida> root                   # restaurar
+```
+
+Antes de cortar confirma que la interfaz elegida es la de `salida` y no otra: la subred de `datos`, `interna` y
+`enlace` NO debe ser la de esa interfaz. Recrear el contenedor cambia el `PID` y borra el corte.
+
+**1C. `tc` en el host (peligroso, solo con consola local).** Halla la interfaz con `ip route get 1.1.1.1` (el nombre tras
+`dev`, por ejemplo `enp1s0`).
+
+```sh
+sudo tc qdisc add dev <interfaz> root netem loss 100%     # cortar
+sudo tc qdisc del dev <interfaz> root                     # restaurar
+```
+
+Descarta **todo** el tráfico que sale de esa interfaz, incluida tu sesión SSH si entra por ella: te quedas sin acceso y
+sin poder restaurar. Si lo usas, programa antes la reversa: `sudo sh -c 'sleep 120; tc qdisc del dev <interfaz> root' &`.
+
+Con cualquiera: haz ventas (`normales`: quedarán `PENDIENTE`), espera un ciclo del emisor y mira
 `GET /comprobantes/envios`: `causas` con `SIN_RESPUESTA`. Restaura y comprueba que se entregan.
 
 ### 2. Retardo de 3 segundos
 
-Misma mecánica que arriba, con el retardo en lugar de la pérdida. Con `tc` en el host (afecta también al SSH, que se
-vuelve lento pero no se corta) o, mejor, dentro del contenedor:
+Mismo criterio. El retardo de **solo SUNAT** se hace con un qdisc `prio` y un filtro por destino (dentro del contenedor,
+en la interfaz de `salida` de 1B; sirve también en el host con su interfaz). Es la opción recomendada porque no retrasa
+la base ni las terminales:
 
 ```sh
-sudo tc qdisc add dev <interfaz> root netem delay 3000ms     # en el host
-sudo tc qdisc del dev <interfaz> root
-sudo nsenter -t $PID -n tc qdisc add dev <ethN> root netem delay 3000ms   # solo el contenedor (recomendado)
-sudo nsenter -t $PID -n tc qdisc del dev <ethN> root
+IP=$(getent ahostsv4 e-beta.sunat.gob.pe | awk '{print $1}' | sort -u | head -1)   # si hay varias IP, repite el filtro con cada una
+sudo nsenter -t $PID -n tc qdisc add dev <ethN-de-salida> root handle 1: prio
+sudo nsenter -t $PID -n tc qdisc add dev <ethN-de-salida> parent 1:3 handle 30: netem delay 3000ms
+sudo nsenter -t $PID -n tc filter add dev <ethN-de-salida> protocol ip parent 1:0 prio 3 u32 match ip dst $IP/32 flowid 1:3
+sudo nsenter -t $PID -n tc qdisc del dev <ethN-de-salida> root          # restaurar (borra también el hijo y el filtro)
 ```
 
-Con la API y los tiempos configurados (`grifo.sunat.tiempo-respuesta`, 20 s por defecto) el envío tarda, pero se
-completa; es útil para ver cuánto tarda una venta en confirmarse y que la venta nunca espera a SUNAT.
+Más simple, con el límite de 1B (retrasa todo lo que sale por `salida`; no toca la base ni las terminales):
+`sudo nsenter -t $PID -n tc qdisc add dev <ethN-de-salida> root netem delay 3000ms` y su reversa
+`... tc qdisc del dev <ethN-de-salida> root`. En el host, el mismo `netem delay 3000ms` sobre la interfaz (1C) vuelve
+lento el SSH. El `prio` reparte por defecto los paquetes sin filtro a las bandas 1 y 2, sin retardo.
+
+Con los tiempos de la API (`grifo.sunat.tiempo-respuesta`, 20 s por defecto) el envío tarda pero se completa; sirve para
+ver cuánto tarda una venta en confirmarse y que la venta nunca espera a SUNAT.
 
 ### 3. Corte justo después de enviar (esperado: en duda)
 
 Se busca que SUNAT reciba el comprobante pero la API no vea la respuesta, para que quede `en_duda_desde` y se cuente
-en `enDuda` (docs/v2/backend.md 4.4). Cómo intentarlo: lanza una venta y, apenas la API la registra, corta con 1B o
-1C (en ese orden y sin esperar el ciclo de reintento); restaura a los pocos segundos. Hazlo varias veces: la ventana
+en `enDuda` (docs/v2/backend.md 4.4). Cómo intentarlo: lanza una venta y, apenas la API la registra, corta con 1A o
+1B (sin esperar el ciclo de reintento); restaura a los pocos segundos. Hazlo varias veces: la ventana
 es de milisegundos. **Puede no reproducirse en el beta**: sin servicio de consulta de CDR (`GRIFO_SUNAT_URL_CONSULTA`
 vacío en el beta) la API no confirma el resultado, pero el beta responde tan rápido que casi siempre la respuesta
 llega antes del corte. Si no ocurre, la cobertura de este caso queda en las pruebas automáticas de la API.
@@ -156,14 +175,14 @@ Sin el `.p12` la API arranca y vende, pero no firma: los comprobantes quedan en 
 renómbralo; luego **recrea** el contenedor de la API (reiniciar no basta si el archivo se monta al crearlo):
 
 ```sh
-mv <ruta>/certificado.p12 <ruta>/certificado.p12.apartado
-docker compose -p <proyecto-de-la-celda> up -d --force-recreate api       # desde la carpeta del despliegue de la celda
+mv /srv/grifo/certificado/grifo-prueba.p12 /srv/grifo/certificado/grifo-prueba.p12.apartado
+docker compose -p <proyecto-de-la-celda> up -d --force-recreate api       # con los --env-file de despliegue/README.md sección 8
 ```
 
 Reversa:
 
 ```sh
-mv <ruta>/certificado.p12.apartado <ruta>/certificado.p12
+mv /srv/grifo/certificado/grifo-prueba.p12.apartado /srv/grifo/certificado/grifo-prueba.p12
 docker compose -p <proyecto-de-la-celda> up -d --force-recreate api
 ```
 
@@ -176,7 +195,7 @@ docker compose -p <proyecto-de-la-celda> up -d --force-recreate api
 | `normales` | `enCola` 0 tras unos segundos; nada rechazado | Ninguno (no debe inventar alertas) |
 | `rafaga` (con el beta limitando el ritmo) | `enCola` > 0, causa `SUNAT_NO_ATIENDE` con el mensaje del beta (por ejemplo 401) | SUNAT está recibiendo pero no atiende: comprobantes en cola, se reintentan solos |
 | Sin red (paso 1) | Causa `SIN_RESPUESTA`, `enCola` creciendo | No hay comunicación con SUNAT: la sede no está entregando |
-| Retardo (paso 2) | Sin causa o `SIN_RESPUESTA` si pasa el tiempo de espera | Solo si hay cola; si se entrega, ningún aviso |
+| Retardo (paso 2) — *expectativa sin verificar* | Sin causa o `SIN_RESPUESTA` si pasa el tiempo de espera | Solo si hay cola; si se entrega, ningún aviso |
 | Corte tras enviar (paso 3) | `enDuda` > 0, causa `EN_DUDA` | Comprobantes en duda: no se sabe si SUNAT los recibió |
 | Sin certificado (paso 4) | `faltaCertificado: true`, `sinFirmar` > 0, causa `SIN_FIRMAR` | Falta el certificado digital: no se puede firmar |
 | `ruc-inexistente` | Rechazo al vender (el RUC no existe) o `RECHAZADO` con el motivo de SUNAT | El rechazo con su motivo, si llegó a enviarse |
