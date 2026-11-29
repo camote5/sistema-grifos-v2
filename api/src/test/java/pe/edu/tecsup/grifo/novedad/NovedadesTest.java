@@ -363,11 +363,13 @@ class NovedadesTest {
         novedades.anotar("estacion_desbloqueada", "n.admin", null, Map.of());
 
         long numero = (Long) nuevas().getFirst().get("id");
+        // el evento entero, hasta la línea en blanco que lo cierra: el nombre llega antes que los datos
+        String evento = "event:novedad\ndata: {\"numero\":" + numero + "}\n\n";
         long limite = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (!panel.getContentAsString().contains("event:novedad") && System.nanoTime() < limite) {
+        while (!panel.getContentAsString().contains(evento) && System.nanoTime() < limite) {
             Thread.sleep(50);
         }
-        assertThat(panel.getContentAsString()).contains("event:novedad\ndata: {\"numero\":" + numero + "}");
+        assertThat(panel.getContentAsString()).contains(evento);
     }
 
     @Test
