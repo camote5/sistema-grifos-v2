@@ -90,6 +90,8 @@ mkdir .config-anterior
     cp ".config-nueva/$f" "$f"
 done
 [ ! -f usuario-analitica.sh ] || chmod +x usuario-analitica.sh
+# El compose de la celda monta ./certificado: sin esta carpeta Docker la crearía de root.
+[ ! -f compose.vm.yml ] || mkdir -p certificado
 chmod 600 secretos.env
 [ ! -f .config-anterior/secretos.env ] || chmod 600 .config-anterior/secretos.env
 rm -rf .config-nueva
