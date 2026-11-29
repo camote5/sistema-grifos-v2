@@ -83,8 +83,10 @@ Se hacen **dentro de la máquina de la sede de pruebas** (con `sudo`) y siempre 
 cada uno anota la hora: sirve para cruzarla con lo que diga el asistente. Después de deshacerlo, la cola se entrega
 sola en el siguiente ciclo del emisor (o con `POST /comprobantes/{id}/reintentar`).
 
-**Los comandos de red de esta sección (`tc`, `nsenter`, `iptables`) todavía no se han probado en la máquina de E03:
-se probarán al correr el guion. Si algo no responde como se describe, anótalo en los resultados.**
+**Probado en E03 el 29/11/26 (resultados/2026-11-29-informe.md):** el corte 1A con `iptables` y el paso 4 (sin
+certificado). **El beta cambia de dirección** (se vieron tres en veinte minutos): resuelve el nombre varias veces
+antes de cortar y repite el paso si la cola se entrega sola. Para el paso 4 basta `docker restart` del contenedor de
+la API. Los pasos con `tc` y `nsenter` (1B, 1C y 2) siguen **sin probar**.
 
 La API de la celda está en cuatro redes de Docker (`despliegue/celda/compose.yml`): `datos` (PostgreSQL), `interna`
 (nginx, analítica, IA: por ahí llegan las terminales), `enlace` (el centro) y `salida`, la única con salida a internet.
