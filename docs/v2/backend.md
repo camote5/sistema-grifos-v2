@@ -1259,6 +1259,7 @@ también. No depende de que el código se acuerde de avisar. Vender no espera a 
 | `turno_caja`, `comprobante` | Al crear y en cada cambio |
 | `venta` (entera: con `detalles`, `pagos` y `despachos`; cada despacho con su manguera, su tanque, sus galones y su hora) | Al crear o cambiar la venta, un detalle o un pago |
 | `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
+| `novedad` (4.29; nunca `ingreso_pendiente`, tampoco en la carga inicial) | Solo al crearla |
 
 **Qué sale de la sede.** Al enviar, la API lee el **estado actual** de la fila de las vistas del esquema `analitica`
 (V24): exactamente lo que la analítica ya podía leer. No salen contraseñas, PIN, credenciales de terminal, DNI, XML
@@ -1298,6 +1299,13 @@ sincronizando.
 anterior era otra venta; V35 de la sede). El centro la guarda en `consolidado.venta` (V5 de `ms-central`, `boolean NOT NULL
 DEFAULT false`) y la expone como última columna de `analitica.venta`. Una sede anterior que no envía la clave no falla:
 `jsonb_populate_record` la deja en nulo y el centro la completa con `false` al guardar; un centro anterior ignora la clave.
+
+**La novedad no es una copia (29/11/26, V6 de `ms-central`).** No va al esquema `consolidado`: `Consolidado.recibir` la
+desvía a `NovedadesDelCentro.anotar`, que la guarda en la tabla `novedad` del centro con su propio `numero` creciente
+(4.29). Se anota una sola vez por `(sede, id de origen)` y nunca se reemplaza ni se borra por la sede: recibirla otra vez
+o marcada borrada no cambia nada. Una fila sin `tipo`, sin `cuando` legible o sin `datos` (una sede de otra versión) se
+cuenta como ignorada y el lote sigue. **Orden de despliegue:** primero el centro con V6; un centro anterior ignora
+las novedades y la sede las da por enviadas.
 
 **Qué ve el dueño.** `GET /api/v1/sedes/{codigo}/sincronizacion` en `ms-central`: último lote, cuándo llegó y cuántas
 filas de cada tabla tiene el centro. El latido informa `pendientesDeEnvio`; con pendientes y sin lotes en 10 minutos,
@@ -1389,6 +1397,7 @@ stock, que responden de toda la empresa (4.12).
 | `GET /api/v1/productos` | `ms-central` | Los combustibles del catálogo que alguna sede vende; su `id` es el número de su código (`002` → 2) |
 | `GET /api/v1/productos/{id}/precios-por-estacion` | `ms-central` | El precio vigente en cada sede, pedido a cada una |
 | `PUT /api/v1/productos/{id}/precio` | `ms-central` | 409: los precios los publica `ms-precios` |
+| `GET /api/v1/novedades` | `ms-central` | Las novedades de todas las sedes, de la base del centro (4.29); `sede=<código>` filtra |
 | `POST /api/v1/asistente/preguntar` | El asistente del centro (4.22) | La sede se nombra en la pregunta («…en E02») o va en `sede` |
 
 **Si una sede no responde** (sin internet, apagada), el resumen no falla: esa sede aparece con **lo último que
@@ -1769,9 +1778,20 @@ en un mensaje del chat con una plantilla, sin el modelo.
   número existente (0 si no hay) y `total`, cuántas hay después de `despuesDe`. `sede` es `GRIFO_SEDE_CODIGO` y
   `sedeNombre` el nombre de esa estación; fuera del modo celda, ambos `null`.
 - **Al centro.** La tabla tiene su vista `analitica.novedad` y su disparador de la bandeja de salida (4.21), solo al
-  insertar y nunca para `ingreso_pendiente` (lo aprueba el administrador de la sede). El envío de esas filas al centro
-  todavía no está hecho.
-- Se conservan **30 días**: una tarea diaria borra las más viejas.
+  insertar y nunca para `ingreso_pendiente` (lo aprueba el administrador de la sede); la carga inicial tampoco lo
+  incluye. Viajan en los lotes de siempre: el centro nunca le pide novedades a la sede.
+- **En el centro (V6 de `ms-central`).** `Consolidado.recibir` desvía cada fila `novedad` a
+  `NovedadesDelCentro.anotar`, en la transacción del lote: el mismo candado `pg_advisory_xact_lock` que la sede, luego
+  `INSERT … ON CONFLICT (sede_id, origen_id) DO NOTHING` en la tabla `novedad` del centro (`numero` propio, `origen_id`
+  el de la sede). El mismo lote dos veces, o en las dos copias del centro a la vez, deja una sola; dos sedes con el
+  mismo id de origen no chocan. Una fila marcada borrada no borra nada. Una fila sin `tipo`, sin `cuando` legible o sin
+  `datos` se ignora sin tocar la base, así el lote no se rompe.
+- **El dueño en el centro.** `GET /api/v1/novedades?despuesDe=&limite=&sede=<código>` (solo `DUENO`; una celda recibe
+  403) con la misma forma que en la sede. `numero` es el del centro; `sede` es el código de la sede de origen y
+  `sedeNombre` su nombre del registro del centro. `sede` filtra la lista, `ultimo` y `total`. `limite` fuera de 1..100
+  responde 400. Cada administrador sigue leyendo solo las de su sede, en su sede.
+- Se conservan **30 días**: en la sede, una tarea diaria borra las más viejas; en el centro, que no tiene tareas
+  programadas, cada novedad que se anota borra las de más de 30 días (por `cuando`).
 
 ## 5. Permisos
 

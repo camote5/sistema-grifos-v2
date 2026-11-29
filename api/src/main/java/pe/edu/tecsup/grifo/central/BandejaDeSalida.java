@@ -35,7 +35,7 @@ public class BandejaDeSalida {
 
     /** Las tablas que se envían, en el orden de la carga inicial. Cada una es una vista de «analitica» con id. */
     static final List<String> TABLAS = List.of("estacion", "usuario", "operador", "terminal", "turno", "producto", "isla",
-            "surtidor", "manguera", "serie_comprobante", "tanque", "turno_caja", "venta", "comprobante");
+            "surtidor", "manguera", "serie_comprobante", "tanque", "turno_caja", "venta", "comprobante", "novedad");
 
     /** La venta viaja entera: con sus detalles, sus pagos y los despachos de sus detalles. */
     private static final String VENTA = """
@@ -101,8 +101,9 @@ public class BandejaDeSalida {
             jdbc.execute("LOCK TABLE " + ORIGENES + " IN SHARE MODE");
             int anotadas = 0;
             for (String tabla : TABLAS) {
+                // el ingreso pendiente no sale de la sede, igual que en su disparador (V36)
                 anotadas += jdbc.update("INSERT INTO evento_salida (tabla, fila_id) SELECT ?, id FROM analitica." + tabla
-                        + " ORDER BY id", tabla);
+                        + ("novedad".equals(tabla) ? " WHERE tipo <> 'ingreso_pendiente'" : "") + " ORDER BY id", tabla);
             }
             jdbc.update("UPDATE sincronizacion_central SET carga_inicial_en = now() WHERE id = 1");
             log.info("Sincronización con el centro activada: {} filas anotadas para la carga inicial", anotadas);

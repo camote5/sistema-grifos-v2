@@ -144,6 +144,35 @@ class BandejaDeSalidaTest {
         assertThat(enviado).doesNotContain("password_hash", "pin_hash", "credencial_hash", "dni");
     }
 
+    private long novedad(String tipo) {
+        return jdbc.queryForObject("INSERT INTO novedad (tipo, cuando, autor, datos) VALUES (?, now(), 'r.admin',"
+                + " '{\"motivo\":\"prueba\"}') RETURNING id", Long.class, tipo);
+    }
+
+    @Test
+    void laBandejaEnviaLaNovedadYNoElIngresoPendiente() {
+        // las que ya existían entran por la carga inicial, salvo el ingreso pendiente
+        long antes = novedad("estacion_bloqueada");
+        long pendienteAntes = novedad("ingreso_pendiente");
+        bandeja.activar();
+        assertThat(anotadas("novedad", antes)).isEqualTo(1);
+        assertThat(anotadas("novedad", pendienteAntes)).isZero();
+
+        // las nuevas, por su disparador
+        jdbc.update("DELETE FROM evento_salida");
+        long despues = novedad("precio_cambiado");
+        long pendienteDespues = novedad("ingreso_pendiente");
+
+        List<Fila> filas = bandeja.leer(300).filas();
+        Fila enviada = fila(filas, "novedad", despues);
+        assertThat(enviada.borrada()).isFalse();
+        assertThat(enviada.datos().get("tipo").asString()).isEqualTo("precio_cambiado");
+        assertThat(enviada.datos().get("autor").asString()).isEqualTo("r.admin");
+        assertThat(enviada.datos().get("cuando").asString()).isNotBlank();
+        assertThat(enviada.datos().get("datos").get("motivo").asString()).isEqualTo("prueba");
+        assertThat(filas.stream().filter(f -> f.tabla().equals("novedad") && f.id() == pendienteDespues)).isEmpty();
+    }
+
     @Test
     void borrar_una_isla_se_anota_como_borrada() {
         bandeja.activar();
