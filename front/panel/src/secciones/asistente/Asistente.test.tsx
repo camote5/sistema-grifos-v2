@@ -589,7 +589,7 @@ describe('Asistente · avisos por iniciativa', () => {
 
   it('un aviso de SUNAT trae el botón para ver el estado de los envíos', async () => {
     const pedidos = preparar(() => HttpResponse.json({ ...RESPUESTA, herramienta: 'envios_sunat', respuesta: 'Envíos a SUNAT: 3 pendientes.' }));
-    const sunat = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { herramienta: 'envios_sunat', periodo: 'hoy', tipo: 'sunat_pendientes', trabajador: null, sede: 'E01' } } };
+    const sunat = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { herramienta: 'envios_sunat', periodo: 'hoy', tipo: 'sunat_sin_entregar', trabajador: null, sede: 'E01' } } };
     guardado = { turnos: [sunat], hayMas: false };
     conAvisos([], 0);
     montar('/asistente');
@@ -601,7 +601,7 @@ describe('Asistente · avisos por iniciativa', () => {
 
   it('un aviso sin herramienta en su contexto (venta duplicada) no trae botón', async () => {
     preparar();
-    const duplicada = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { periodo: 'hoy', tipo: 'venta_duplicada', trabajador: null, sede: 'E01' } } };
+    const duplicada = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { periodo: 'hoy', tipo: 'venta_posible_duplicada', trabajador: null, sede: 'E01' } } };
     guardado = { turnos: [duplicada], hayMas: false };
     conAvisos([], 0);
     montar('/asistente');

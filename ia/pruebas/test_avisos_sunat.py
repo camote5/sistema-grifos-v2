@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 import httpx
@@ -70,11 +71,14 @@ class HallazgosDeSunatTests(unittest.TestCase):
         h = uno(envios(vencidos=[en_cola(estado="RECHAZADO")]), "sunat_sin_entregar")
         self.assertEqual((h["gravedad"], h["cuenta"]), (1, 0))
 
-    def test_cola_limpia_o_de_menos_de_una_hora_es_gravedad_0_pero_sale(self):
-        self.assertEqual(uno(VACIO, "sunat_sin_entregar")["gravedad"], 0)
-        reciente = envios(colaDesde=(AHORA - timedelta(minutes=30)).isoformat())
-        h = uno(reciente, "sunat_sin_entregar")
+    def test_la_cola_limpia_es_gravedad_0_y_la_de_menos_de_una_hora_no_sale(self):
+        h = uno(VACIO, "sunat_sin_entregar")
         self.assertEqual((h["gravedad"], h["tendencia"]), (0, "mejora"))
+        # Con comprobantes en cola no se da nada por entregado: un aviso previo no pasa a «ya se entregaron».
+        reciente = envios(colaDesde=(AHORA - timedelta(minutes=30)).isoformat())
+        self.assertIsNone(uno(reciente, "sunat_sin_entregar"))
+        self.assertEqual(avisos.decidir(de_sunat(reciente), {"sunat_sin_entregar:E01": avisado(gravedad=1)}, HOY), [])
+        self.assertEqual(uno(reciente | {"vencenPronto": [en_cola()]}, "sunat_sin_entregar")["gravedad"], 2)
 
     def test_la_cola_limpia_da_mejoro_si_antes_se_avisa_y_la_reciente_sin_aviso_previo_no_dice_nada(self):
         limpia = uno(VACIO, "sunat_sin_entregar")
@@ -96,6 +100,15 @@ class HallazgosDeSunatTests(unittest.TestCase):
         muchos = [rechazos[0] | {"id": i} for i in range(8)]
         self.assertEqual(len(uno(VACIO | {"rechazadosRecientes": muchos}, "sunat_rechazados")["cifras"]["rechazos"]), 5)
         self.assertIsNone(uno(VACIO, "sunat_rechazados"))
+
+    def test_un_rechazo_sin_numero_o_sin_mensaje_no_anula_los_demas_hallazgos(self):
+        rechazos = [{"id": 7, "fechaEmision": "2026-11-26T09:00:00-05:00", "codigo": "2017", "mensaje": "RUC no valido"},
+                    {"id": 8, "numeroCompleto": "F001-00000311", "fechaEmision": None, "codigo": None, "mensaje": None}]
+        lista = de_sunat(envios(rechazadosRecientes=rechazos))
+        self.assertEqual(sorted(h["tipo"] for h in lista), ["sunat_rechazados", "sunat_sin_entregar"])
+        a = avisos.armar(next(h for h in lista if h["tipo"] == "sunat_rechazados"), "nuevo")
+        self.assertIn("código 2017, «RUC no valido»; F001-00000311: sin mensaje de SUNAT.", a.plantilla)
+        self.assertNotIn("None", a.plantilla + " ".join(a.renglones) + str(a.hechos))
 
     def test_el_certificado_avisa_a_30_dias_urgente_a_7_y_grave_si_falta_o_venció(self):
         def con(dias):
@@ -141,7 +154,7 @@ class AvisoDeSunatTests(unittest.TestCase):
         self.assertEqual(
             a.plantilla,
             "Hay 4 comprobantes sin entregar a SUNAT en E01, desde el 28/11/2026 07:00. Por causa: 3 porque SUNAT no "
-            "respondió; 1 porque SUNAT respondió que no puede atender ahora. De la causa principal, SUNAT contestó "
+            "respondió; 1 porque SUNAT respondió que no puede atender ahora. El mensaje recibido fue "
             "«Sin respuesta de SUNAT: timeout». Conviene revisar la conexión a internet de la sede; se reenvían solos "
             "al volver.")
         self.assertEqual(a.contexto["herramienta"], "envios_sunat")
@@ -173,24 +186,49 @@ class AvisoDeSunatTests(unittest.TestCase):
 
     def test_los_vencimientos_se_dicen_y_la_gravedad_3_remite_al_dueno(self):
         a = self.aviso(envios(vencenPronto=[en_cola()], vencidos=[en_cola("B001-1"), en_cola("B001-2", "ENVIADO")]))
-        self.assertIn("Plazo de envío, vencen en menos de 24 horas: 1; ya vencieron: 2.", a.plantilla)
+        self.assertIn("Plazo de envío, vencen en menos de un día: 1; ya vencieron: 2.", a.plantilla)
         self.assertTrue(a.hechos["requiere_aprobacion_del_dueno"])
-        self.assertIn("le corresponde aprobarla al dueño", a.plantilla)
+        # Un plazo vencido no es cosa de frecuencia ni de monto.
+        self.assertIn("Por su gravedad, cualquier medida le corresponde aprobarla al dueño.", a.plantilla)
+        self.assertNotIn("frecuencia o el monto", a.plantilla)
         self.assertIn("Cualquier medida le corresponde aprobarla al dueño.", a.renglones)
         self.assertEqual(a.partes[0].cuenta, 3)
         self.assertEqual(avisos.reparos("Hay 4 comprobantes sin entregar; lo decide el dueño.", a), [])
+
+    def test_el_mas_proximo_a_vencer_o_el_mas_antiguo_vencido(self):
+        a = self.aviso(envios(vencenPronto=[en_cola("B001-00000014", vence="2026-11-29T08:30:00-05:00"), en_cola()],
+                              vencidos=[en_cola("B001-1")]))
+        self.assertIn("El más próximo a vencer es B001-00000012: vence el 29/11/26 a las 00:00.", a.plantilla)
+        self.assertIn("Más próximo a vencer: B001-00000012, el 29/11/26 a las 00:00", a.renglones)
+        self.assertEqual(a.hechos["mas_proximo_a_vencer"], {"comprobante": "B001-00000012", "vence": "29/11/26 a las 00:00"})
+        b = self.aviso(envios(vencidos=[en_cola("B001-2", vence="2026-11-27T00:00:00-05:00"),
+                                        en_cola("B001-1", vence="2026-11-26T00:00:00-05:00")]))
+        self.assertIn("El más antiguo es B001-1: venció el 26/11/26 a las 00:00.", b.plantilla)
+        self.assertNotIn("más próximo", b.plantilla)
+        self.assertEqual(b.hechos["mas_antiguo_vencido"], {"comprobante": "B001-1", "vence": "26/11/26 a las 00:00"})
+        from asistente.verificacion import no_respaldados
+        for x in (a, b):
+            self.assertEqual(no_respaldados(x.plantilla, x.hechos), set(), x.plantilla)
+        self.assertNotIn("más próximo", self.aviso(envios()).plantilla)
 
     def test_la_mejora_es_un_seguimiento(self):
         a = self.aviso(VACIO, motivo="mejoro")
         self.assertEqual(a.estado, avisos.MEJORA)
         self.assertEqual(a.titulo, "Seguimiento: Comprobantes entregados a SUNAT")
-        self.assertIn("Seguimiento: los comprobantes pendientes ya se entregaron a SUNAT en E01.", a.plantilla)
+        # Sin nada que proponer: ni «Conviene …» ni renglón de propuesta.
+        self.assertEqual(a.plantilla, "Seguimiento: los comprobantes pendientes ya se entregaron a SUNAT en E01.")
+        self.assertFalse(any(r.startswith("Propuesta") for r in a.renglones), a.renglones)
+        self.assertNotIn("propuesta", a.hechos)
 
     def test_los_hechos_traen_cada_cifra_del_texto(self):
         from asistente.verificacion import no_respaldados
         for e in (envios(vencenPronto=[en_cola()], vencidos=[en_cola("B001-1")]), VACIO):
             a = self.aviso(e, motivo="nuevo" if e["enCola"] else "mejoro")
             self.assertEqual(no_respaldados(a.plantilla, a.hechos), set(), a.plantilla)
+        # Las duraciones fijas van en letras: un «24 horas» del modelo ya no se respalda con los hechos.
+        a = self.aviso(envios(vencenPronto=[en_cola()]))
+        self.assertNotIn("24", str(a.hechos))
+        self.assertNotEqual(no_respaldados("Vencen en menos de 24 horas", a.hechos), set())
 
     def test_rechazados_cita_numero_codigo_y_mensaje_de_cada_uno(self):
         rechazos = [{"id": 7, "numeroCompleto": "F001-00000310", "fechaEmision": "2026-11-26T09:00:00-05:00",
@@ -242,12 +280,22 @@ def duplicada(**cifras):
             "cifras": base | cifras, "anterior": {}}
 
 
+def caja_de_jorge() -> dict:
+    return {"tipo": "caja_descuadre_operador", "clave": "caja_descuadre_operador:1:7", "estacionId": 1,
+            "estacionCodigo": "E01", "sujeto": {"tipo": "operador", "id": 7, "nombre": "Jorge Huamán"},
+            "ventana": {"desde": "2026-10-30", "hasta": "2026-11-28"}, "gravedad": 2,
+            "cifras": {"cierres": 9, "descuadres": 5, "faltante": 171, "sobrante": 0, "neto": -171,
+                       "porcentaje": 55.6, "operadoresConDescuadre": 1},
+            "anterior": {"cierres": 11, "descuadres": 0, "faltante": 0, "sobrante": 0, "neto": 0,
+                         "porcentaje": 0, "operadoresConDescuadre": 0}, "tendencia": "nuevo"}
+
+
 class VentaDuplicadaTests(unittest.TestCase):
 
     def test_dice_posible_trae_los_dos_comprobantes_la_hora_el_importe_y_propone_anular_si_se_confirma(self):
         a = avisos.armar(duplicada(), "nuevo")
         self.assertEqual(a.titulo, "Posible venta duplicada de Jorge Huamán")
-        self.assertIn("Jorge Huamán (E01) registró el 27/11/2026 1 par de ventas iguales con menos de 2 minutos entre "
+        self.assertIn("Jorge Huamán (E01) registró el 27/11/2026 1 par de ventas iguales con menos de dos minutos entre "
                       "una y otra, por S/ 50.00 en total (posible venta duplicada).", a.plantilla)
         self.assertIn("B001-00000020 y B001-00000021, a las 14:32, manguera S1-M2, por S/ 50.00, pagado con efectivo",
                       a.plantilla)
@@ -263,7 +311,12 @@ class VentaDuplicadaTests(unittest.TestCase):
 
     def test_con_respaldo_de_caja_cita_el_faltante_y_con_caja_abierta_lo_dice(self):
         a = avisos.armar(duplicada(respaldoDeCaja=True, faltanteDeCaja="50.00"), "nuevo")
-        self.assertIn("Su caja cerró con un faltante de S/ 50.00, que coincide con lo repetido en efectivo.", a.plantilla)
+        self.assertIn("Su caja cerró con un faltante de S/ 50.00; lo repetido en efectivo suma S/ 50.00.", a.plantilla)
+        mayor = avisos.armar(duplicada(respaldoDeCaja=True, faltanteDeCaja="200.00"), "nuevo")
+        self.assertIn("Su caja cerró con un faltante de S/ 200.00; lo repetido en efectivo suma S/ 50.00.", mayor.plantilla)
+        self.assertNotIn("coincide", mayor.plantilla)
+        from asistente.verificacion import no_respaldados
+        self.assertEqual(no_respaldados(mayor.plantilla, mayor.hechos), set())
         abierta = avisos.armar(duplicada(cajaEstado="ABIERTO"), "nuevo")
         self.assertIn("La caja de ese turno sigue abierta.", abierta.plantilla)
         self.assertNotIn("faltante", abierta.plantilla)
@@ -275,6 +328,32 @@ class VentaDuplicadaTests(unittest.TestCase):
         self.assertIn("En 1 de ellas confirmó en la terminal que era otra venta.", a.plantilla)
         self.assertIn("nota de crédito cuando SUNAT acepte su comprobante.", a.plantilla)
 
+    def test_un_numero_que_no_esta_en_los_hechos_no_pasa_aunque_sea_el_de_la_duracion(self):
+        from asistente.verificacion import no_respaldados
+        d = duplicada()
+        d["cifras"]["detalle"][0]["manguera"] = "S1-M1"   # que ningún código traiga un 2 suelto
+        a = avisos.armar(d, "nuevo")
+        self.assertEqual(no_respaldados(a.plantilla, a.hechos), set())
+        self.assertEqual(no_respaldados("Jorge Huamán registró 2 pares de ventas iguales.", a.hechos), {Decimal(2)})
+        self.assertEqual(no_respaldados("Jorge Huamán registró 1 par en menos de 2 minutos.", a.hechos), {Decimal(2)})
+
+    def test_la_redaccion_que_afirma_que_es_duplicada_tiene_reparo_y_la_plantilla_no(self):
+        for d in (duplicada(), duplicada(respaldoDeCaja=True, faltanteDeCaja="50.00"), duplicada(confirmadas=1)):
+            a = avisos.armar(d, "nuevo")
+            self.assertEqual(avisos.reparos(a.plantilla, a), [], a.plantilla)
+        a = avisos.armar(duplicada(), "nuevo")
+        self.assertTrue(avisos.reparos("Jorge Huamán registró una venta duplicada en E01. Conviene anularla.", a))
+        self.assertTrue(avisos.reparos("Jorge Huamán tiene dos ventas iguales. Es una posible venta duplicada. "
+                                       "La segunda está duplicada.", a))
+        self.assertTrue(avisos.reparos("Jorge Huamán registró dos ventas iguales a las 14:32.", a))
+        self.assertEqual(avisos.reparos("Jorge Huamán registró dos ventas iguales por S/ 50.00: es una posible venta "
+                                        "duplicada y conviene confirmarlo con él.", a), [])
+        juntos = avisos.agrupar([avisos.armar(caja_de_jorge(), "nuevo"), a])[0]
+        self.assertEqual(avisos.reparos(juntos.plantilla, juntos), [])
+        self.assertTrue(avisos.reparos("Jorge Huamán descuadró sus cajas y registró una venta duplicada.", juntos))
+        sigue = avisos.armar(duplicada() | {"gravedad": 0, "cuenta": 0, "tendencia": "mejora"}, "mejoro")
+        self.assertEqual(avisos.reparos("Las ventas repetidas de Jorge Huamán ya se corrigieron.", sigue), [])
+
     def test_nunca_afirma_que_es_duplicada_ni_usa_palabras_prohibidas(self):
         for d in (duplicada(), duplicada(respaldoDeCaja=True, faltanteDeCaja="50.00", confirmadas=1)):
             a = avisos.armar(d, "nuevo")
@@ -283,16 +362,12 @@ class VentaDuplicadaTests(unittest.TestCase):
     def test_la_mejora_es_un_seguimiento(self):
         a = avisos.armar(duplicada() | {"gravedad": 0, "cuenta": 0, "tendencia": "mejora"}, "mejoro")
         self.assertEqual(a.estado, avisos.MEJORA)
-        self.assertIn("Seguimiento: las ventas repetidas de Jorge Huamán del 27/11/2026 ya se corrigieron.", a.plantilla)
+        self.assertEqual(a.plantilla, "Seguimiento: las ventas repetidas de Jorge Huamán del 27/11/2026 ya se corrigieron.")
+        self.assertFalse(any(r.startswith("Propuesta") for r in a.renglones), a.renglones)
+        self.assertNotIn("propuesta", a.hechos)
 
     def test_se_agrupa_con_los_demas_avisos_de_esa_persona(self):
-        caja = avisos.armar({"tipo": "caja_descuadre_operador", "clave": "caja_descuadre_operador:1:7", "estacionId": 1,
-                             "estacionCodigo": "E01", "sujeto": {"tipo": "operador", "id": 7, "nombre": "Jorge Huamán"},
-                             "ventana": {"desde": "2026-10-30", "hasta": "2026-11-28"}, "gravedad": 2,
-                             "cifras": {"cierres": 9, "descuadres": 5, "faltante": 171, "sobrante": 0, "neto": -171,
-                                        "porcentaje": 55.6, "operadoresConDescuadre": 1},
-                             "anterior": {"cierres": 11, "descuadres": 0, "faltante": 0, "sobrante": 0, "neto": 0,
-                                          "porcentaje": 0, "operadoresConDescuadre": 0}, "tendencia": "nuevo"}, "nuevo")
+        caja = avisos.armar(caja_de_jorge(), "nuevo")
         otra = avisos.armar(duplicada(), "nuevo")
         juntos = avisos.agrupar([caja, otra])
         self.assertEqual(len(juntos), 1)
@@ -329,12 +404,49 @@ class DecidirConCuentaTests(unittest.TestCase):
                                                        "codigo": "1", "mensaje": "x"}]}, "sunat_rechazados")
         self.assertEqual(self.motivos([rechazo], {rechazo["clave"]: avisado(gravedad=2, hace_dias=1) | {"cuenta": 1}}),
                          ["sigue"])
-        d = duplicada()
+        d = duplicada()   # una analítica anterior no trae «sospechosos»: cuentan los pares
         self.assertEqual(self.motivos([d], {d["clave"]: avisado(gravedad=1, hace_dias=1) | {"cuenta": 1}}), ["sigue"])
         from pruebas.test_avisos import hallazgo
         caja = hallazgo()
         self.assertEqual(self.motivos([caja], {caja["clave"]: avisado(hace_dias=1)}), [])
         self.assertEqual(self.motivos([caja], {caja["clave"]: avisado(hace_dias=14)}), ["sigue"])
+
+
+    def test_la_venta_parecida_confirmada_y_sin_respaldo_se_recuerda_a_los_14_dias(self):
+        sospechosa = duplicada(sospechosos=1)
+        ya = {sospechosa["clave"]: avisado(gravedad=1, hace_dias=1) | {"cuenta": 1}}
+        self.assertEqual(self.motivos([sospechosa], ya), ["sigue"])
+        confirmada = duplicada(sospechosos=0, confirmadas=1)
+        self.assertEqual(self.motivos([confirmada], ya), [])
+        self.assertEqual(self.motivos([confirmada], {confirmada["clave"]: avisado(gravedad=1, hace_dias=13) | {"cuenta": 1}}), [])
+        self.assertEqual(self.motivos([confirmada], {confirmada["clave"]: avisado(gravedad=1, hace_dias=14) | {"cuenta": 1}}),
+                         ["sigue"])
+        # Los de SUNAT, cada día siempre.
+        sunat = uno(envios(), "sunat_sin_entregar")
+        self.assertEqual(self.motivos([sunat], {sunat["clave"]: avisado(gravedad=1, hace_dias=1)}), ["sigue"])
+
+
+class TopeConRecordatoriosTests(unittest.TestCase):
+
+    def sigue(self, sede: str):
+        return avisos.armar(uno(envios(vencidos=[en_cola()]), "sunat_sin_entregar", sede=sede), "sigue")
+
+    def test_los_recordatorios_ocupan_un_cupo_mientras_haya_otros_esperando(self):
+        from pruebas.test_avisos import hallazgo
+        recordatorios = [self.sigue(f"E0{i}") for i in range(1, 5)]
+        nuevos = [avisos.armar(hallazgo(sujeto=s, nombre=n, gravedad=1), "nuevo") for s, n in ((5, "Beto"), (6, "Celia"))]
+        self.assertEqual({a.gravedad for a in recordatorios}, {3})
+        salen = avisos.agrupar(recordatorios + nuevos, tope=3)
+        self.assertEqual([(a.motivo, a.contexto.get("sede"), a.contexto.get("trabajador")) for a in salen],
+                         [("sigue", "E01", None), ("nuevo", "E01", "Beto"), ("nuevo", "E01", "Celia")])
+
+    def test_sin_otros_esperando_los_recordatorios_llenan_los_cupos(self):
+        salen = avisos.agrupar([self.sigue(f"E0{i}") for i in range(1, 5)], tope=3)
+        self.assertEqual([(a.motivo, a.contexto["sede"]) for a in salen], [("sigue", "E01"), ("sigue", "E02"), ("sigue", "E03")])
+        from pruebas.test_avisos import hallazgo
+        uno_nuevo = [avisos.armar(hallazgo(sujeto=5, nombre="Beto", gravedad=1), "nuevo")]
+        salen = avisos.agrupar([self.sigue(f"E0{i}") for i in range(1, 5)] + uno_nuevo, tope=3)
+        self.assertEqual([a.motivo for a in salen], ["sigue", "sigue", "nuevo"])
 
 
 class RevisarSunatTests(ConArchivo):
@@ -374,6 +486,15 @@ class RevisarSunatTests(ConArchivo):
         self.assertEqual(r["bloques"][0]["titulo"], "Posible venta duplicada de Jorge Huamán")
         self.assertNotIn("herramienta", r["contexto"])
         self.assertEqual(r["herramienta"], "aviso")
+
+    def test_un_tipo_que_esta_version_no_conoce_se_ignora_sin_tumbar_la_revision(self):
+        self.envios = lambda p: httpx.Response(404, json={})
+        self.lista = [duplicada() | {"tipo": "caja_algo_que_aun_no_existe", "clave": "caja_algo_que_aun_no_existe:1:7",
+                                     "gravedad": 3, "cifras": {}}, duplicada()]
+        with self.assertLogs("asistente", "WARNING") as registro:
+            nuevos = self.revisar()
+        self.assertEqual([n["respuesta"]["contexto"]["tipo"] for n in nuevos], ["venta_posible_duplicada"])
+        self.assertTrue(any("caja_algo_que_aun_no_existe" in linea for linea in registro.output), registro.output)
 
     def test_sin_la_ruta_de_envios_no_hay_error_ni_aviso_de_sunat(self):
         self.envios = lambda p: httpx.Response(403, json={"detail": "no"})
