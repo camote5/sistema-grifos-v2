@@ -220,18 +220,31 @@ class RevisarTests(ConApi):
     def test_si_la_api_no_responde_no_avanza_ni_falla(self):
         self.empezar(desde=4)
         self.lista += [novedad(5)]
+        self.assertEqual(self.revisar().json()["sinLeer"], 1)
+        self.lista += [novedad(6)]
         self.caida = True
         r = self.revisar()
-        self.assertEqual((r.status_code, r.json()), (200, {"nuevos": [], "sinLeer": 0}))
-        self.assertEqual(novedades.visto("ADMIN:manuel"), 4)
+        # ya se sabe quién mira: 200 sin mensajes nuevos y su contador de verdad, no un cero
+        self.assertEqual((r.status_code, r.json()), (200, {"nuevos": [], "sinLeer": 1}))
+        self.assertEqual(novedades.visto("ADMIN:manuel"), 5)
         self.caida = False
-        self.assertEqual(len(self.revisar().json()["nuevos"]), 1)
+        self.assertEqual(self.textos(self.revisar()), ["Se rechazó el comprobante B003-00000006."])
 
-    def test_si_la_sesion_no_se_puede_comprobar_tampoco_falla(self):
+    def test_si_no_se_puede_identificar_a_quien_mira_responde_como_los_avisos(self):
         self.empezar(desde=4)
+        self.lista += [novedad(5)]
+
+        def ambas():
+            return [self.cliente.post(f"/api/v1/asistente/{ruta}/revisar", headers={"Authorization": "Bearer t-manuel"})
+                    for ruta in ("novedades", "avisos")]
         with patch.object(httpx.MockTransport, "handle_request", side_effect=httpx.ConnectError("sin red")):
-            r = self.revisar()
-        self.assertEqual((r.status_code, r.json()["nuevos"]), (200, []))
+            novedad_, aviso = ambas()
+        self.assertEqual((novedad_.status_code, novedad_.json()), (aviso.status_code, aviso.json()))
+        self.assertEqual(novedad_.status_code, 503)
+        with patch.object(httpx.MockTransport, "handle_request", return_value=httpx.Response(401, json={"detail": "Sesión vencida"})):
+            novedad_, aviso = ambas()
+        self.assertEqual((novedad_.status_code, novedad_.json()), (aviso.status_code, aviso.json()))
+        self.assertEqual(novedad_.status_code, 401)
         self.assertEqual(novedades.visto("ADMIN:manuel"), 4)
 
     def test_una_novedad_que_no_se_puede_contar_se_salta_sin_trabar_las_siguientes(self):

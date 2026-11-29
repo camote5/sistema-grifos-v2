@@ -662,7 +662,9 @@ mismo turno.**
     `nueva: true` en la primera pregunta tras «Nueva conversación», que queda marcada como `inicio`.
   - **Qué se guarda.** Solo lo respondido (un error no). Se conservan los últimos 500 turnos por persona, sin contar
     las novedades (4.28), que llevan su propio tope de 200: ni las novedades expulsan la conversación ni al revés. La
-    respuesta guardada incluye `gesto`, `novedad` y `propio` cuando los trae (avisos y novedades).
+    respuesta guardada incluye `gesto` (toda respuesta de `/preguntar` lleva `gesto: "tranquilo"`; avisos y novedades,
+    el suyo) y `novedad` y `propio` cuando los trae. Un mensaje guardado sin `gesto` (un aviso de antes del 29/11/26)
+    se lee como `tranquilo`.
   - **Para qué no se usa.** El asistente no lee este archivo para elegir ni para redactar: la memoria de seguimiento
     sigue siendo el `historial` que reenvía el cliente, que al abrir la reconstruye con los turnos posteriores al
     último `inicio`.
@@ -1699,9 +1701,10 @@ como un mensaje con una **plantilla fija: ninguna pasa por el modelo ni gasta GP
 - *Sin duplicados:* la API se consulta fuera de toda transacción; después, en una sola `BEGIN IMMEDIATE`, se relee el
   último visto, se descartan las ya escritas, se escriben los turnos y se avanza. Dos pestañas o los dos procesos del
   servicio no escriben la misma novedad dos veces.
-- *Nunca falla la pantalla:* si la API o el centro no responden (también al comprobar la sesión, que entonces da
-  `{nuevos: [], sinLeer: 0}`), responde 200 sin mensajes nuevos y no avanza: la siguiente revisión lo reintenta. Sin
-  sesión, 401; un operador, 403. Una novedad de un tipo desconocido o sin un dato se salta (queda en el log) y se da
+- *Nunca falla la pantalla:* ya identificada la persona, si la API o el centro no dan las novedades responde 200 con
+  `nuevos: []` y su `sinLeer` real, y no avanza: la siguiente revisión lo reintenta. Si no se puede saber quién mira,
+  responde como la revisión de avisos (401, 403 o el error de la API al comprobar la sesión): un `sinLeer: 0` falso
+  borraría el contador en cada sondeo. Una novedad de un tipo desconocido o sin un dato se salta (queda en el log) y se da
   por vista, para que no trabe las siguientes.
 - nginx la atiende con su `location =` exacta y el límite general en la sede y en el borde: se pide cada 20 s por
   pantalla abierta.

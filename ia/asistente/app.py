@@ -248,6 +248,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     if not respuesta.get("bloques"):
         respuesta["bloques"] = conversacion.bloques(respuesta["respuesta"])
     respuesta.setdefault("resumen", None)
+    respuesta.setdefault("gesto", "tranquilo")   # el de PetroIA al responder (4.28); avisos y novedades traen el suyo
     # Lo respondido queda en el historial de quien preguntó. Si no se puede guardar, la respuesta sale igual.
     try:
         de = None if not config.HISTORIAL else _identidad(authorization) if config.SEDES else identidad.get("quien")
@@ -336,17 +337,11 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
 def revisar_novedades(authorization: str = Header(default="")) -> dict:
     """
     Lo que el panel y la app piden cada 20 s y al llegar el evento «novedad»: el asistente escribe en el chat de quien
-    mira las novedades que aún no vio, con plantillas y sin el modelo (4.28). Nunca le llega como error a la pantalla:
-    si la API o el centro no responden, ni siquiera para comprobar la sesión, no hay mensajes nuevos y no se avanza.
-    Sí responde 401 o 403 a quien no tiene sesión o no es dueño ni administrador.
+    mira las novedades que aún no vio, con plantillas y sin el modelo (4.28). Si no se puede saber quién mira, responde
+    como la revisión de avisos (401, 403 o el error de la API): un «sinLeer: 0» falso borraría el contador. Ya sabido
+    quién es, si la API o el centro no dan las novedades responde 200 sin mensajes nuevos, su «sinLeer» y sin avanzar.
     """
-    try:
-        de, cliente = _quien_mira(authorization)
-    except HTTPException as error:
-        if error.status_code < 500:
-            raise
-        registro.warning("novedades: no se pudo comprobar la sesión: %s", error.detail)
-        return {"nuevos": [], "sinLeer": 0}
+    de, cliente = _quien_mira(authorization)
     try:
         rol, _, usuario = (de or "").partition(":")
         return novedades.revisar(de, rol, usuario, cliente)

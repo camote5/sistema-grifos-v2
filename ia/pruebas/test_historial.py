@@ -155,6 +155,10 @@ class ServicioTests(ConArchivo):
                          (respuesta["respuesta"], respuesta["bloques"], "conversacion"))
         self.assertEqual([t["pregunta"] for t in self.leer("t-rosa").json()["turnos"]], ["hola"])
 
+    def test_cada_respuesta_lleva_su_gesto_y_queda_guardado(self):
+        self.assertEqual(self.preguntar("hola").json()["gesto"], "tranquilo")
+        self.assertEqual(self.leer().json()["turnos"][0]["respuesta"]["gesto"], "tranquilo")
+
     def test_la_respuesta_dice_con_que_numero_quedo_guardada(self):
         self.assertEqual(self.preguntar("hola").json()["turnoId"], self.leer().json()["turnos"][0]["id"])
 
