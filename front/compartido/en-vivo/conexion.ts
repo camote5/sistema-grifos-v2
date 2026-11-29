@@ -4,6 +4,7 @@
  * Los avisos del administrador sobre terminales: `pendientes` (al conectarse, con los totales), `solicitud` y
  * `resuelta` (ingreso de un operador), `activacion` y `activacion-resuelta` (equipo que pide activarse). Al
  * operador que espera su aprobación le llega `aprobada` o `rechazada` (también al conectarse, si ya se resolvió).
+ * `novedad`: la sede anotó algo para PetroIA (backend 4.29); solo lo escucha el panel, la terminal no se suscribe.
  */
 export type EventoEnVivo =
   | 'venta'
@@ -17,7 +18,8 @@ export type EventoEnVivo =
   | 'activacion'
   | 'activacion-resuelta'
   | 'aprobada'
-  | 'rechazada';
+  | 'rechazada'
+  | 'novedad';
 export type EstadoDeConexion = 'conectando' | 'en-vivo' | 'respaldo';
 
 export const EVENTOS: readonly EventoEnVivo[] = [
@@ -33,6 +35,7 @@ export const EVENTOS: readonly EventoEnVivo[] = [
   'activacion-resuelta',
   'aprobada',
   'rechazada',
+  'novedad',
 ];
 
 export interface OpcionesDeConexion {

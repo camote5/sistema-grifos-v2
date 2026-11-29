@@ -1,4 +1,4 @@
-import type { TurnoGuardado } from '@grifo/compartido/api';
+import type { RevisionDeAvisos, TurnoGuardado } from '@grifo/compartido/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -130,7 +130,7 @@ describe('ChatProvider', () => {
     it('la conversación sigue al desmontar y volver a montar la página del asistente', async () => {
       const visto = preparar();
       const enrutador = montar('/asistente');
-      await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+      await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
       const usuario = userEvent.setup();
       await usuario.type(screen.getByLabelText('Tu pregunta'), '¿Cuánto se vendió ayer?');
       await usuario.click(screen.getByRole('button', { name: 'Enviar' }));
@@ -155,7 +155,7 @@ describe('ChatProvider', () => {
         return HttpResponse.json(RESPUESTA);
       });
       const enrutador = montar('/asistente');
-      await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+      await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
       const usuario = userEvent.setup();
       await usuario.type(screen.getByLabelText('Tu pregunta'), '¿Cuánto se vendió ayer?');
       await usuario.click(screen.getByRole('button', { name: 'Enviar' }));
@@ -270,6 +270,24 @@ describe('ChatProvider', () => {
     await act(() => result.current.chat.borrar());
     expect(result.current.chat.mensajes).toHaveLength(0);
     expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.nuevos).toBe(0);
+    expect(result.current.chat.ultimoNuevo).toBeNull();
+  });
+
+  it('tras borrar, un sinLeer nuevo en la caché de avisos (la revisión de novedades) no devuelve los avisos ya recibidos', async () => {
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [turno(1, { gesto: 'alerta' })], sinLeer: 1 })),
+      http.delete(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({})),
+    );
+    const { result, cliente } = await enProveedor();
+    await waitFor(() => expect(result.current.chat.mensajes).toHaveLength(1));
+    await act(() => result.current.chat.borrar());
+    await act(async () => {
+      cliente.setQueryData<RevisionDeAvisos>(CLAVE_AVISOS, (previo) => (previo === undefined ? previo : { ...previo, sinLeer: 2 }));
+      // TanStack Query avisa a los observadores en la vuelta siguiente.
+      await new Promise((resolver) => setTimeout(resolver, 20));
+    });
+    expect(result.current.chat.mensajes).toHaveLength(0);
     expect(result.current.chat.nuevos).toBe(0);
     expect(result.current.chat.ultimoNuevo).toBeNull();
   });

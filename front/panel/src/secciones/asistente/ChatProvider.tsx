@@ -66,7 +66,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // Los gestos de lo que llegó sin leer (sin los propios) y el más grave de lo último que llegó.
   const [noLeidos, setNoLeidos] = useState<GestoDeMensaje[]>([]);
   const [ultimoNuevo, setUltimoNuevo] = useState<Mensaje | null>(null);
-  const avisos = useAvisosDelAsistente().data;
+  const avisosNuevos = useAvisosDelAsistente().data?.nuevos;
   const marcarAvisosLeidos = useMarcarAvisosLeidos();
 
   /**
@@ -155,10 +155,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // Los avisos que trae la revisión (el menú la mantiene en todas las pantallas) van a la conversación. Lo no leído lo
   // lleva el proveedor: una revisión que diga `sinLeer: 0` no lo borra; solo `marcarLeidos()` (o borrar el historial).
   useEffect(() => {
-    if (avisos !== undefined && avisos.nuevos.length > 0) recibir(avisos.nuevos);
-    // `recibir` no depende de nada que cambie.
+    if (avisosNuevos !== undefined && avisosNuevos.length > 0) recibir(avisosNuevos);
+    // `recibir` no depende de nada que cambie. Por la lista y no por la revisión entera: la revisión de novedades y
+    // `marcarLeidos` cambian solo `sinLeer`, y tras borrar el historial lo ya recibido no debe volver.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [avisos]);
+  }, [avisosNuevos]);
 
   /** Al abrir el chat: todo queda leído aquí y en el asistente (el contador del menú pasa a cero). */
   function marcarLeidos() {

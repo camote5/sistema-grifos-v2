@@ -5,6 +5,7 @@ import { Outlet, useNavigate } from 'react-router';
 import { clienteApi } from '../consultas/cliente';
 import { ChatProvider } from '../secciones/asistente/ChatProvider';
 import { MenuPrincipal } from './MenuPrincipal';
+import { Burbuja } from './petroia/Burbuja';
 
 async function pedirTicket(): Promise<string> {
   const datos = exigir(await clienteApi().POST('/api/v1/auth/eventos/ticket'));
@@ -13,7 +14,7 @@ async function pedirTicket(): Promise<string> {
   return ticket;
 }
 
-/** Marco de las pantallas con sesión: menú lateral y, solo aquí, la conexión en vivo y la conversación con el asistente. */
+/** Marco de las pantallas con sesión: menú lateral y, solo aquí, la conexión en vivo, la conversación con el asistente y su burbuja. */
 export function Marco() {
   const { estado, salir } = useSesion();
   const navegar = useNavigate();
@@ -41,6 +42,8 @@ export function Marco() {
             </main>
           </div>
         </div>
+        {/* PetroIA en todas las pantallas (salvo la del asistente), sobre la misma conversación. */}
+        <Burbuja />
       </ChatProvider>
     </EnVivoProvider>
   );

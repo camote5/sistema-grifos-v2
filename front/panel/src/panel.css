@@ -43,6 +43,11 @@ body {
     padding: 32px;
   }
 }
+/* La burbuja de PetroIA (64 px a 24 px del borde, petroia.css) queda fija abajo a la derecha: el contenido deja ese
+   hueco al final para que ningún botón, total ni final de lista quede debajo de ella. */
+.panel-contenido {
+  padding-block-end: calc(64px + 24px + 24px);
+}
 
 /* ---- Cabecera de página: título a la izquierda; conexión y controles a la derecha ---- */
 .cabecera-pagina {

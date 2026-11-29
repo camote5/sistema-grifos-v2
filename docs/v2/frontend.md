@@ -53,8 +53,9 @@ del framework en inglés.
    `variante: 'primario' | 'secundario' | 'peligro'`.
 4. **Los datos del servidor no viajan por props más de un nivel.** El componente que los necesita
    llama a su hook de consulta; TanStack Query evita pedirlos dos veces.
-5. **Contexto solo para tres cosas:** la sesión, la terminal actual y el estado de la conexión en
-   vivo. Nada de un contexto "global" con todo.
+5. **Contexto solo para cuatro cosas:** la sesión, la terminal actual, el estado de la conexión en
+   vivo y la conversación con el asistente (`ChatProvider`, montado en el `Marco`: la comparten la página
+   y la burbuja de PetroIA). Nada de un contexto "global" con todo.
 6. **Las props no se modifican.** Lo que se deriva de ellas se calcula al pintar, no con `useEffect`
    + `useState`.
 7. **Los eventos entregan el dato, no el evento del DOM:** `onElegir(mangueraId)`.

@@ -1,158 +1,20 @@
-import { Boton } from '@grifo/compartido/ui';
-import { useSesion } from '@grifo/compartido/sesion';
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, SyntheticEvent } from 'react';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
-import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
-import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
-import { Conversacion } from './Conversacion';
-import { Sugerencias } from './Sugerencias';
-import { useChat } from './useChat';
-import './asistente.css';
-
-const LIMITE = 500;
+import { ChatAbierto } from './ChatAbierto';
 
 /**
- * La vista grande del chat con el asistente. La conversación vive en `ChatProvider` (en el `Marco`): al volver a esta
- * página sigue ahí, y una pregunta en curso no se corta al salir. Nada va al almacenamiento del navegador.
+ * La vista grande del chat con PetroIA. La conversación vive en `ChatProvider` (en el `Marco`): al volver a esta
+ * página sigue ahí, y una pregunta en curso no se corta al salir. El chat es el mismo que despliega la burbuja
+ * (`ChatAbierto`). Nada va al almacenamiento del navegador.
  */
 export function Asistente() {
-  const { estado } = useSesion();
-  const rol = estado.tipo === 'activa' ? estado.usuario.rol : undefined;
-  const chat = useChat();
-  const { mensajes, pendiente, cancelar, texto, setTexto, aviso, hayMas, cargandoAnteriores, cargarHistorial, sinBajar, marcarLeidos, nuevos } = chat;
-  const fin = useRef<HTMLDivElement>(null);
-  const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
-  const revision = useAvisosDelAsistente();
-  const sinLeer = revision.data?.sinLeer ?? 0;
-  // La primera vez se marca al abrir, haya o no algo sin leer, en cuanto se sabe qué trae la revisión de avisos.
-  const marcada = useRef(false);
-
-  // Al volver a la página se baja al final aunque hayan llegado turnos más viejos mientras no se miraba.
-  useEffect(() => {
-    sinBajar.current = false;
-  }, [sinBajar]);
-
-  // Al traer turnos más viejos no se baja al final: se está leyendo hacia arriba.
-  useEffect(() => {
-    if (sinBajar.current) {
-      sinBajar.current = false;
-      return;
-    }
-    fin.current?.scrollIntoView?.({ block: 'end' });
-  }, [mensajes, pendiente, sinBajar]);
-
-  // Al abrir: lo ya conversado (solo la primera vez; después ya está en memoria).
-  useEffect(() => {
-    cargarHistorial();
-    // Solo al montar: `cargarHistorial` no hace nada si ya se cargó.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Con el chat abierto todo queda leído: lo que había al abrir y lo que llegue mientras se mira.
-  useEffect(() => {
-    if (revision.isPending) return;
-    if (!marcada.current || nuevos > 0 || sinLeer > 0) {
-      marcada.current = true;
-      marcarLeidos();
-    }
-    // `marcarLeidos` cambia en cada render del proveedor: lo que dispara es lo que llega.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision.isPending, nuevos, sinLeer]);
-
-  const enviar = (pregunta: string) => chat.preguntar(pregunta);
-
-  function alEnviar(evento: SyntheticEvent) {
-    evento.preventDefault();
-    const pregunta = texto;
-    enviar(pregunta);
-    if (pregunta.trim().length >= 2) setTexto('');
-  }
-
-  // Enter envía; Mayús+Enter agrega una línea.
-  function alTeclear(evento: KeyboardEvent<HTMLTextAreaElement>) {
-    if (evento.key === 'Enter' && !evento.shiftKey && !evento.nativeEvent.isComposing) {
-      evento.preventDefault();
-      evento.currentTarget.form?.requestSubmit();
-    }
-  }
-
   return (
     <div className="asistente">
       <CabeceraDePagina
-        titulo="Asistente"
+        titulo="PetroIA"
         subtitulo="Pregunta o revisa sus avisos. Solo consulta: no cambia nada."
       />
       <section aria-label="Chat con el asistente" className="g-tarjeta asistente-chat">
-        <div className="asistente-chat__cabecera">
-          <strong>Asistente</strong>
-          <div className="asistente-chat__acciones">
-            <Boton disabled={pendiente || mensajes.length === 0} onClick={chat.nuevaConversacion}>
-              Nueva conversación
-            </Boton>
-            <Boton disabled={pendiente || mensajes.length === 0} onClick={() => setConfirmandoBorrado(true)}>
-              Borrar historial
-            </Boton>
-          </div>
-        </div>
-        <Conversacion
-          mensajes={mensajes}
-          alReintentar={chat.reintentar}
-          deshabilitado={pendiente}
-          fin={fin}
-          alSeguir={(pregunta) => enviar(pregunta)}
-          antes={
-            hayMas && (
-              <div className="asistente-anteriores">
-                <Boton disabled={cargandoAnteriores} onClick={chat.verAnteriores}>
-                  Ver mensajes anteriores
-                </Boton>
-              </div>
-            )
-          }
-        />
-        <DialogoDeConfirmacion
-          abierto={confirmandoBorrado}
-          titulo="Borrar historial"
-          confirmar="Sí, borrar"
-          variante="peligro"
-          onCerrar={() => setConfirmandoBorrado(false)}
-          onConfirmar={chat.borrar}
-        >
-          <p>Se borran todas tus conversaciones con el asistente guardadas en esta sede. No se puede deshacer.</p>
-        </DialogoDeConfirmacion>
-        {/* Siempre en la página: así se anuncia lo que aparece dentro (guía de accesibilidad de MWG). */}
-        <div role="status" aria-live="polite" className="asistente-estado">
-          {pendiente ? (
-            <>
-              <span>Pensando…</span>
-              <Boton onClick={cancelar}>Cancelar</Boton>
-            </>
-          ) : (
-            aviso
-          )}
-        </div>
-        <Sugerencias rol={rol} deshabilitadas={pendiente} alElegir={(pregunta) => enviar(pregunta)} />
-        <form className="asistente-redactor" onSubmit={alEnviar}>
-          <label className="g-campo__etiqueta asistente-redactor__etiqueta">
-            <span>Tu pregunta</span>
-            <textarea
-              rows={2}
-              maxLength={LIMITE}
-              value={texto}
-              placeholder="¿Cuánto se vendió ayer?"
-              onChange={(e) => setTexto(e.target.value)}
-              onKeyDown={alTeclear}
-            />
-          </label>
-          <div className="asistente-redactor__pie">
-            <span className="asistente-redactor__ayuda">La primera respuesta puede tardar unos segundos.</span>
-            <span className="asistente-redactor__contador">{`${texto.length}/${LIMITE}`}</span>
-            <Boton type="submit" variante="primario" disabled={pendiente || texto.trim().length < 2}>
-              Enviar
-            </Boton>
-          </div>
-        </form>
+        <ChatAbierto titulo={<strong>PetroIA</strong>} />
       </section>
     </div>
   );

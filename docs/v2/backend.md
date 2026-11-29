@@ -1784,10 +1784,16 @@ mes?»). Las preguntas de cajas se eligen antes que las del personal: «faltante
 `precios`. La verificación comprueba que cada cifra exista en los hechos, no que el modelo la rotule bien; por eso los
 bloques con las cifras exactas acompañan siempre al texto.
 
-**En el panel.** El menú pide la revisión al entrar y cada 10 minutos y muestra en «Asistente» los avisos sin leer. En
-el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su propuesta y un botón que envía la pregunta de
-detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat los marca como leídos. Un aviso cuenta como
-turno anterior de la conversación, con su título como pregunta.
+**En el panel.** El menú pide la revisión de avisos al entrar y cada 10 minutos (su cadencia no cambia) y muestra en
+«PetroIA» lo sin leer. La burbuja de PetroIA, en todas las pantallas salvo la del asistente, pide
+`POST /novedades/revisar` al entrar, cada 20 s (no mientras la pestaña está oculta) y al llegar el evento en vivo
+`novedad` (que la sede emite a los administradores); en la página del asistente la revisión sigue aunque no se dibuje.
+Lo nuevo va al chat y el `sinLeer` de la respuesta es el número rojo de la burbuja y del menú (el mismo). Si la
+revisión falla no se muestra nada ni se reintenta: la siguiente vuelta de 20 s lo pide otra vez. Un mensaje propio no
+asoma en el globito ni sube el número. En el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su
+propuesta y un botón que envía la pregunta de detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat
+(la página o la burbuja) los marca como leídos. Un aviso cuenta como turno anterior de la conversación, con su título
+como pregunta.
 
 **En la app del dueño.** Lo mismo contra el centro: la barra inferior pide la revisión mientras la app se ve y pone
 el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
