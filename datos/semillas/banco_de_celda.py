@@ -5,7 +5,9 @@ banco de pruebas (banco_de_pruebas.py) con la operación normal de la sede. Todo
 biblioteca estándar de Python.
 
 La ÚLTIMA isla de la sede queda para pruebas: tiene una manguera de cada combustible y su última terminal activada
-(la 12 de banco_de_pruebas.py), pero el personal de este banco no la programa ni vende en ella.
+(la 12 de banco_de_pruebas.py), pero el personal de este banco no la programa ni vende en ella. Las sedes de
+SIN_ISLA_DE_PRUEBAS (E03) no la tienen: no corren banco_de_pruebas.py, todas sus islas son del plan y el banco
+habilita y deja en la sede solo las islas del plan (quita las demás, de la última a la primera, si no tienen uso).
 
 Qué agrega (y qué reutiliza si ya existe, buscando por clave, DNI, usuario, RUC o placa):
   - Diésel B5 S-50 (clave DIESEL_B5_S50) además de los cuatro combustibles del banco de pruebas.
@@ -44,12 +46,15 @@ from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from banco_de_pruebas import (CAPACIDAD, RAMALES_POR_TANQUE, Api, Banco,  # noqa: E402
+from banco_de_pruebas import (CAPACIDAD, PRODUCTOS, RAMALES_POR_TANQUE, Api, Banco,  # noqa: E402
                               ErrorApi, pines_al_azar)
 
 GLP, REGULAR, PREMIUM, GNV, DIESEL = "GLP", "GASOHOL_REGULAR", "GASOHOL_PREMIUM", "GNV", "DIESEL_B5_S50"
 TODOS = [GLP, REGULAR, PREMIUM, GNV, DIESEL]
 PRECIO_DIESEL = Decimal("18.50")  # solo se guarda si la API no recibe precios de ms-precios
+
+# Sedes sin isla de pruebas: todas sus islas son las de su plan (ISLAS) y no se corre banco_de_pruebas.py.
+SIN_ISLA_DE_PRUEBAS = {"E03"}
 
 # Combustibles de cada isla normal, por clave del catálogo (la última isla, la de pruebas, lleva todos).
 ISLAS = {
@@ -57,6 +62,7 @@ ISLAS = {
             4: [GLP, REGULAR], 5: [GLP, GNV]},
     "E02": {1: [REGULAR, PREMIUM, DIESEL], 2: [REGULAR, PREMIUM, DIESEL], 3: [GLP, GNV],
             4: [REGULAR, DIESEL], 5: [GLP, REGULAR]},
+    "E03": {1: TODOS, 2: TODOS},
 }
 CAJA_CON_FALTANTE = {"E01": 4, "E02": 2}  # isla donde el primer cierre sale con S/ 2.00 de menos
 
@@ -79,22 +85,34 @@ PERSONAL = {  # sede: [(dni, nombres, apellidos, usuario)]
         ("71990025", "Hugo", "Benites Llanos", "hugo.benites"),
         ("71990026", "Rocío", "Gutiérrez Pinto", "rocio.gutierrez"),
     ],
+    "E03": [  # manuel.vega (operador de E03) ya existe: no se crea ni se toca
+        ("71990031", "Walter", "Huamán Cusi", "walter.huaman"),
+        ("71990032", "Yessenia", "Aliaga Tello", "yessenia.aliaga"),
+        ("71990033", "Jorge", "Paucar Villanueva", "jorge.paucar"),
+    ],
 }
 
-# Clientes de crédito: base del RUC (10 dígitos; el verificador se calcula), límite y vehículos.
-CLIENTES = [
-    ("2060300001", Decimal("8000.00"), [("AXK-512", "Camión Volvo FH 460"), ("AXK-513", "Camión Volvo FH 460")]),
-    ("2060300002", Decimal("3500.00"), [("BRT-204", "Minivan Toyota Hiace")]),
-    ("2060300003", Decimal("12000.00"), [("C7F-881", "Tracto Scania R450"), ("C7F-882", "Tracto Scania R450"),
-                                         ("C7F-883", "Cisterna Hino 500")]),
-    ("2060300004", Decimal("1500.00"), [("D2M-310", "Station wagon Toyota Corolla")]),
-    ("2060300005", Decimal("6000.00"), [("EKL-745", "Bus Mercedes-Benz O500")]),
-    ("2060300006", Decimal("2000.00"), [("F4P-118", "Camioneta Nissan Frontier")]),
-    ("2060300007", Decimal("4500.00"), [("GHT-660", "Volquete Volvo FMX"), ("GHT-661", "Volquete Volvo FMX")]),
-    ("2060300008", Decimal("1000.00"), []),
-    ("2060300009", Decimal("9000.00"), [("J8R-020", "Furgón Isuzu NPR")]),
-    ("2060300010", Decimal("2500.00"), [("K1W-907", "Auto GNV Hyundai Accent")]),
-]
+# Clientes de crédito por sede (una sede sin los suyos usa los de E01): base del RUC (10 dígitos; el verificador se
+# calcula), límite y vehículos.
+CLIENTES = {
+    "E01": [
+        ("2060300001", Decimal("8000.00"), [("AXK-512", "Camión Volvo FH 460"), ("AXK-513", "Camión Volvo FH 460")]),
+        ("2060300002", Decimal("3500.00"), [("BRT-204", "Minivan Toyota Hiace")]),
+        ("2060300003", Decimal("12000.00"), [("C7F-881", "Tracto Scania R450"), ("C7F-882", "Tracto Scania R450"),
+                                             ("C7F-883", "Cisterna Hino 500")]),
+        ("2060300004", Decimal("1500.00"), [("D2M-310", "Station wagon Toyota Corolla")]),
+        ("2060300005", Decimal("6000.00"), [("EKL-745", "Bus Mercedes-Benz O500")]),
+        ("2060300006", Decimal("2000.00"), [("F4P-118", "Camioneta Nissan Frontier")]),
+        ("2060300007", Decimal("4500.00"), [("GHT-660", "Volquete Volvo FMX"), ("GHT-661", "Volquete Volvo FMX")]),
+        ("2060300008", Decimal("1000.00"), []),
+        ("2060300009", Decimal("9000.00"), [("J8R-020", "Furgón Isuzu NPR")]),
+        ("2060300010", Decimal("2500.00"), [("K1W-907", "Auto GNV Hyundai Accent")]),
+    ],
+    "E03": [
+        ("2060300031", Decimal("6000.00"), [(f"E3A-1{n:02d}", "Camión Volvo FH 460") for n in range(1, 11)]),
+        ("2060300032", Decimal("4000.00"), [(f"E3B-2{n:02d}", "Minivan Toyota Hiace") for n in range(1, 11)]),
+    ],
+}
 
 
 def ruc_valido(base: str) -> str:
@@ -129,13 +147,18 @@ class BancoDeCelda(Banco):
             sys.exit("La API tiene varias estaciones: indica cuál con --sede.")
         return estaciones[0]
 
-    def combustibles(self) -> dict:
-        """{clave: producto} de los cinco combustibles; habilita el Diésel si falta."""
+    def combustibles(self, habilitar_todos: bool = False) -> dict:
+        """
+        {clave: producto} de los cinco combustibles; habilita el Diésel si falta. Con habilitar_todos (una sede sin
+        banco_de_pruebas.py) habilita también los cuatro que ese banco habilitaría.
+        """
         productos = {p["combustible"]: p for p in self.get("/api/v1/productos") if p.get("combustible")}
-        if DIESEL not in productos:
-            productos[DIESEL] = self.post("/api/v1/productos", {"tipo": "COMBUSTIBLE", "combustible": DIESEL,
-                                                                "precio": PRECIO_DIESEL})
-            self.anotar(f"Combustible {productos[DIESEL]['codigo']} {productos[DIESEL]['nombre']} habilitado")
+        for clave, precio in [*PRODUCTOS, (DIESEL, PRECIO_DIESEL)]:
+            if clave in productos or (clave != DIESEL and not habilitar_todos):
+                continue
+            productos[clave] = self.post("/api/v1/productos", {"tipo": "COMBUSTIBLE", "combustible": clave,
+                                                               "precio": precio})
+            self.anotar(f"Combustible {productos[clave]['codigo']} {productos[clave]['nombre']} habilitado")
         faltan = [c for c in TODOS if c not in productos]
         if faltan:
             sys.exit("Faltan combustibles (" + ", ".join(faltan) + "): corre antes banco_de_pruebas.py.")
@@ -166,6 +189,19 @@ class BancoDeCelda(Banco):
     def islas(self, estacion: dict) -> list[dict]:
         return sorted((i for i in self.get(f"/api/v1/islas?estacionId={estacion['id']}")
                        if i["activo"] and i.get("numero")), key=lambda i: i["numero"])
+
+    def dejar_las_del_plan(self, estacion: dict, plan: dict) -> list[dict]:
+        """
+        Quita las islas que el plan no tiene, de la última a la primera (la API solo quita la última, con sus
+        terminales, y solo si no tiene mangueras ni terminales activadas). Devuelve las que quedan.
+        """
+        islas = self.islas(estacion)
+        for isla in reversed(islas):
+            if isla["numero"] in plan:
+                break
+            self.api.llamar("DELETE", f"/api/v1/islas/{isla['id']}", token=self.admin)
+            self.anotar(f"Isla {isla['codigo']} quitada: el plan de {estacion['codigo']} no la tiene")
+        return self.islas(estacion)
 
     def equipar(self, estacion: dict, isla: dict, codigos: list[str], tanques: dict) -> dict:
         """Deja en la isla una manguera activa de cada combustible pedido. Devuelve {código: id de manguera}."""
@@ -248,9 +284,9 @@ class BancoDeCelda(Banco):
         self.anotar(f"{len(resultado)} operadores con PIN")
         return resultado
 
-    def clientes_credito(self) -> list[dict]:
+    def clientes_credito(self, sede: str) -> list[dict]:
         resultado = []
-        for base, limite, vehiculos in CLIENTES:
+        for base, limite, vehiculos in CLIENTES.get(sede, CLIENTES["E01"]):
             ruc = ruc_valido(base)
             cliente = next((c for c in self.get(f"/api/v1/clientes?q={ruc}") if c["ruc"] == ruc), None)
             if cliente is None:
@@ -349,16 +385,21 @@ def main() -> int:
         estacion = banco.sede()
         sede = estacion["codigo"]
         plan = ISLAS.get(sede, ISLAS["E01"])
-        productos = banco.combustibles()
+        productos = banco.combustibles(habilitar_todos=sede in SIN_ISLA_DE_PRUEBAS)
         codigo = {clave: productos[clave]["codigo"] for clave in TODOS}
         tanques = banco.tanques(estacion, productos)
-        clientes = banco.clientes_credito()
-        islas = banco.islas(estacion)
-        if len(islas) < 2:
-            sys.exit(f"{sede} necesita al menos 2 islas (una normal y la de pruebas).")
-        *normales, de_pruebas = islas
-        banco.equipar(estacion, de_pruebas, list(codigo.values()), tanques)
-        prueba = banco.activar(estacion, de_pruebas, de_pruebas=True)
+        clientes = banco.clientes_credito(sede)
+        if sede in SIN_ISLA_DE_PRUEBAS:
+            normales, de_pruebas, prueba = banco.dejar_las_del_plan(estacion, plan), None, None
+            if len(normales) != len(plan):
+                sys.exit(f"{sede} necesita las {len(plan)} islas de su plan y tiene {len(normales)}.")
+        else:
+            islas = banco.islas(estacion)
+            if len(islas) < 2:
+                sys.exit(f"{sede} necesita al menos 2 islas (una normal y la de pruebas).")
+            *normales, de_pruebas = islas
+            banco.equipar(estacion, de_pruebas, list(codigo.values()), tanques)
+            prueba = banco.activar(estacion, de_pruebas, de_pruebas=True)
         operadores = banco.operadores(PERSONAL.get(sede, PERSONAL["E01"]), clave)
         banco.programar(operadores)
         # Primero se equipan las islas normales y se busca su terminal; después los operadores se reparten por
@@ -387,8 +428,9 @@ def main() -> int:
 
     lineas = [f"Banco de datos de la celda {sede}: credenciales generadas (datos ficticios)", "", f"API: {args.api}",
               f"Contraseña de los operadores: {clave}", "",
-              f"Isla de pruebas: {de_pruebas['codigo']}"
-              + (f", terminal {prueba[1]['numero']}" if prueba else " (su terminal de pruebas ya estaba activada)"),
+              (f"Isla de pruebas: {de_pruebas['codigo']}"
+               + (f", terminal {prueba[1]['numero']}" if prueba else " (su terminal de pruebas ya estaba activada)")
+               if de_pruebas else f"{sede} no tiene isla de pruebas"),
               "", "Operador                  Usuario            PIN"]
     lineas += [f"{o['nombre']:<25} {o['usuario']:<18} {o['pin']}" for o in operadores]
     salida = Path(args.salida)

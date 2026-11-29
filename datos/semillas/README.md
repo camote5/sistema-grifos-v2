@@ -67,11 +67,18 @@ combustible, pero el personal de este banco no vende en ella.
 | Combustibles | Habilita `DIESEL_B5_S50` además de los cuatro del banco de pruebas |
 | Tanques | Uno por combustible, llenado al 80 % (recepción) y con su medición inicial |
 | Islas | Las mangueras del plan de la sede (tabla `ISLAS`, por clave del catálogo), cada una en un ramal libre de su tanque |
-| Personal | El de la sede (tabla `PERSONAL`: 8 operadores en E01, 6 en E02), todos con PIN, programados hasta el domingo de la semana siguiente |
-| Clientes de crédito | 10, con RUC ficticio válido y 13 vehículos (tope de S/ 600 por carga y S/ 1 500 por día); uno sin vehículos |
+| Personal | El de la sede (tabla `PERSONAL`: 8 operadores en E01, 6 en E02, 3 en E03), todos con PIN, programados hasta el domingo de la semana siguiente |
+| Clientes de crédito | Los de la sede (tabla `CLIENTES`, con RUC ficticio válido; tope de S/ 600 por carga y S/ 1 500 por día). E01 y E02: 10, con 13 vehículos (uno sin vehículos). E03: 2, con 10 vehículos cada uno |
 | Ventas | Los operadores se reparten entre las islas con terminal. El primero de cada isla cierra caja y turno (en una isla, con faltante de S/ 2.00); el segundo deja su caja abierta. Crédito con placa y kilometraje |
 
-El plan y el personal salen del código de la estación (o de `--sede`); una sede sin plan propio usa el de E01.
+El plan, el personal y los clientes salen del código de la estación (o de `--sede`); una sede sin plan propio usa el de E01.
+
+**E03 es una sede chica y no tiene isla de pruebas** (`SIN_ISLA_DE_PRUEBAS`): 2 islas con los 5 combustibles cada una
+(10 mangueras, 5 tanques), 3 trabajadores nuevos (DNI `71990031` a `71990033`; el operador `manuel.vega` ya existe y no se
+toca) y 2 clientes de crédito con 10 vehículos cada uno. **No se corre `banco_de_pruebas.py` en E03** (crearía personal,
+clientes y ventas en la terminal 12): el banco de celda habilita él mismo los 5 combustibles y quita las islas que su plan
+no tiene (la API solo quita la última isla y solo si no tiene mangueras ni terminales activadas; si no se puede, avisa y
+se detiene). `--ventas 0` deja la estructura sin ventas, que es lo que exige el historial simulado.
 
 **Nunca expulsa un equipo:** en cada isla activa la primera terminal libre; si las dos ya están activadas, esa isla
 queda sin ventas. Las credenciales de las que activa quedan en `--estado` (`estado-banco-de-celda.json`, permiso 600) y
