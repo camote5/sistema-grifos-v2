@@ -16,7 +16,25 @@ data class Mensaje(
     val verificado: Boolean = false,
     val bloques: List<Bloque> = emptyList(),
     val resumen: String? = null,
+    /** Lo escribió el asistente por iniciativa propia (4.28): no responde a ninguna pregunta. */
+    val aviso: Boolean = false,
+    /** Con qué consulta se pide el detalle de un aviso. */
+    val seguir: Seguimiento? = null,
 )
+
+/** La consulta con la que sigue la conversación desde un aviso; la pantalla pone el texto del botón y la pregunta. */
+enum class Seguimiento {
+    CAJAS, MERMA, PRECIOS;
+
+    companion object {
+        fun de(herramienta: String?): Seguimiento? = when (herramienta) {
+            "cajas" -> CAJAS
+            "merma" -> MERMA
+            "precios" -> PRECIOS
+            else -> null
+        }
+    }
+}
 
 data class Bloque(val titulo: String, val grupos: List<Grupo>, val nota: String?)
 
@@ -38,6 +56,9 @@ data class AsistenteUiState(
     val pregunta: String = "",
     val pensando: Boolean = false,
     val sesionVencida: Boolean = false,
+    /** Quedan turnos más viejos en el historial que el asistente guarda. */
+    val hayMas: Boolean = false,
+    val cargandoAnteriores: Boolean = false,
     /** Las alertas de precios y el pronóstico que se dibujan sobre el chat. */
     val precios: EstadoDePrecios = EstadoDePrecios.Cargando,
 ) {

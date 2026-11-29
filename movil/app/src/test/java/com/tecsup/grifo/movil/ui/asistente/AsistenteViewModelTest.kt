@@ -14,6 +14,7 @@ import com.tecsup.grifo.movil.datos.remoto.TurnoGuardadoDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
+import com.tecsup.grifo.movil.datos.remoto.RevisionDeAvisosDto
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.PanoramaApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
@@ -43,10 +44,17 @@ class AsistenteViewModelTest {
         RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null)
     }
     private var guardado: suspend () -> PaginaDeHistorialDto = { PaginaDeHistorialDto(emptyList()) }
+    private var anterior: suspend () -> PaginaDeHistorialDto = { PaginaDeHistorialDto(emptyList()) }
     private val api = object : AsistenteApi {
         val preguntas = mutableListOf<String>()
         val pedidos = mutableListOf<PreguntaRequest>()
-        override suspend fun historial(): PaginaDeHistorialDto = guardado()
+        val paginasPedidas = mutableListOf<Long?>()
+        override suspend fun historial(antes: Long?): PaginaDeHistorialDto {
+            paginasPedidas += antes
+            return if (antes == null) guardado() else anterior()
+        }
+        override suspend fun revisarAvisos() = RevisionDeAvisosDto()
+        override suspend fun marcarAvisosLeidos() = RevisionDeAvisosDto()
 
         override suspend fun preguntar(pregunta: PreguntaRequest): RespuestaAsistenteDto {
             pedidos += pregunta
@@ -62,6 +70,59 @@ class AsistenteViewModelTest {
     }
 
     private fun contexto(herramienta: String) = ContextoDto(herramienta, "hoy", null, null, null, null, null)
+
+    private fun aviso(id: Long, titulo: String = "Cajas que no cuadran: Jorge Huamán") = TurnoGuardadoDto(id,
+        "2026-11-28T09:00:00-05:00", "", false,
+        RespuestaAsistenteDto("Jorge descuadró 5 de sus 9 cierres.", "aviso", "modelo", null,
+            ContextoDto("cajas", "mes", null, "Jorge Huamán", null, null, "E01"),
+            bloques = listOf(BloqueDto(titulo, listOf(GrupoDto(null, listOf("Cierres descuadrados: 5 de 9"))), null)),
+            resumen = "Jorge descuadró 5 de sus 9 cierres.", aviso = true))
+
+    @Test
+    fun unAvisoGuardadoSePintaSinPreguntaYCuentaComoTurnoAnterior() {
+        guardado = { PaginaDeHistorialDto(listOf(aviso(9))) }
+        val mensajes = viewModel.estado.value.mensajes
+        assertEquals(1, mensajes.size)
+        assertFalse(mensajes[0].deUsuario)
+        assertTrue(mensajes[0].aviso)
+        assertEquals(Seguimiento.CAJAS, mensajes[0].seguir)
+        assertEquals("Cajas que no cuadran: Jorge Huamán", mensajes[0].bloques[0].titulo)
+
+        viewModel.enviar("¿Qué cajas no cuadraron este mes?")
+        val turno = api.pedidos.single().historial!!.single()
+        assertEquals("Cajas que no cuadran: Jorge Huamán", turno.pregunta)
+        assertEquals("cajas", turno.herramienta)
+        assertEquals("Jorge Huamán", turno.trabajador)
+    }
+
+    @Test
+    fun unAvisoQueLlegaConLaRevisionSePintaAlFinalYUnaSolaVez() {
+        guardado = { PaginaDeHistorialDto(listOf(aviso(9))) }
+        viewModel.recibirAvisos(listOf(aviso(9), aviso(10, "Posible fuga en Regular (tanque T-REG)")))
+        viewModel.recibirAvisos(listOf(aviso(10)))
+        val mensajes = viewModel.estado.value.mensajes
+        assertEquals(listOf("Cajas que no cuadran: Jorge Huamán", "Posible fuga en Regular (tanque T-REG)"),
+            mensajes.map { it.bloques[0].titulo })
+    }
+
+    @Test
+    fun verAnterioresTraeLaPaginaPreviaYLaPoneDelante() {
+        guardado = {
+            PaginaDeHistorialDto(listOf(TurnoGuardadoDto(51, null, "¿ventas de hoy?", false,
+                RespuestaAsistenteDto("Hoy se vendió S/ 10.00.", "ventas", "plantilla", null))), hayMas = true)
+        }
+        anterior = {
+            PaginaDeHistorialDto(listOf(TurnoGuardadoDto(50, null, "¿y ayer?", false,
+                RespuestaAsistenteDto("Ayer se vendió S/ 9.00.", "ventas", "plantilla", null))), hayMas = false)
+        }
+        assertTrue(viewModel.estado.value.hayMas)
+        viewModel.verAnteriores()
+        assertEquals(listOf(null, 51L), api.paginasPedidas)
+        assertEquals(listOf("¿y ayer?", "Ayer se vendió S/ 9.00.", "¿ventas de hoy?", "Hoy se vendió S/ 10.00."),
+            viewModel.estado.value.mensajes.map { it.texto })
+        assertFalse(viewModel.estado.value.hayMas)
+        assertFalse(viewModel.estado.value.cargandoAnteriores)
+    }
 
     @Test
     fun alAbrirSeVeLoYaConversadoYLaSiguientePreguntaLlevaSoloElUltimoHilo() {

@@ -37,6 +37,19 @@
     <string name="asistente_enviar">Enviar</string>
     <string name="asistente_pensando">Consultando el sistema…</string>
     <string name="asistente_verificado">✓ Cifras del sistema</string>
+    <string name="asistente_aviso">Aviso del asistente</string>
+    <string name="asistente_aviso_verificado">✓ Cifras del sistema · tú decides qué hacer</string>
+    <string name="asistente_ver_anteriores">Ver mensajes anteriores</string>
+    <string name="asistente_seguir_cajas">Ver los cierres del mes</string>
+    <string name="asistente_seguir_cajas_pregunta">¿Qué cajas no cuadraron este mes?</string>
+    <string name="asistente_seguir_merma">Ver la merma de la semana</string>
+    <string name="asistente_seguir_merma_pregunta">¿Cómo va la merma de esta semana?</string>
+    <string name="asistente_seguir_precios">Ver los precios</string>
+    <string name="asistente_seguir_precios_pregunta">¿Cómo van los precios?</string>
+    <plurals name="asistente_avisos_sin_leer">
+        <item quantity="one">%d aviso sin leer</item>
+        <item quantity="other">%d avisos sin leer</item>
+    </plurals>
     <string name="asistente_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
     <string name="asistente_fallo">El asistente no pudo responder. Intenta de nuevo en un momento.</string>
     <string name="asistente_sugerencia_ventas">¿Cuánto se vendió hoy?</string>

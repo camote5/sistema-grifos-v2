@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,7 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -44,6 +49,7 @@ import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
 import com.tecsup.grifo.movil.ui.asistente.AsistenteScreen
 import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.auditoria.AuditoriaScreen
+import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
 import com.tecsup.grifo.movil.ui.auditoria.AuditoriaViewModel
 import com.tecsup.grifo.movil.ui.cuenta.CuentaScreen
 import com.tecsup.grifo.movil.ui.cuenta.CuentaViewModel
@@ -89,7 +95,7 @@ fun GrifoNavHost(
     val alSalir = { nav.navigate(RutaLogin) { popUpTo(0) { inclusive = true } } }
     LaunchedEffect(Unit) { arranque.sesionVencida.collect { alSalir() } }
     Scaffold(
-        bottomBar = { if (actual != null && esDelPanel(actual)) BarraDeSecciones(nav, actual) },
+        bottomBar = { if (actual != null && esDelPanel(actual)) entrada?.let { BarraDeSecciones(nav, actual, avisosDelAsistente(nav, it)) } },
         containerColor = Fondo,
         // Cada pantalla deja el sitio de la barra de estado: la cabecera oscura se dibuja detrás de ella. A los lados
         // sí se deja el margen del sistema: en horizontal la barra de navegación y la cámara van al costado.
@@ -151,6 +157,7 @@ fun GrifoNavHost(
                     val fallo = stringResource(R.string.asistente_fallo)
                     AsistenteScreen(
                         viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, it.panoramaRepository, sinConexion, fallo) }),
+                        avisos = avisosDelAsistente(nav, pantalla),
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         perfil = { Perfil(nav, pantalla) },
                     )
@@ -206,6 +213,13 @@ private fun resumenDelPanel(nav: NavHostController, pantalla: NavBackStackEntry)
     return viewModel(viewModelStoreOwner = grafo, factory = fabrica { ResumenDelPanel(it.monitoreoRepository) })
 }
 
+/** Los avisos del asistente viven en el grafo de las secciones: la barra los cuenta y el chat los pinta. */
+@Composable
+private fun avisosDelAsistente(nav: NavHostController, pantalla: NavBackStackEntry): AvisosDelAsistente {
+    val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
+    return viewModel(viewModelStoreOwner = grafo, factory = fabrica { AvisosDelAsistente(it.asistenteRepository) })
+}
+
 private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,
     RutaPrecios::class, RutaEmergencia::class, RutaAsistente::class)
 
@@ -213,8 +227,11 @@ private fun esDelPanel(destino: NavDestination): Boolean = !destino.hierarchy.an
     destino.hierarchy.any { it.hasRoute(RutaPanel::class) }
 
 @Composable
-private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination) {
+private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination, avisos: AvisosDelAsistente) {
     val elegida = RUTAS_DE_SECCION.firstOrNull { actual.hasRoute(it) }?.let { Seccion.de(it) }
+    val sinLeer by avisos.sinLeer.collectAsStateWithLifecycle()
+    // La barra está en todas las secciones: es quien le pide al asistente que revise (él limita la revisión real).
+    ActualizarCada10Segundos(avisos::revisar)
     Column {
         HorizontalDivider(color = BordeTarjeta)
         NavigationBar(containerColor = Tarjeta) {
@@ -222,7 +239,16 @@ private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination) {
                 NavigationBarItem(
                     selected = seccion == elegida,
                     onClick = { irA(nav, seccion) },
-                    icon = { Icon(seccion.icono, contentDescription = null) },
+                    icon = {
+                        if (seccion == Seccion.ASISTENTE && sinLeer > 0) {
+                            val descripcion = pluralStringResource(R.plurals.asistente_avisos_sin_leer, sinLeer, sinLeer)
+                            BadgedBox(badge = { Badge(Modifier.semantics { contentDescription = descripcion }) { Text(sinLeer.toString()) } }) {
+                                Icon(seccion.icono, contentDescription = null)
+                            }
+                        } else {
+                            Icon(seccion.icono, contentDescription = null)
+                        }
+                    },
                     label = { Text(stringResource(seccion.titulo)) },
                     alwaysShowLabel = true,
                     colors = NavigationBarItemDefaults.colors(

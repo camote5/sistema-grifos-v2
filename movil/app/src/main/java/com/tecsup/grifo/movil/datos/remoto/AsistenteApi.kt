@@ -3,6 +3,7 @@ package com.tecsup.grifo.movil.datos.remoto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 /** Asistente de IA (servicio ia/, docs/v2/backend.md 4.12): responde con los números reales del sistema. */
 interface AsistenteApi {
@@ -12,8 +13,21 @@ interface AsistenteApi {
 
     /** Lo ya conversado por quien tiene la sesión: lo guarda el asistente en su máquina (los últimos turnos). */
     @GET("api/v1/asistente/historial")
-    suspend fun historial(): PaginaDeHistorialDto
+    suspend fun historial(@Query("antes") antes: Long? = null): PaginaDeHistorialDto
+
+    /**
+     * Pide al asistente que revise si hay algo que avisar (4.28). Lo hace con la sesión de quien mira y, como mucho,
+     * cada pocas horas: llamarlo seguido no cuesta nada.
+     */
+    @POST("api/v1/asistente/avisos/revisar")
+    suspend fun revisarAvisos(): RevisionDeAvisosDto
+
+    @POST("api/v1/asistente/avisos/leidos")
+    suspend fun marcarAvisosLeidos(): RevisionDeAvisosDto
 }
+
+/** nuevos: los avisos que el asistente acaba de escribir (ya guardados en el historial). sinLeer: cuántos faltan leer. */
+data class RevisionDeAvisosDto(val nuevos: List<TurnoGuardadoDto?>? = null, val sinLeer: Int? = null)
 
 /** Una página del historial, del turno más viejo al más nuevo. Todo anulable: lo lee Gson. */
 data class PaginaDeHistorialDto(val turnos: List<TurnoGuardadoDto?>?, val hayMas: Boolean? = null)
@@ -67,6 +81,8 @@ data class RespuestaAsistenteDto(
     val bloques: List<BloqueDto?>? = null,
     /** La frase que redactó la IA, si redactó: va sobre los bloques. */
     val resumen: String? = null,
+    /** El asistente lo escribió por iniciativa propia (4.28): el turno no tiene pregunta. */
+    val aviso: Boolean? = null,
 )
 
 /** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
