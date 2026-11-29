@@ -14,7 +14,8 @@ describe('Venta · cabecera y caja', () => {
     expect(await screen.findByText('Rosa Paz')).toBeInTheDocument();
     expect(screen.getByText('Terminal T-03 · Isla 3')).toBeInTheDocument();
     expect(screen.getByText('Estación E01')).toBeInTheDocument();
-    expect(screen.getByText('Operador')).toBeInTheDocument();
+    // en la terminal siempre es un operador: no se rotula
+    expect(screen.queryByText('Operador')).not.toBeInTheDocument();
     expect(screen.getByText('RP')).toBeInTheDocument();
   });
 

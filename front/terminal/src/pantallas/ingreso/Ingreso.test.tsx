@@ -26,7 +26,7 @@ describe('Ingreso', () => {
     expect(screen.getByText('Noche · 22:00–06:00')).toBeInTheDocument();
     expect(screen.getByText('1, 2, 3 y 4')).toBeInTheDocument();
     expect(screen.getByText('Conexión')).toBeInTheDocument();
-    expect(screen.getByText(/La credencial del equipo vive en una cookie protegida/)).toBeInTheDocument();
+    expect(screen.getByText('Tu ingreso lo aprueba el administrador.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: '¿Quién atiende?' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Rosa Paz/ })).toHaveAttribute('aria-pressed', 'false');
   });

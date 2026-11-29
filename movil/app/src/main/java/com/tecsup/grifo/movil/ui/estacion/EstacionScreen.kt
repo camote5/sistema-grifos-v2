@@ -147,10 +147,7 @@ private fun Monitor(e: EstacionEnVivoDto, desactualizado: Boolean, alAbrirEmerge
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.estacion_ventas_en_vivo), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Pastilla(stringResource(R.string.estacion_en_vivo), Tono.EXITO, conPunto = true)
-            }
+            Text(stringResource(R.string.estacion_ventas_en_vivo), style = MaterialTheme.typography.titleMedium)
         }
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {

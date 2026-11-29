@@ -73,7 +73,7 @@ import com.tecsup.grifo.movil.ui.theme.Tarjeta
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.Tinta
 
-/** Pestaña Asistente: chat con la IA local, que responde con los números reales del sistema. */
+/** Pestaña Asistente: chat con la IA, que responde con los números reales del sistema. */
 @Composable
 fun AsistenteScreen(viewModel: AsistenteViewModel, avisos: AvisosDelAsistente, alAbrirEmergencia: () -> Unit,
     perfil: @Composable () -> Unit) {

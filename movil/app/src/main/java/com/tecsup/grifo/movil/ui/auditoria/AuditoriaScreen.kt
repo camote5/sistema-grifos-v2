@@ -48,7 +48,7 @@ fun AuditoriaScreen(viewModel: AuditoriaViewModel, alVolver: () -> Unit) {
 @Composable
 fun AuditoriaContenido(estado: AuditoriaUiState, alVolver: () -> Unit, alActualizar: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        CabeceraOscura(stringResource(R.string.auditoria_titulo), subtitulo = stringResource(R.string.auditoria_subtitulo), alVolver = alVolver)
+        CabeceraOscura(stringResource(R.string.auditoria_titulo), alVolver = alVolver)
         val sinDatos = estado.resumen == null
         EstadoDeCarga(
             cargando = sinDatos && estado.cargando,

@@ -129,8 +129,7 @@ export function Ingreso() {
           <h1 className="t-equipo__titulo">GRIFO</h1>
         )}
         <p className="t-equipo__nota">
-          Tu ingreso lo aprueba el administrador desde el panel. La credencial del equipo vive en una cookie protegida: si el equipo
-          se desvincula, esta pantalla deja de funcionar al instante.
+          Tu ingreso lo aprueba el administrador.
         </p>
       </aside>
 
