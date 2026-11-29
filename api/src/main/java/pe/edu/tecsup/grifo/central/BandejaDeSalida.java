@@ -80,7 +80,8 @@ public class BandejaDeSalida {
 
     /** Las tablas donde nace lo que se envía: se bloquean un instante contra escrituras durante la carga inicial. */
     private static final String ORIGENES = "estacion, usuario, trabajador, terminal, turno, producto, isla, surtidor,"
-            + " manguera, serie_comprobante, tanque, turno_caja, venta, venta_detalle, pago_venta, comprobante";
+            + " manguera, serie_comprobante, tanque, turno_caja, venta, venta_detalle, pago_venta, comprobante,"
+            + " novedad";
 
     /**
      * Enciende los disparadores y, la primera vez, anota todo lo que ya existía (la carga inicial). En DOS pasos:

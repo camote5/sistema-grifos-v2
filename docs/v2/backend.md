@@ -1320,7 +1320,8 @@ demás sigue saliendo. Los errores del servidor o de red no apartan nada: se rei
 
 **Carga inicial sin huecos.** Primero se encienden los disparadores y recién después se copian los ids, con las tablas
 de origen bloqueadas contra escrituras durante esa copia (un instante, una sola vez): una venta que se estuviera
-guardando en ese momento entra por la carga o por su disparador, nunca por ninguno.
+guardando en ese momento entra por la carga o por su disparador, nunca por ninguno. La tabla `novedad` también
+se bloquea: una novedad que se estuviera anotando espera ese instante y no se pierde.
 
 **Límites conocidos.** Si una instalación con centro arranca alguna vez sin él, la bandeja se vacía y al volver se
 reenvía todo lo que exista; lo único que no llega son las filas borradas en ese intervalo. Guardar un usuario o un
