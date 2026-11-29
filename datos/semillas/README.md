@@ -77,8 +77,8 @@ El plan, el personal y los clientes salen del código de la estación (o de `--s
 (10 mangueras, 5 tanques), 3 trabajadores nuevos (DNI `71990031` a `71990033`; el operador `manuel.vega` ya existe y no se
 toca) y 2 clientes de crédito con 10 vehículos cada uno. **No se corre `banco_de_pruebas.py` en E03** (crearía personal,
 clientes y ventas en la terminal 12): el banco de celda habilita él mismo los 5 combustibles y quita las islas que su plan
-no tiene (la API solo quita la última isla y solo si no tiene mangueras ni terminales activadas; si no se puede, avisa y
-se detiene). `--ventas 0` deja la estructura sin ventas, que es lo que exige el historial simulado.
+no tiene (la API solo quita la última isla, dentro de la hora de creada y si no tiene mangueras ni terminales activadas;
+si ya no se puede quitar, la **desactiva**: «2 islas» son 2 activas, y las inactivas no se vuelven a tocar). `--ventas 0` deja la estructura sin ventas, que es lo que exige el historial simulado.
 
 **Nunca expulsa un equipo:** en cada isla activa la primera terminal libre; si las dos ya están activadas, esa isla
 queda sin ventas. Las credenciales de las que activa quedan en `--estado` (`estado-banco-de-celda.json`, permiso 600) y

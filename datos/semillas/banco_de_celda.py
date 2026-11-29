@@ -7,7 +7,8 @@ biblioteca estándar de Python.
 La ÚLTIMA isla de la sede queda para pruebas: tiene una manguera de cada combustible y su última terminal activada
 (la 12 de banco_de_pruebas.py), pero el personal de este banco no la programa ni vende en ella. Las sedes de
 SIN_ISLA_DE_PRUEBAS (E03) no la tienen: no corren banco_de_pruebas.py, todas sus islas son del plan y el banco
-habilita y deja en la sede solo las islas del plan (quita las demás, de la última a la primera, si no tienen uso).
+deja activas solo las islas del plan (quita las demás, de la última a la primera; si ya no se pueden quitar, las
+desactiva).
 
 Qué agrega (y qué reutiliza si ya existe, buscando por clave, DNI, usuario, RUC o placa):
   - Diésel B5 S-50 (clave DIESEL_B5_S50) además de los cuatro combustibles del banco de pruebas.
@@ -192,15 +193,22 @@ class BancoDeCelda(Banco):
 
     def dejar_las_del_plan(self, estacion: dict, plan: dict) -> list[dict]:
         """
-        Quita las islas que el plan no tiene, de la última a la primera (la API solo quita la última, con sus
-        terminales, y solo si no tiene mangueras ni terminales activadas). Devuelve las que quedan.
+        Deja activas solo las islas del plan y devuelve esas. Las que sobran se quitan de la última a la primera (la
+        API solo quita la última, con sus terminales, dentro de la hora de creada y si no tiene mangueras ni terminales
+        activadas); si ya pasó la hora o dejó de ser la última, se desactivan. Las ya inactivas no se tocan.
         """
-        islas = self.islas(estacion)
-        for isla in reversed(islas):
+        for isla in reversed(self.islas(estacion)):
             if isla["numero"] in plan:
                 break
-            self.api.llamar("DELETE", f"/api/v1/islas/{isla['id']}", token=self.admin)
-            self.anotar(f"Isla {isla['codigo']} quitada: el plan de {estacion['codigo']} no la tiene")
+            try:
+                self.api.llamar("DELETE", f"/api/v1/islas/{isla['id']}", token=self.admin)
+                self.anotar(f"Isla {isla['codigo']} quitada: el plan de {estacion['codigo']} no la tiene")
+            except ErrorApi as error:
+                if error.estado != 422 or not any(t in error.detalle for t in ("hace más de", "última isla")):
+                    raise
+                self.api.llamar("PUT", f"/api/v1/islas/{isla['id']}", {"nombre": isla["nombre"], "activo": False},
+                                token=self.admin)
+                self.anotar(f"Isla {isla['codigo']} desactivada: el plan de {estacion['codigo']} no la tiene")
         return self.islas(estacion)
 
     def equipar(self, estacion: dict, isla: dict, codigos: list[str], tanques: dict) -> dict:

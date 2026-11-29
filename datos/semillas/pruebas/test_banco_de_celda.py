@@ -55,23 +55,34 @@ class PlanDeE03Tests(unittest.TestCase):
 
 
 class FalsaApi:
-    """Responde a lo mínimo que usa dejar_las_del_plan: listar islas y quitarlas."""
+    """Responde a lo mínimo que usa dejar_las_del_plan: listar islas, quitarlas y desactivarlas."""
 
-    def __init__(self, numeros):
-        self.islas = [{"id": n, "numero": n, "codigo": f"I-0{n}", "activo": True} for n in numeros]
-        self.quitadas = []
+    def __init__(self, numeros, viejas=False):
+        self.islas = [{"id": n, "numero": n, "codigo": f"I-0{n}", "nombre": f"Isla {n}", "activo": True}
+                      for n in numeros]
+        self.todas = list(numeros)
+        self.viejas = viejas  # pasó la hora: solo se desactiva
+        self.quitadas, self.desactivadas = [], []
 
     def llamar(self, metodo, ruta, cuerpo=None, token=None):
         if metodo == "GET":
-            return list(self.islas)
-        self.quitadas.append(int(ruta.rsplit("/", 1)[1]))
-        self.islas = [i for i in self.islas if i["id"] != self.quitadas[-1]]
+            return [dict(i) for i in self.islas]
+        id_ = int(ruta.rsplit("/", 1)[1])
+        if metodo == "DELETE":
+            if self.viejas:
+                raise bc.ErrorApi(422, f"La isla I-0{id_} se registró hace más de 60 minutos: solo se puede desactivar")
+            self.quitadas.append(id_)
+            self.islas = [i for i in self.islas if i["id"] != id_]
+            return None
+        assert metodo == "PUT" and cuerpo["activo"] is False and cuerpo["nombre"] == f"Isla {id_}"
+        self.desactivadas.append(id_)
+        self.islas = [i for i in self.islas if i["id"] != id_]
 
 
 class QuitarIslasSobrantesTests(unittest.TestCase):
 
-    def banco(self, numeros):
-        api = FalsaApi(numeros)
+    def banco(self, numeros, viejas=False):
+        api = FalsaApi(numeros, viejas)
         banco = bc.BancoDeCelda.__new__(bc.BancoDeCelda)
         banco.api, banco.admin, banco.resumen = api, "token", []
         banco.anotar = lambda texto: None
@@ -87,6 +98,31 @@ class QuitarIslasSobrantesTests(unittest.TestCase):
         banco, api = self.banco([1, 2])
         banco.dejar_las_del_plan({"id": 1, "codigo": "E03"}, {1: bc.TODOS, 2: bc.TODOS})
         self.assertEqual(api.quitadas, [])
+
+    def test_si_la_api_dice_que_ya_pasó_la_hora_desactiva_y_sigue(self):
+        banco, api = self.banco(range(1, 7), viejas=True)
+        quedan = banco.dejar_las_del_plan({"id": 1, "codigo": "E03"}, {1: bc.TODOS, 2: bc.TODOS})
+        self.assertEqual(api.desactivadas, [6, 5, 4, 3])
+        self.assertEqual([i["numero"] for i in quedan], [1, 2])
+
+    def test_segunda_corrida_no_intenta_nada_sobre_las_inactivas(self):
+        banco, api = self.banco(range(1, 7), viejas=True)
+        banco.dejar_las_del_plan({"id": 1, "codigo": "E03"}, {1: bc.TODOS, 2: bc.TODOS})
+        api.desactivadas.clear()
+        banco.dejar_las_del_plan({"id": 1, "codigo": "E03"}, {1: bc.TODOS, 2: bc.TODOS})
+        self.assertEqual((api.quitadas, api.desactivadas), ([], []))
+
+    def test_otro_rechazo_de_la_api_no_se_traga(self):
+        banco, api = self.banco(range(1, 4))
+        listar = api.llamar
+
+        def llamar(metodo, ruta, cuerpo=None, token=None):
+            if metodo == "GET":
+                return listar(metodo, ruta)
+            raise bc.ErrorApi(422, "La isla I-03 tiene mangueras")
+        api.llamar = llamar
+        with self.assertRaises(bc.ErrorApi):
+            banco.dejar_las_del_plan({"id": 1, "codigo": "E03"}, {1: bc.TODOS, 2: bc.TODOS})
 
 
 if __name__ == "__main__":
