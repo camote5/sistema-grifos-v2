@@ -8,8 +8,9 @@ import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
 import { asistenteApi } from '../../consultas/cliente';
 import { horaDeLima, hoyEnLima } from '../../componentes/texto';
+import { useAvisosDelAsistente, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
 import { usePreguntar } from '../../consultas/usePreguntar';
-import { Conversacion, pieDeRespuesta } from './Conversacion';
+import { Conversacion, pieDeRespuesta, seguirDesdeAviso } from './Conversacion';
 import type { Mensaje } from './Conversacion';
 import { Sugerencias } from './Sugerencias';
 import './asistente.css';
@@ -58,6 +59,10 @@ export function Asistente() {
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
   // Al traer turnos más viejos no se baja al final: se está leyendo hacia arriba.
   const sinBajar = useRef(false);
+  // Los turnos del historial que ya están en pantalla: un aviso llega por la revisión y también por el historial.
+  const pintados = useRef(new Set<number>());
+  const avisos = useAvisosDelAsistente().data;
+  const marcarLeidos = useMarcarAvisosLeidos();
 
   useEffect(() => {
     if (sinBajar.current) {
@@ -67,14 +72,21 @@ export function Asistente() {
     fin.current?.scrollIntoView?.({ block: 'end' });
   }, [mensajes, pendiente]);
 
-  /** Los turnos guardados como mensajes: la pregunta, su respuesta y, donde empezó otra conversación, el corte. */
+  /**
+   * Los turnos guardados como mensajes: la pregunta, su respuesta y, donde empezó otra conversación, el corte. Un aviso
+   * no tiene pregunta: lo escribió el asistente por iniciativa propia. Cada turno se pinta una sola vez (`pintados`).
+   */
   function comoMensajes(guardados: ReadonlyArray<TurnoGuardado>, primeroDeTodos: boolean): Mensaje[] {
     return guardados.flatMap((turno, i) => {
+      if (pintados.current.has(turno.id)) return [];
+      pintados.current.add(turno.id);
       const hora = horaDeGuardado(turno.cuando);
       const r = turno.respuesta;
+      const esAviso = r.aviso === true;
+      const seguir = esAviso ? seguirDesdeAviso(r.contexto) : undefined;
       return [
         ...(turno.inicio && !(primeroDeTodos && i === 0) ? [{ id: siguienteId.current++, tipo: 'separador' as const }] : []),
-        { id: siguienteId.current++, tipo: 'persona' as const, texto: turno.pregunta, hora },
+        ...(esAviso ? [] : [{ id: siguienteId.current++, tipo: 'persona' as const, texto: turno.pregunta, hora }]),
         {
           id: siguienteId.current++,
           tipo: 'asistente' as const,
@@ -82,10 +94,18 @@ export function Asistente() {
           pie: pieDeRespuesta(r),
           hora,
           ...(r.bloques != null && { bloques: r.bloques, resumen: r.resumen ?? null }),
+          ...(esAviso && { aviso: true }),
+          ...(seguir !== undefined && { seguir }),
         },
       ];
     });
   }
+
+  /** Lo que el asistente recuerda de un turno guardado; de un aviso, su título hace de pregunta. */
+  const comoTurnoAnterior = (t: TurnoGuardado): TurnoAnterior => ({
+    pregunta: t.pregunta !== '' ? t.pregunta : (t.respuesta.bloques?.[0]?.titulo ?? 'Aviso del asistente'),
+    ...t.respuesta.contexto,
+  });
 
   // Al abrir: lo ya conversado. Si el historial no responde (o el asistente aún no lo tiene), se empieza en blanco.
   useEffect(() => {
@@ -98,7 +118,7 @@ export function Asistente() {
         turnos.current = pagina.turnos
           .slice(Math.max(desde, 0))
           .filter((t) => conDatos(t.respuesta))
-          .map((t) => ({ pregunta: t.pregunta, ...t.respuesta.contexto }))
+          .map(comoTurnoAnterior)
           .slice(-TURNOS_DE_MEMORIA);
         setMasViejo(pagina.turnos[0]!.id);
         setHayMas(pagina.hayMas);
@@ -112,6 +132,21 @@ export function Asistente() {
     // Solo al montar: `comoMensajes` no depende de nada que cambie.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Con el chat abierto todo aviso queda leído: los que había y los que lleguen mientras se mira.
+  useEffect(() => {
+    if (avisos === undefined) return;
+    if (avisos.nuevos.length > 0) {
+      const nuevos = comoMensajes(avisos.nuevos, false);
+      if (nuevos.length > 0) {
+        turnos.current = [...turnos.current, ...avisos.nuevos.filter((t) => conDatos(t.respuesta)).map(comoTurnoAnterior)].slice(-TURNOS_DE_MEMORIA);
+        setMensajes((previos) => [...previos, ...nuevos]);
+      }
+    }
+    if (avisos.sinLeer > 0) marcarLeidos();
+    // `comoMensajes` y `comoTurnoAnterior` no dependen de nada que cambie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avisos, marcarLeidos]);
 
   function verAnteriores() {
     if (masViejo === null || cargandoAnteriores) return;
@@ -134,6 +169,7 @@ export function Asistente() {
       await asistenteApi().borrarHistorial();
       turnos.current = [];
       nueva.current = false;
+      pintados.current.clear();
       setMensajes([]);
       setMasViejo(null);
       setHayMas(false);
@@ -231,7 +267,7 @@ export function Asistente() {
     <div className="asistente">
       <CabeceraDePagina
         titulo="Asistente"
-        subtitulo="Pregunta por ventas, tanques, merma y, si eres administrador, por el personal. Solo consulta: no cambia nada, y cada cifra sale de los datos del sistema."
+        subtitulo="Pregunta por ventas, cajas, tanques, merma y, si eres administrador, por el personal. También te avisa por su cuenta cuando ve algo que conviene revisar. Solo consulta: no cambia nada, y cada cifra sale de los datos del sistema."
       >
         <Pastilla tono="verde">Solo consulta</Pastilla>
       </CabeceraDePagina>
@@ -252,6 +288,7 @@ export function Asistente() {
           alReintentar={alReintentar}
           deshabilitado={pendiente}
           fin={fin}
+          alSeguir={(pregunta) => enviar(pregunta)}
           antes={
             hayMas && (
               <div className="asistente-anteriores">

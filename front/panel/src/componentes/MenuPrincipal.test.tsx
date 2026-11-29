@@ -17,6 +17,8 @@ function montar(ruta: string, alSalir = vi.fn(), rol = 'ADMIN') {
 
 // El contador real se prueba con la aplicación completa en ContadorDeSolicitudes.test.tsx.
 vi.mock('../consultas/useSolicitudes', () => ({ useTotalDeSolicitudes: vi.fn(() => undefined) }));
+// El contador de avisos del asistente se prueba con la aplicación completa en Asistente.test.tsx.
+vi.mock('../consultas/useAvisosDelAsistente', () => ({ useAvisosDelAsistente: vi.fn(() => ({ data: undefined })) }));
 
 describe('MenuPrincipal', () => {
   afterEach(() => {

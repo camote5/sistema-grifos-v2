@@ -4,7 +4,19 @@ import type { ReactNode, RefObject } from 'react';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
-  | { id: number; tipo: 'asistente'; texto: string; pie: string; hora: string; bloques?: ReadonlyArray<BloqueDeRespuesta>; resumen?: string | null }
+  | {
+      id: number;
+      tipo: 'asistente';
+      texto: string;
+      pie: string;
+      hora: string;
+      bloques?: ReadonlyArray<BloqueDeRespuesta>;
+      resumen?: string | null;
+      /** Lo escribió el asistente por iniciativa propia: no responde a ninguna pregunta. */
+      aviso?: boolean;
+      /** Con qué pregunta se sigue la conversación desde un aviso. */
+      seguir?: { texto: string; pregunta: string };
+    }
   | { id: number; tipo: 'error'; texto: string; hora: string; reintentoDe?: number }
   /** Donde empezó una conversación nueva: lo anterior sigue a la vista, pero ya no cuenta para un «¿y ayer?». */
   | { id: number; tipo: 'separador' };
@@ -20,10 +32,30 @@ const CONSULTAS_DEL_ASISTENTE: Record<string, string> = {
   ventas_operador: 'ventas del operador',
   sesiones_operador: 'sesiones del operador',
   envios_sunat: 'envíos a SUNAT',
+  cajas: 'cajas',
 };
 
+/** Con qué pregunta se pide el detalle de un aviso, según la consulta que dejó en su contexto. */
+export function seguirDesdeAviso(contexto: RespuestaAsistente['contexto']): { texto: string; pregunta: string } | undefined {
+  switch (contexto?.herramienta) {
+    case 'cajas':
+      return { texto: 'Ver los cierres del mes', pregunta: '¿Qué cajas no cuadraron este mes?' };
+    case 'asistencia':
+      return contexto.trabajador ? { texto: 'Ver su asistencia del mes', pregunta: `Asistencia de ${contexto.trabajador} este mes` } : undefined;
+    case 'merma':
+      return { texto: 'Ver la merma de la semana', pregunta: '¿Cómo va la merma de esta semana?' };
+    case 'precios':
+      return { texto: 'Ver los precios', pregunta: '¿Cómo van los precios?' };
+    default:
+      return undefined;
+  }
+}
+
 /** Debajo de cada respuesta: quién la redactó y qué consulta usó (fuera de alcance no nombra ninguna). */
-export function pieDeRespuesta(respuesta: Pick<RespuestaAsistente, 'origen' | 'herramienta'>): string {
+export function pieDeRespuesta(respuesta: Pick<RespuestaAsistente, 'origen' | 'herramienta' | 'aviso'>): string {
+  if (respuesta.aviso === true) {
+    return respuesta.origen === 'modelo' ? 'Redactado por la IA con cifras verificadas · tú decides qué hacer' : 'Armado con los datos del sistema · tú decides qué hacer';
+  }
   // Un saludo o una charla no consulta nada: no hay cifras que verificar.
   if (respuesta.herramienta === 'conversacion') return 'Conversación · sin datos del sistema';
   const origen = respuesta.origen === 'modelo' ? 'Redactado por la IA con cifras verificadas' : 'Respuesta armada con los datos del sistema';
@@ -40,6 +72,8 @@ type ConversacionProps = {
   fin: RefObject<HTMLDivElement | null>;
   /** Lo que va sobre el primer mensaje: el botón para traer turnos más viejos del historial. */
   antes?: ReactNode;
+  /** Envía la pregunta con la que se pide el detalle de un aviso. */
+  alSeguir?: (pregunta: string) => void;
 };
 
 /**
@@ -72,7 +106,7 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
 }
 
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
-export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes }: ConversacionProps) {
+export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir }: ConversacionProps) {
   return (
     <div role="log" tabIndex={0} aria-label="Conversación con el asistente" className="asistente-mensajes">
       {antes}
@@ -88,11 +122,19 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             Nueva conversación
           </p>
         ) : m.tipo === 'asistente' ? (
-          <div key={m.id} className="asistente-burbuja asistente-burbuja--ia">
+          <div key={m.id} className={`asistente-burbuja asistente-burbuja--ia${m.aviso === true ? ' asistente-burbuja--aviso' : ''}`}>
+            {m.aviso === true && <p className="asistente-burbuja__marca">Aviso del asistente</p>}
             {m.bloques != null && m.bloques.length > 0 ? (
               <Estructura bloques={m.bloques} resumen={m.resumen ?? null} />
             ) : (
               <p className="asistente-burbuja__texto">{m.texto}</p>
+            )}
+            {m.seguir !== undefined && alSeguir !== undefined && (
+              <div className="asistente-burbuja__seguir">
+                <Boton disabled={deshabilitado} onClick={() => alSeguir(m.seguir!.pregunta)}>
+                  {m.seguir.texto}
+                </Boton>
+              </div>
             )}
             <p className="asistente-burbuja__pie">
               <span>{m.pie}</span>
