@@ -92,6 +92,19 @@ public class Novedades {
         return new Pagina(novedades, ultimo, total);
     }
 
+    /** Los tanques de los que salieron los despachos de una venta. */
+    List<Integer> tanquesDeLaVenta(Long ventaId) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT d.tanque_id FROM venta_detalle v JOIN despacho d ON d.id = v.despacho_id
+                WHERE v.venta_id = ?""", Integer.class, ventaId);
+    }
+
+    /** La última recepción de cisterna del tanque (0 si no tiene): la que arma el aviso de tanque sin stock. */
+    int ultimaRecepcion(Integer tanqueId) {
+        return jdbc.queryForObject("SELECT COALESCE(max(id), 0) FROM recepcion_cisterna WHERE tanque_id = ?",
+                Integer.class, tanqueId);
+    }
+
     /** Una vez al día: se conservan 30 días. */
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "P1D")
     public int limpiar() {

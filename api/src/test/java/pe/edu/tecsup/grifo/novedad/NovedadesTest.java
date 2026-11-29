@@ -356,9 +356,10 @@ class NovedadesTest {
 
     // ---------- ayudas ----------
 
+    /** Sin las de tanque sin stock: el tanque del escenario no tiene recepciones y cada venta lo deja en negativo. */
     private List<Map<String, Object>> nuevas() {
-        return jdbc.queryForList("SELECT id, tipo, autor, clave, datos::text AS datos FROM novedad WHERE id > ? ORDER BY id",
-                inicio);
+        return jdbc.queryForList("SELECT id, tipo, autor, clave, datos::text AS datos FROM novedad WHERE id > ?"
+                + " AND tipo <> 'tanque_sin_stock' ORDER BY id", inicio);
     }
 
     private int paraElCentro(Object novedad) {

@@ -1531,8 +1531,8 @@ En su lugar se avisa, cuando el stock teórico del tanque es **≤ 0**:
 - Un tanque **sin ninguna recepción registrada** tiene stock 0 y también sale «sin stock».
 - En la terminal el dato llega con el panel: se refresca con los avisos en vivo o cada 30 s de respaldo, no en el
   instante de cada venta.
-- La venta no lee el stock ni puede fallar por él: el cálculo vive solo en las lecturas (`PanelTerminalService`,
-  `MonitoreoService`).
+- La venta no lee el stock ni puede fallar por él: el cálculo vive en las lecturas (`PanelTerminalService`,
+  `MonitoreoService`) y, después del commit y en otro hilo, en la novedad `tanque_sin_stock` (4.29).
 
 ### 4.27 Hallazgos: los patrones que el asistente convierte en avisos
 
@@ -1746,6 +1746,7 @@ en un mensaje del chat con una plantilla, sin el modelo.
 | `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
 | `precio_cambiado` | cambia el precio vigente de un combustible, en la sede o aplicado desde ms-precios (el de un producto de tienda no deja novedad) | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
 | `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
+| `tanque_sin_stock` | una venta deja el stock teórico de un tanque de sus despachos en 0 o menos (4.26); una vez por vaciada: las ventas siguientes con el tanque en negativo no dejan otra y una nueva recepción de cisterna lo vuelve a armar | `{tanque: "T1", combustible}` (código del tanque y nombre del producto) | `tanque_sin_stock:<tanque>:<última recepción de ese tanque, o 0>` | — |
 
 - Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que
   informa ms-precios (`AUTOMATICO`, `MANUAL`, `FORZADO`, `MANUAL_EMERGENCIA`) y `null` si se cambió en la sede.
@@ -1753,7 +1754,8 @@ en un mensaje del chat con una plantilla, sin el modelo.
 - **Nunca frena la operación.** `OyenteDeNovedades` escucha los eventos después del commit (los de 4.2, más
   `HechosParaNovedad.PrecioAplicado` y `BloqueoCambiado`, que traen el precio anterior, el origen y quién fue), lee lo
   que falta en una transacción de lectura propia y anota en otra (`Novedades.anotar`). Cualquier error queda en el log
-  como WARN y la operación responde igual.
+  como WARN y la operación responde igual. El stock de `tanque_sin_stock` se calcula en un hilo virtual propio, no en
+  el de la venta: la venta responde sin esperarlo.
 - **Sin duplicados.** Un hecho que se avisa dos veces (un reintento) tiene la misma clave: `ON CONFLICT DO NOTHING` y
   `anotar` devuelve `false`.
 - **Sin saltos.** Las inserciones toman un candado (`pg_advisory_xact_lock`) antes del `INSERT`: los números se

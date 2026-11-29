@@ -1,9 +1,12 @@
 package pe.edu.tecsup.grifo.novedad;
 
+import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +20,8 @@ import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.caja.TurnoCajaRepository;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
+import pe.edu.tecsup.grifo.inventario.StockService;
+import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.terminal.EventosDeIngreso;
@@ -46,11 +51,15 @@ public class OyenteDeNovedades {
     private final ComprobanteRepository comprobantes;
     private final ProductoRepository productos;
     private final UsuarioRepository usuarios;
+    private final StockService stock;
     private final TransactionTemplate lectura;
+    private final ExecutorService revisiones = Executors.newVirtualThreadPerTaskExecutor();
 
     public OyenteDeNovedades(Novedades novedades, TurnoCajaRepository cajas, ComprobanteRepository comprobantes,
-            ProductoRepository productos, UsuarioRepository usuarios, PlatformTransactionManager tx) {
+            ProductoRepository productos, UsuarioRepository usuarios, StockService stock,
+            PlatformTransactionManager tx) {
         this.novedades = novedades;
+        this.stock = stock;
         this.cajas = cajas;
         this.comprobantes = comprobantes;
         this.productos = productos;
@@ -136,6 +145,47 @@ public class OyenteDeNovedades {
             return new Anotacion(evento.bloqueada() ? "estacion_bloqueada" : "estacion_desbloqueada",
                     username(evento.usuarioId()), null, datos);
         });
+    }
+
+    /** El stock se calcula en un hilo virtual propio: la venta responde sin esperarlo (nunca falla por él). */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alRegistrarVenta(EventosDeOperacion.VentaRegistrada evento) {
+        try {
+            revisiones.execute(() -> revisarStock(evento.ventaId()));
+        } catch (RuntimeException e) {
+            LOG.warn("No se pudo revisar el stock de la venta {}: {}", evento.ventaId(), e.toString());
+        }
+    }
+
+    /**
+     * Cada tanque de los despachos de la venta que quedó en 0 o menos deja una novedad por vaciada: la clave lleva la
+     * última recepción, así que solo una nueva recepción la vuelve a armar. La recepción se lee antes que el stock: si
+     * llega una en medio, el stock ya sale positivo y no se gasta la clave nueva.
+     */
+    public void revisarStock(Long ventaId) {
+        try {
+            for (Integer tanqueId : novedades.tanquesDeLaVenta(ventaId)) {
+                anotar("el stock del tanque " + tanqueId, () -> {
+                    int recepcion = novedades.ultimaRecepcion(tanqueId);
+                    StockResponse tanque = stock.calcularStock(tanqueId);
+                    if (tanque.stockGal().signum() > 0) {
+                        return null;
+                    }
+                    Map<String, Object> datos = new LinkedHashMap<>();
+                    datos.put("tanque", tanque.tanque());
+                    datos.put("combustible", tanque.producto());
+                    return new Anotacion("tanque_sin_stock", null,
+                            "tanque_sin_stock:" + tanqueId + ":" + recepcion, datos);
+                });
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("No se pudo revisar el stock de la venta {}: {}", ventaId, e.toString());
+        }
+    }
+
+    @PreDestroy
+    void cerrar() {
+        revisiones.shutdown();
     }
 
     private void anotar(String hecho, Supplier<Anotacion> leer) {
