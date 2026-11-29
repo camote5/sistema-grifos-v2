@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -126,9 +128,16 @@ class TanqueSinStockTest {
         long otra = vender("8");
         CyclicBarrier largada = new CyclicBarrier(2);
 
-        CompletableFuture<Void> primera = CompletableFuture.runAsync(() -> aLaVez(largada, una));
-        CompletableFuture<Void> segunda = CompletableFuture.runAsync(() -> aLaVez(largada, otra));
-        CompletableFuture.allOf(primera, segunda).get(10, TimeUnit.SECONDS);
+        // Dos hilos propios, no el pool común: con 2 CPU (el CI) su paralelismo es 1 y la segunda nunca llegaría a la
+        // largada mientras la primera la espera.
+        ExecutorService hilos = Executors.newFixedThreadPool(2);
+        try {
+            CompletableFuture<Void> primera = CompletableFuture.runAsync(() -> aLaVez(largada, una), hilos);
+            CompletableFuture<Void> segunda = CompletableFuture.runAsync(() -> aLaVez(largada, otra), hilos);
+            CompletableFuture.allOf(primera, segunda).get(10, TimeUnit.SECONDS);
+        } finally {
+            hilos.shutdownNow();
+        }
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM novedad WHERE id > ? AND clave LIKE ?", Integer.class,
                 inicio, "tanque_sin_stock:" + e.tanque + ":%")).isEqualTo(1);
