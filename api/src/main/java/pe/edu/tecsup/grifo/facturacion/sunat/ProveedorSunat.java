@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.Empresa;
 import pe.edu.tecsup.grifo.estacion.EmpresaRepository;
+import pe.edu.tecsup.grifo.facturacion.CausaDeEspera;
 import pe.edu.tecsup.grifo.facturacion.DocumentoElectronico;
 import pe.edu.tecsup.grifo.facturacion.ProveedorElectronico;
 
@@ -96,7 +97,7 @@ public class ProveedorSunat implements ProveedorElectronico {
         } catch (FallaSunat falla) {
             return traducir(falla);
         } catch (IOException | RuntimeException error) {
-            return Respuesta.errorTemporal("Sin respuesta de SUNAT: " + error.getMessage());
+            return Respuesta.errorTemporal(causaDe(error), "Sin respuesta de SUNAT: " + error.getMessage());
         }
     }
 
@@ -117,11 +118,14 @@ public class ProveedorSunat implements ProveedorElectronico {
             if (NO_EXISTE_EN_SUNAT.equals(estado.codigo())) {
                 return Respuesta.noExiste();
             }
-            return Respuesta.errorTemporal("Consulta a SUNAT sin CDR: " + estado.codigo() + " " + estado.mensaje());
+            return Respuesta.errorTemporal(CausaDeEspera.SUNAT_NO_ATIENDE,
+                    "Consulta a SUNAT sin CDR: " + estado.codigo() + " " + estado.mensaje());
         } catch (FallaSunat falla) {
-            return Respuesta.errorTemporal("Consulta a SUNAT: " + falla.codigo() + " " + falla.getMessage());
+            return Respuesta.errorTemporal(CausaDeEspera.SUNAT_NO_ATIENDE,
+                    "Consulta a SUNAT: " + falla.codigo() + " " + falla.getMessage());
         } catch (IOException | RuntimeException error) {
-            return Respuesta.errorTemporal("Sin respuesta de la consulta de SUNAT: " + error.getMessage());
+            return Respuesta.errorTemporal(causaDe(error),
+                    "Sin respuesta de la consulta de SUNAT: " + error.getMessage());
         }
     }
 
@@ -141,10 +145,21 @@ public class ProveedorSunat implements ProveedorElectronico {
         return firma == null;
     }
 
+    /**
+     * Sin conexión, tiempo agotado o error de red: SIN_RESPUESTA. SUNAT respondió sin atender (HTTP sin SOAP, por
+     * ejemplo el 401 del beta a envíos seguidos): SUNAT_NO_ATIENDE. Un error de programación o de configuración: OTRA.
+     */
+    private static CausaDeEspera causaDe(Exception error) {
+        if (error instanceof ClienteSunat.SinAtencion) {
+            return CausaDeEspera.SUNAT_NO_ATIENDE;
+        }
+        return error instanceof IOException ? CausaDeEspera.SIN_RESPUESTA : CausaDeEspera.OTRA;
+    }
+
     /** CDR: 0 aceptado (con notas, observado); sin código, temporal; cualquier otro código, rechazado. */
     static Respuesta traducir(Cdr cdr, byte[] zip, String hash, String qr) {
         if (cdr.codigo().isBlank()) {
-            return Respuesta.errorTemporal("SUNAT devolvió un CDR sin código");
+            return Respuesta.errorTemporal(CausaDeEspera.SUNAT_NO_ATIENDE, "SUNAT devolvió un CDR sin código");
         }
         if ("0".equals(cdr.codigo())) {
             Resultado resultado = cdr.notas().isEmpty() ? Resultado.ACEPTADO : Resultado.OBSERVADO;
@@ -158,7 +173,7 @@ public class ProveedorSunat implements ProveedorElectronico {
     static Respuesta traducir(FallaSunat falla) {
         String codigo = falla.codigo();
         if (codigo.isEmpty()) {
-            return Respuesta.errorTemporal("SUNAT: " + falla.getMessage());
+            return Respuesta.errorTemporal(CausaDeEspera.SUNAT_NO_ATIENDE, "SUNAT: " + falla.getMessage());
         }
         int numero = Integer.parseInt(codigo);
         if (REGISTRADO_PREVIAMENTE.equals(codigo)) {
@@ -167,7 +182,8 @@ public class ProveedorSunat implements ProveedorElectronico {
         if (numero >= 1000 && numero < 4000) {
             return new Respuesta(Resultado.RECHAZADO, codigo, falla.getMessage(), null, null, null, null, null, null);
         }
-        return new Respuesta(Resultado.ERROR_TEMPORAL, codigo, falla.getMessage(), null, null, null, null, null, null);
+        return new Respuesta(Resultado.ERROR_TEMPORAL, codigo, falla.getMessage(), null, null, null, null, null, null,
+                CausaDeEspera.SUNAT_NO_ATIENDE);
     }
 
     private synchronized ClienteSunat cliente(String ruc) {

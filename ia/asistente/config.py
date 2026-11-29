@@ -49,6 +49,12 @@ HISTORIAL = os.getenv("IA_HISTORIAL", "").strip()
 AVISOS_CADA_HORAS = float(os.getenv("IA_AVISOS_CADA_HORAS") or "6")
 AVISOS_TOPE = int(os.getenv("IA_AVISOS_TOPE") or "3")
 AVISOS_RECORDAR_DIAS = int(os.getenv("IA_AVISOS_RECORDAR_DIAS") or "14")
+# Lo urgente (comprobantes sin entregar a SUNAT, ventas parecidas) se recuerda antes: pasados estos días.
+AVISOS_RECORDAR_DIAS_URGENTE = int(os.getenv("IA_AVISOS_RECORDAR_DIAS_URGENTE") or "1")
+# SUNAT: horas en cola desde las que ya es un problema; días para que venza el certificado digital (aviso, urgente).
+AVISOS_SUNAT_HORAS_EN_COLA = float(os.getenv("IA_AVISOS_SUNAT_HORAS_EN_COLA") or "1")
+AVISOS_CERTIFICADO_DIAS = int(os.getenv("IA_AVISOS_CERTIFICADO_DIAS") or "30")
+AVISOS_CERTIFICADO_DIAS_URGENTE = int(os.getenv("IA_AVISOS_CERTIFICADO_DIAS_URGENTE") or "7")
 # Asistencia (las faltas y tardanzas las cuenta la API; aquí solo el umbral para que sean un patrón en 30 días).
 AVISOS_FALTAS = int(os.getenv("IA_AVISOS_FALTAS") or "3")
 AVISOS_TARDANZAS = int(os.getenv("IA_AVISOS_TARDANZAS") or "4")

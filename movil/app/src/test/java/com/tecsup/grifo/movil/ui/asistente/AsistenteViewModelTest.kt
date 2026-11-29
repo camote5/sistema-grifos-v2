@@ -96,6 +96,12 @@ class AsistenteViewModelTest {
     }
 
     @Test
+    fun elSeguimientoDeUnAvisoDeSunatEsElDeLosEnvios() {
+        assertEquals(Seguimiento.SUNAT, Seguimiento.de("envios_sunat"))
+        assertNull(Seguimiento.de(null))
+    }
+
+    @Test
     fun unAvisoQueLlegaConLaRevisionSePintaAlFinalYUnaSolaVez() {
         guardado = { PaginaDeHistorialDto(listOf(aviso(9))) }
         viewModel.recibirAvisos(listOf(aviso(9), aviso(10, "Posible fuga en Regular (tanque T-REG)")))

@@ -42,6 +42,8 @@ class EnviosSunatTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private PseSimulado pse;
+    @Autowired
+    private EmisorComprobantes emisor;
 
     private Escenario e;
     private String operador;
@@ -147,6 +149,61 @@ class EnviosSunatTest {
                 .andExpect(jsonPath("$.rechazadosRecientes[0].codigo").value("2017"))
                 .andExpect(jsonPath("$.rechazadosRecientes[0].mensaje")
                         .value("El numero de RUC del receptor no es valido"));
+    }
+
+    private String causaEspera(long id) {
+        return jdbc.queryForObject("SELECT causa_espera FROM comprobante WHERE id = ?", String.class, id);
+    }
+
+    @Test
+    void sinConexionGuardaLaCausaYLaEntregaYAceptarLaLimpia() throws Exception {
+        pse.cambiarModo(PseSimulado.Modo.SIN_CONEXION);
+        long id = vender();
+        assertThat(causaEspera(id)).isEqualTo("SIN_RESPUESTA");
+        mvc.perform(get(BASE + "/envios?estacionId=" + e.estacion).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.causas.length()").value(1))
+                .andExpect(jsonPath("$.causas[0].causa").value("SIN_RESPUESTA"))
+                .andExpect(jsonPath("$.causas[0].cantidad").value(1))
+                .andExpect(jsonPath("$.causas[0].mensaje").value("Sin conexión con el PSE (simulado)"))
+                .andExpect(jsonPath("$.causas[0].ejemplo").value(
+                        jdbc.queryForObject("SELECT serie || '-' || lpad(numero::text, 8, '0') FROM comprobante "
+                                + "WHERE id = ?", String.class, id)));
+
+        pse.cambiarModo(PseSimulado.Modo.ACEPTAR);
+        mvc.perform(post(BASE + "/" + id + "/reintentar").header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk());
+        emisor.intentar(id);
+        assertThat(causaEspera(id)).isNull();
+        mvc.perform(get(BASE + "/envios?estacionId=" + e.estacion).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.causas.length()").value(0));
+    }
+
+    @Test
+    void sinDatosDeLaEmpresaLaCausaEsFaltanDatosEmpresa() throws Exception {
+        jdbc.update("DELETE FROM empresa");
+        long id = vender();
+        assertThat(causaEspera(id)).isEqualTo("FALTAN_DATOS_EMPRESA");
+        mvc.perform(get(BASE + "/envios?estacionId=" + e.estacion).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.causas[0].causa").value("FALTAN_DATOS_EMPRESA"));
+    }
+
+    @Test
+    void enColaSinIntentarSaleComoSinIntentarYSeOrdenaPorCantidad() throws Exception {
+        long a = vender();
+        long b = vender();
+        pse.cambiarModo(PseSimulado.Modo.SIN_CONEXION);
+        long c = vender();
+        jdbc.update("UPDATE comprobante SET estado = 'PENDIENTE', intentos = 0, causa_espera = NULL "
+                + "WHERE id IN (?, ?)", a, b);
+        mvc.perform(get(BASE + "/envios?estacionId=" + e.estacion).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.enCola").value(3))
+                .andExpect(jsonPath("$.causas.length()").value(2))
+                .andExpect(jsonPath("$.causas[0].causa").value("SIN_INTENTAR"))
+                .andExpect(jsonPath("$.causas[0].cantidad").value(2))
+                .andExpect(jsonPath("$.causas[0].mensaje").isNotEmpty())
+                .andExpect(jsonPath("$.causas[1].causa").value("SIN_RESPUESTA"))
+                .andExpect(jsonPath("$.causas[1].cantidad").value(1));
+        assertThat(causaEspera(c)).isEqualTo("SIN_RESPUESTA");
     }
 
     @Test

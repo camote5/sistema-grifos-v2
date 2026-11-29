@@ -19,6 +19,13 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     @Query("SELECT v FROM Venta v WHERE v.id = :id")
     Optional<Venta> paraActualizar(Long id);
 
+    /** Las ventas no anuladas de una caja desde un instante, la más reciente primero. */
+    @Query("""
+            SELECT v FROM Venta v
+            WHERE v.caja.id = :cajaId AND v.estado <> 'ANULADA' AND v.fechaHora >= :desde
+            ORDER BY v.fechaHora DESC, v.id DESC""")
+    List<Venta> recientesDeCaja(Integer cajaId, OffsetDateTime desde);
+
     @Query("""
             SELECT v FROM Venta v JOIN FETCH v.caja c JOIN FETCH c.operador o JOIN FETCH o.rol
             LEFT JOIN FETCH o.trabajador JOIN FETCH c.estacion JOIN FETCH v.terminal t

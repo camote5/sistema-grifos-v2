@@ -1,4 +1,4 @@
-import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
+import { Boton, Dialogo, formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useEnLinea } from '../../componentes/useEnLinea';
@@ -291,6 +291,23 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
         <SeccionDeComprobante tipo={tipo} onTipo={elegirTipo} documento={documento} onDocumento={cambiarDocumento} consulta={consulta} nombre={nombre} onNombre={setNombre} />
       </div>
       </fieldset>
+
+      {/* Esc y «No, cancelar» hacen lo mismo: la venta no se registra y lo escrito se queda. */}
+      <Dialogo abierto={envio.estado.tipo === 'parecida'} titulo="Venta parecida" onCerrar={envio.cancelarParecida}>
+        {envio.estado.tipo === 'parecida' && (
+          <>
+            <p>
+              Hace {envio.estado.parecida.haceSegundos} s registraste una venta igual (
+              {envio.estado.parecida.comprobante !== null && `${envio.estado.parecida.comprobante}, `}
+              {formatoSoles(String(envio.estado.parecida.total))}). ¿Es otra venta?
+            </p>
+            <div className="t-dialogo__acciones">
+              <Boton onClick={envio.cancelarParecida}>No, cancelar</Boton>
+              <Boton variante="primario" onClick={envio.confirmarParecida}>Sí, registrar</Boton>
+            </div>
+          </>
+        )}
+      </Dialogo>
 
       <button type="button" className="t-generar" disabled={!listo} onClick={generar}>
         <span>{total === null ? 'Generar venta' : `Generar venta · ${total}`}</span>

@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -27,6 +29,7 @@ import pe.edu.tecsup.grifo.comun.Sesion;
 import pe.edu.tecsup.grifo.credito.LibroCredito;
 import pe.edu.tecsup.grifo.estacion.EmpresaRepository;
 import pe.edu.tecsup.grifo.facturacion.dto.ComprobanteDtos.ComprobanteResponse;
+import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.Causa;
 import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.EnviosSunatResponse;
 import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.PorVencer;
 import pe.edu.tecsup.grifo.facturacion.dto.EnviosSunatDtos.Rechazo;
@@ -230,7 +233,7 @@ public class ComprobanteService {
         OffsetDateTime ahora = Fechas.ahora();
         List<Map<String, Object>> filas = jdbc.queryForList("""
                 SELECT k.id, k.tipo, k.serie, k.numero, k.fecha_emision, k.estado, k.codigo_respuesta,
-                       k.mensaje_respuesta, k.en_duda_desde, r.tipo AS tipo_ref,
+                       k.mensaje_respuesta, k.en_duda_desde, k.causa_espera, r.tipo AS tipo_ref,
                        (a.comprobante_id IS NOT NULL) AS firmado
                 FROM comprobante k JOIN serie_comprobante s ON s.id = k.serie_id
                 LEFT JOIN comprobante r ON r.id = k.comprobante_ref_id
@@ -250,6 +253,7 @@ public class ComprobanteService {
         List<PorVencer> vencen = new ArrayList<>();
         List<PorVencer> vencidos = new ArrayList<>();
         List<Rechazo> rechazos = new ArrayList<>();
+        Map<String, Causa> causas = new LinkedHashMap<>();
         for (Map<String, Object> f : filas) {
             Long id = ((Number) f.get("id")).longValue();
             String estado = (String) f.get("estado");
@@ -260,6 +264,11 @@ public class ComprobanteService {
             if (Comprobante.PENDIENTE.equals(estado) || Comprobante.ENVIADO.equals(estado)) {
                 enCola++;
                 colaDesde = colaDesde == null ? emision : colaDesde;
+                // Filas por fecha de emisión: la primera de cada causa es la más antigua, la última la más reciente.
+                String causa = f.get("causa_espera") == null ? "SIN_INTENTAR" : (String) f.get("causa_espera");
+                Causa previa = causas.get(causa);
+                causas.put(causa, new Causa(causa, previa == null ? 1 : previa.cantidad() + 1,
+                        previa == null ? emision : previa.desde(), (String) f.get("mensaje_respuesta"), numero));
                 // Sin datos de la empresa no se firma nada: eso tiene su propia alerta, no la del certificado.
                 if (proveedor.firmaLocal() && !faltanDatosEmpresa && !Boolean.TRUE.equals(f.get("firmado"))) {
                     sinFirmar++;
@@ -283,7 +292,8 @@ public class ComprobanteService {
         }
         return new EnviosSunatResponse(enCola, colaDesde, enDuda, sinFirmar, vencen, vencidos, rechazos,
                 rechazadosSinResolver, proveedor.venceCertificado().orElse(null), proveedor.faltaCertificado(),
-                faltanDatosEmpresa);
+                faltanDatosEmpresa, causas.values().stream()
+                        .sorted(Comparator.comparingLong(Causa::cantidad).reversed()).toList());
     }
 
     private static OffsetDateTime fecha(Object valor) {

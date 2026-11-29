@@ -256,9 +256,24 @@ En **una sola transacción**:
 2. Se valida: sesión de terminal vigente, caja abierta del operador en esa estación, mangueras
    activas de la estación, precio vigente, datos del cliente según el comprobante y pagos que suman
    el total.
-3. Se crean los despachos, la venta, su detalle y sus pagos. Si es a crédito, se descuenta el
+3. **Venta parecida.** Solo si la solicitud trae `confirmaParecida` (`false` o `true`): se calculan las líneas
+   (manguera e importe, a 2 decimales) y, después de validar los pagos y
+   antes de guardar nada, se busca en la **misma caja** (`turno_caja`) una venta **no anulada** hecha hace
+   `grifo.venta.parecida-segundos` (120; `0` lo apaga) o menos, con el mismo conjunto de líneas (sin importar el orden)
+   y de pagos (medio y monto). Si la hay y la solicitud trae `confirmaParecida: false`, la API no guarda nada (ni
+   despacho, ni correlativo, ni stock, ni caja) y responde **409** con `codigo: VENTA_PARECIDA` y
+   `parecida: {ventaId, comprobante, fechaHora, total, haceSegundos}` de la más reciente (`comprobante` es el número
+   completo, o nulo si no tiene). Con `confirmaParecida: true` guarda y marca `venta.confirmo_parecida` (V35); si no había
+   venta parecida, la marca queda en falso. Un reenvío con el `uuid` de una venta ya guardada se resuelve en el paso 1,
+   sin 409. La terminal manda `confirmaParecida: false` en el primer intento, pregunta «¿Es otra venta?» y, si el
+   operador confirma, reenvía con el mismo `uuid` y `true`; nunca se impide la venta, solo se pide confirmar.
+   `confirmaParecida` es opcional: **sin el campo** (un cliente que no conoce la confirmación, como una terminal abierta
+   con el código anterior, las semillas o los bancos de carga) no se busca la parecida: la venta se guarda sin 409 y
+   sin marcar (`confirmo_parecida = false`). Un cliente viejo trataría el 409 como rechazo y reintentaría con otro
+   `uuid`, y la venta quedaría bloqueada hasta 120 s; la analítica (4.27) reporta esas ventas igual.
+4. Se crean los despachos, la venta, su detalle y sus pagos. Si es a crédito, se descuenta el
    disponible del cliente (con bloqueo de fila).
-4. Se toma el correlativo de la serie (`UPDATE … RETURNING`, bloquea la fila) y se crea el
+5. Se toma el correlativo de la serie (`UPDATE … RETURNING`, bloquea la fila) y se crea el
    comprobante en `PENDIENTE`.
 
 Después del commit, el emisor intenta enviarlo de inmediato; si el PSE no responde, queda en cola.
@@ -321,6 +336,14 @@ al OSE (RS 044-2019 solo obliga a principales contribuyentes con ingresos ≥ 30
   (registrado previamente) → **en duda** (`en_duda_desde`): sigue ENVIADO y vigente para su venta y
   se resuelve consultando el CDR (`getStatusCdr`, `GRIFO_SUNAT_URL_CONSULTA`, solo en producción);
   sin consulta, espera sin reenviarse y aparece en las alertas.
+- **Causa de la espera** (`comprobante.causa_espera`, V35): cada intento que no termina en respuesta
+  definitiva deja un código fijo de por qué sigue en cola; `ACEPTADO`, `OBSERVADO` y `RECHAZADO` lo limpian.
+  `SIN_RESPUESTA` (sin conexión, tiempo agotado o error de red), `SUNAT_NO_ATIENDE` (Fault 0100–0999 o sin
+  código, HTTP sin SOAP como el 401 del beta a envíos seguidos, CDR sin código), `SIN_FIRMAR`,
+  `FALTAN_DATOS_EMPRESA`, `EN_DUDA` (Fault 1033 o sin servicio de consulta) y `OTRA` (fallo inesperado).
+  Nula mientras no se intentó. Medido en el beta el 29/11/26 desde la sede de pruebas E03: de 9 comprobantes, 7
+  aceptados («La Factura numero F003-1, ha sido aceptada») y 2 con «Sin respuesta de SUNAT: SUNAT respondió HTTP 401
+  sin SOAP» por envíos seguidos, que se clasifican `SUNAT_NO_ATIENDE`.
 - Las boletas y sus notas no se consultan (`getStatusCdr` solo atiende facturas y sus notas, por
   confirmar en producción): tras una falla se reenvían con el mismo XML, que el beta acepta.
 - Sin certificado válido la API arranca igual, los comprobantes esperan sin firmar y hay alerta. La
@@ -403,6 +426,10 @@ ven en su panel. El dueño también puede cambiar precios desde la app.
 más de 1 hora, que vencen su plazo en menos de 24 horas, que ya lo vencieron, en duda, sin firmar,
 faltan los datos de la empresa, y certificado digital por vencer (30 días) o ausente. El resumen
 cuenta además todos los rechazados sin resolver.
+
+`causas` explica por qué están en cola: una fila por causa (`SIN_INTENTAR` para los que aún no tienen
+`causa_espera`), de la que más comprobantes tiene a la que menos, con `cantidad`, `desde` (emisión del más antiguo),
+`mensaje` (lo que respondió el proveedor en el más reciente, puede ser nulo) y `ejemplo` (su número completo).
 
 **Lo que no hace el sistema:** no lee los surtidores en vivo. El estado de un surtidor es
 `DISPONIBLE` o `FUERA_DE_SERVICIO` y su actividad es la del último despacho registrado.
@@ -1266,6 +1293,11 @@ instalación **sin** centro tiene los disparadores apagados (`sincronizacion_cen
 (responde cuántas ignoró) y deja en nulo las que falten: una celda más nueva o más vieja que el centro sigue
 sincronizando.
 
+**Venta confirmada como otra.** La venta lleva `confirmo_parecida` (el operador confirmó que una venta igual a la
+anterior era otra venta; V35 de la sede). El centro la guarda en `consolidado.venta` (V5 de `ms-central`, `boolean NOT NULL
+DEFAULT false`) y la expone como última columna de `analitica.venta`. Una sede anterior que no envía la clave no falla:
+`jsonb_populate_record` la deja en nulo y el centro la completa con `false` al guardar; un centro anterior ignora la clave.
+
 **Qué ve el dueño.** `GET /api/v1/sedes/{codigo}/sincronizacion` en `ms-central`: último lote, cuándo llegó y cuántas
 filas de cada tabla tiene el centro. El latido informa `pendientesDeEnvio`; con pendientes y sin lotes en 10 minutos,
 la sede muestra la alerta `SINCRONIZACION_ATRASADA`.
@@ -1516,6 +1548,7 @@ y los compara con los **30 anteriores**. Devuelve una lista, lo más grave prime
 | `caja_descuadre_operador` | Un operador con al menos 5 cierres, 3 descuadres y 30 % de sus cierres descuadrados |
 | `caja_descuadre_turno` | Lo mismo para un turno de una sede, si descuadran **dos o más** personas (si es una sola, es hallazgo de esa persona) |
 | `caja_impecable_operador` | Un operador con 8 cierres o más y ninguno descuadrado: para reconocerlo |
+| `venta_posible_duplicada` | Un operador con al menos un par de ventas iguales seguidas en una caja de un día de los últimos 7 (ver abajo) |
 
 Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `estacionCodigo`, `sujeto`, `ventana`,
 `cifras` y `anterior` (cierres, descuadres, faltante, sobrante, neto, porcentaje, operadores con descuadre),
@@ -1530,8 +1563,43 @@ Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `e
 - **Qué no hace:** no decide si se avisa, no propone nada y no escribe en la base. Contar, sumar y comparar períodos es
   estadística; la decisión es del asistente y de la persona.
 
+**Posible venta duplicada** (`venta_posible_duplicada`, 29/11/26). Una venta cobrada y facturada dos veces deja dos ventas
+iguales con segundos de diferencia. Se busca en los **últimos 7 días** (por la fecha de la caja, hasta `hasta`), aparte
+de la ventana de 30 días de caja, y sale un hallazgo por **operador y día de caja** (`clave`:
+`venta_posible_duplicada:estación:operador:AAAA-MM-DD`).
+
+- **Par:** dos ventas **iguales y consecutivas** de la misma caja, registradas con **120 segundos o menos** de diferencia.
+  «Iguales»: la misma lista de (manguera, importe) y la misma de (medio de pago, monto), sin importar el orden. Cada
+  venta se compara con la anterior igual a ella de su caja (aunque haya otra distinta en medio): tres iguales seguidas
+  son dos pares. Como en la API (4.3), una venta anulada o con el comprobante `ANULADO` **no se empareja**: con A, B
+  (anulada) y C iguales, A y C forman el par si están a 120 s o menos.
+- **Corregido:** `corregidos` cuenta las ventas anuladas (o con el comprobante `ANULADO`) que eran iguales a otra venta
+  de su caja con 120 s o menos de diferencia (la analítica no sabe en qué orden se anuló: no reconstruye el par). `pares`
+  son los pares entre ventas no anuladas (y `cuenta`, lo mismo). Si de un día solo hay corregidas sale un hallazgo con
+  `gravedad` 0, `cuenta` 0 y `tendencia` `mejora`; si hay pares, la `tendencia` es `nuevo`.
+- **Confirmado en la terminal:** un par cuya segunda venta tiene `confirmo_parecida` (el operador dijo que era otra
+  venta) y cuya caja no tiene respaldo baja la sospecha: `sospechosos` cuenta los pares sin confirmar más todos los
+  pares (confirmados o no) de una caja con respaldo. Dos ventas iguales legítimas son frecuentes.
+- **Respaldo de caja:** `respaldoDeCaja` es verdadero si alguna caja del día con pares ya está cerrada, repitió efectivo
+  (`efectivoRepetido` > 0, el efectivo de las segundas ventas) y su faltante (`-diferencia`) es al menos ese efectivo
+  menos la tolerancia (S/ 1.00): el dinero repetido falta en caja. Se evalúa caja por caja. `faltanteDeCaja` suma los
+  faltantes de las cajas con pares y `cajaEstado` es `ABIERTO` si alguna sigue abierta.
+- **Gravedad** (con `sospechosos`, no con `pares`): 3 con 3 sospechosos o más, o con 2 pares con respaldo; 2 con 2
+  sospechosos, o con 1 par con respaldo; 1 con cualquier otro par (también si todos están confirmados y sin respaldo);
+  0 si no hay pares.
+- **Cifras:** `fecha`, `pares`, `sospechosos`, `corregidos`, `confirmadas` (pares cuya segunda venta la caja confirmó
+  como distinta, con `confirmo_parecida`), `montoRepetido` (total de las segundas ventas), `efectivoRepetido`, `cajaEstado`,
+  `faltanteDeCaja`, `respaldoDeCaja` y `detalle`: hasta 5 pares, los más recientes primero, con `primera` y `segunda`
+  (`SERIE-NÚMERO` del comprobante con el número en 8 dígitos, `B003-00000152`, como lo muestran la API y la terminal; o
+  `null`), `hora` de la segunda (Lima), `segundos`, `manguera` (surtidor y número de
+  la primera línea), `importe`, `medios`, `segundaEnCola` (su comprobante está `PENDIENTE` o `ENVIADO`) y `confirmada`.
+- **Datos:** una sola consulta a las vistas de analitica (`venta`, `venta_detalle`, `pago_venta`, `comprobante`, ...), igual
+  en la sede y en el centro. Con 47 mil ventas pedía 2,4 s por recorrer `pago_venta` y `comprobante` por cada venta; V35
+  agrega los índices por `venta_id` (el centro ya los tiene) y baja a 9 ms.
+
 Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_CAJA`, `_MINIMO_CIERRES`,
-`_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`.
+`_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`; los de la posible venta
+duplicada, `GRIFO_HALLAZGOS_DUPLICADAS_DIAS` (7), `_SEGUNDOS` (120), `_TOLERANCIA` (1.00) y `_MAXIMO_PARES` (5).
 
 **Límites.** La historia simulada no tiene descuadres: hasta sembrarlos con `datos/semillas/patrones_de_caja.sql`
 (patrones con respuesta conocida; ver `datos/semillas/README.md`), la lista solo trae reconocimientos.
@@ -1560,16 +1628,21 @@ sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se g
 | Situación | Se avisa |
 |---|---|
 | Hallazgo nunca avisado | Si es un problema (`nuevo`) o un reconocimiento. Una mejora de algo que nunca se avisó, no |
-| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14) (`sigue`) |
+| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad **o trae más casos (`cuenta`) que lo avisado** (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14), o `IA_AVISOS_RECORDAR_DIAS_URGENTE` (1) en los avisos de SUNAT y en los de ventas parecidas con pares sospechosos (`cifras.sospechosos` > 0, 4.27; sin la cifra, de una analítica anterior, cuentan los `pares`) (`sigue`) |
 | Ya avisado como mejora o reconocimiento | Solo si ahora es un problema |
 
-Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. La memoria de lo
+Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. Los recordatorios
+(`sigue`) ocupan **un solo cupo** mientras haya otros avisos esperando (con el recordatorio diario, varios de SUNAT
+taparían cada día lo nuevo de menor gravedad); si sobran cupos se llenan con más recordatorios. Un hallazgo de un tipo
+que esta versión del asistente no conoce (una analítica más nueva que el asistente del centro) se ignora con una
+advertencia en el registro, sin tumbar la revisión. La memoria de lo
 avisado es **por persona** (tablas `aviso` y `revision` en el mismo archivo del historial).
 
 **Redacción.** El modelo recibe solo los hechos de ese aviso (`prompts/avisar.md`): qué pasa, por qué importa y qué
 propone revisar; no acusa ni decide. Su texto pasa por `verificacion.no_respaldados`: una cifra que no esté en los
 hechos lo descarta y sale la **plantilla** armada en código. Con gravedad 3 el aviso dice que cualquier medida le
-corresponde aprobarla al dueño.
+corresponde aprobarla al dueño. Un seguimiento de SUNAT o de ventas parecidas no propone nada: ni «Conviene …» ni
+renglón «Propuesta», y sus hechos no traen `propuesta`.
 
 **Cómo queda guardado.** Un turno del historial con `pregunta` vacía y, en la respuesta, `aviso: true`,
 `herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta) y `contexto` (tipo, sede,
@@ -1582,9 +1655,33 @@ trabajador o turno, motivo).
 | Cajas que no cuadran (operador, turno) y cajas impecables | Analítica (4.27) | Administrador de la sede; dueño (todas las sedes) |
 | `asistencia_faltas`, `asistencia_tardanzas`, `asistencia_puntual` | `GET /personal/resumen` de los últimos 30 días completos y de los 30 anteriores: las faltas y tardanzas las cuenta la API (4.14); aquí solo el umbral (`IA_AVISOS_FALTAS` 3, `IA_AVISOS_TARDANZAS` 4, puntual con 12 días programados o más) | Solo el administrador de la sede |
 | `merma_tanque` | Las reglas de `merma.py` (4.12) sobre los últimos 7 días: operativa (2) o posible fuga (3); tolerable solo sirve de seguimiento | Administrador y dueño, sede por sede |
+| `sunat_sin_entregar` | `GET /comprobantes/envios` (4.9) de cada sede, con su desglose por `causas`. Gravedad 1: hay cola desde hace más de `IA_AVISOS_SUNAT_HORAS_EN_COLA` (1); 2: algún comprobante en cola (`PENDIENTE` o `ENVIADO`) vence en menos de 24 horas; 3: alguno ya venció; 0 solo con la cola vacía (`enCola` 0): sirve de seguimiento. Con cola de menos de una hora y nada por vencer no se emite (no está entregado: no puede dar por resuelto lo avisado). Cita el vencimiento más cercano: el comprobante en cola más próximo a vencer (de `vencenPronto`) o, si no hay, el que venció primero (de `vencidos`). `cuenta` = en cola por vencer + vencidos | Administrador y dueño, sede por sede |
+| `sunat_rechazados` | Los `rechazadosRecientes` de la misma consulta. Gravedad 2; 3 si un rechazado ya está en `vencidos`. `cuenta` = rechazados recientes. Sin seguimiento: con la lista vacía no se emite. Un rechazo sin número o sin mensaje se cita sin lo que falta («sin mensaje de SUNAT») | Administrador y dueño, sede por sede |
+| `sunat_certificado` | `certificadoVence` y `faltaCertificado`: gravedad 1 a `IA_AVISOS_CERTIFICADO_DIAS` (30) días o menos, 2 a `IA_AVISOS_CERTIFICADO_DIAS_URGENTE` (7) o menos, 3 si venció o falta; más de 30 días no se emite | Administrador y dueño, sede por sede |
+| `venta_posible_duplicada` | Analítica (4.27): pares de ventas iguales con menos de dos minutos entre una y otra, por operador y día de caja. `cuenta` = pares sin corregir; con todos corregidos sale como seguimiento. Si todos sus pares fueron confirmados en la terminal y no hay respaldo de caja (`sospechosos` 0) se avisa una vez y se recuerda a los 14 días, no cada día: dos ventas iguales legítimas son frecuentes | Administrador de la sede; dueño |
 | `precio_irregular` | El historial de precios de cada combustible: 4 cambios o más en 30 días (`IA_AVISOS_CAMBIOS_DE_PRECIO`) que además cambian de sentido 2 veces o doblan los del período anterior | Administrador y dueño, sede por sede |
 
-Merma y precios son fuentes secundarias: si una sede no responde, se avisa lo demás. Sin analítica no se da por hecha
+Merma, precios y SUNAT son fuentes secundarias: si una sede no responde, se avisa lo demás (un 403 o 404 de
+`/comprobantes/envios` es «sin hallazgos de SUNAT», no un error). Una sede de versión anterior no trae `causas`: el aviso
+sale sin desglose. Lo de SUNAT y las ventas parecidas con pares sospechosos son urgentes: se recuerdan cada día mientras sigan (`sigue`; una
+venta parecida confirmada en la terminal y sin respaldo de caja, a los 14 días), y vuelven
+(`empeoro`) apenas hay más comprobantes por vencer o más pares sin corregir. La tabla `aviso` guarda esa `cuenta`
+(columna añadida con `ALTER TABLE` si falta, sin perder lo ya avisado). La fuente y el armado de estos avisos están en
+`avisos_sunat.py`.
+
+**Redacción de SUNAT y ventas parecidas.** El desglose usa una frase fija por causa (`SIN_RESPUESTA`: «SUNAT no
+respondió»; `SUNAT_NO_ATIENDE`: «SUNAT respondió que no puede atender ahora»; `SIN_FIRMAR`; `FALTAN_DATOS_EMPRESA`;
+`EN_DUDA`; `SIN_INTENTAR`; `OTRA`: el mensaje recibido) y cita entre comillas el mensaje literal de la causa principal
+(«El mensaje recibido fue «…»»: con `SIN_FIRMAR` o `FALTAN_DATOS_EMPRESA` no es de SUNAT); la
+propuesta depende de ella (revisar la conexión, esperar y revisar el usuario SOL, cargar el certificado, etc.). Las
+duraciones fijas («menos de dos minutos», «vencen en menos de un día») van en letras en la plantilla y en los hechos:
+en cifras sumarían números que el modelo podría citar sin respaldo. El aviso
+de venta duplicada dice «posible», detalla cada par (comprobantes, hora, manguera, importe, medios), cita el faltante de
+caja junto a lo repetido en efectivo cuando hay respaldo («faltante de S/ F; lo repetido en efectivo suma S/ E») o que la
+caja sigue abierta, y propone revisarlo con el operador y, si se
+confirma, anular la segunda venta con una nota de crédito (cuando SUNAT acepte su comprobante, si sigue en cola). Su
+`contexto` no lleva consulta de seguimiento (`herramienta`); los de SUNAT siguen con `envios_sunat`. Los de SUNAT no se
+agrupan por persona; el de ventas parecidas sí, con los demás de ese operador. Sin analítica no se da por hecha
 la revisión y se reintenta en la siguiente.
 
 **Cruce por persona.** Los avisos de una misma persona (por su nombre, sin tildes ni orden) salen como uno solo:
@@ -1597,12 +1694,14 @@ sobre …». Solo lo nuevo se anota como avisado; lo anterior conserva su fecha 
 solo las cifras del tema del aviso (en uno de faltas no ve las tardanzas), para que no meta datos que no vienen al caso.
 
 **Quién aprueba.** Con gravedad 3 (descuadres frecuentes o altos, 6 faltas o más, posible fuga) y en **todo** aviso de
-precios, el texto dice que cualquier medida le corresponde aprobarla al dueño. En el centro, el dueño recibe sus propios
+precios, el texto dice que cualquier medida le corresponde aprobarla al dueño («Por la frecuencia o el monto, …»; en los
+de SUNAT, como un certificado ausente o un plazo vencido, «Por su gravedad, …»). En el centro, el dueño recibe sus propios
 avisos de cajas, merma y precios; los de asistencia no, porque esos datos no salen de la sede.
 
 **Reparos a la redacción.** Además de las cifras, el texto del modelo se descarta si no nombra a quien trata el aviso,
-si acusa o decide (robo, hurto, culpa, fraude, investigar, sancionar, despedir, denunciar) o si debía mencionar al dueño
-y no lo hace. El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
+si acusa o decide (robo, hurto, culpa, fraude, investigar, sancionar, despedir, denunciar), si debía mencionar al dueño
+y no lo hace o, en una posible venta duplicada, si ninguna oración dice «posible» junto a «duplicad…»/«repetid…» o
+alguna dice «duplicad…» sin «posible» (afirmaría que lo es). El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
 
 **Seguir la conversación.** El `contexto` del aviso lleva la consulta con la que sigue: `cajas` (mes), `asistencia`
 (mes), `merma` (semana) o `precios`. La consulta **`cajas`** es nueva (dueño y administrador): los cierres del período

@@ -24,13 +24,14 @@ data class Mensaje(
 
 /** La consulta con la que sigue la conversación desde un aviso; la pantalla pone el texto del botón y la pregunta. */
 enum class Seguimiento {
-    CAJAS, MERMA, PRECIOS;
+    CAJAS, MERMA, PRECIOS, SUNAT;
 
     companion object {
         fun de(herramienta: String?): Seguimiento? = when (herramienta) {
             "cajas" -> CAJAS
             "merma" -> MERMA
             "precios" -> PRECIOS
+            "envios_sunat" -> SUNAT
             else -> null
         }
     }

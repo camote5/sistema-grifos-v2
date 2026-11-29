@@ -102,7 +102,8 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
     }
     val preguntaDe = mapOf(Seguimiento.CAJAS to stringResource(R.string.asistente_seguir_cajas_pregunta),
         Seguimiento.MERMA to stringResource(R.string.asistente_seguir_merma_pregunta),
-        Seguimiento.PRECIOS to stringResource(R.string.asistente_seguir_precios_pregunta))
+        Seguimiento.PRECIOS to stringResource(R.string.asistente_seguir_precios_pregunta),
+        Seguimiento.SUNAT to stringResource(R.string.asistente_seguir_sunat_pregunta))
     val sugerencias = listOf(R.string.asistente_sugerencia_ventas, R.string.asistente_sugerencia_tanques,
         R.string.asistente_sugerencia_merma, R.string.asistente_sugerencia_semana, R.string.asistente_sugerencia_subida,
         R.string.asistente_sugerencia_alertas, R.string.asistente_sugerencia_precios).map { stringResource(it) }
@@ -264,6 +265,7 @@ private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado
                         Seguimiento.CAJAS -> R.string.asistente_seguir_cajas
                         Seguimiento.MERMA -> R.string.asistente_seguir_merma
                         Seguimiento.PRECIOS -> R.string.asistente_seguir_precios
+                        Seguimiento.SUNAT -> R.string.asistente_seguir_sunat
                     }))
                 }
             }

@@ -52,7 +52,7 @@ public class PseSimulado implements ProveedorElectronico {
     @Override
     public Respuesta enviar(DocumentoElectronico doc) {
         if (modo == Modo.SIN_CONEXION) {
-            return Respuesta.errorTemporal("Sin conexión con el PSE (simulado)");
+            return Respuesta.errorTemporal(CausaDeEspera.SIN_RESPUESTA, "Sin conexión con el PSE (simulado)");
         }
         String clave = clave(doc.tipo(), doc.serie(), doc.numero());
         envios.merge(clave, 1, Integer::sum);
@@ -79,7 +79,7 @@ public class PseSimulado implements ProveedorElectronico {
     @Override
     public Respuesta consultar(String tipo, String serie, int numero) {
         if (modo == Modo.SIN_CONEXION) {
-            return Respuesta.errorTemporal("Sin conexión con el PSE (simulado)");
+            return Respuesta.errorTemporal(CausaDeEspera.SIN_RESPUESTA, "Sin conexión con el PSE (simulado)");
         }
         Respuesta respuesta = recibidos.get(clave(tipo, serie, numero));
         return respuesta != null ? respuesta : Respuesta.noExiste();

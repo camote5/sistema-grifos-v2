@@ -20,7 +20,7 @@ const RESUMEN = 'S/ 100.00 de Regular';
 type Cuerpo = { uuid: string };
 
 /** Una API que guarda las ventas por uuid: repetir el uuid devuelve la misma venta con 200, como la real. */
-function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'colgada' | '401' | '409' | '429'> = []) {
+function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'colgada' | '401' | '409' | '429' | 'parecida'> = []) {
   const recibidas: string[] = [];
   const guardadas = new Map<string, number>();
   const cola = [...fallos];
@@ -35,6 +35,18 @@ function apiDeVentas(fallos: Array<'red' | 'perdida' | '503' | '422-pagos' | 'co
         return HttpResponse.json(
           { title: 'Operación no permitida', status: 422, detail: 'Los pagos suman S/ 100.00 y la venta es de S/ 104.50', codigo: 'PAGOS_NO_SUMAN' },
           { status: 422 },
+        );
+      }
+      if (fallo === 'parecida') {
+        return HttpResponse.json(
+          {
+            title: 'Venta parecida',
+            status: 409,
+            detail: 'Hace 45 s registraste una venta igual. Confirma si es otra venta',
+            codigo: 'VENTA_PARECIDA',
+            parecida: { ventaId: 30, comprobante: 'B003-152', fechaHora: '2026-11-29T10:00:00-05:00', total: 20, haceSegundos: 45 },
+          },
+          { status: 409 },
         );
       }
       if (fallo === '401') return HttpResponse.json({ title: 'No autenticado', status: 401, detail: 'Tu sesión venció' }, { status: 401 });
@@ -98,7 +110,8 @@ describe('useEnvioDeVenta', () => {
     const { result } = montarHook();
     act(() => result.current.enviar(VENTA, RESUMEN));
     await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
-    expect(cuerpo).toEqual({ uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'EFECTIVO', monto: '100' }] });
+    // confirmaParecida: false dice que esta terminal sabe confirmar: la API puede preguntar por una venta igual.
+    expect(cuerpo).toEqual({ uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'EFECTIVO', monto: '100' }], confirmaParecida: false });
   });
 
   it('con la red caída dos veces y luego un 200 hace 3 peticiones con el mismo uuid y registra una venta', async () => {
@@ -177,6 +190,42 @@ describe('useEnvioDeVenta', () => {
     await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
     expect(recibidas).toHaveLength(6);
     expect(recibidas[5]).toBe(uuid);
+  });
+
+  it('un 409 VENTA_PARECIDA espera al operador: «sí» reenvía con el mismo uuid y confirmaParecida, «no» libera con uuid nuevo', async () => {
+    const { recibidas } = apiDeVentas(['parecida', 'parecida']);
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('parecida'));
+    expect(result.current.estado).toMatchObject({ parecida: { ventaId: 30, comprobante: 'B003-152', total: 20, haceSegundos: 45 } });
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+
+    act(() => result.current.confirmarParecida());
+    await waitFor(() => expect(result.current.estado.tipo).toBe('parecida'));
+    expect(recibidas).toHaveLength(2);
+    expect(recibidas[1]).toBe(recibidas[0]);
+
+    act(() => result.current.cancelarParecida());
+    expect(result.current.estado.tipo).toBe('libre');
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(recibidas).toHaveLength(3));
+    expect(recibidas[2]).not.toBe(recibidas[0]);
+  });
+
+  it('el primer envío lleva confirmaParecida: false y confirmar una venta parecida la registra con true', async () => {
+    const cuerpos: Array<Record<string, unknown>> = [];
+    apiDeVentas(['parecida']);
+    servidor.events.on('request:start', async ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/api/v1/ventas')) cuerpos.push((await request.clone().json()) as Record<string, unknown>);
+    });
+    const { result } = montarHook();
+    act(() => result.current.enviar(VENTA, RESUMEN));
+    await waitFor(() => expect(result.current.estado.tipo).toBe('parecida'));
+    act(() => result.current.confirmarParecida());
+    await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
+    servidor.events.removeAllListeners();
+    expect(cuerpos[0]).toMatchObject({ confirmaParecida: false });
+    expect(cuerpos[1]).toMatchObject({ uuid: cuerpos[0]!['uuid'], confirmaParecida: true });
   });
 
   it('un 4xx es definitivo: muestra el mensaje de la API y el siguiente intento usa un uuid nuevo', async () => {

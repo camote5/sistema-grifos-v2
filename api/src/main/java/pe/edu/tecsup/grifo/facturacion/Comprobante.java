@@ -2,6 +2,8 @@ package pe.edu.tecsup.grifo.facturacion;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -128,6 +130,11 @@ public class Comprobante {
     @Column(name = "en_duda_desde")
     private OffsetDateTime enDudaDesde;
 
+    /** Por qué no se entregó en el último intento; nula si aún no se intentó o ya hubo respuesta definitiva. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "causa_espera")
+    private CausaDeEspera causaEspera;
+
     protected Comprobante() {
     }
 
@@ -180,6 +187,7 @@ public class Comprobante {
                 this.enlaceCdr = respuesta.enlaceCdr();
                 this.respondidoEn = ahora;
                 this.enDudaDesde = null;
+                this.causaEspera = null;
             }
             case RECHAZADO -> {
                 this.estado = RECHAZADO;
@@ -187,13 +195,17 @@ public class Comprobante {
                 this.enlaceCdr = respuesta.enlaceCdr();
                 this.respondidoEn = ahora;
                 this.enDudaDesde = null;
+                this.causaEspera = null;
             }
             case EN_DUDA -> {
                 // Sigue ENVIADO: en cola y vigente para su venta; la consulta a SUNAT lo resuelve.
                 this.enDudaDesde = enDudaDesde != null ? enDudaDesde : ahora;
+                this.causaEspera = CausaDeEspera.EN_DUDA;
             }
             default -> {
                 // ERROR_TEMPORAL o NO_EXISTE: sigue en cola; proximoIntento ya quedó al reclamarlo.
+                this.causaEspera = respuesta.resultado() == ProveedorElectronico.Resultado.ERROR_TEMPORAL
+                        ? (respuesta.causa() != null ? respuesta.causa() : CausaDeEspera.OTRA) : causaEspera;
             }
         }
     }
@@ -226,6 +238,10 @@ public class Comprobante {
     /** No se sabe si SUNAT lo recibió (docs/v2/backend.md 4.4). */
     public boolean enDuda() {
         return enDudaDesde != null;
+    }
+
+    public CausaDeEspera getCausaEspera() {
+        return causaEspera;
     }
 
     public OffsetDateTime getEnDudaDesde() {

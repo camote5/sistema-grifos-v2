@@ -369,6 +369,7 @@ class ConArchivo(unittest.TestCase):
         self.estado_de_analitica = 200
         self.personal, self.personal_antes = [], []
         self.productos, self.precios = [], []
+        self.envios = lambda peticion: httpx.Response(404, json={"detail": "no simulado"})   # GET /comprobantes/envios
 
         def responder(peticion: httpx.Request) -> httpx.Response:
             self.pedidos.append((peticion.url.host, peticion.url.path))
@@ -378,6 +379,8 @@ class ConArchivo(unittest.TestCase):
             if peticion.url.path in ("/api/v1/tanques", "/api/v1/islas", "/api/v1/despachos", "/api/v1/mediciones",
                                      "/api/v1/recepciones"):
                 return httpx.Response(200, json=[])
+            if peticion.url.path == "/api/v1/comprobantes/envios":
+                return self.envios(peticion)
             if peticion.url.path == "/api/v1/productos":
                 return httpx.Response(200, json=self.productos)
             if peticion.url.path.endswith("/precios"):
@@ -516,9 +519,9 @@ class RevisarTests(ConArchivo):
         dentro = []
         original = avisos.hallazgos
 
-        def lenta(cliente, rol=None, hoy=None):
+        def lenta(cliente, rol=None, hoy=None, ahora=None):
             dentro.append(self.revisar())
-            return original(cliente, rol, hoy)
+            return original(cliente, rol, hoy, ahora)
         with patch.object(avisos, "hallazgos", side_effect=lenta):
             primera = self.revisar()
         self.assertEqual((len(primera), dentro), (1, [[]]))
