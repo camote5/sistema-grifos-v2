@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import config, conversacion, modelo, proveedores, sedes
+from . import avisos, config, conversacion, modelo, proveedores, sedes
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -160,7 +160,7 @@ MANANA = re.compile(r"(pasado\s+)?\bma[ñn]ana\b")
 NO_ES_EL_DIA = re.compile(r"(?:\b(?:la|esta|media|cada|buena|hasta|turnos?|turno\s+de|(?:los|las)\s+de|est[aá]n?\s+de"
                           r"|tocan?\s+de|trabajan?\s+de|entran?\s+de)|turnos?\s*:)\s*$")
 # Consultas de lo que ya pasó: de un día que todavía no llega no hay nada que responder.
-DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador")
+DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador", "cajas")
 DE_HORARIO = re.compile(r"\b(?:qui[eé]n(?:es)?|trabaj\w*|abr\w+|cierr\w+|turnos?|horarios?|descans\w+)\b")
 
 
@@ -284,6 +284,63 @@ def leer_historial(antes: int | None = Query(default=None, ge=1), limite: int = 
                    authorization: str = Header(default="")) -> dict:
     """Los turnos guardados de quien pregunta, del más viejo al más nuevo; «antes» pide la página anterior."""
     return guardado.leer(_identidad(authorization), antes, limite)
+
+
+def _quien_mira(authorization: str) -> tuple[str | None, ClienteGrifo]:
+    """De quién es el chat y un cliente con su token (contra el centro o contra la sede)."""
+    de = _identidad(authorization)
+    return de, ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if config.SEDES else None)
+
+
+def _redactor_de_avisos():
+    """
+    Redacta un aviso con el modelo y lo acepta solo si cada cifra está en sus hechos, nombra a quien corresponde y no
+    acusa ni decide; si no, None (sale la plantilla).
+    """
+    def redactar(aviso: avisos.Aviso):
+        try:
+            redaccion = modelo.avisar(aviso.hechos)
+        except modelo.ModeloNoDisponible:
+            registro.warning("modelo no disponible: el aviso sale con plantilla")
+            return None
+        inventadas = no_respaldados(redaccion.texto, aviso.hechos)
+        reparos = avisos.reparos(redaccion.texto, aviso)
+        if inventadas or reparos or not redaccion.texto:
+            registro.warning("aviso descartado; cifras sin respaldo: %s; reparos: %s",
+                             sorted(map(str, inventadas)), reparos)
+            return None
+        return redaccion.texto, redaccion.modelo
+    return redactar
+
+
+@app.post("/api/v1/asistente/avisos/revisar")
+def revisar_avisos(authorization: str = Header(default="")) -> dict:
+    """
+    Lo que el panel o la app piden al abrir y cada cierto tiempo: el asistente revisa los hallazgos con el token de
+    quien mira y deja en su chat lo que merece aviso. Devuelve los avisos nuevos y cuántos tiene sin leer.
+    """
+    de, cliente = _quien_mira(authorization)
+    try:
+        nuevos = avisos.revisar(de, cliente, _redactor_de_avisos())
+    except ErrorApi as error:
+        # Es una consulta de fondo que la persona no pidió: un fallo de otro servicio (aunque sea un 401 suyo) no debe
+        # llegarle como error ni cerrarle la sesión. La sesión ya se comprobó arriba.
+        registro.warning("avisos: no se pudo revisar: %s (%s)", error, error.estado)
+        nuevos = []
+    finally:
+        cliente.cerrar()
+    return {"nuevos": nuevos, "sinLeer": avisos.sin_leer(de)}
+
+
+@app.get("/api/v1/asistente/avisos")
+def contar_avisos(authorization: str = Header(default="")) -> dict:
+    return {"sinLeer": avisos.sin_leer(_identidad(authorization))}
+
+
+@app.post("/api/v1/asistente/avisos/leidos")
+def marcar_avisos_leidos(authorization: str = Header(default="")) -> dict:
+    avisos.marcar_leidos(_identidad(authorization))
+    return {"sinLeer": 0}
 
 
 @app.delete("/api/v1/asistente/historial")

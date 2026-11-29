@@ -12,3 +12,6 @@ Reglas comunes en [`../AGENTS.md`](../AGENTS.md). Diseño en [`../docs/v2/backen
 - Una consulta nueva = una función en `herramientas.py` con su plantilla, su entrada en
   `prompts/elegir.md` y su prueba.
 - Dinero y volúmenes como `Decimal`, nunca `float`.
+- **Avisos por iniciativa** (`avisos.py`, 4.28): qué se avisa lo deciden reglas fijas; el modelo solo redacta, con sus
+  cifras verificadas. Un aviso propone, nunca ordena ni acusa. No hay proceso propio: la revisión la pide el panel o
+  la app con el token de quien mira.

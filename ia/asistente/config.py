@@ -43,6 +43,19 @@ ANALITICA_URL = os.getenv("IA_ANALITICA_URL", "").strip().rstrip("/")
 # El archivo del historial de conversaciones (docs/v2/backend.md 4.12), sobre un volumen de la máquina. Vacío: no se
 # guarda historial.
 HISTORIAL = os.getenv("IA_HISTORIAL", "").strip()
+# Avisos por iniciativa (docs/v2/backend.md 4.28). La revisión la pide el panel o la app; la revisión real se hace como
+# mucho cada IA_AVISOS_CADA_HORAS por persona, con IA_AVISOS_TOPE avisos por vez. Un problema ya avisado que sigue igual
+# se recuerda pasados IA_AVISOS_RECORDAR_DIAS.
+AVISOS_CADA_HORAS = float(os.getenv("IA_AVISOS_CADA_HORAS") or "6")
+AVISOS_TOPE = int(os.getenv("IA_AVISOS_TOPE") or "3")
+AVISOS_RECORDAR_DIAS = int(os.getenv("IA_AVISOS_RECORDAR_DIAS") or "14")
+# Asistencia (las faltas y tardanzas las cuenta la API; aquí solo el umbral para que sean un patrón en 30 días).
+AVISOS_FALTAS = int(os.getenv("IA_AVISOS_FALTAS") or "3")
+AVISOS_TARDANZAS = int(os.getenv("IA_AVISOS_TARDANZAS") or "4")
+AVISOS_MINIMO_PROGRAMADOS = int(os.getenv("IA_AVISOS_MINIMO_PROGRAMADOS") or "8")   # días para afirmar una mejora
+AVISOS_MINIMO_PUNTUAL = int(os.getenv("IA_AVISOS_MINIMO_PUNTUAL") or "12")          # días para reconocer la puntualidad
+# Cambios de precio de un combustible en 30 días para mirar si es irregular (sube y baja, o el doble que antes).
+AVISOS_CAMBIOS_DE_PRECIO = int(os.getenv("IA_AVISOS_CAMBIOS_DE_PRECIO") or "4")
 TIEMPO_API = float(os.getenv("IA_TIEMPO_API", "10"))        # segundos por llamada a la API
 # El pronóstico se entrena en la primera consulta del día de cada tanque (unos 0,5 s por tanque): en el centro, con
 # todos los tanques de la empresa, no cabe en una llamada normal. Menos que el corte de la analítica (30 s).

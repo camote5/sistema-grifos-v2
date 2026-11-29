@@ -1496,7 +1496,7 @@ y los compara con los **30 anteriores**. Devuelve una lista, lo más grave prime
 |---|---|
 | `caja_descuadre_operador` | Un operador con al menos 5 cierres, 3 descuadres y 30 % de sus cierres descuadrados |
 | `caja_descuadre_turno` | Lo mismo para un turno de una sede, si descuadran **dos o más** personas (si es una sola, es hallazgo de esa persona) |
-| `caja_impecable_operador` | Un operador con 10 cierres o más y ninguno descuadrado: para reconocerlo |
+| `caja_impecable_operador` | Un operador con 8 cierres o más y ninguno descuadrado: para reconocerlo |
 
 Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `estacionCodigo`, `sujeto`, `ventana`,
 `cifras` y `anterior` (cierres, descuadres, faltante, sobrante, neto, porcentaje, operadores con descuadre),
@@ -1518,6 +1518,88 @@ Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_C
 (patrones con respuesta conocida; ver `datos/semillas/README.md`), la lista solo trae reconocimientos.
 Faltas, tardanzas, merma y precios no salen de aquí: sus reglas ya están en Spring y en el asistente, que los llevará
 al mismo formato.
+
+### 4.28 Avisos por iniciativa: el asistente habla primero
+
+Segunda parte del asistente con iniciativa (28/11/26). Sin que nadie pregunte, el asistente revisa los hallazgos (4.27),
+decide cuáles merecen aviso, los redacta y los deja **en el chat de la persona**, que puede seguir conversando ahí.
+Propone; **decidir es de quien administra** (el asistente sigue siendo de solo consulta).
+
+**Sin proceso propio ni credenciales.** La revisión la piden el panel o la app con el token de quien mira:
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /api/v1/asistente/avisos/revisar` | Revisa y devuelve `{nuevos, sinLeer}`. La revisión real ocurre como mucho cada `IA_AVISOS_CADA_HORAS` (6) por persona; entre medias responde sin consultar nada |
+| `GET /api/v1/asistente/avisos` | `{sinLeer}`: avisos posteriores al último marcado como leído |
+| `POST /api/v1/asistente/avisos/leidos` | Marca todo como leído |
+
+Mismos roles que el asistente (dueño y administrador; en el centro, el dueño). En una sede los hallazgos son los de esa
+sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se genera ningún aviso.
+
+**Qué se avisa lo deciden reglas fijas** (`avisos.decidir`), no el modelo:
+
+| Situación | Se avisa |
+|---|---|
+| Hallazgo nunca avisado | Si es un problema (`nuevo`) o un reconocimiento. Una mejora de algo que nunca se avisó, no |
+| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14) (`sigue`) |
+| Ya avisado como mejora o reconocimiento | Solo si ahora es un problema |
+
+Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. La memoria de lo
+avisado es **por persona** (tablas `aviso` y `revision` en el mismo archivo del historial).
+
+**Redacción.** El modelo recibe solo los hechos de ese aviso (`prompts/avisar.md`): qué pasa, por qué importa y qué
+propone revisar; no acusa ni decide. Su texto pasa por `verificacion.no_respaldados`: una cifra que no esté en los
+hechos lo descarta y sale la **plantilla** armada en código. Con gravedad 3 el aviso dice que cualquier medida le
+corresponde aprobarla al dueño.
+
+**Cómo queda guardado.** Un turno del historial con `pregunta` vacía y, en la respuesta, `aviso: true`,
+`herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta) y `contexto` (tipo, sede,
+trabajador o turno, motivo).
+
+**De dónde salen los hallazgos.** Todos llegan al mismo formato y pasan por las mismas reglas:
+
+| Hallazgo | Fuente | Quién lo recibe |
+|---|---|---|
+| Cajas que no cuadran (operador, turno) y cajas impecables | Analítica (4.27) | Administrador de la sede; dueño (todas las sedes) |
+| `asistencia_faltas`, `asistencia_tardanzas`, `asistencia_puntual` | `GET /personal/resumen` de los últimos 30 días completos y de los 30 anteriores: las faltas y tardanzas las cuenta la API (4.14); aquí solo el umbral (`IA_AVISOS_FALTAS` 3, `IA_AVISOS_TARDANZAS` 4, puntual con 12 días programados o más) | Solo el administrador de la sede |
+| `merma_tanque` | Las reglas de `merma.py` (4.12) sobre los últimos 7 días: operativa (2) o posible fuga (3); tolerable solo sirve de seguimiento | Administrador y dueño, sede por sede |
+| `precio_irregular` | El historial de precios de cada combustible: 4 cambios o más en 30 días (`IA_AVISOS_CAMBIOS_DE_PRECIO`) que además cambian de sentido 2 veces o doblan los del período anterior | Administrador y dueño, sede por sede |
+
+Merma y precios son fuentes secundarias: si una sede no responde, se avisa lo demás. Sin analítica no se da por hecha
+la revisión y se reintenta en la siguiente.
+
+**Cruce por persona.** Los avisos de una misma persona (por su nombre, sin tildes ni orden) salen como uno solo:
+«Varios puntos sobre …» si hay algún problema, o «Reconocimiento: …, puntual y con sus cajas cuadradas» si todo es
+bueno. El tope de 3 se cuenta después de agrupar. Cada hallazgo del grupo se recuerda por separado.
+
+**Quién aprueba.** Con gravedad 3 (descuadres frecuentes o altos, 6 faltas o más, posible fuga) y en **todo** aviso de
+precios, el texto dice que cualquier medida le corresponde aprobarla al dueño. En el centro, el dueño recibe sus propios
+avisos de cajas, merma y precios; los de asistencia no, porque esos datos no salen de la sede.
+
+**Reparos a la redacción.** Además de las cifras, el texto del modelo se descarta si no nombra a quien trata el aviso,
+si acusa o decide (robo, hurto, culpa, fraude, investigar, sancionar, despedir, denunciar) o si debía mencionar al dueño
+y no lo hace. El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
+
+**Seguir la conversación.** El `contexto` del aviso lleva la consulta con la que sigue: `cajas` (mes), `asistencia`
+(mes), `merma` (semana) o `precios`. La consulta **`cajas`** es nueva (dueño y administrador): los cierres del período
+desde el reporte, cuántos descuadran, cuánto falta o sobra y de quién es cada descuadre («¿qué cajas no cuadraron este
+mes?»). Las preguntas de cajas se eligen antes que las del personal: «faltantes al cerrar su caja» no es una falta.
+
+**Protecciones.**
+- *Una revisión a la vez:* la revisión de una persona se reclama en una sola transacción antes de consultar nada; una
+  recarga, otra pestaña o el otro proceso del servicio no escriben el mismo aviso dos veces. Si no se pudo revisar, el
+  reclamo se devuelve.
+- *Faltas en masa:* si más de la mitad del personal programado sale con faltas repetidas (y son 3 o más), lo que falla
+  es el registro de asistencia y no las personas: no se avisa de faltas ni de puntualidad, y queda en el log.
+- *Consulta de fondo:* si otro servicio falla durante la revisión (aunque responda 401), la ruta devuelve
+  `{nuevos: [], sinLeer}` con 200: un sondeo que la persona no pidió no le muestra un error ni le cierra la sesión.
+- *Fuga:* el aviso dice «posible fuga (alerta roja)» y propone revisar el tanque; no dice «hurto» por su cuenta (la
+  consulta `merma` sí lo nombra cuando se le pregunta).
+
+**Límites.** Las alertas que ya calcula `ms-precios` (4.17) no se convierten en avisos: siguen saliendo en la consulta
+`precios`. La verificación comprueba que cada cifra exista en los hechos, no que el modelo la rotule bien; por eso los
+bloques con las cifras exactas acompañan siempre al texto. El panel y la app aún no piden la revisión ni distinguen un
+aviso: mientras tanto no se genera ninguno.
 
 ## 5. Permisos
 

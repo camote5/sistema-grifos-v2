@@ -84,7 +84,7 @@ class CalculoTests(SimpleTestCase):
         h = uno(de_caja(cierres(7, ["0", "0.50"] * 6), HOY), "caja_impecable_operador", 7)
         self.assertEqual((h["cifras"]["cierres"], h["cifras"]["descuadres"], h["gravedad"]), (12, 0, 0))
         # con pocos cierres todavía no
-        self.assertEqual(de_caja(cierres(7, ["0"] * 9), HOY), [])
+        self.assertEqual(de_caja(cierres(7, ["0"] * 7), HOY), [])
 
     def test_el_turno_que_descuadra_por_una_sola_persona_no_es_hallazgo_del_turno(self):
         noche = cierres(7, ["-20"] * 5 + ["0"] * 3, turno="Noche") + cierres(8, ["0"] * 8, turno="Noche")

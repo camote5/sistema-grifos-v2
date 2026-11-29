@@ -76,7 +76,7 @@ HALLAZGOS = Umbrales(
     minimo_cierres=_numero("GRIFO_HALLAZGOS_MINIMO_CIERRES", "5", int),
     minimo_descuadres=_numero("GRIFO_HALLAZGOS_MINIMO_DESCUADRES", "3", int),
     porcentaje=_numero("GRIFO_HALLAZGOS_PORCENTAJE", "30"),
-    minimo_impecable=_numero("GRIFO_HALLAZGOS_MINIMO_IMPECABLE", "10", int),
+    minimo_impecable=_numero("GRIFO_HALLAZGOS_MINIMO_IMPECABLE", "8", int),
     faltante_medio=_numero("GRIFO_HALLAZGOS_FALTANTE_MEDIO", "80"),
     faltante_grave=_numero("GRIFO_HALLAZGOS_FALTANTE_GRAVE", "200"),
 )

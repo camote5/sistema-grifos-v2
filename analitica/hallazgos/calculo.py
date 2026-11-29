@@ -23,7 +23,7 @@ class Umbrales:
     minimo_descuadres: int = 3
     porcentaje: Decimal = Decimal("30")         # % de cierres con descuadre para que sea un patrón
     cambio: Decimal = Decimal("10")             # puntos de % para decir que empeora o mejora
-    minimo_impecable: int = 10                  # cierres sin un solo descuadre para reconocerlo
+    minimo_impecable: int = 8                   # cierres sin un solo descuadre para reconocerlo
     faltante_medio: Decimal = Decimal("80")     # soles en la ventana: gravedad 2
     faltante_grave: Decimal = Decimal("200")    # gravedad 3
 

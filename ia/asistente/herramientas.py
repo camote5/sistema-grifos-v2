@@ -149,6 +149,55 @@ def ventas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
     return Resultado("ventas", hechos, plantilla, bloques=[estructura])
 
 
+# ---------- cajas: los cierres del período y quién descuadra (4.28) ----------
+
+TOLERANCIA_DE_CAJA = Decimal("1.00")   # la misma de los hallazgos (4.27): hasta aquí el cierre cuenta como cuadrado
+
+
+def cajas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
+    """Los cierres de caja del período: cuántos descuadran, cuánto falta o sobra y de quién es cada descuadre."""
+    r = cliente.get(f"/api/v1/reportes/{per.tipo}", **per.parametro)
+    seccion = r.get("cajas") or {}
+    cierres = seccion.get("cierres") or []
+    nombres = {o["operador"]: o["nombre"] for o in r.get("operadores") or [] if o.get("operador")}
+    por_operador: dict[str, dict] = {}
+    descuadres = []
+    for c in cierres:
+        diferencia = Decimal(str(c.get("diferencia") or 0))
+        nombre = nombres.get(c["operador"], c["operador"])
+        suyo = por_operador.setdefault(nombre, {"cierres": 0, "descuadrados": 0, "faltante": Decimal(0),
+                                                "sobrante": Decimal(0)})
+        suyo["cierres"] += 1
+        if abs(diferencia) > TOLERANCIA_DE_CAJA:
+            suyo["descuadrados"] += 1
+            suyo["faltante" if diferencia < 0 else "sobrante"] += abs(diferencia)
+            descuadres.append({"fecha": formato.fecha(str(c["fecha"])), "turno": c.get("turno"), "operador": nombre,
+                               "diferencia": formato.soles(diferencia)})
+    operadores = [{"operador": n, "cierres": v["cierres"], "descuadrados": v["descuadrados"],
+                   "faltante": formato.soles(v["faltante"]), "sobrante": formato.soles(v["sobrante"])}
+                  for n, v in sorted(por_operador.items(), key=lambda par: (-par[1]["descuadrados"], par[0]))]
+    hechos = {"periodo": per.etiqueta, "cajas_cerradas": len(cierres), "cajas_abiertas": seccion.get("abiertas", 0),
+              "cajas_descuadradas": len(descuadres), "diferencia_total": formato.soles(seccion.get("diferenciaTotal") or 0),
+              "por_operador": operadores, "descuadres": descuadres}
+    if not cierres:
+        return Resultado("cajas", hechos, f"No se cerró ninguna caja {per.etiqueta}.", solo_plantilla=True)
+    if not descuadres:
+        return Resultado("cajas", hechos, f"Las {len(cierres)} cajas cerradas {per.etiqueta} cuadraron.",
+                         solo_plantilla=True)
+    con = [o for o in operadores if o["descuadrados"]]
+    plantilla = (f"Cajas de {per.etiqueta}: {len(descuadres)} de {len(cierres)} cierres descuadraron (diferencia total "
+                 f"{hechos['diferencia_total']}). " + "; ".join(
+                     f"{o['operador']}: {o['descuadrados']} de {o['cierres']}, faltante {o['faltante']}"
+                     + (f", sobrante {o['sobrante']}" if o["sobrante"] != formato.soles(0) else "") for o in con) + ".")
+    grupos = [(o["operador"], [f"Cierres descuadrados: {o['descuadrados']} de {o['cierres']}",
+                               f"Faltante: {o['faltante']} · Sobrante: {o['sobrante']}",
+                               *[f"{d['fecha']} ({d['turno']}): {d['diferencia']}" for d in descuadres
+                                 if d["operador"] == o["operador"]]]) for o in con]
+    # Con cifras de varias personas la verificación no sabe de quién es cada número: no se redacta.
+    return Resultado("cajas", hechos, plantilla, solo_plantilla=len(con) > 1,
+                     bloques=[bloque(f"Cajas de {per.etiqueta}", grupos=grupos)])
+
+
 # ---------- tanques ----------
 
 def tanques(cliente: ClienteGrifo, per: Periodo) -> Resultado:
@@ -1144,7 +1193,8 @@ def equipamiento_de(nodo: conocimiento.Nodo) -> Resultado:
 
 
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
-    "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios, "quiebre_de_stock": quiebre_de_stock}
+    "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios, "quiebre_de_stock": quiebre_de_stock,
+    "cajas": cajas}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
     "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador,
