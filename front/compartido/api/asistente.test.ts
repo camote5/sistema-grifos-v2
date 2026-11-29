@@ -78,4 +78,19 @@ describe('asistente', () => {
     control.abort();
     await expect(pendiente).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('revisarNovedades pide la revisión con POST y entrega los nuevos con su gesto, su tipo y si son propios', async () => {
+    const nuevo = { id: 3, cuando: '2026-11-29T10:00:00-05:00', pregunta: '', inicio: false, respuesta: { ...RESPUESTA, aviso: true, gesto: 'alerta', novedad: 'caja_con_faltante', propio: false } };
+    let metodo = '';
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/novedades/revisar`, ({ request }) => {
+        metodo = request.method;
+        return HttpResponse.json({ nuevos: [nuevo], sinLeer: 1 });
+      }),
+    );
+    const revision = await crearAsistente(fuente(), { base: BASE }).revisarNovedades();
+    expect(metodo).toBe('POST');
+    expect(revision).toEqual({ nuevos: [nuevo], sinLeer: 1 });
+    expect(revision.nuevos[0]!.respuesta.gesto).toBe('alerta');
+  });
 });

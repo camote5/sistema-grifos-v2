@@ -1,0 +1,228 @@
+import type { TurnoGuardado } from '@grifo/compartido/api';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { iniciarClienteApi } from '../../consultas/cliente';
+import { CLAVE_AVISOS, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
+import { BASE, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
+import { fingirPantalla } from '../../pruebas/pantalla';
+import { servidor } from '../../pruebas/preparar';
+import { ChatProvider } from './ChatProvider';
+import { useChat } from './useChat';
+
+const RESPUESTA = {
+  respuesta: 'Ayer se vendieron S/ 1,024.80 en 42 ventas.',
+  origen: 'modelo',
+  herramienta: 'ventas',
+  verificada: true,
+  generadoEn: '2026-11-22T19:05:00-05:00',
+};
+
+/** Una novedad o un aviso guardado; sin `gesto`, como uno de antes del 29/11/26. */
+function turno(id: number, respuesta: Partial<TurnoGuardado['respuesta']> = {}): TurnoGuardado {
+  return {
+    id,
+    cuando: '2026-11-29T09:00:00-05:00',
+    pregunta: '',
+    inicio: false,
+    respuesta: { respuesta: `novedad ${id}`, origen: 'plantilla', herramienta: 'novedad', verificada: true, generadoEn: '2026-11-29T09:00:00-05:00', aviso: true, ...respuesta },
+  };
+}
+
+/** Una respuesta que se libera cuando la prueba quiere. */
+function compuerta() {
+  let abrir: () => void = () => undefined;
+  const abierta = new Promise<void>((resolver) => {
+    abrir = resolver;
+  });
+  return { abierta, abrir };
+}
+
+/** El proveedor solo, sin pantallas: para mirar su estado. Espera la primera revisión de avisos (que trae `sinLeer: 0`). */
+async function enProveedor() {
+  iniciarClienteApi({ token: async () => 't', renovarTrasRechazo: async () => null }, BASE);
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const envoltura = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={cliente}>
+      <ChatProvider>{children}</ChatProvider>
+    </QueryClientProvider>
+  );
+  const hook = renderHook(() => ({ chat: useChat(), marcarLeidos: useMarcarAvisosLeidos() }), { wrapper: envoltura });
+  await waitFor(() => expect(cliente.getQueryData(CLAVE_AVISOS)).toBeDefined());
+  return hook;
+}
+
+describe('ChatProvider', () => {
+  beforeEach(() => fingirPantalla(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  describe('en el panel completo', () => {
+    /** Sesión de administrador; cuenta los pedidos al historial y si alguna pregunta llegó abortada. */
+    function preparar(responder: () => Response | Promise<Response> = () => HttpResponse.json(RESPUESTA)) {
+      const visto = { historiales: 0, abortadas: 0 };
+      estacionesVacias();
+      catalogoDeEstaciones();
+      servidor.use(
+        http.post(`${BASE}/api/v1/auth/renovar-sesion`, () => respuestaDeToken()),
+        http.post(`${BASE}/api/v1/auth/eventos/ticket`, () => new HttpResponse(null, { status: 503 })),
+        http.get(`${BASE}/api/v1/asistente/historial`, () => {
+          visto.historiales += 1;
+          return HttpResponse.json({ turnos: [], hayMas: false });
+        }),
+        http.post(`${BASE}/api/v1/asistente/preguntar`, async ({ request }) => {
+          const respuesta = await responder();
+          if (request.signal.aborted) visto.abortadas += 1;
+          return respuesta;
+        }),
+      );
+      return visto;
+    }
+
+    it('con avisos ya en el chat, lo ya conversado que llega al abrir la página también baja al final', async () => {
+      const llamadas: Element[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        llamadas.push(this);
+      };
+      try {
+        preparar();
+        const { abierta, abrir } = compuerta();
+        servidor.use(
+          http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [turno(20, { gesto: 'alerta' })], sinLeer: 1 })),
+          http.get(`${BASE}/api/v1/asistente/historial`, async () => {
+            await abierta;
+            return HttpResponse.json({ turnos: [turno(5)], hayMas: false });
+          }),
+        );
+        montar('/asistente');
+        const registro = within(await screen.findByRole('log', { name: 'Conversación con el asistente' }));
+        await registro.findByText('novedad 20');
+        const antes = llamadas.length;
+        abrir();
+        await registro.findByText('novedad 5');
+        await waitFor(() => expect(llamadas.length).toBeGreaterThan(antes));
+      } finally {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
+    it('la conversación sigue al desmontar y volver a montar la página del asistente', async () => {
+      const visto = preparar();
+      const enrutador = montar('/asistente');
+      await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+      const usuario = userEvent.setup();
+      await usuario.type(screen.getByLabelText('Tu pregunta'), '¿Cuánto se vendió ayer?');
+      await usuario.click(screen.getByRole('button', { name: 'Enviar' }));
+      await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.');
+
+      await act(() => enrutador.navigate('/'));
+      await waitFor(() => expect(screen.queryByRole('log')).not.toBeInTheDocument());
+      await act(() => enrutador.navigate('/asistente'));
+
+      const registro = within(await screen.findByRole('log', { name: 'Conversación con el asistente' }));
+      expect(registro.getByText('¿Cuánto se vendió ayer?')).toBeInTheDocument();
+      expect(registro.getByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+      // Lo ya conversado se carga una sola vez: volver no lo pide de nuevo ni lo pinta dos veces.
+      expect(visto.historiales).toBe(1);
+      expect(registro.getAllByText('¿Cuánto se vendió ayer?')).toHaveLength(1);
+    });
+
+    it('una pregunta en curso no se cancela al cambiar de pantalla y su respuesta aparece al volver', async () => {
+      const { abierta, abrir } = compuerta();
+      const visto = preparar(async () => {
+        await abierta;
+        return HttpResponse.json(RESPUESTA);
+      });
+      const enrutador = montar('/asistente');
+      await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+      const usuario = userEvent.setup();
+      await usuario.type(screen.getByLabelText('Tu pregunta'), '¿Cuánto se vendió ayer?');
+      await usuario.click(screen.getByRole('button', { name: 'Enviar' }));
+      expect(screen.getByText('Pensando…')).toBeInTheDocument();
+
+      await act(() => enrutador.navigate('/'));
+      await waitFor(() => expect(screen.queryByRole('log')).not.toBeInTheDocument());
+      abrir();
+      await act(() => enrutador.navigate('/asistente'));
+
+      expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
+      expect(screen.queryByText('Consulta cancelada. Tu pregunta sigue escrita.')).not.toBeInTheDocument();
+      expect(visto.abortadas).toBe(0);
+    });
+  });
+
+  it('un turno que llega por la revisión y por el historial se pinta una sola vez', async () => {
+    const novedad = turno(9, { gesto: 'alerta' });
+    servidor.use(http.get(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({ turnos: [turno(8), novedad], hayMas: false })));
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([novedad]));
+    act(() => result.current.chat.cargarHistorial());
+    await waitFor(() => expect(result.current.chat.mensajes.some((m) => m.tipo === 'asistente' && m.texto === 'novedad 8')).toBe(true));
+    const textos = result.current.chat.mensajes.flatMap((m) => (m.tipo === 'asistente' ? [m.texto] : []));
+    expect(textos.filter((t) => t === 'novedad 9')).toHaveLength(1);
+  });
+
+  it('el gesto es pensando mientras hay una pregunta en curso', async () => {
+    const { abierta, abrir } = compuerta();
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/preguntar`, async () => {
+        await abierta;
+        return HttpResponse.json(RESPUESTA);
+      }),
+    );
+    const { result } = await enProveedor();
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    act(() => result.current.chat.preguntar('¿Cuánto se vendió ayer?'));
+    await waitFor(() => expect(result.current.chat.pendiente).toBe(true));
+    expect(result.current.chat.gesto).toBe('pensando');
+    abrir();
+    await waitFor(() => expect(result.current.chat.pendiente).toBe(false));
+    expect(result.current.chat.gesto).toBe('tranquilo');
+  });
+
+  it('el gesto es alerta si entre los no leídos hay uno de alerta', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'contento' }), turno(2, { gesto: 'alerta' }), turno(3), turno(4, { gesto: 'contento' })]));
+    expect(result.current.chat.gesto).toBe('alerta');
+    expect(result.current.chat.ultimoNuevo).toMatchObject({ tipo: 'asistente', texto: 'novedad 2' });
+
+    // Solo contentos y tranquilos: gana contento, y entre iguales el más reciente.
+    act(() => result.current.marcarLeidos());
+    await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
+    act(() => result.current.chat.recibir([turno(5, { gesto: 'contento' }), turno(6), turno(7, { gesto: 'contento' })]));
+    expect(result.current.chat.gesto).toBe('contento');
+    expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 7' });
+
+    // Uno sin gesto (de antes del 29/11/26) se lee como tranquilo.
+    act(() => result.current.marcarLeidos());
+    await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
+    act(() => result.current.chat.recibir([turno(8)]));
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 8' });
+  });
+
+  it('un mensaje propio no cambia el gesto ni es ultimoNuevo', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta', propio: true })]));
+    // Se pinta en el chat, pero no cuenta como no leído.
+    expect(result.current.chat.mensajes).toEqual([expect.objectContaining({ tipo: 'asistente', texto: 'novedad 1' })]);
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.ultimoNuevo).toBeNull();
+
+    act(() => result.current.chat.recibir([turno(2, { gesto: 'contento' }), turno(3, { gesto: 'alerta', propio: true })]));
+    expect(result.current.chat.gesto).toBe('contento');
+    expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 2' });
+  });
+
+  it('un turno repetido no vuelve a contar como no leído ni cambia ultimoNuevo', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    act(() => result.current.marcarLeidos());
+    await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.mensajes).toHaveLength(1);
+  });
+});

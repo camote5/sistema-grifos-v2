@@ -3,6 +3,7 @@ import { EnVivoProvider } from '@grifo/compartido/en-vivo';
 import { useSesion } from '@grifo/compartido/sesion';
 import { Outlet, useNavigate } from 'react-router';
 import { clienteApi } from '../consultas/cliente';
+import { ChatProvider } from '../secciones/asistente/ChatProvider';
 import { MenuPrincipal } from './MenuPrincipal';
 
 async function pedirTicket(): Promise<string> {
@@ -12,7 +13,7 @@ async function pedirTicket(): Promise<string> {
   return ticket;
 }
 
-/** Marco de las pantallas con sesión: menú lateral y, solo aquí, la conexión en vivo. */
+/** Marco de las pantallas con sesión: menú lateral y, solo aquí, la conexión en vivo y la conversación con el asistente. */
 export function Marco() {
   const { estado, salir } = useSesion();
   const navegar = useNavigate();
@@ -27,17 +28,19 @@ export function Marco() {
 
   return (
     <EnVivoProvider pedirTicket={pedirTicket}>
-      <a className="panel-saltar" href="#contenido">
-        Saltar al contenido
-      </a>
-      <div className="panel-pagina">
-        <MenuPrincipal usuario={usuario} alSalir={alSalir} />
-        <div className="panel-columna">
-          <main id="contenido" className="panel-contenido">
-            <Outlet />
-          </main>
+      <ChatProvider>
+        <a className="panel-saltar" href="#contenido">
+          Saltar al contenido
+        </a>
+        <div className="panel-pagina">
+          <MenuPrincipal usuario={usuario} alSalir={alSalir} />
+          <div className="panel-columna">
+            <main id="contenido" className="panel-contenido">
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
+      </ChatProvider>
     </EnVivoProvider>
   );
 }
