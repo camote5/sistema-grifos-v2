@@ -40,7 +40,7 @@ export function Comprobantes() {
 
   return (
     <div className="comprobantes">
-      <CabeceraDePagina titulo="Comprobantes" subtitulo="Boletas, facturas y notas de crédito, con su estado en SUNAT">
+      <CabeceraDePagina titulo="Comprobantes">
         <SelectorDeEstacion />
         <Boton
           className="comprobantes-csv"

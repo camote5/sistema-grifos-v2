@@ -82,7 +82,6 @@ export function Historial() {
     <div className="historial">
       <CabeceraDePagina
         titulo="Historial de cambios"
-        subtitulo="Quién registró, corrigió o eliminó islas, surtidores, mangueras, tanques y combustibles. Un error de registro se corrige solo en la primera hora y mientras no tenga movimientos."
       />
       <search>
         {/* Sin estado propio: nada se aplica hasta «Filtrar»; al cambiar la URL la `key` recrea el campo con lo aplicado. */}

@@ -22,7 +22,6 @@ export function Clientes() {
     <div className="clientes">
       <CabeceraDePagina
         titulo="Clientes con crédito"
-        subtitulo="Empresas que pagan a crédito. En la terminal aparecen al escribir su RUC."
       >
         {esAdmin && (
           <Link className="g-boton g-boton--primario clientes-enlace" to={{ pathname: '/clientes/nuevo', search }}>

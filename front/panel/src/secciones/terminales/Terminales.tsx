@@ -47,7 +47,6 @@ export function Terminales() {
     <div className="terminales">
       <CabeceraDePagina
         titulo="Terminales"
-        subtitulo="Cada isla tiene dos terminales con número fijo. Un equipo nuevo se activa con «Registrar terminal» y se aprueba en Solicitudes de ingreso. Entra a una terminal para ver su equipo y su historial."
       >
         <SelectorDeEstacion />
       </CabeceraDePagina>

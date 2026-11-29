@@ -56,7 +56,6 @@ export function Personal() {
     <div className="personal">
       <CabeceraDePagina
         titulo="Personal"
-        subtitulo="Los trabajadores y sus cuentas. Un operador necesita su cuenta vinculada a su trabajador para vender."
       >
         {esAdmin && (
           <>

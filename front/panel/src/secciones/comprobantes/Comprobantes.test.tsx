@@ -522,7 +522,6 @@ describe('Comprobantes', () => {
     expect(conteoDe('Anulados')).toHaveTextContent('3');
     expect(screen.getByRole('heading', { level: 2, name: '412 comprobantes del 20/11' })).toBeInTheDocument();
     expect(screen.getByText('Mostrando los 50 más recientes de 412')).toBeInTheDocument();
-    expect(screen.getByText('Boletas, facturas y notas de crédito, con su estado en SUNAT')).toBeInTheDocument();
     // Una sola consulta del día, sin límite ni cursor, compartida por conteos, título y pie.
     expect(api.dia).toHaveLength(1);
   });

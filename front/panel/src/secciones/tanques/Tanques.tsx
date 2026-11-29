@@ -28,7 +28,6 @@ export function Tanques() {
     <div className="tanques">
       <CabeceraDePagina
         titulo="Tanques"
-        subtitulo="Cada tanque guarda un solo combustible. Los niveles mínimo y crítico sirven para alertar cuando el stock baja."
       >
         <SelectorDeEstacion />
         {esAdmin && (

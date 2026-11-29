@@ -1,6 +1,6 @@
 import { ErrorDeApi, TURNOS_DE_MEMORIA } from '@grifo/compartido/api';
 import type { RespuestaAsistente, TurnoAnterior, TurnoGuardado } from '@grifo/compartido/api';
-import { Boton, Pastilla } from '@grifo/compartido/ui';
+import { Boton } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, SyntheticEvent } from 'react';
@@ -267,10 +267,8 @@ export function Asistente() {
     <div className="asistente">
       <CabeceraDePagina
         titulo="Asistente"
-        subtitulo="Pregunta por ventas, cajas, tanques, merma y, si eres administrador, por el personal. También te avisa por su cuenta cuando ve algo que conviene revisar. Solo consulta: no cambia nada, y cada cifra sale de los datos del sistema."
-      >
-        <Pastilla tono="verde">Solo consulta</Pastilla>
-      </CabeceraDePagina>
+        subtitulo="Pregunta o revisa sus avisos. Solo consulta: no cambia nada."
+      />
       <section aria-label="Chat con el asistente" className="g-tarjeta asistente-chat">
         <div className="asistente-chat__cabecera">
           <strong>Asistente</strong>
