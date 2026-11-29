@@ -147,3 +147,27 @@ psql -v ON_ERROR_STOP=1 -v nuevo=jorge.huaman -v empeora='' -v mejora=raul.casti
 - Es **repetible**: antes de sembrar vuelve a 0 todo descuadre de esos 60 días (por eso no sirve sobre datos reales).
 - Cada caja cambiada viaja al centro sola (disparador `al_centro`), así que el dueño ve lo mismo.
 - Quien no fue sembrado y tiene 10 cierres o más sale como `caja_impecable_operador`.
+
+## Asistencia reciente simulada (para ver y medir los avisos de faltas y tardanzas)
+
+El historial simulado termina en un día fijo, pero la programación de turnos sigue: desde el día siguiente todo el
+personal figura faltando (y el asistente, al ver faltas en masa, calla esos avisos; docs/v2/backend.md 4.28).
+`asistencia_reciente.sql` completa la asistencia de los turnos programados que ya terminaron y siembra dos patrones.
+**Solo para bases de demostración o de prueba.**
+
+| Variable | Qué hace | Aviso esperado |
+|---|---|---|
+| `hasta` | Último día del historial simulado de la sede | — |
+| `falton` | No asiste a sus turnos posteriores a `hasta`; si no llega a 3 faltas en 30 días, se le programan turnos en días pasados en que no trabajó | `asistencia_faltas` |
+| `tardon` | Llega tarde en uno de cada dos turnos de los 30 días hasta `hasta` y en todos los recientes | `asistencia_tardanzas` |
+
+```bash
+psql -v ON_ERROR_STOP=1 -v hasta=2026-11-26 -v falton=carmen.flores -v tardon=jorge.huaman \
+     -f datos/semillas/asistencia_reciente.sql      # '' = ese patrón no se siembra
+```
+
+- Es **repetible**: cada pasada agrega solo la asistencia de los turnos ya terminados que faltan. Hay que volver a
+  correrlo cuando pasen los días, o las faltas en masa regresan.
+- Los demás entran entre 0 y 4 minutos después de su hora (no cuenta como tardanza) y salen a su hora.
+- No toca ventas ni cajas: la operación simulada sigue terminando en `hasta`.
+- Si el tardón es además quien descuadra sus cajas (`patrones_de_caja.sql`), el asistente los cruza en un solo aviso.
