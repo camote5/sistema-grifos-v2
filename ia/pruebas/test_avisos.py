@@ -199,6 +199,43 @@ class CruceTests(unittest.TestCase):
         self.assertIn("sin faltas ni tardanzas", uno.plantilla)
         self.assertIn("sin un solo descuadre", uno.plantilla)
 
+    def test_un_aviso_nuevo_recuerda_lo_ya_avisado_de_la_misma_persona_que_sigue(self):
+        # El descuadre de Jorge ya se avisó ayer; hoy aparecen sus tardanzas: un solo aviso que dice las dos cosas.
+        caja = hallazgo(nombre="Jorge Huamán Soto")
+        tarde = avisos._de_asistencia(resumen(nombre="Jorge Huamán Soto", tardanzas=6, minutos=168), None, VENTANA)[0]
+        otro = hallazgo(sujeto=9, nombre="Rosa Quispe")
+        lista, ya = [caja, tarde, otro], {caja["clave"]: avisado(), otro["clave"]: avisado()}
+        elegidos = avisos.decidir(lista, ya, HOY)
+        self.assertEqual([h["clave"] for h, _ in elegidos], [tarde["clave"]])
+        uno, = avisos.agrupar([avisos.armar(h, m) for h, m in elegidos], ya_avisado=avisos.vigentes(lista, ya, elegidos))
+        self.assertEqual(uno.titulo, "Varios puntos sobre Jorge Huamán Soto")
+        self.assertIn("llegó tarde 6 veces", uno.plantilla)
+        self.assertIn("Ya te había avisado y sigue: Jorge Huamán Soto (E01) descuadró 5 de sus 9 cierres", uno.plantilla)
+        self.assertIn("Ya avisado y sigue — Cajas que no cuadran: Jorge Huamán Soto:", uno.renglones)
+        self.assertIn("Cierres descuadrados: 5 de 9 (55.60 %)", uno.renglones)
+        self.assertEqual(uno.hechos["ya_avisado_y_sigue"][0]["tipo"], "caja_descuadre_operador")
+        # solo lo nuevo se anota como avisado: el descuadre conserva su fecha para el recordatorio
+        self.assertEqual([p.clave for p in uno.partes], [tarde["clave"]])
+
+    def test_lo_ya_avisado_de_otra_persona_o_ya_corregido_no_se_recuerda(self):
+        tarde = avisos._de_asistencia(resumen(nombre="Jorge Huamán Soto", tardanzas=6, minutos=168), None, VENTANA)[0]
+        de_otra = hallazgo(sujeto=9, nombre="Rosa Quispe")
+        corregido = hallazgo(nombre="Jorge Huamán Soto", gravedad=0, tendencia="mejora", actual=cifras(8, 0))
+        for lista, ya in (([tarde, de_otra], {de_otra["clave"]: avisado()}),
+                          ([tarde, corregido], {corregido["clave"]: avisado(avisos.MEJORA, 0)})):
+            elegidos = avisos.decidir(lista, ya, HOY)
+            juntos = avisos.agrupar([avisos.armar(h, m) for h, m in elegidos if h is tarde],
+                                    ya_avisado=avisos.vigentes(lista, ya, elegidos))
+            self.assertEqual(juntos[0].titulo, "Tardanzas repetidas: Jorge Huamán Soto")
+            self.assertNotIn("ya_avisado_y_sigue", juntos[0].hechos)
+
+    def test_el_modelo_recibe_solo_las_cifras_del_tema_del_aviso(self):
+        fila = resumen(faltas=3, tardanzas=1, minutos=36)
+        faltas = avisos.armar(avisos._de_asistencia(fila, None, VENTANA)[0], "nuevo")
+        self.assertEqual(faltas.hechos["periodo"], {"dias_programados": 20, "faltas": 3})
+        tarde = avisos.armar(avisos._de_asistencia(resumen(tardanzas=5, minutos=95), None, VENTANA)[0], "nuevo")
+        self.assertEqual(tarde.hechos["periodo"], {"dias_trabajados": 20, "tardanzas": 5, "tiempo_de_tardanza": "1 h 35 min"})
+
     def test_el_nombre_se_reconoce_aunque_cambien_tildes_o_el_orden(self):
         caja = avisos.armar(hallazgo(nombre="Jorge Huamán Soto"), "nuevo")
         tarde = avisos.armar(avisos._de_asistencia(resumen(nombre="jorge huaman soto", tardanzas=5), None, VENTANA)[0],
@@ -486,6 +523,15 @@ class RevisarTests(ConArchivo):
             primera = self.revisar()
         self.assertEqual((len(primera), dentro), (1, [[]]))
         self.assertEqual(len(historial.leer("ADMIN:manuel")["turnos"]), 1)
+
+    def test_al_revisar_lo_nuevo_de_alguien_ya_avisado_sale_junto_con_lo_que_sigue(self):
+        self.revisar()   # se avisa el descuadre de Jorge
+        self.personal = [resumen(nombre="Jorge Huamán", tardanzas=6, minutos=168)]
+        nuevos = self.revisar(ahora=AHORA + timedelta(hours=7))
+        self.assertEqual([n["respuesta"]["bloques"][0]["titulo"] for n in nuevos], ["Varios puntos sobre Jorge Huamán"])
+        self.assertIn("Ya te había avisado y sigue", nuevos[0]["respuesta"]["respuesta"])
+        self.assertEqual(sorted(avisos.avisados("ADMIN:manuel")), ["asistencia_tardanzas:3", "caja_descuadre_operador:1:7"])
+        self.assertTrue(avisos.avisados("ADMIN:manuel")["caja_descuadre_operador:1:7"]["cuando"].startswith("2026-11-28T09:00"))
 
     def test_sin_historial_configurado_no_se_avisa(self):
         with patch.object(config, "HISTORIAL", ""):
