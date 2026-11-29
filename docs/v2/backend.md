@@ -1572,6 +1572,11 @@ la revisión y se reintenta en la siguiente.
 «Varios puntos sobre …» si hay algún problema, o «Reconocimiento: …, puntual y con sus cajas cuadradas» si todo es
 bueno. El tope de 3 se cuenta después de agrupar. Cada hallazgo del grupo se recuerda por separado.
 
+Si lo nuevo es de alguien que **ya tiene un problema avisado que sigue ahí**, el aviso lo recuerda («Ya te había
+avisado y sigue: …», con sus cifras): las tardanzas de hoy y el descuadre avisado ayer salen en un solo «Varios puntos
+sobre …». Solo lo nuevo se anota como avisado; lo anterior conserva su fecha para el recordatorio. El modelo recibe
+solo las cifras del tema del aviso (en uno de faltas no ve las tardanzas), para que no meta datos que no vienen al caso.
+
 **Quién aprueba.** Con gravedad 3 (descuadres frecuentes o altos, 6 faltas o más, posible fuga) y en **todo** aviso de
 precios, el texto dice que cualquier medida le corresponde aprobarla al dueño. En el centro, el dueño recibe sus propios
 avisos de cajas, merma y precios; los de asistencia no, porque esos datos no salen de la sede.

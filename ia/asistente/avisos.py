@@ -317,9 +317,14 @@ def _cifras_de_precio(c: dict) -> dict:
             "precio_maximo": formato.soles(c["maximo"]) if c["maximo"] is not None else None}
 
 
-def _cifras_de_asistencia(c: dict) -> dict:
-    return {"dias_programados": c["programados"], "dias_trabajados": c["trabajados"], "faltas": c["faltas"],
-            "tardanzas": c["tardanzas"], "tiempo_de_tardanza": formato.duracion(c["minutosTardanza"])}
+def _cifras_de_asistencia(c: dict, tipo: str) -> dict:
+    """Solo las cifras del tema del aviso: con las demás a la vista, el modelo las mete aunque no vengan al caso."""
+    if tipo == "asistencia_faltas":
+        return {"dias_programados": c["programados"], "faltas": c["faltas"]}
+    if tipo == "asistencia_tardanzas":
+        return {"dias_trabajados": c["trabajados"], "tardanzas": c["tardanzas"],
+                "tiempo_de_tardanza": formato.duracion(c["minutosTardanza"])}
+    return {"dias_programados": c["programados"], "faltas": c["faltas"], "tardanzas": c["tardanzas"]}
 
 
 def _de_caja(h: dict, estado: str, nombre: str, quien: str, desde: str, hasta: str) -> tuple[str, str, list[str], str]:
@@ -466,8 +471,8 @@ def armar(h: dict, motivo: str) -> Aviso:
     else:
         hechos["dias_del_periodo"] = DIAS
         titulo, texto, cifras, propuesta = _de_personal(h, estado, nombre, desde, hasta)
-        hechos |= {"periodo": _cifras_de_asistencia(h["cifras"]),
-                   "periodo_anterior": _cifras_de_asistencia(h["anterior"])}
+        hechos |= {"periodo": _cifras_de_asistencia(h["cifras"], h["tipo"]),
+                   "periodo_anterior": _cifras_de_asistencia(h["anterior"], h["tipo"])}
     hechos["propuesta"] = propuesta
     prefijo = "Reconocimiento: " if estado == RECONOCIMIENTO else "Seguimiento: " if estado == MEJORA else ""
     plantilla = f"{texto} Conviene {propuesta}."
@@ -489,12 +494,45 @@ def _persona(aviso: Aviso) -> str | None:
     return " ".join(sorted(_sin_tildes(nombre).split())) if nombre else None
 
 
-def agrupar(avisos: list[Aviso], tope: int | None = None) -> list[Aviso]:
+def vigentes(lista: list[dict], avisados: dict[str, dict], elegidos: list[tuple[dict, str]]) -> dict[str, list[Aviso]]:
+    """
+    Los problemas ya avisados que siguen ahí y no se vuelven a avisar ahora, por persona: si hoy hay algo nuevo de esa
+    misma persona, el aviso nuevo los recuerda. Lo valioso es saber que es la misma persona.
+    """
+    ahora = {h["clave"] for h, _ in elegidos}
+    por_persona: dict[str, list[Aviso]] = {}
+    for h in lista:
+        if h["clave"] in ahora or h["clave"] not in avisados or _estado(h) != PROBLEMA:
+            continue
+        aviso = armar(h, "sigue")
+        if persona := _persona(aviso):
+            por_persona.setdefault(persona, []).append(aviso)
+    return por_persona
+
+
+def _con_lo_ya_avisado(aviso: Aviso, antes: list[Aviso]) -> Aviso:
+    """El aviso nuevo, diciendo además lo que ya se avisó de esa persona y sigue. Solo se recuerda lo nuevo como avisado."""
+    nombre = aviso.contexto["trabajador"]
+    hechos = aviso.hechos | {"ya_avisado_y_sigue": [
+        {k: v for k, v in a.hechos.items() if k in ("tipo", "sede", "desde", "hasta", "periodo")} for a in antes]}
+    recuerdo = " ".join(a.plantilla.split(" Conviene ")[0] for a in antes)
+    cifras = lambda a: [r for r in a.renglones if not r.startswith(("Periodo:", "Propuesta:", "Cualquier medida"))]  # noqa: E731
+    renglones = aviso.renglones + [r for a in antes for r in [f"Ya avisado y sigue — {a.titulo}:", *cifras(a)]]
+    titulo = f"Varios puntos sobre {nombre}" if aviso.estado == PROBLEMA else aviso.titulo
+    return Aviso(aviso.partes, aviso.motivo, hechos, f"{aviso.plantilla} Ya te había avisado y sigue: {recuerdo}",
+                 titulo, renglones, aviso.contexto)
+
+
+def agrupar(avisos: list[Aviso], tope: int | None = None, ya_avisado: dict[str, list[Aviso]] | None = None) -> list[Aviso]:
     """
     Cruza: los avisos de una misma persona salen como uno solo (sus descuadres y sus tardanzas juntos; o su puntualidad y
-    sus cajas cuadradas en un mismo reconocimiento). Como mucho «tope» avisos; lo demás espera a la siguiente revisión.
+    sus cajas cuadradas en un mismo reconocimiento), y recuerdan lo que ya se avisó de ella y sigue («ya_avisado»).
+    Como mucho «tope» avisos; lo demás espera a la siguiente revisión.
     """
     tope = config.AVISOS_TOPE if tope is None else tope
+    if ya_avisado:
+        return agrupar([_con_lo_ya_avisado(a, ya_avisado[p]) if (p := _persona(a)) in ya_avisado else a
+                        for a in agrupar(avisos, tope=len(avisos) or 1)], tope)
     grupos: dict[str, list[Aviso]] = {}
     for i, aviso in enumerate(avisos):
         grupos.setdefault(_persona(aviso) or f"#{i}", []).append(aviso)
@@ -646,7 +684,9 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
             _soltar(de, anterior)   # sin analítica no se da por revisado: se vuelve a intentar en la siguiente
             return []
         nuevos = []
-        for aviso in agrupar([armar(h, motivo) for h, motivo in decidir(lista, avisados(de), ahora.date())]):
+        ya_dicho = avisados(de)
+        elegidos = decidir(lista, ya_dicho, ahora.date())
+        for aviso in agrupar([armar(h, motivo) for h, motivo in elegidos], ya_avisado=vigentes(lista, ya_dicho, elegidos)):
             escrito = redactar(aviso)
             texto, modelo = escrito if escrito else (aviso.plantilla, None)
             respuesta = {"respuesta": texto, "resumen": texto, "bloques": [bloque(aviso.titulo, aviso.renglones)],
