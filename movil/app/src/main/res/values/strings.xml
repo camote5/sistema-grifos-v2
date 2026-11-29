@@ -30,7 +30,7 @@
     <string name="seccion_precios">Precios</string>
     <string name="seccion_emergencia">Emergencia</string>
     <string name="seccion_asistente">Asistente</string>
-    <string name="asistente_subtitulo">IA local: responde con los números reales del sistema.</string>
+    <string name="asistente_subtitulo">Responde con los números reales del sistema.</string>
     <string name="asistente_bienvenida">Hola. Puedo decirte cuánto se vendió, cómo están los tanques y si la merma de combustible es tolerable, una anomalía operativa o una posible fuga.</string>
     <string name="asistente_etiqueta">Pregunta al asistente</string>
     <string name="asistente_pista">Escribe tu pregunta</string>
@@ -67,7 +67,7 @@
     <string name="pronostico_titulo_bajada_posible">Próxima lista: posible bajada</string>
     <string name="pronostico_titulo_sin_cambio">Próxima lista: sin cambio esperado</string>
     <string name="pronostico_titulo_no_estimable">Próxima lista: no se puede estimar</string>
-    <string name="pronostico_nota">Estimación del árbol de conocimiento con las señales de hoy. No cambia ningún precio: solo te avisa.</string>
+    <string name="pronostico_nota">Estimación con las señales de hoy. No cambia ningún precio.</string>
     <string name="pronostico_sin_historial">Aún sin historial suficiente</string>
     <string name="pronostico_condicion_hoy">Hoy: %1$s</string>
     <string name="pronostico_se_cumple">se cumple</string>
@@ -102,7 +102,6 @@
 
     <!-- Ajustes -->
     <string name="ajustes_servidor">Servidor</string>
-    <string name="ajustes_sincronizacion">Los datos se actualizan cada 10 segundos.</string>
 
     <!-- Inicio -->
     <string name="inicio_saludo_dias">Buenos días, %1$s</string>
@@ -140,7 +139,7 @@
     <string name="sede_islas_activas">%1$d de %2$d islas activas</string>
     <string name="sede_venta_hoy">Venta de hoy</string>
     <string name="datos_desactualizados">Sin conexión. Estas cifras son de las %1$s y pueden haber cambiado.</string>
-    <string name="actualizado_a_las">Actualizado a las %1$s · cada 10 s</string>
+    <string name="actualizado_a_las">Actualizado a las %1$s</string>
 
     <!-- Ventas de hoy -->
     <string name="ventas_titulo">Estadísticas de ventas</string>
@@ -316,14 +315,11 @@
     <string name="estacion_atendiendo">Atendiendo ahora</string>
     <string name="estacion_sin_operador">Sin operador</string>
     <string name="estacion_ventas_en_vivo">Ventas en vivo</string>
-    <string name="estacion_en_vivo">En vivo</string>
-    <string name="estacion_sincronizacion">Última sincronización: %1$s · cada 10 s</string>
+    <string name="estacion_sincronizacion">Última sincronización: %1$s</string>
 
     <!-- Estaciones y Auditoría -->
     <string name="estaciones_titulo">Estaciones</string>
-    <string name="estaciones_subtitulo">Toca una estación para ver sus niveles, islas y ventas en vivo.</string>
     <string name="estaciones_vacio">No hay estaciones para mostrar.</string>
     <string name="auditoria_titulo">Auditoría</string>
-    <string name="auditoria_subtitulo">Últimas ventas de cada estación, en vivo.</string>
     <string name="auditoria_vacio">Aún no hay ventas.</string>
 </resources>

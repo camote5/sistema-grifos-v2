@@ -58,3 +58,11 @@ mensaje y deja de ofrecer el cambio a mano.
 - **M3:** precio de emergencia, «requieren intervención», fuentes y desglose planta/flete/margen de `ms-precios`
   (necesita una ruta del gateway hacia el servicio).
 - **M4 (resto):** panorama en `precios/`, `central/` e `ia/` (el chat responde sobre alertas y pronóstico).
+
+## Limpieza de pantallas (28/11/26)
+
+Fuera lo que no sirve o repite lo evidente: Estaciones y Auditoría ya no tienen subtítulo; Cuenta no dice cada cuánto
+se actualizan los datos; «Actualizado a las …» y «Última sincronización: …» ya no añaden «· cada 10 s»; el monitor de una
+estación pierde la pastilla fija «En vivo»; la nota del pronóstico queda en «Estimación con las señales de hoy. No cambia
+ningún precio.»; y el Asistente dice «Responde con los números reales del sistema.» (ya no «IA local»: redacta el modelo
+en la nube cuando está configurado). Se quedan los avisos de datos viejos o sin conexión y la explicación de Emergencia.

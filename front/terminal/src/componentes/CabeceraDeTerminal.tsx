@@ -65,16 +65,20 @@ export function CabeceraDeTerminal({ terminal, operador, onSalir, onEntregarCaja
         </div>
       </div>
       <div className="t-cabecera__acciones">
-        <span className={`t-conexion t-conexion--${conexion.tono}`}>
-          <span className="t-conexion__punto" aria-hidden="true" />
-          {conexion.texto}
-        </span>
+        {/* Mientras todo va bien no se ve: solo avisa cuando reconecta o no hay red. El texto sigue para lectores de pantalla. */}
+        {conexion.tono === 'vivo' ? (
+          <span className="g-solo-lector">{conexion.texto}</span>
+        ) : (
+          <span className={`t-conexion t-conexion--${conexion.tono}`}>
+            <span className="t-conexion__punto" aria-hidden="true" />
+            {conexion.texto}
+          </span>
+        )}
         {jornada != null && <BarraDeJornada jornada={jornada} />}
         <div className="t-cabecera__operador">
           <span className="t-cabecera__avatar" aria-hidden="true">{iniciales(operador)}</span>
           <div className="t-cabecera__dato">
             <span className="t-cabecera__nombre">{operador}</span>
-            <span className="t-cabecera__suave">Operador</span>
           </div>
         </div>
         <div className="t-cabecera__salida">

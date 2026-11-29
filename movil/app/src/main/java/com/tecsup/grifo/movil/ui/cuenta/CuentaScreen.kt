@@ -49,7 +49,6 @@ fun CuentaContenido(estado: CuentaUiState, alVolver: () -> Unit, alCerrarSesion:
             TarjetaGrifo(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ajustes_servidor), style = MaterialTheme.typography.titleSmall)
                 Text(BuildConfig.API_BASE_URL, color = TextoSecundario, style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.ajustes_sincronizacion), color = TextoSecundario, style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedButton(onClick = alCerrarSesion, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.cerrar_sesion), color = Peligro, fontWeight = FontWeight.Bold)

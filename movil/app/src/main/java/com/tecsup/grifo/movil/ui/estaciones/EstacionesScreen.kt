@@ -43,7 +43,7 @@ fun EstacionesScreen(viewModel: EstacionesViewModel, alVolver: () -> Unit, alAbr
 @Composable
 fun EstacionesContenido(estado: EstacionesUiState, alVolver: () -> Unit, alActualizar: () -> Unit, alAbrirEstacion: (Int) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        CabeceraOscura(stringResource(R.string.estaciones_titulo), subtitulo = stringResource(R.string.estaciones_subtitulo), alVolver = alVolver)
+        CabeceraOscura(stringResource(R.string.estaciones_titulo), alVolver = alVolver)
         val sinDatos = estado.resumen == null
         EstadoDeCarga(
             cargando = sinDatos && estado.cargando,
