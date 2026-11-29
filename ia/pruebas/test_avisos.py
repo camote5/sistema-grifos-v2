@@ -246,7 +246,8 @@ class MermaTests(unittest.TestCase):
 
     def hallazgo(self, nivel="FUGA", **mas):
         from asistente import formato
-        tanque = {"tanque": "T-REG", "combustible": "Gasohol Regular", "nivel": formato.NIVELES[nivel], "motivo": "",
+        tanque = {"tanque": "T-REG", "combustible": "Gasohol Regular", "nivel": avisos.NIVEL_EN_AVISO[nivel],
+                  "nivel_codigo": nivel, "motivo": "",
                   "despachado": "5,200.00 gal", "merma": "61.00 gal", "merma_porcentaje": "1.17 %"} | mas
         return {"tipo": "merma_tanque", "clave": "merma_tanque::T-REG", "estacionCodigo": None,
                 "sujeto": {"tipo": "tanque", "id": "T-REG", "nombre": "Gasohol Regular"},
@@ -257,6 +258,9 @@ class MermaTests(unittest.TestCase):
         h = self.hallazgo(perdida_sin_ventas={"cantidad": "38.00 gal", "desde": "01:10", "hasta": "04:40"})
         a = avisos.armar(h, "nuevo")
         self.assertEqual(a.titulo, "Posible fuga en Gasohol Regular (tanque T-REG)")
+        # un aviso no habla de hurto por su cuenta: así el modelo puede redactarlo sin que se descarte
+        self.assertNotIn("hurto", a.plantilla + str(a.hechos))
+        self.assertEqual(avisos.reparos("Gasohol Regular: posible fuga (alerta roja); decide el dueño.", a), [])
         self.assertIn("con merma de 61.00 gal (1.17 %) sobre 5,200.00 gal despachados. Sin ventas perdió 38.00 gal "
                       "entre 01:10 y 04:40.", a.plantilla)
         self.assertIn("Conviene revisar el tanque y sus tuberías", a.plantilla)
@@ -460,6 +464,29 @@ class RevisarTests(ConArchivo):
         self.productos = {"detail": "esto no es una lista"}
         self.assertEqual(len(self.revisar()), 1)
 
+    def test_si_falta_casi_todo_el_personal_es_el_registro_y_no_se_avisa_de_faltas(self):
+        self.lista = []
+        self.personal = [resumen(i, f"Persona {i}", faltas=4) for i in range(1, 7)] + [resumen(9, "Tardón", tardanzas=5)]
+        titulos = [n["respuesta"]["bloques"][0]["titulo"] for n in self.revisar()]
+        self.assertEqual(titulos, ["Tardanzas repetidas: Tardón"])
+        # con pocas personas faltando sí se avisa de cada una
+        self.personal = [resumen(1, "Persona 1", faltas=4)] + [resumen(i, f"Persona {i}", tardanzas=1) for i in range(2, 8)]
+        titulos = [n["respuesta"]["bloques"][0]["titulo"] for n in self.revisar(de="ADMIN:rosa")]
+        self.assertEqual(titulos, ["Faltas repetidas: Persona 1"])
+
+    def test_dos_revisiones_a_la_vez_no_escriben_el_aviso_dos_veces(self):
+        # la segunda llega mientras la primera aún consulta: ya está reclamada y no hace nada
+        dentro = []
+        original = avisos.hallazgos
+
+        def lenta(cliente, rol=None, hoy=None):
+            dentro.append(self.revisar())
+            return original(cliente, rol, hoy)
+        with patch.object(avisos, "hallazgos", side_effect=lenta):
+            primera = self.revisar()
+        self.assertEqual((len(primera), dentro), (1, [[]]))
+        self.assertEqual(len(historial.leer("ADMIN:manuel")["turnos"]), 1)
+
     def test_sin_historial_configurado_no_se_avisa(self):
         with patch.object(config, "HISTORIAL", ""):
             self.assertEqual(self.revisar(), [])
@@ -512,6 +539,11 @@ class ServicioTests(ConArchivo):
     def test_sin_modelo_sale_la_plantilla(self):
         self.avisar.side_effect = modelo.ModeloNoDisponible("sin modelo")
         self.assertEqual(self.pedir("POST", "/revisar").json()["nuevos"][0]["respuesta"]["origen"], "plantilla")
+
+    def test_un_fallo_de_otro_servicio_no_llega_como_error_ni_cierra_la_sesion(self):
+        self.estado_de_analitica = 401
+        r = self.pedir("POST", "/revisar")
+        self.assertEqual((r.status_code, r.json()), (200, {"nuevos": [], "sinLeer": 0}))
 
     def test_solo_el_dueno_y_el_administrador_con_sesion(self):
         self.assertEqual(self.cliente.post("/api/v1/asistente/avisos/revisar").status_code, 401)

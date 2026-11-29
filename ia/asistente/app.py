@@ -323,7 +323,10 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
     try:
         nuevos = avisos.revisar(de, cliente, _redactor_de_avisos())
     except ErrorApi as error:
-        raise HTTPException(error.estado, str(error)) from error
+        # Es una consulta de fondo que la persona no pidió: un fallo de otro servicio (aunque sea un 401 suyo) no debe
+        # llegarle como error ni cerrarle la sesión. La sesión ya se comprobó arriba.
+        registro.warning("avisos: no se pudo revisar: %s (%s)", error, error.estado)
+        nuevos = []
     finally:
         cliente.cerrar()
     return {"nuevos": nuevos, "sinLeer": avisos.sin_leer(de)}

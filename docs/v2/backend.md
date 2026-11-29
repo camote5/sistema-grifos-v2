@@ -1585,6 +1585,17 @@ y no lo hace. El modelo no recibe el nombre de quien lee: un modelo pequeño lo 
 desde el reporte, cuántos descuadran, cuánto falta o sobra y de quién es cada descuadre («¿qué cajas no cuadraron este
 mes?»). Las preguntas de cajas se eligen antes que las del personal: «faltantes al cerrar su caja» no es una falta.
 
+**Protecciones.**
+- *Una revisión a la vez:* la revisión de una persona se reclama en una sola transacción antes de consultar nada; una
+  recarga, otra pestaña o el otro proceso del servicio no escriben el mismo aviso dos veces. Si no se pudo revisar, el
+  reclamo se devuelve.
+- *Faltas en masa:* si más de la mitad del personal programado sale con faltas repetidas (y son 3 o más), lo que falla
+  es el registro de asistencia y no las personas: no se avisa de faltas ni de puntualidad, y queda en el log.
+- *Consulta de fondo:* si otro servicio falla durante la revisión (aunque responda 401), la ruta devuelve
+  `{nuevos: [], sinLeer}` con 200: un sondeo que la persona no pidió no le muestra un error ni le cierra la sesión.
+- *Fuga:* el aviso dice «posible fuga (alerta roja)» y propone revisar el tanque; no dice «hurto» por su cuenta (la
+  consulta `merma` sí lo nombra cuando se le pregunta).
+
 **Límites.** Las alertas que ya calcula `ms-precios` (4.17) no se convierten en avisos: siguen saliendo en la consulta
 `precios`. La verificación comprueba que cada cifra exista en los hechos, no que el modelo la rotule bien; por eso los
 bloques con las cifras exactas acompañan siempre al texto. El panel y la app aún no piden la revisión ni distinguen un

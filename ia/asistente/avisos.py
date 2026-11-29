@@ -130,12 +130,23 @@ def _del_personal(cliente: ClienteGrifo, hoy: date) -> list[dict]:
             return []   # el dueño no ve al personal; en el centro la ruta no existe
         raise
     antes = {f["trabajadorId"]: f for f in anterior} if isinstance(anterior, list) else {}
-    return [h for f in (actual if isinstance(actual, list) else [])
-            for h in _de_asistencia(f, antes.get(f["trabajadorId"]), (desde, hasta))]
+    filas = actual if isinstance(actual, list) else []
+    salida = [h for f in filas for h in _de_asistencia(f, antes.get(f["trabajadorId"]), (desde, hasta))]
+    # Si «falta» más de la mitad del personal programado, lo que falla es el registro de asistencia, no las personas:
+    # avisar de cada una sería una acusación en masa. No se avisa de faltas (ni de puntualidad) hasta que se arregle.
+    programados = sum(1 for f in filas if f.get("diasProgramados", 0) > 0)
+    con_faltas = sum(1 for h in salida if h["tipo"] == "asistencia_faltas" and h["gravedad"] >= 1)
+    if con_faltas >= 3 and con_faltas * 2 > programados:
+        registro.warning("avisos: %s de %s personas con faltas repetidas; parece un problema del registro de asistencia",
+                         con_faltas, programados)
+        salida = [h for h in salida if h["tipo"] == "asistencia_tardanzas"]
+    return salida
 
 
 NIVEL_DE_MERMA = {texto: nivel for nivel, texto in formato.NIVELES.items()}
 GRAVEDAD_DE_MERMA = {"FUGA": 3, "OPERATIVA": 2, "TOLERABLE": 0}
+NIVEL_EN_AVISO = {"FUGA": "posible fuga (alerta roja)", "OPERATIVA": formato.NIVELES["OPERATIVA"],
+                  "TOLERABLE": formato.NIVELES["TOLERABLE"]}
 
 
 def _de_merma(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict]:
@@ -148,6 +159,8 @@ def _de_merma(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict]:
         if nivel not in GRAVEDAD_DE_MERMA:
             continue   # sin lecturas no se afirma nada
         gravedad = GRAVEDAD_DE_MERMA[nivel]
+        # Un aviso no dice «hurto» por su cuenta: describe la pérdida y propone revisar (la consulta «merma» sí lo nombra).
+        t = t | {"nivel": NIVEL_EN_AVISO[nivel], "nivel_codigo": nivel}
         salida.append({"tipo": "merma_tanque", "clave": f"merma_tanque:{sede or ''}:{t['tanque']}", "estacionCodigo": sede,
                        "sujeto": {"tipo": "tanque", "id": t["tanque"], "nombre": t["combustible"]},
                        "ventana": {"desde": dias[0].isoformat(), "hasta": dias[-1].isoformat()}, "cifras": t,
@@ -390,7 +403,7 @@ def _de_un_tanque(h: dict, estado: str, donde: str, desde: str, hasta: str) -> t
     if estado == MEJORA:
         return (f"la merma de {nombre} volvió a lo tolerable", texto, cifras,
                 "seguir midiendo: ya no hay nada que corregir")
-    if NIVEL_DE_MERMA.get(t["nivel"]) == "FUGA":
+    if t.get("nivel_codigo") == "FUGA":
         return (f"posible fuga en {nombre} (tanque {t['tanque']})", texto, cifras,
                 "revisar el tanque y sus tuberías, y las lecturas de las horas sin ventas")
     return (f"merma fuera de lo normal en {nombre} (tanque {t['tanque']})", texto, cifras,
@@ -549,16 +562,37 @@ def _anotar(de: str, aviso: Aviso, ahora: datetime) -> None:
                               for p in aviso.partes])
 
 
-def _toca_revisar(de: str, ahora: datetime) -> bool:
+NUNCA = "2000-01-01T00:00:00-05:00"
+
+
+def _reclamar(de: str, ahora: datetime, forzar: bool = False) -> str | None:
+    """
+    Toma la revisión de esta persona si ya toca, en una sola transacción: dos pestañas, una recarga o los dos procesos
+    del servicio no revisan a la vez (cada una escribiría los mismos avisos). Devuelve la marca anterior, para
+    devolverla si la revisión no se pudo hacer; None si no toca.
+    """
     with closing(_abrir()) as conexion:
-        fila = conexion.execute("SELECT cuando FROM revision WHERE quien = ?", (de,)).fetchone()
-    return fila is None or ahora - datetime.fromisoformat(fila[0]) >= timedelta(hours=config.AVISOS_CADA_HORAS)
+        conexion.isolation_level = None
+        conexion.execute("BEGIN IMMEDIATE")
+        try:
+            fila = conexion.execute("SELECT cuando FROM revision WHERE quien = ?", (de,)).fetchone()
+            anterior = fila[0] if fila else NUNCA
+            if not forzar and ahora - datetime.fromisoformat(anterior) < timedelta(hours=config.AVISOS_CADA_HORAS):
+                conexion.execute("ROLLBACK")
+                return None
+            conexion.execute("INSERT INTO revision (quien, cuando) VALUES (?, ?) ON CONFLICT (quien) DO UPDATE SET "
+                             "cuando = excluded.cuando", (de, ahora.isoformat(timespec="seconds")))
+            conexion.execute("COMMIT")
+            return anterior
+        except BaseException:
+            conexion.execute("ROLLBACK")
+            raise
 
 
-def _revisado(de: str, ahora: datetime) -> None:
+def _soltar(de: str, anterior: str) -> None:
+    """La revisión no se pudo hacer: se devuelve la marca para que la siguiente lo intente."""
     with closing(_abrir()) as conexion, conexion:
-        conexion.execute("INSERT INTO revision (quien, cuando) VALUES (?, ?) ON CONFLICT (quien) DO UPDATE SET "
-                         "cuando = excluded.cuando", (de, ahora.isoformat(timespec="seconds")))
+        conexion.execute("UPDATE revision SET cuando = ? WHERE quien = ?", (anterior, de))
 
 
 def sin_leer(de: str | None) -> int:
@@ -582,7 +616,7 @@ def marcar_leidos(de: str | None) -> None:
         with closing(_abrir()) as conexion, conexion:
             ultimo = conexion.execute("SELECT coalesce(max(id), 0) FROM turno WHERE quien = ?", (de,)).fetchone()[0]
             conexion.execute("INSERT INTO revision (quien, cuando, leido) VALUES (?, ?, ?) ON CONFLICT (quien) DO "
-                             "UPDATE SET leido = excluded.leido", (de, "2000-01-01T00:00:00-05:00", ultimo))
+                             "UPDATE SET leido = excluded.leido", (de, NUNCA, ultimo))
     except (sqlite3.Error, OSError) as error:
         registro.warning("no se pudieron marcar los avisos: %s", error)
 
@@ -600,12 +634,17 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
         return []
     ahora = ahora or datetime.now(LIMA)
     try:
-        if not forzar and not _toca_revisar(de, ahora):
+        anterior = _reclamar(de, ahora, forzar)
+        if anterior is None:
             return []
-        lista = hallazgos(cliente, de.split(":")[0], ahora.date())
+        try:
+            lista = hallazgos(cliente, de.split(":")[0], ahora.date())
+        except BaseException:
+            _soltar(de, anterior)
+            raise
         if lista is None:
-            return []   # sin analítica no se da por revisado: se vuelve a intentar en la siguiente
-        _revisado(de, ahora)
+            _soltar(de, anterior)   # sin analítica no se da por revisado: se vuelve a intentar en la siguiente
+            return []
         nuevos = []
         for aviso in agrupar([armar(h, motivo) for h, motivo in decidir(lista, avisados(de), ahora.date())]):
             escrito = redactar(aviso)
