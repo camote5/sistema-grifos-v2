@@ -38,9 +38,10 @@ import pe.edu.tecsup.grifo.prueba.VentaJson;
 /**
  * Tanque sin stock (docs/v2/backend.md 4.29), con commits reales. El oyente despacha la revisión en un hilo propio;
  * para que el resultado no dependa del tiempo, aquí no la despacha y las pruebas llaman a la revisión síncrona. Solo
- * la última deja al oyente despacharla de verdad. Usa el prefijo "t" y borra todo al final.
+ * la última deja al oyente despacharla de verdad (por eso enciende la revisión, apagada en las demás pruebas). Usa el
+ * prefijo "t" y borra todo al final.
  */
-@SpringBootTest
+@SpringBootTest(properties = "grifo.novedades.revisar-stock=true")
 @AutoConfigureMockMvc
 class TanqueSinStockTest {
 

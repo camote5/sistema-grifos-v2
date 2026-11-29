@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,12 +55,16 @@ public class OyenteDeNovedades {
     private final StockService stock;
     private final TransactionTemplate lectura;
     private final ExecutorService revisiones = Executors.newVirtualThreadPerTaskExecutor();
+    /** Siempre true salvo en las pruebas: ahí cada venta dejaría una novedad tardía (el escenario no tiene stock). */
+    private final boolean revisarStockAlVender;
 
     public OyenteDeNovedades(Novedades novedades, TurnoCajaRepository cajas, ComprobanteRepository comprobantes,
             ProductoRepository productos, UsuarioRepository usuarios, StockService stock,
+            @Value("${grifo.novedades.revisar-stock:true}") boolean revisarStockAlVender,
             PlatformTransactionManager tx) {
         this.novedades = novedades;
         this.stock = stock;
+        this.revisarStockAlVender = revisarStockAlVender;
         this.cajas = cajas;
         this.comprobantes = comprobantes;
         this.productos = productos;
@@ -150,6 +155,9 @@ public class OyenteDeNovedades {
     /** El stock se calcula en un hilo virtual propio: la venta responde sin esperarlo (nunca falla por él). */
     @TransactionalEventListener(fallbackExecution = true)
     public void alRegistrarVenta(EventosDeOperacion.VentaRegistrada evento) {
+        if (!revisarStockAlVender) {
+            return;
+        }
         try {
             revisiones.execute(() -> revisarStock(evento.ventaId()));
         } catch (RuntimeException e) {

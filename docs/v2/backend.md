@@ -1755,7 +1755,8 @@ en un mensaje del chat con una plantilla, sin el modelo.
   `HechosParaNovedad.PrecioAplicado` y `BloqueoCambiado`, que traen el precio anterior, el origen y quién fue), lee lo
   que falta en una transacción de lectura propia y anota en otra (`Novedades.anotar`). Cualquier error queda en el log
   como WARN y la operación responde igual. El stock de `tanque_sin_stock` se calcula en un hilo virtual propio, no en
-  el de la venta: la venta responde sin esperarlo.
+  el de la venta: la venta responde sin esperarlo. Las pruebas la apagan (`grifo.novedades.revisar-stock=false`) salvo
+  `TanqueSinStockTest`; sin la propiedad, como en producción, siempre corre.
 - **Sin duplicados.** Un hecho que se avisa dos veces (un reintento) tiene la misma clave: `ON CONFLICT DO NOTHING` y
   `anotar` devuelve `false`.
 - **Sin saltos.** Las inserciones toman un candado (`pg_advisory_xact_lock`) antes del `INSERT`: los números se
