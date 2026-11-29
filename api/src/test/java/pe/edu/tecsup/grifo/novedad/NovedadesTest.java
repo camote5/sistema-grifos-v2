@@ -211,6 +211,21 @@ class NovedadesTest {
     }
 
     @Test
+    void elPrecioDeUnProductoDeTiendaNoDejaNovedad() throws Exception {
+        Integer tienda = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad) "
+                + "VALUES ('N-AGUA', 'Agua 625 ml', 'TIENDA', 'UND') RETURNING id", Integer.class);
+        try {
+            mvc.perform(put("/api/v1/productos/" + tienda + "/precio").header("Authorization", "Bearer " + admin)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":2.5}")).andExpect(status().isOk());
+
+            assertThat(nuevas()).isEmpty();
+        } finally {
+            jdbc.update("DELETE FROM precio_producto WHERE producto_id = ?", tienda);
+            jdbc.update("DELETE FROM producto WHERE id = ?", tienda);
+        }
+    }
+
+    @Test
     void elPrecioCambiadoEnLaSedeDejaAnteriorNuevoYSuAutor() throws Exception {
         mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":17.5}")).andExpect(status().isOk());

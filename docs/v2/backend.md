@@ -1744,7 +1744,7 @@ en un mensaje del chat con una plantilla, sin el modelo.
 | `comprobante_rechazado` | un comprobante pasa a `RECHAZADO` | `{comprobante: "B003-00047075", motivo}` (el mensaje de SUNAT) | `comprobante_rechazado:<id>` | — |
 | `caja_con_faltante` | una caja se cierra con más de S/ 1.00 de diferencia (falte o sobre); S/ 1.00 exacto no | `{operador, turno, diferencia: "-20.00"}` | `caja_con_faltante:<id>` | quien la cerró |
 | `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
-| `precio_cambiado` | cambia el precio vigente, en la sede o aplicado desde ms-precios | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
+| `precio_cambiado` | cambia el precio vigente de un combustible, en la sede o aplicado desde ms-precios (el de un producto de tienda no deja novedad) | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
 | `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
 
 - Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que

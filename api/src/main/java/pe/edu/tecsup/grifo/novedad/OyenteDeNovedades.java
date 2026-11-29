@@ -17,6 +17,7 @@ import pe.edu.tecsup.grifo.caja.TurnoCaja;
 import pe.edu.tecsup.grifo.caja.TurnoCajaRepository;
 import pe.edu.tecsup.grifo.facturacion.Comprobante;
 import pe.edu.tecsup.grifo.facturacion.ComprobanteRepository;
+import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.terminal.EventosDeIngreso;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
@@ -108,11 +109,16 @@ public class OyenteDeNovedades {
         });
     }
 
+    /** Solo el precio de un combustible: el de un producto de tienda no es novedad. */
     @TransactionalEventListener(fallbackExecution = true)
     public void alAplicarPrecio(HechosParaNovedad.PrecioAplicado evento) {
         anotar("el precio del producto " + evento.productoId(), () -> {
+            Producto producto = productos.findById(evento.productoId()).orElse(null);
+            if (producto == null || !"COMBUSTIBLE".equals(producto.getTipo())) {
+                return null;
+            }
             Map<String, Object> datos = new LinkedHashMap<>();
-            datos.put("combustible", productos.findById(evento.productoId()).map(p -> p.getNombre()).orElse(null));
+            datos.put("combustible", producto.getNombre());
             datos.put("anterior", evento.anterior() == null ? null : monto(evento.anterior()));
             datos.put("nuevo", monto(evento.nuevo()));
             datos.put("origen", evento.origen());
