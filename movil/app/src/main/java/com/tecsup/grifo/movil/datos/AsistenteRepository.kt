@@ -5,6 +5,7 @@ import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
 import com.tecsup.grifo.movil.datos.remoto.PaginaDeHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
+import com.tecsup.grifo.movil.datos.remoto.RevisionDeAvisosDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 
 /** Preguntas al asistente de IA. Con 401 la sesión ya no vale: se borra y la app vuelve al inicio. */
@@ -21,7 +22,12 @@ class AsistenteRepository(
         }
 
     /** Lo ya conversado, para volver a mostrarlo al abrir el asistente. Sin reglas propias: cualquier fallo es «sin historial». */
-    suspend fun historial(): Resultado<PaginaDeHistorialDto> = llamarApi(almacen, control) { api.historial() }
+    suspend fun historial(antes: Long? = null): Resultado<PaginaDeHistorialDto> = llamarApi(almacen, control) { api.historial(antes) }
+
+    /** Los avisos que el asistente escribe por iniciativa propia. Cualquier fallo es «sin avisos»: es un complemento. */
+    suspend fun revisarAvisos(): Resultado<RevisionDeAvisosDto> = llamarApi(almacen, control) { api.revisarAvisos() }
+
+    suspend fun marcarAvisosLeidos(): Resultado<RevisionDeAvisosDto> = llamarApi(almacen, control) { api.marcarAvisosLeidos() }
 
     companion object {
         /** Cuántos turnos anteriores se reenvían; el asistente tampoco mira más. */

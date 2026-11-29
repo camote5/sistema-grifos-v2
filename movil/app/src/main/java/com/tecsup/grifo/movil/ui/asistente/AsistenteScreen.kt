@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.navegacion.AvisosDelAsistente
 import com.tecsup.grifo.movil.ui.componentes.CabeceraOscura
 import com.tecsup.grifo.movil.ui.theme.Accion
 import com.tecsup.grifo.movil.ui.theme.BordeControl
@@ -73,22 +75,34 @@ import com.tecsup.grifo.movil.ui.theme.Tinta
 
 /** Pestaña Asistente: chat con la IA local, que responde con los números reales del sistema. */
 @Composable
-fun AsistenteScreen(viewModel: AsistenteViewModel, alAbrirEmergencia: () -> Unit, perfil: @Composable () -> Unit) {
+fun AsistenteScreen(viewModel: AsistenteViewModel, avisos: AvisosDelAsistente, alAbrirEmergencia: () -> Unit,
+    perfil: @Composable () -> Unit) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val nuevos by avisos.nuevos.collectAsStateWithLifecycle()
+    val sinLeer by avisos.sinLeer.collectAsStateWithLifecycle()
     ActualizarCada10Segundos(viewModel::refrescar)
-    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia)
+    // Con el chat a la vista, los avisos que llegan se pintan aquí y quedan leídos.
+    LaunchedEffect(nuevos) { viewModel.recibirAvisos(nuevos) }
+    LaunchedEffect(sinLeer) { if (sinLeer > 0) avisos.leidos() }
+    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia, viewModel::verAnteriores)
 }
 
 /** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. */
 @Composable
 fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit, alEscribir: (String) -> Unit, alEnviar: (String) -> Unit,
-    alAbrirEmergencia: () -> Unit = {}) {
+    alAbrirEmergencia: () -> Unit = {}, alVerAnteriores: () -> Unit = {}) {
     val lista = rememberLazyListState()
     val hayPanel = estado.precios !is EstadoDePrecios.Cargando
-    LaunchedEffect(estado.mensajes.size, estado.pensando) {
-        // Antes de los mensajes van el panel de precios (si se dibuja) y la bienvenida.
-        if (estado.mensajes.isNotEmpty()) lista.animateScrollToItem(estado.mensajes.size + if (hayPanel) 1 else 0)
+    // Se baja al final cuando cambia el último mensaje, no cuando se traen turnos más viejos por arriba.
+    LaunchedEffect(estado.mensajes.lastOrNull(), estado.pensando) {
+        // Antes de los mensajes van el panel de precios (si se dibuja), la bienvenida y el botón de anteriores.
+        if (estado.mensajes.isNotEmpty()) {
+            lista.animateScrollToItem(estado.mensajes.size + (if (hayPanel) 1 else 0) + (if (estado.hayMas) 1 else 0))
+        }
     }
+    val preguntaDe = mapOf(Seguimiento.CAJAS to stringResource(R.string.asistente_seguir_cajas_pregunta),
+        Seguimiento.MERMA to stringResource(R.string.asistente_seguir_merma_pregunta),
+        Seguimiento.PRECIOS to stringResource(R.string.asistente_seguir_precios_pregunta))
     val sugerencias = listOf(R.string.asistente_sugerencia_ventas, R.string.asistente_sugerencia_tanques,
         R.string.asistente_sugerencia_merma, R.string.asistente_sugerencia_semana, R.string.asistente_sugerencia_subida,
         R.string.asistente_sugerencia_alertas, R.string.asistente_sugerencia_precios).map { stringResource(it) }
@@ -98,8 +112,18 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (hayPanel) item(key = "panel-de-precios") { PanelDePrecios(estado.precios, alAbrirEmergencia) }
             item(key = "bienvenida") { Burbuja(Mensaje(false, stringResource(R.string.asistente_bienvenida))) }
-            // Los mensajes solo se agregan al final: su posición es una clave estable y el chat no salta al llegar el panel.
-            itemsIndexed(estado.mensajes, key = { i, _ -> "mensaje-$i" }) { _, m -> Burbuja(m) }
+            if (estado.hayMas) {
+                item(key = "anteriores") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = alVerAnteriores, enabled = !estado.cargandoAnteriores, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.asistente_ver_anteriores))
+                        }
+                    }
+                }
+            }
+            itemsIndexed(estado.mensajes) { _, m ->
+                Burbuja(m, alSeguir = m.seguir?.let { s -> { alEnviar(preguntaDe.getValue(s)) } }, habilitado = !estado.pensando)
+            }
             if (estado.pensando) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,21 +238,38 @@ private fun TarjetaDeAlerta(alerta: AlertaDto, alAbrirEmergencia: () -> Unit) {
 }
 
 @Composable
-private fun Burbuja(mensaje: Mensaje) {
+private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado: Boolean = true) {
     val delUsuario = mensaje.deUsuario
     val forma = if (delUsuario) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
     Box(Modifier.fillMaxWidth(), contentAlignment = if (delUsuario) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 320.dp)
-            .let { if (delUsuario) it.background(Accion, forma) else it.background(Tarjeta, forma).border(1.dp, BordeTarjeta, forma) }
+            .let {
+                if (delUsuario) it.background(Accion, forma)
+                // Un aviso se distingue por su rótulo y por un borde más marcado, no solo por el color.
+                else it.background(Tarjeta, forma).border(if (mensaje.aviso) 2.dp else 1.dp, if (mensaje.aviso) Accion else BordeTarjeta, forma)
+            }
             .padding(horizontal = 14.dp, vertical = 12.dp)) {
+            if (mensaje.aviso) {
+                Text(stringResource(R.string.asistente_aviso), color = Accion, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
+            }
             if (!delUsuario && mensaje.bloques.isNotEmpty()) {
                 Estructura(mensaje.bloques, mensaje.resumen)
             } else {
                 Text(mensaje.texto, color = if (delUsuario) Color.White else Tinta, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp))
             }
+            if (mensaje.seguir != null && alSeguir != null) {
+                TextButton(onClick = alSeguir, enabled = habilitado, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(when (mensaje.seguir) {
+                        Seguimiento.CAJAS -> R.string.asistente_seguir_cajas
+                        Seguimiento.MERMA -> R.string.asistente_seguir_merma
+                        Seguimiento.PRECIOS -> R.string.asistente_seguir_precios
+                    }))
+                }
+            }
             if (mensaje.verificado) {
-                Text(stringResource(R.string.asistente_verificado), color = Exito, style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 6.dp))
+                Text(stringResource(if (mensaje.aviso) R.string.asistente_aviso_verificado else R.string.asistente_verificado),
+                    color = Exito, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }

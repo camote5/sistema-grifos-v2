@@ -7,6 +7,7 @@ import com.tecsup.grifo.movil.datos.ErrorCarga
 import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.Resultado
 import com.tecsup.grifo.movil.datos.remoto.ContextoDto
+import com.tecsup.grifo.movil.datos.remoto.TurnoGuardadoDto
 import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import java.time.Duration
 import java.time.Instant
@@ -38,8 +39,37 @@ class AsistenteViewModel(
     // Los últimos turnos (pregunta + lo que el asistente eligió), para que entienda un «¿y ayer?». Solo en memoria.
     private var turnos: List<TurnoAnterior> = emptyList()
 
+    // Los turnos del historial que ya están en pantalla (un aviso llega por la revisión y también por el historial) y
+    // el más viejo de ellos, para pedir la página anterior.
+    private val pintados = mutableSetOf<Long>()
+    private var masViejo: Long? = null
+
+    // Después de todo el estado de arriba: la carga lo usa.
     init {
         cargarHistorial()
+    }
+
+    /** Un turno guardado sirve si trae respuesta y es una pregunta o un aviso (que no tiene pregunta). */
+    private fun List<TurnoGuardadoDto?>?.utiles(): List<TurnoGuardadoDto> = orEmpty().filterNotNull()
+        .filter { it.respuesta != null && (!it.pregunta.isNullOrBlank() || it.respuesta.aviso == true) }
+
+    /** Los turnos como mensajes; cada uno se pinta una sola vez. Un aviso no lleva burbuja de pregunta. */
+    private fun mensajesDe(guardados: List<TurnoGuardadoDto>): List<Mensaje> = guardados.flatMap { t ->
+        if (t.id != null && !pintados.add(t.id)) return@flatMap emptyList()
+        val respuesta = t.respuesta!!
+        val esAviso = respuesta.aviso == true
+        val delAsistente = Mensaje(false, respuesta.respuesta, verificado = respuesta.herramienta !in SIN_DATOS,
+            bloques = respuesta.bloques.limpios(), resumen = respuesta.resumen?.takeIf { it.isNotBlank() }, aviso = esAviso,
+            seguir = if (esAviso) Seguimiento.de(respuesta.contexto?.herramienta) else null)
+        if (esAviso) listOf(delAsistente) else listOf(Mensaje(true, t.pregunta.orEmpty()), delAsistente)
+    }
+
+    /** Lo que el asistente recuerda de un turno guardado; de un aviso, su título hace de pregunta. */
+    private fun recordar(t: TurnoGuardadoDto) {
+        val contexto = t.respuesta?.contexto?.takeIf { it.herramienta !in SIN_DATOS } ?: return
+        val pregunta = t.pregunta?.takeIf { it.isNotBlank() }
+            ?: t.respuesta.bloques.limpios().firstOrNull()?.titulo ?: return
+        recordar(pregunta, contexto)
     }
 
     /**
@@ -50,24 +80,47 @@ class AsistenteViewModel(
         viewModelScope.launch {
             when (val r = asistente.historial()) {
                 is Resultado.Exito -> {
-                    val guardados = r.dato.turnos.orEmpty().filterNotNull().filter { !it.pregunta.isNullOrBlank() && it.respuesta != null }
+                    val guardados = r.dato.turnos.utiles()
                     if (guardados.isEmpty()) return@launch
                     val desde = guardados.indexOfLast { it.inicio == true }.coerceAtLeast(0)
                     // La memoria de seguimiento, si aún no se preguntó nada: solo el último hilo y solo consultas con datos.
-                    if (turnos.isEmpty()) {
-                        guardados.drop(desde).forEach { t -> t.respuesta?.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(t.pregunta.orEmpty(), it) } }
-                    }
-                    val mensajes = guardados.flatMap { t ->
-                        val respuesta = t.respuesta!!
-                        listOf(Mensaje(true, t.pregunta.orEmpty()),
-                            Mensaje(false, respuesta.respuesta, verificado = respuesta.herramienta !in SIN_DATOS,
-                                bloques = respuesta.bloques.limpios(), resumen = respuesta.resumen?.takeIf { it.isNotBlank() }))
-                    }
-                    _estado.update { it.copy(mensajes = mensajes + it.mensajes) }
+                    if (turnos.isEmpty()) guardados.drop(desde).forEach(::recordar)
+                    masViejo = guardados.first().id
+                    val mensajes = mensajesDe(guardados)
+                    _estado.update { it.copy(mensajes = mensajes + it.mensajes, hayMas = r.dato.hayMas == true) }
                 }
                 is Resultado.Fallo -> if (r.error == ErrorCarga.SESION_VENCIDA) _estado.update { it.copy(sesionVencida = true) }
             }
         }
+    }
+
+    /** Trae la página anterior del historial y la pone delante. Si falla, el botón sigue ahí para reintentar. */
+    fun verAnteriores() {
+        val antes = masViejo ?: return
+        if (_estado.value.cargandoAnteriores) return
+        _estado.update { it.copy(cargandoAnteriores = true) }
+        viewModelScope.launch {
+            when (val r = asistente.historial(antes)) {
+                is Resultado.Exito -> {
+                    val guardados = r.dato.turnos.utiles()
+                    guardados.firstOrNull()?.id?.let { masViejo = it }
+                    val mensajes = mensajesDe(guardados)
+                    _estado.update { it.copy(mensajes = mensajes + it.mensajes, hayMas = r.dato.hayMas == true, cargandoAnteriores = false) }
+                }
+                is Resultado.Fallo -> _estado.update {
+                    it.copy(cargandoAnteriores = false, sesionVencida = it.sesionVencida || r.error == ErrorCarga.SESION_VENCIDA)
+                }
+            }
+        }
+    }
+
+    /** Los avisos que llegaron con la revisión mientras la app está abierta: van al final, una sola vez. */
+    fun recibirAvisos(nuevos: List<TurnoGuardadoDto>) {
+        val utiles = nuevos.utiles().filter { it.id == null || it.id !in pintados }
+        if (utiles.isEmpty()) return
+        utiles.forEach(::recordar)
+        val mensajes = mensajesDe(utiles)
+        _estado.update { it.copy(mensajes = it.mensajes + mensajes) }
     }
 
     /**

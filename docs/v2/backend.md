@@ -1605,6 +1605,10 @@ el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su propue
 detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat los marca como leídos. Un aviso cuenta como
 turno anterior de la conversación, con su título como pregunta.
 
+**En la app del dueño.** Lo mismo contra el centro: la barra inferior pide la revisión mientras la app se ve y pone
+el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
+«Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
