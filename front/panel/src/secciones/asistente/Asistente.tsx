@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, SyntheticEvent } from 'react';
 import { CabeceraDePagina } from '../../componentes/CabeceraDePagina';
 import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
-import { useAvisosDelAsistente, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
+import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
 import { Conversacion } from './Conversacion';
 import { Sugerencias } from './Sugerencias';
 import { useChat } from './useChat';
@@ -20,11 +20,13 @@ export function Asistente() {
   const { estado } = useSesion();
   const rol = estado.tipo === 'activa' ? estado.usuario.rol : undefined;
   const chat = useChat();
-  const { mensajes, pendiente, cancelar, texto, setTexto, aviso, hayMas, cargandoAnteriores, cargarHistorial, sinBajar } = chat;
+  const { mensajes, pendiente, cancelar, texto, setTexto, aviso, hayMas, cargandoAnteriores, cargarHistorial, sinBajar, marcarLeidos, nuevos } = chat;
   const fin = useRef<HTMLDivElement>(null);
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
-  const avisos = useAvisosDelAsistente().data;
-  const marcarLeidos = useMarcarAvisosLeidos();
+  const revision = useAvisosDelAsistente();
+  const sinLeer = revision.data?.sinLeer ?? 0;
+  // La primera vez se marca al abrir, haya o no algo sin leer, en cuanto se sabe qué trae la revisión de avisos.
+  const marcada = useRef(false);
 
   // Al volver a la página se baja al final aunque hayan llegado turnos más viejos mientras no se miraba.
   useEffect(() => {
@@ -47,10 +49,16 @@ export function Asistente() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Con el chat abierto todo aviso queda leído: los que había y los que lleguen mientras se mira.
+  // Con el chat abierto todo queda leído: lo que había al abrir y lo que llegue mientras se mira.
   useEffect(() => {
-    if (avisos !== undefined && avisos.sinLeer > 0) marcarLeidos();
-  }, [avisos, marcarLeidos]);
+    if (revision.isPending) return;
+    if (!marcada.current || nuevos > 0 || sinLeer > 0) {
+      marcada.current = true;
+      marcarLeidos();
+    }
+    // `marcarLeidos` cambia en cada render del proveedor: lo que dispara es lo que llega.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision.isPending, nuevos, sinLeer]);
 
   const enviar = (pregunta: string) => chat.preguntar(pregunta);
 

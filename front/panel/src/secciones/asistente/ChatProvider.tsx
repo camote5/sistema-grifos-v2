@@ -1,11 +1,10 @@
 import { ErrorDeApi, TURNOS_DE_MEMORIA } from '@grifo/compartido/api';
-import type { RespuestaAsistente, RevisionDeAvisos, TurnoAnterior, TurnoGuardado } from '@grifo/compartido/api';
-import { hashKey, useQueryClient } from '@tanstack/react-query';
+import type { RespuestaAsistente, TurnoAnterior, TurnoGuardado } from '@grifo/compartido/api';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { asistenteApi } from '../../consultas/cliente';
 import { horaDeLima, hoyEnLima } from '../../componentes/texto';
-import { CLAVE_AVISOS, useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
+import { useAvisosDelAsistente, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
 import { usePreguntar } from '../../consultas/usePreguntar';
 import { pieDeRespuesta, seguirDesdeAviso } from './Conversacion';
 import type { Mensaje } from './Conversacion';
@@ -68,7 +67,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [noLeidos, setNoLeidos] = useState<GestoDeMensaje[]>([]);
   const [ultimoNuevo, setUltimoNuevo] = useState<Mensaje | null>(null);
   const avisos = useAvisosDelAsistente().data;
-  const consultas = useQueryClient();
+  const marcarAvisosLeidos = useMarcarAvisosLeidos();
 
   /**
    * Los turnos guardados como mensajes: la pregunta, su respuesta y, donde empezó otra conversación, el corte. Un aviso
@@ -153,26 +152,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setUltimoNuevo(masGrave === null ? null : masGrave.mensajes.at(-1)!);
   }
 
-  // Los avisos que trae la revisión (el menú la mantiene en todas las pantallas) van a la conversación. Si la revisión
-  // dice que no queda nada sin leer, lo que traiga tampoco cuenta.
+  // Los avisos que trae la revisión (el menú la mantiene en todas las pantallas) van a la conversación. Lo no leído lo
+  // lleva el proveedor: una revisión que diga `sinLeer: 0` no lo borra; solo `marcarLeidos()` (o borrar el historial).
   useEffect(() => {
-    if (avisos === undefined) return;
-    if (avisos.nuevos.length > 0) recibir(avisos.nuevos);
-    if (avisos.sinLeer === 0) setNoLeidos([]);
+    if (avisos !== undefined && avisos.nuevos.length > 0) recibir(avisos.nuevos);
     // `recibir` no depende de nada que cambie.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avisos]);
 
-  // Cada vez que se escribe `sinLeer: 0` en la caché de los avisos (al abrir el chat `useMarcarAvisosLeidos` lo hace,
-  // aunque ya estuviera en cero) todo queda leído y el gesto vuelve a tranquilo.
-  useEffect(
-    () =>
-      consultas.getQueryCache().subscribe((evento) => {
-        if (evento.type !== 'updated' || evento.action.type !== 'success' || evento.query.queryHash !== hashKey(CLAVE_AVISOS)) return;
-        if ((evento.query.state.data as RevisionDeAvisos | undefined)?.sinLeer === 0) setNoLeidos([]);
-      }),
-    [consultas],
-  );
+  /** Al abrir el chat: todo queda leído aquí y en el asistente (el contador del menú pasa a cero). */
+  function marcarLeidos() {
+    setNoLeidos([]);
+    setUltimoNuevo(null);
+    marcarAvisosLeidos();
+  }
 
   function verAnteriores() {
     if (masViejo === null || cargandoAnteriores) return;
@@ -199,6 +192,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setMensajes([]);
       setMasViejo(null);
       setHayMas(false);
+      setNoLeidos([]);
+      setUltimoNuevo(null);
       setAviso('Historial borrado.');
     } catch {
       setAviso('No se pudo borrar el historial. Intenta de nuevo.');
@@ -297,6 +292,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         texto,
         setTexto,
         aviso,
+        marcarLeidos,
+        nuevos: noLeidos.length,
         gesto,
         ultimoNuevo,
       }}

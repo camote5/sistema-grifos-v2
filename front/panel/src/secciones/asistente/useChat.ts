@@ -30,6 +30,10 @@ export type Chat = {
   setTexto: (texto: string) => void;
   /** Lo que anuncia la región de estado («Consulta cancelada…», «Historial borrado.»). */
   aviso: string;
+  /** Todo leído: vacía lo no leído y `ultimoNuevo`, y lo marca en el asistente (`useMarcarAvisosLeidos`). Se llama al abrir el chat. */
+  marcarLeidos: () => void;
+  /** Cuántos mensajes sin leer hay, sin los propios. */
+  nuevos: number;
   gesto: Gesto;
   /** El más grave (y, entre iguales, el más reciente) de los que acaban de llegar sin ser propios; o null. */
   ultimoNuevo: Mensaje | null;

@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { iniciarClienteApi } from '../../consultas/cliente';
-import { CLAVE_AVISOS, useMarcarAvisosLeidos } from '../../consultas/useAvisosDelAsistente';
+import { CLAVE_AVISOS } from '../../consultas/useAvisosDelAsistente';
 import { BASE, catalogoDeEstaciones, estacionesVacias, montar, respuestaDeToken } from '../../pruebas/arbol';
 import { fingirPantalla } from '../../pruebas/pantalla';
 import { servidor } from '../../pruebas/preparar';
@@ -50,9 +50,9 @@ async function enProveedor() {
       <ChatProvider>{children}</ChatProvider>
     </QueryClientProvider>
   );
-  const hook = renderHook(() => ({ chat: useChat(), marcarLeidos: useMarcarAvisosLeidos() }), { wrapper: envoltura });
+  const hook = renderHook(() => ({ chat: useChat() }), { wrapper: envoltura });
   await waitFor(() => expect(cliente.getQueryData(CLAVE_AVISOS)).toBeDefined());
-  return hook;
+  return { ...hook, cliente };
 }
 
 describe('ChatProvider', () => {
@@ -106,6 +106,25 @@ describe('ChatProvider', () => {
       } finally {
         delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
       }
+    });
+
+    it('abrir la página marca todo como leído aunque la revisión diga sinLeer 0 (lo no leído llegó solo por recibir)', async () => {
+      preparar();
+      const marcados: number[] = [];
+      servidor.use(
+        http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [turno(20, { gesto: 'alerta' })], sinLeer: 0 })),
+        http.post(`${BASE}/api/v1/asistente/avisos/leidos`, () => {
+          marcados.push(1);
+          return HttpResponse.json({ sinLeer: 0 });
+        }),
+      );
+      const enrutador = montar('/');
+      await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+      await act(() => enrutador.navigate('/asistente'));
+      const registro = within(await screen.findByRole('log', { name: 'Conversación con el asistente' }));
+      expect(await registro.findByText('novedad 20')).toBeInTheDocument();
+      // Al abrir, y otra vez si la revisión termina de llegar con la página ya abierta: lo que llega mientras se mira, se lee.
+      await waitFor(() => expect(marcados.length).toBeGreaterThanOrEqual(1));
     });
 
     it('la conversación sigue al desmontar y volver a montar la página del asistente', async () => {
@@ -189,14 +208,14 @@ describe('ChatProvider', () => {
     expect(result.current.chat.ultimoNuevo).toMatchObject({ tipo: 'asistente', texto: 'novedad 2' });
 
     // Solo contentos y tranquilos: gana contento, y entre iguales el más reciente.
-    act(() => result.current.marcarLeidos());
+    act(() => result.current.chat.marcarLeidos());
     await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
     act(() => result.current.chat.recibir([turno(5, { gesto: 'contento' }), turno(6), turno(7, { gesto: 'contento' })]));
     expect(result.current.chat.gesto).toBe('contento');
     expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 7' });
 
     // Uno sin gesto (de antes del 29/11/26) se lee como tranquilo.
-    act(() => result.current.marcarLeidos());
+    act(() => result.current.chat.marcarLeidos());
     await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
     act(() => result.current.chat.recibir([turno(8)]));
     expect(result.current.chat.gesto).toBe('tranquilo');
@@ -219,10 +238,45 @@ describe('ChatProvider', () => {
   it('un turno repetido no vuelve a contar como no leído ni cambia ultimoNuevo', async () => {
     const { result } = await enProveedor();
     act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
-    act(() => result.current.marcarLeidos());
+    act(() => result.current.chat.marcarLeidos());
     await waitFor(() => expect(result.current.chat.gesto).toBe('tranquilo'));
     act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
     expect(result.current.chat.gesto).toBe('tranquilo');
     expect(result.current.chat.mensajes).toHaveLength(1);
+  });
+
+  it('marcarLeidos deja el gesto tranquilo, sin nuevos ni ultimoNuevo, aunque la caché de avisos ya diga 0', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    expect(result.current.chat.nuevos).toBe(1);
+    act(() => result.current.chat.marcarLeidos());
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.nuevos).toBe(0);
+    expect(result.current.chat.ultimoNuevo).toBeNull();
+  });
+
+  it('una revisión de avisos tardía con sinLeer 0 no borra lo no leído que llegó por recibir', async () => {
+    const { result, cliente } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    await act(() => cliente.refetchQueries({ queryKey: CLAVE_AVISOS }));
+    expect(result.current.chat.gesto).toBe('alerta');
+    expect(result.current.chat.nuevos).toBe(1);
+  });
+
+  it('borrar vacía lo no leído, ultimoNuevo y nuevos', async () => {
+    servidor.use(http.delete(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({})));
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    await act(() => result.current.chat.borrar());
+    expect(result.current.chat.mensajes).toHaveLength(0);
+    expect(result.current.chat.gesto).toBe('tranquilo');
+    expect(result.current.chat.nuevos).toBe(0);
+    expect(result.current.chat.ultimoNuevo).toBeNull();
+  });
+
+  it('nuevos cuenta los no leídos sin los propios', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta', propio: true }), turno(2, { gesto: 'contento' }), turno(3)]));
+    expect(result.current.chat.nuevos).toBe(2);
   });
 });

@@ -28,7 +28,8 @@ export function Marco() {
 
   return (
     <EnVivoProvider pedirTicket={pedirTicket}>
-      <ChatProvider>
+      {/* Una conversación por persona: con otra sesión el chat empieza de cero y nada queda en memoria. */}
+      <ChatProvider key={estado.tipo === 'activa' ? `${estado.usuario.id ?? estado.usuario.username}` : ''}>
         <a className="panel-saltar" href="#contenido">
           Saltar al contenido
         </a>
