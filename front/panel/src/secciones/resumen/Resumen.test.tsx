@@ -217,11 +217,12 @@ describe('Resumen', () => {
     expect(screen.getByRole('link', { name: 'Ver tanques' })).toHaveAttribute('href', '/tanques?estacion=2');
   });
 
-  it('el Resumen ofrece «Cambiar precio», que lleva a los combustibles', async () => {
+  it('el Resumen no ofrece «Cambiar precio»: los precios los publica ms-precios y el dueño', async () => {
     sesionActiva(() => HttpResponse.json([estacion()]));
     montar('/');
     await screen.findByRole('heading', { level: 2, name: 'Grifo Central' });
-    expect(screen.getByRole('link', { name: 'Cambiar precio' })).toHaveAttribute('href', '/combustibles?tipo=COMBUSTIBLE');
+    expect(screen.queryByRole('link', { name: 'Cambiar precio' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cambiar precio' })).not.toBeInTheDocument();
   });
 
   it('un evento venta vuelve a pedir el monitoreo, pero no antes de que cierre la ventana de 5 s', async () => {
@@ -325,12 +326,13 @@ describe('Resumen', () => {
     expect(document.body).not.toHaveTextContent('NaN');
   });
 
-  it('la cabecera trae la fecha de hoy en Lima, se actualiza con cada venta y la pastilla de conexión', async () => {
+  it('la cabecera trae la fecha de hoy en Lima y avisa cuando los datos no llegan en vivo', async () => {
     sesionActiva(() => HttpResponse.json([estacion()]));
     montar('/');
     const titulo = await screen.findByRole('heading', { level: 1, name: 'Resumen' });
     const cabecera = titulo.closest('header')!;
-    expect(cabecera).toHaveTextContent(/[A-ZÁÉÍÓÚ][a-záéíóú]+ \d{1,2} de [a-záéíóú]+ · se actualiza con cada venta/);
+    expect(cabecera).toHaveTextContent(/[A-ZÁÉÍÓÚ][a-záéíóú]+ \d{1,2} de [a-záéíóú]+/);
+    expect(cabecera).not.toHaveTextContent('se actualiza con cada venta');
     await waitFor(() => expect(within(cabecera).getByRole('status')).toHaveTextContent('Respaldo: cada 30 s'));
   });
 

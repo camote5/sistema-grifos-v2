@@ -96,30 +96,13 @@ body {
   background: var(--g-gris-fondo);
   color: var(--g-gris-texto);
 }
-.panel-conexion--en-vivo {
-  background: var(--g-verde-fondo);
-  color: var(--g-verde-texto);
-}
 .panel-conexion--respaldo {
   background: var(--g-ambar-fondo);
   color: var(--g-ambar-texto);
 }
-.panel-conexion__punto {
-  display: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--g-punto-vivo);
-}
-.panel-conexion--en-vivo .panel-conexion__punto {
-  display: inline-block;
-}
 @media (forced-colors: active) {
   .panel-conexion {
     border: 1px solid CanvasText;
-  }
-  .panel-conexion__punto {
-    background: CanvasText;
   }
 }
 
