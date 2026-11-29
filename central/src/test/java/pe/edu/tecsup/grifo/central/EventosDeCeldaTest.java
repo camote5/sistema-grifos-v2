@@ -96,6 +96,25 @@ class EventosDeCeldaTest extends PruebaCentral {
     }
 
     @Test
+    void laVentaConfirmadaComoOtraLlegaMarcadaYSeVeEnLaAnalitica() throws Exception {
+        enviar("E01", e01, 1, VENTA.replace("\"total\":165.00,", "\"total\":165.00,\"confirmo_parecida\":true,"))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT confirmo_parecida FROM consolidado.venta WHERE id = 501", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT confirmo_parecida FROM analitica.venta WHERE id % 1000000000000 = 501",
+                Boolean.class)).isTrue();
+    }
+
+    @Test
+    void laVentaDeUnaSedeSinElCampoNuevoQuedaSinConfirmar() throws Exception {
+        enviar("E01", e01, 1, VENTA).andExpect(status().isOk()).andExpect(jsonPath("$.recibidas").value(1));
+
+        assertThat(jdbc.queryForObject("SELECT confirmo_parecida FROM consolidado.venta WHERE id = 501", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT confirmo_parecida FROM analitica.venta WHERE id % 1000000000000 = 501",
+                Boolean.class)).isFalse();
+    }
+
+    @Test
     void dosSedesConLosMismosIdsNoSePisan() throws Exception {
         enviar("E01", e01, 1, VENTA);
         enviar("E02", e02, 1, VENTA.replace("165.00,\"detalles\"", "99.00,\"detalles\""));

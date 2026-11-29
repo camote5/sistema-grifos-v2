@@ -1287,6 +1287,11 @@ instalación **sin** centro tiene los disparadores apagados (`sincronizacion_cen
 (responde cuántas ignoró) y deja en nulo las que falten: una celda más nueva o más vieja que el centro sigue
 sincronizando.
 
+**Venta confirmada como otra.** La venta lleva `confirmo_parecida` (el operador confirmó que una venta igual a la
+anterior era otra venta; V35 de la sede). El centro la guarda en `consolidado.venta` (V5 de `ms-central`, `boolean NOT NULL
+DEFAULT false`) y la expone como última columna de `analitica.venta`. Una sede anterior que no envía la clave no falla:
+`jsonb_populate_record` la deja en nulo y el centro la completa con `false` al guardar; un centro anterior ignora la clave.
+
 **Qué ve el dueño.** `GET /api/v1/sedes/{codigo}/sincronizacion` en `ms-central`: último lote, cuándo llegó y cuántas
 filas de cada tabla tiene el centro. El latido informa `pendientesDeEnvio`; con pendientes y sin lotes en 10 minutos,
 la sede muestra la alerta `SINCRONIZACION_ATRASADA`.

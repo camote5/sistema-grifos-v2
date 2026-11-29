@@ -162,9 +162,12 @@ public class Consolidado {
     private String sentencia(String tabla) {
         List<String> columnas = columnas(tabla);
         String lista = String.join(", ", columnas);
+        // jsonb_populate_record deja en NULL la clave que falta, no en el DEFAULT: una sede anterior a V35 no envía esta.
+        String valores = columnas.stream().map(c -> c.equals("confirmo_parecida") ? "COALESCE(" + c + ", false)" : c)
+                .collect(Collectors.joining(", "));
         String cambios = columnas.stream().filter(c -> !c.equals("sede_id") && !c.equals("id"))
                 .map(c -> c + " = EXCLUDED." + c).collect(Collectors.joining(", "));
-        return "INSERT INTO consolidado." + tabla + " (" + lista + ") SELECT " + lista
+        return "INSERT INTO consolidado." + tabla + " (" + lista + ") SELECT " + valores
                 + " FROM jsonb_populate_record(NULL::consolidado." + tabla + ", ?::jsonb)"
                 + " ON CONFLICT (sede_id, id) DO UPDATE SET " + cambios + ", recibido_en = now()";
     }
