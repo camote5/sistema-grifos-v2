@@ -6,9 +6,12 @@ Todo llega por variables de entorno y nada tiene valor por defecto que sirva fue
 falta una, el servicio no arranca (ImproperlyConfigured). DEBUG está apagado salvo que se pida.
 """
 import os
+from decimal import Decimal
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+
+from hallazgos.calculo import Umbrales
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -25,7 +28,7 @@ DEBUG = os.environ.get("GRIFO_ANALITICA_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = [h.strip() for h in obligatoria("GRIFO_ANALITICA_ALLOWED_HOSTS").split(",") if h.strip()]
 
 # Sin admin, sesiones ni usuarios de Django: la identidad la da el token de Spring.
-INSTALLED_APPS = ["rest_framework", "nucleo", "reportes", "pronostico"]
+INSTALLED_APPS = ["rest_framework", "nucleo", "reportes", "pronostico", "hallazgos"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware"]
 ROOT_URLCONF = "analitica.urls"
 WSGI_APPLICATION = "analitica.wsgi.application"
@@ -54,6 +57,29 @@ DATABASES = {
 # (docs/v2/backend.md 4.22): ms-central, con GRIFO_JWT_EMISOR=grifo-central; entonces solo entra el dueño.
 GRIFO_JWKS_URL = obligatoria("GRIFO_JWKS_URL")
 GRIFO_JWT_EMISOR = os.environ.get("GRIFO_JWT_EMISOR", "").strip() or "grifo-api"
+
+
+def _numero(nombre: str, defecto: str, tipo=Decimal):
+    valor = os.environ.get(nombre, "").strip() or defecto
+    try:
+        numero = tipo(valor)
+    except (ArithmeticError, ValueError):
+        raise ImproperlyConfigured(f"{nombre} debe ser un número") from None
+    if numero < 0:
+        raise ImproperlyConfigured(f"{nombre} no puede ser negativo")
+    return numero
+
+
+# Umbrales de los hallazgos de caja (docs/v2/backend.md 4.27): cuándo unos descuadres ya son un patrón.
+HALLAZGOS = Umbrales(
+    tolerancia=_numero("GRIFO_HALLAZGOS_TOLERANCIA_CAJA", "1.00"),
+    minimo_cierres=_numero("GRIFO_HALLAZGOS_MINIMO_CIERRES", "5", int),
+    minimo_descuadres=_numero("GRIFO_HALLAZGOS_MINIMO_DESCUADRES", "3", int),
+    porcentaje=_numero("GRIFO_HALLAZGOS_PORCENTAJE", "30"),
+    minimo_impecable=_numero("GRIFO_HALLAZGOS_MINIMO_IMPECABLE", "10", int),
+    faltante_medio=_numero("GRIFO_HALLAZGOS_FALTANTE_MEDIO", "80"),
+    faltante_grave=_numero("GRIFO_HALLAZGOS_FALTANTE_GRAVE", "200"),
+)
 EMISOR_DEL_CENTRO = "grifo-central"
 
 REST_FRAMEWORK = {

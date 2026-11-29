@@ -11,6 +11,9 @@
   se mide contra un promedio simple sobre días que no vio y responde con el método usado y su error. No
   dice cuándo se acaba un tanque: eso necesita el stock, que es de Spring, y lo junta el asistente.
   Internamente usa coma flotante (son estimaciones); lo que responde es `Decimal` a 3 decimales.
+- **Hallazgos sí** (`hallazgos/`): patrones en los cierres de caja (contar, sumar y comparar dos períodos), con
+  umbrales por variable de entorno. Solo describen: no deciden si se avisa ni proponen nada (eso es del asistente).
+  Nombran personas: solo `ADMIN` y `DUENO`. Faltas, merma y stock siguen siendo reglas de Spring.
 - **Decimales exactos:** `numeric` en SQL y `Decimal` en Python. La respuesta los conserva
   (`nucleo/renderizador.py`); nunca `float`.
 - **Sin secretos en el código** ni valores por defecto para ellos: todo por variables de entorno.
