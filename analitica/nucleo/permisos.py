@@ -15,3 +15,17 @@ class PuedeLeerReportes(BasePermission):
             # la analítica del centro junta todas las sedes: es solo del dueño
             return bool(usuario and not usuario.pendiente and usuario.rol == "DUENO")
         return bool(usuario and not usuario.pendiente and usuario.rol in ROLES_DE_REPORTES)
+
+
+class PuedeLeerHallazgos(BasePermission):
+    """Los hallazgos nombran personas: solo el administrador y el dueño (en el centro, solo el dueño)."""
+
+    message = "Tu rol no tiene permiso para esta operación"
+
+    def has_permission(self, request, view):
+        usuario = request.user
+        if not usuario or usuario.pendiente:
+            return False
+        if settings.GRIFO_JWT_EMISOR == settings.EMISOR_DEL_CENTRO:
+            return usuario.rol == "DUENO"
+        return usuario.rol in {"ADMIN", "DUENO"}

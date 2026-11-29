@@ -1482,6 +1482,42 @@ En su lugar se avisa, cuando el stock teórico del tanque es **≤ 0**:
 - La venta no lee el stock ni puede fallar por él: el cálculo vive solo en las lecturas (`PanelTerminalService`,
   `MonitoreoService`).
 
+### 4.27 Hallazgos: los patrones que el asistente convierte en avisos
+
+Primera parte del **asistente con iniciativa** (28/11/26): que la IA avise sola, con datos cruzados, y proponga; quien
+administra decide. El reparto: **la analítica calcula hallazgos; el asistente decide qué avisar, a quién, cruza y
+conversa.** Esta sección cubre lo hecho; el asistente todavía no los consume.
+
+**`GET /analitica/v1/hallazgos?estacionId=&hasta=`** (solo `ADMIN` y `DUENO`; en el centro, solo el dueño: nombran
+personas). Mira los cierres de caja de los **últimos 30 días** (por la fecha de la caja, hasta `hasta`, por defecto hoy)
+y los compara con los **30 anteriores**. Devuelve una lista, lo más grave primero:
+
+| Tipo | Cuándo existe |
+|---|---|
+| `caja_descuadre_operador` | Un operador con al menos 5 cierres, 3 descuadres y 30 % de sus cierres descuadrados |
+| `caja_descuadre_turno` | Lo mismo para un turno de una sede, si descuadran **dos o más** personas (si es una sola, es hallazgo de esa persona) |
+| `caja_impecable_operador` | Un operador con 10 cierres o más y ninguno descuadrado: para reconocerlo |
+
+Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `estacionCodigo`, `sujeto`, `ventana`,
+`cifras` y `anterior` (cierres, descuadres, faltante, sobrante, neto, porcentaje, operadores con descuadre),
+`tendencia` y `gravedad`.
+
+- **Descuadre:** diferencia mayor que la tolerancia (S/ 1.00). Los céntimos cuentan como caja cuadrada.
+- **Tendencia:** `nuevo` (antes no era un patrón), `empeora` o `mejora` (10 puntos de porcentaje o más), `igual`. Un
+  patrón que **dejó de cumplirse** sale una vez como `mejora` con gravedad 0, para que el asistente pueda decir que se
+  corrigió; sin cierres recientes no se afirma nada.
+- **Gravedad:** 1 a 3, por el porcentaje (45 % → 2, 60 % → 3) o el faltante acumulado (S/ 80 → 2, S/ 200 → 3). Los
+  reconocimientos y las mejoras llevan 0.
+- **Qué no hace:** no decide si se avisa, no propone nada y no escribe en la base. Contar, sumar y comparar períodos es
+  estadística; la decisión es del asistente y de la persona.
+
+Umbrales por variable de entorno en la analítica: `GRIFO_HALLAZGOS_TOLERANCIA_CAJA`, `_MINIMO_CIERRES`,
+`_MINIMO_DESCUADRES`, `_PORCENTAJE`, `_MINIMO_IMPECABLE`, `_FALTANTE_MEDIO`, `_FALTANTE_GRAVE`.
+
+**Límites.** La historia simulada de la demo no tiene descuadres: hasta sembrarlos, la lista solo trae reconocimientos.
+Faltas, tardanzas, merma y precios no salen de aquí: sus reglas ya están en Spring y en el asistente, que los llevará
+al mismo formato.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
