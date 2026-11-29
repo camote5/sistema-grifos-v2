@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,8 @@ import pe.edu.tecsup.grifo.caja.CajaService;
 import pe.edu.tecsup.grifo.caja.dto.CajaDtos.CajaResponse;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.comun.Sesion;
+import pe.edu.tecsup.grifo.inventario.StockService;
+import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 import pe.edu.tecsup.grifo.isla.Isla;
 import pe.edu.tecsup.grifo.isla.IslaRepository;
 import pe.edu.tecsup.grifo.isla.Manguera;
@@ -58,10 +61,11 @@ public class PanelTerminalService {
     private final TurnoRepository turnos;
     private final JdbcTemplate jdbc;
     private final CatalogoDeCombustibles catalogo;
+    private final StockService stock;
 
     public PanelTerminalService(TerminalService terminales, CajaService cajas, IslaRepository islas,
             PrecioProductoRepository precios, TurnoRepository turnos, JdbcTemplate jdbc,
-            CatalogoDeCombustibles catalogo) {
+            CatalogoDeCombustibles catalogo, StockService stock) {
         this.terminales = terminales;
         this.cajas = cajas;
         this.islas = islas;
@@ -69,6 +73,7 @@ public class PanelTerminalService {
         this.turnos = turnos;
         this.jdbc = jdbc;
         this.catalogo = catalogo;
+        this.stock = stock;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +97,10 @@ public class PanelTerminalService {
         Map<Integer, UltimoDespacho> ultimos = ultimosDespachos(islasDelPanel.stream()
                 .flatMap(i -> i.getSurtidores().stream()).map(Surtidor::getId).toList());
 
+        // Solo para avisar en la terminal: la venta no mira el stock y se registra igual (docs/v2/backend.md, 4.26).
+        Set<Integer> tanquesSinStock = stock.listar(true, terminal.getEstacion().getId()).stream()
+                .filter(t -> t.stockGal().signum() <= 0).map(StockResponse::tanqueId).collect(Collectors.toSet());
+
         Map<String, String> nombresCortos = catalogo.nombresCortos();
         List<PanelTerminal.Surtidor> surtidores = new ArrayList<>();
         Map<Integer, Combustible> combustibles = new LinkedHashMap<>();
@@ -111,7 +120,8 @@ public class PanelTerminalService {
                                 producto.getNombre(), nombresCortos.getOrDefault(producto.getCombustibleClave(),
                                         producto.getNombre()), producto.getUnidad(), precio, new ArrayList<>()))
                                 .mangueras().add(new MangueraDeCombustible(m.getId(), m.getNumero(),
-                                        surtidor.getCodigo(), m.getCodigo()));
+                                        surtidor.getCodigo(), m.getCodigo(),
+                                        tanquesSinStock.contains(m.getTanque().getId())));
                     }
                 }
                 surtidores.add(new PanelTerminal.Surtidor(surtidor.getId(), surtidor.getCodigo(), isla.getCodigo(),

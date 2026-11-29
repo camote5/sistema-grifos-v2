@@ -81,7 +81,8 @@ class MonitoreoControllerTest {
                 .andExpect(jsonPath("$.terminales[?(@.codigo == 'V-T1')].ocupante").value("v.operador"))
                 .andExpect(jsonPath("$.tanques[?(@.tanque == 'V-TQ')].nivel").value("CRITICO"))
                 .andExpect(jsonPath("$.comprobantes.enCola").value(1))
-                .andExpect(jsonPath("$.alertas", Matchers.hasItem(Matchers.startsWith("Gasohol 90 (V-TQ) al"))))
+                .andExpect(jsonPath("$.alertas", Matchers.hasItem(
+                        "Gasohol 90 (V-TQ) sin stock según el sistema: revisa si falta registrar una recepción")))
                 .andExpect(jsonPath("$.hoy.porMedioDePago.EFECTIVO").value(198.00))
                 .andExpect(jsonPath("$.hoy.ayerMismaHora").value(0))
                 .andExpect(jsonPath("$.hoy.variacion").isEmpty())
@@ -94,6 +95,18 @@ class MonitoreoControllerTest {
                 .andExpect(jsonPath("$.ultimasVentas[0].medioPago").value("EFECTIVO"))
                 .andExpect(jsonPath("$.ultimasVentas[0].unidad").value("GAL"))
                 .andExpect(jsonPath("$.cajasAbiertas[0].operadorNombre").value("Rosa Quispe"));
+    }
+
+    @Test
+    void conStockLaAlertaDelTanqueSigueDiciendoSuNivel() throws Exception {
+        // 12 gal vendidos y 112 recibidos: stock 100 de 10 000, bajo el crítico (500) pero con stock
+        mvc.perform(post("/api/v1/recepciones").header("Authorization", "Bearer " + Escenario.entrar(mvc, "v.admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tanqueId\":" + e.tanque + ",\"guiaRemision\":\"G-1\",\"volumenGal\":112}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/monitoreo/estaciones/" + e.estacion).header("Authorization", "Bearer " + dueno))
+                .andExpect(jsonPath("$.tanques[?(@.tanque == 'V-TQ')].nivel").value("CRITICO"))
+                .andExpect(jsonPath("$.alertas", Matchers.hasItem("Gasohol 90 (V-TQ) al 1.0 %: nivel crítico")));
     }
 
     @Test

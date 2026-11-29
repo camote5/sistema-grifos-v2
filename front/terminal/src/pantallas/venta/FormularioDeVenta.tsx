@@ -209,6 +209,7 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
   const total = cotizacion.tipo === 'lista' ? formatoSoles(String(cotizacion.cotizacion.total ?? 0)) : null;
 
   const registrada = envio.estado.tipo === 'registrada' ? envio.estado.venta : null;
+  const sinStock = combustible?.mangueras?.find((m) => m.mangueraId === mangueraId)?.sinStock === true;
 
   return (
     <div className="t-formulario">
@@ -247,6 +248,12 @@ export function FormularioDeVenta({ combustibles, bloqueada, envio, reinicio, on
             );
           })}
         </div>
+        {/* Solo avisa: el stock es teórico y la venta se registra igual (docs/v2/backend.md, 4.26). */}
+        {sinStock && (
+          <p role="status" className="t-aviso t-aviso--ambar">
+            Según el sistema este tanque está sin stock. Puedes vender; avisa al administrador.
+          </p>
+        )}
       </section>
 
       <div className="t-monto">

@@ -65,6 +65,23 @@ describe('FormularioDeVenta · 01 combustible', () => {
     expect(screen.getByRole('button', { name: 'Manguera 5 · S2' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Manguera 1 · S1' })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('con el tanque de la manguera sin stock avisa, pero deja vender', async () => {
+    const combustibles = PANEL.combustibles.map((c) => ({
+      ...c,
+      mangueras: c.mangueras.map((m) => ({ ...m, sinStock: m.mangueraId === 11 })),
+    }));
+    const { usuaria } = formulario({ panel: { ...PANEL, combustibles } });
+    const aviso = /Según el sistema este tanque está sin stock/;
+    expect(await screen.findByText('Elige un combustible')).toBeInTheDocument();
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    await elegirRegular(usuaria);
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+    await escribir(usuaria, '100');
+    expect(await screen.findByRole('button', { name: 'Generar venta · S/ 100.00' })).toBeEnabled();
+    await usuaria.click(screen.getByRole('button', { name: 'Manguera 5 · S2' }));
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
 });
 
 describe('FormularioDeVenta · 02 monto y cotización', () => {
