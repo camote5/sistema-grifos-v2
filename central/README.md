@@ -42,6 +42,7 @@ Todos bajo `/api/v1`. Errores en RFC 9457.
 | Dueño | `POST /sedes/{codigo}/bloqueo` `{bloquear, motivo}` | Deja la orden; bloquear exige motivo |
 | Dueño | `GET /sedes/{codigo}/ordenes` | Las últimas 50 órdenes y su estado |
 | Dueño | `GET /sedes/{codigo}/sincronizacion` | Último lote recibido y cuántas filas de la sede tiene el centro |
+| Dueño | `GET /novedades?despuesDe=&limite=&sede=` | Las novedades de todas las sedes, con el número del centro (4.29); `sede` filtra la lista, `ultimo` y `total` |
 | Dueño | `GET /precios/panorama` | Alertas y pronóstico de precios que calcula ms-precios (solo lectura; 4.17): caché de 60 s, el último bueno de menos de 10 min con `desactualizado=true` o `disponible=false`; variables `GRIFO_CENTRAL_PRECIOS_URL` y `GRIFO_CENTRAL_PRECIOS_CLAVE_SERVICIO` |
 | Celda | `POST /celdas/latido` (cabeceras `X-Grifo-Celda`, `X-Grifo-Celda-Clave`) | Informa y recibe órdenes |
 | Celda | `POST /celdas/eventos` `{version, lote, filas:[{tabla, id, borrada?, datos}]}` | Envía lo que pasó en su sede; responde `{version, recibidas, ignoradas}` |

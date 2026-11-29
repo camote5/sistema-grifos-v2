@@ -68,11 +68,16 @@ public class Consolidado {
             String tabla = fila.tabla().toLowerCase(Locale.ROOT);
             if ("novedad".equals(tabla)) {
                 // no es una copia: se anota una vez y no se reemplaza ni se borra (4.29). La incompleta se ignora.
-                if (!Boolean.TRUE.equals(fila.borrada()) && fila.datos() instanceof ObjectNode datos
-                        && novedades.anotar(sede.getId(), fila.id(), datos)) {
-                    recibidas++;
-                } else {
-                    ignoradas++;
+                try {
+                    if (!Boolean.TRUE.equals(fila.borrada()) && fila.datos() instanceof ObjectNode datos
+                            && novedades.anotar(sede.getId(), fila.id(), datos)) {
+                        recibidas++;
+                    } else {
+                        ignoradas++;
+                    }
+                } catch (DataIntegrityViolationException e) {
+                    // como las demás filas: 400, y la celda la envía de a una
+                    throw new DatoInvalidoException("La fila novedad " + fila.id() + " tiene un dato que no se puede guardar");
                 }
                 continue;
             }

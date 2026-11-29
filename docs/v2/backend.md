@@ -1756,11 +1756,14 @@ en un mensaje del chat con una plantilla, sin el modelo.
 | `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
 | `precio_cambiado` | cambia el precio vigente de un combustible, en la sede o aplicado desde ms-precios (el de un producto de tienda no deja novedad) | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
 | `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
-| `tanque_sin_stock` | una venta deja el stock teórico de un tanque de sus despachos en 0 o menos (4.26); una vez por vaciada: las ventas siguientes con el tanque en negativo no dejan otra y una nueva recepción de cisterna lo vuelve a armar | `{tanque: "T1", combustible}` (código del tanque y nombre del producto) | `tanque_sin_stock:<tanque>:<última recepción de ese tanque, o 0>` | — |
+| `tanque_sin_stock` | una venta deja el stock teórico de un tanque de sus despachos en 0 o menos (4.26); una vez por vaciada: las ventas siguientes con el tanque en negativo no dejan otra y una nueva recepción de cisterna lo vuelve a armar | `{tanque: "T1", combustible}` (código del tanque y nombre del producto) | `tanque_sin_stock:<tanqueId>:<última recepción de ese tanque, o 0>` | — |
 
 - Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que
   informa ms-precios (`AUTOMATICO`, `MANUAL`, `FORZADO`, `MANUAL_EMERGENCIA`) y `null` si se cambió en la sede.
-- `autor` es siempre el `username` en minúsculas: el asistente no le avisa en rojo a quien hizo la acción.
+- `autor` es siempre el `username` en minúsculas: el asistente no le avisa en rojo a quien hizo la acción. Lo que hace
+  el dueño desde el centro (las órdenes de 4.20) lleva `autor = <usuario del centro, hasta 33 caracteres>@centro`: su
+  cuenta espejo (`DuenoDelCentro.nombreLocal`), nunca su usuario del centro tal cual, para no confundirlo con un
+  administrador de la sede que se llame igual. Quien compare autores para el dueño debe compararlo con ese nombre.
 - **Nunca frena la operación.** `OyenteDeNovedades` escucha los eventos después del commit (los de 4.2, más
   `HechosParaNovedad.PrecioAplicado` y `BloqueoCambiado`, que traen el precio anterior, el origen y quién fue), lee lo
   que falta en una transacción de lectura propia y anota en otra (`Novedades.anotar`). Cualquier error queda en el log
@@ -1770,7 +1773,9 @@ en un mensaje del chat con una plantilla, sin el modelo.
 - **Sin duplicados.** Un hecho que se avisa dos veces (un reintento) tiene la misma clave: `ON CONFLICT DO NOTHING` y
   `anotar` devuelve `false`.
 - **Sin saltos.** Las inserciones toman un candado (`pg_advisory_xact_lock`) antes del `INSERT`: los números se
-  confirman en orden y quien pide «después de n» no se salta ninguna.
+  confirman en orden y quien pide «después de n» no se salta ninguna. La lista, `ultimo` y `total` se leen en una sola
+  transacción `REPEATABLE READ` (en la sede y en el centro): una novedad confirmada mientras se responde no entra en
+  `ultimo` sin entrar en la lista.
 - **En vivo.** Al confirmarse, sale el evento SSE `novedad` a los administradores con `{numero}`: solo la señal para
   que el panel consulte en ese momento.
 - `GET /novedades?despuesDe=<n>&limite=<1..100>` (`ADMIN` y `DUENO`; `limite` 50 por defecto) →
@@ -1786,7 +1791,9 @@ en un mensaje del chat con una plantilla, sin el modelo.
   `INSERT … ON CONFLICT (sede_id, origen_id) DO NOTHING` en la tabla `novedad` del centro (`numero` propio, `origen_id`
   el de la sede). El mismo lote dos veces, o en las dos copias del centro a la vez, deja una sola; dos sedes con el
   mismo id de origen no chocan. Una fila marcada borrada no borra nada. Una fila sin `tipo`, sin `cuando` legible o sin
-  `datos` se ignora sin tocar la base, así el lote no se rompe.
+  `datos` se ignora sin tocar la base, así el lote no se rompe. Una con un dato que la base no acepta (por ejemplo
+  `\u0000` en `datos`) responde 400 como las demás filas, y la celda envía el lote de a una fila. El candado se
+  mantiene hasta el commit del lote: los lotes que traen novedades se procesan de a uno.
 - **El dueño en el centro.** `GET /api/v1/novedades?despuesDe=&limite=&sede=<código>` (solo `DUENO`; una celda recibe
   403) con la misma forma que en la sede. `numero` es el del centro; `sede` es el código de la sede de origen y
   `sedeNombre` su nombre del registro del centro. `sede` filtra la lista, `ultimo` y `total`. `limite` fuera de 1..100

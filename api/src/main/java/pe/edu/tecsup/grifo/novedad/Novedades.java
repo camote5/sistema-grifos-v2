@@ -13,6 +13,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.tecsup.grifo.aviso.AvisosEnVivo;
 import pe.edu.tecsup.grifo.comun.Fechas;
@@ -76,7 +78,11 @@ public class Novedades {
         return true;
     }
 
-    /** Con despuesDe, las siguientes a ese número; sin él, las últimas. Siempre en orden ascendente. */
+    /**
+     * Con despuesDe, las siguientes a ese número; sin él, las últimas. Siempre en orden ascendente. Lista, ultimo y
+     * total salen de una sola foto (REPEATABLE READ): una novedad confirmada en medio no entra en ultimo sin la lista.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Pagina despuesDe(Long despuesDe, int limite) {
         String sede = celda.activo() ? celda.codigo() : null;
         String sedeNombre = sede == null ? null : jdbc.queryForList("SELECT nombre FROM estacion WHERE codigo = ?",

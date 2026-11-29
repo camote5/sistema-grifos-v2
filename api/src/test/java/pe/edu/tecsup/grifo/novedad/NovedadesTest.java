@@ -3,6 +3,8 @@ package pe.edu.tecsup.grifo.novedad;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -21,6 +23,11 @@ import java.sql.ResultSet;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +47,12 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.client.RestClient;
 import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
+import pe.edu.tecsup.grifo.central.ClienteCentral;
+import pe.edu.tecsup.grifo.central.DuenoDelCentro;
+import pe.edu.tecsup.grifo.central.LatidoDeCelda;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
+import pe.edu.tecsup.grifo.estacion.EstacionService;
+import pe.edu.tecsup.grifo.estacion.ModoCelda;
 import pe.edu.tecsup.grifo.facturacion.EmisorComprobantes;
 import pe.edu.tecsup.grifo.facturacion.PseSimulado;
 import pe.edu.tecsup.grifo.producto.ClientePrecios;
@@ -64,7 +76,7 @@ class NovedadesTest {
 
     @Autowired
     private MockMvc mvc;
-    @Autowired
+    @MockitoSpyBean
     private JdbcTemplate jdbc;
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -82,6 +94,10 @@ class NovedadesTest {
     private EstacionRepository estaciones;
     @Autowired
     private PlatformTransactionManager transacciones;
+    @Autowired
+    private EstacionService servicio;
+    @Autowired
+    private DuenoDelCentro duenos;
     @MockitoSpyBean
     private Novedades novedades;
     @Value("${spring.datasource.url}")
@@ -354,7 +370,112 @@ class NovedadesTest {
         assertThat(panel.getContentAsString()).contains("event:novedad\ndata: {\"numero\":" + numero + "}");
     }
 
+    @Test
+    void laListaUltimoYTotalSalenDeUnaSolaFotoAunqueOtraNovedadSeConfirmeEnMedio() throws Exception {
+        novedades.anotar("estacion_desbloqueada", "n.admin", null, Map.of());
+        long primera = (Long) nuevas().getFirst().get("id");
+        // justo antes de calcular «ultimo», otra conexión confirma una novedad nueva
+        AtomicLong colada = new AtomicLong();
+        doAnswer(invocacion -> {
+            if (colada.get() == 0) {
+                colada.set(insertarDesdeOtraConexion());
+            }
+            return invocacion.callRealMethod();
+        }).when(jdbc).queryForObject(eq("SELECT COALESCE(max(id), 0) FROM novedad"), eq(Long.class));
+
+        String cuerpo = mvc.perform(get("/api/v1/novedades").param("despuesDe", String.valueOf(inicio))
+                .header("Authorization", "Bearer " + admin)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(colada.get()).isGreaterThan(primera);
+        assertThat(JsonPath.<List<Number>>read(cuerpo, "$.novedades[*].numero")).extracting(Number::longValue)
+                .containsExactly(primera);
+        // quien guarda «ultimo» no se salta la colada: la recibe en la siguiente consulta
+        assertThat(((Number) JsonPath.read(cuerpo, "$.ultimo")).longValue()).isEqualTo(primera);
+        assertThat(((Number) JsonPath.read(cuerpo, "$.total")).longValue()).isEqualTo(1);
+    }
+
+    @Test
+    void mientrasOtroTieneElCandadoAnotarEsperaYAlSoltarloInserta() throws Exception {
+        String claveDePrueba = "candado:" + inicio;
+        try (var hilos = Executors.newSingleThreadExecutor();
+                Connection otra = DriverManager.getConnection(url, usuario, clave)) {
+            otra.setAutoCommit(false);
+            try (PreparedStatement candado = otra.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
+                candado.setLong(1, Novedades.CANDADO);
+                candado.execute();
+            }
+            Future<Boolean> anotada = hilos.submit(
+                    () -> novedades.anotar("estacion_desbloqueada", "n.admin", claveDePrueba, Map.of()));
+
+            esperarHasta(() -> jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"
+                    + " AND NOT granted AND classid::bigint = ? AND objid::bigint = ?"
+                    + " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", Integer.class,
+                    Novedades.CANDADO >>> 32, Novedades.CANDADO & 0xFFFFFFFFL) > 0);
+            assertThat(anotada).isNotDone();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM novedad WHERE clave = ?", Integer.class, claveDePrueba))
+                    .isZero();
+
+            otra.commit();
+            assertThat(anotada.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM novedad WHERE clave = ?", Integer.class, claveDePrueba))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void unBloqueoOrdenadoDesdeElCentroTieneDeAutorLaCuentaEspejoDelDueno() {
+        String delCentro = "propietaria.de.la.red.de.grifos.del.norte";   // 41 caracteres: se corta a 33
+        long orden = 987_001L;
+        String central = "http://central.prueba:8083";
+        RestClient.Builder constructor = RestClient.builder();
+        MockRestServiceServer centro = MockRestServiceServer.bindTo(constructor).build();
+        String sede = "\"sede\":{\"codigo\":\"" + e.estacionCodigo + "\",\"numeroSerie\":1,\"bloqueada\":false}";
+        centro.expect(requestTo(central + "/api/v1/celdas/latido")).andRespond(withSuccess("{\"version\":1," + sede
+                + ",\"ordenes\":[{\"id\":" + orden + ",\"tipo\":\"BLOQUEAR\",\"motivo\":\"Fuga\",\"creadaPor\":\""
+                + delCentro + "\"}]}", MediaType.APPLICATION_JSON));
+        centro.expect(requestTo(central + "/api/v1/celdas/latido"))
+                .andRespond(withSuccess("{\"version\":1," + sede + ",\"ordenes\":[]}", MediaType.APPLICATION_JSON));
+        LatidoDeCelda latido = new LatidoDeCelda(new ClienteCentral(constructor, central, "clave-de-la-celda",
+                e.estacionCodigo), new ModoCelda(e.estacionCodigo, null, null, null, 1), estaciones, servicio, duenos,
+                jdbc, "prueba");
+        try {
+            latido.latir();
+
+            centro.verify();
+            List<Map<String, Object>> filas = nuevas();
+            assertThat(filas).extracting(f -> f.get("tipo")).containsExactly("estacion_bloqueada");
+            assertThat(filas.getFirst().get("autor")).isEqualTo("propietaria.de.la.red.de.grifos.d@centro")
+                    .isEqualTo(DuenoDelCentro.nombreLocal(delCentro));
+        } finally {
+            jdbc.update("UPDATE estacion SET bloqueada = false, bloqueo_motivo = NULL, bloqueada_en = NULL,"
+                    + " bloqueada_por = NULL WHERE id = ?", e.estacion);
+            jdbc.update("DELETE FROM orden_del_centro WHERE id = ?", orden);
+            jdbc.update("DELETE FROM usuario WHERE username = ?", DuenoDelCentro.nombreLocal(delCentro));
+        }
+    }
+
     // ---------- ayudas ----------
+
+    /** Confirma una novedad desde una conexión aparte, con autocommit, y devuelve su número. */
+    private long insertarDesdeOtraConexion() throws Exception {
+        try (Connection aparte = DriverManager.getConnection(url, usuario, clave);
+                PreparedStatement insercion = aparte.prepareStatement("INSERT INTO novedad (tipo, cuando, datos)"
+                        + " VALUES ('estacion_desbloqueada', now(), '{}') RETURNING id");
+                ResultSet fila = insercion.executeQuery()) {
+            fila.next();
+            return fila.getLong(1);
+        }
+    }
+
+    /** Espera, hasta 10 s, a que se cumpla la condición. */
+    private static void esperarHasta(BooleanSupplier condicion) throws InterruptedException {
+        long limite = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condicion.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("la condición no se cumplió en 10 s").isLessThan(limite);
+            Thread.sleep(20);
+        }
+    }
 
     private List<Map<String, Object>> nuevas() {
         return jdbc.queryForList("SELECT id, tipo, autor, clave, datos::text AS datos FROM novedad WHERE id > ? ORDER BY id",

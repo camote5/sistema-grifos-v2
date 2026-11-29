@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.tecsup.grifo.central.comun.Fechas;
 import tools.jackson.databind.JsonNode;
@@ -72,8 +73,12 @@ public class NovedadesDelCentro {
         return true;
     }
 
-    /** Con despuesDe, las siguientes a ese número; sin él, las últimas. Siempre en orden ascendente. Sede: su código. */
-    @Transactional(readOnly = true)
+    /**
+     * Con despuesDe, las siguientes a ese número; sin él, las últimas. Siempre en orden ascendente. Sede: su código.
+     * Lista, ultimo y total salen de una sola foto (REPEATABLE READ): una novedad confirmada en medio no entra en ultimo
+     * sin la lista.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Pagina despuesDe(Long despuesDe, int limite, String sede) {
         String codigo = sede == null || sede.isBlank() ? null : sede.strip().toUpperCase(Locale.ROOT);
         String desde = " FROM novedad n JOIN sede s ON s.id = n.sede_id WHERE (?::text IS NULL OR s.codigo = ?)";
