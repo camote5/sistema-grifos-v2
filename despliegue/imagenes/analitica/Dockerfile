@@ -14,7 +14,8 @@ COPY analitica/ analitica/
 COPY nucleo/ nucleo/
 COPY reportes/ reportes/
 COPY pronostico/ pronostico/
-RUN rm -rf nucleo/pruebas nucleo/tests.py reportes/tests.py pronostico/tests.py analitica/settings_pruebas.py
+COPY hallazgos/ hallazgos/
+RUN rm -rf nucleo/pruebas nucleo/tests.py reportes/tests.py pronostico/tests.py hallazgos/tests.py analitica/settings_pruebas.py
 USER grifo
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
