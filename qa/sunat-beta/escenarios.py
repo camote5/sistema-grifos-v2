@@ -183,14 +183,14 @@ class Guion:
                 self.usados.add(importe)
                 return importe.quantize(CENTIMO)
 
-    def pedido(self, importe: Decimal, comprobante="BOLETA", ruc: str | None = None, confirma=False,
+    def pedido(self, importe: Decimal, comprobante="BOLETA", ruc: str | None = None, confirma: bool | None = None,
                id_venta: str | None = None) -> dict:
         venta = {"uuid": id_venta or str(uuid.uuid4()), "items": [{"mangueraId": self.manguera, "importe": importe}],
                  "comprobante": comprobante, "pagos": [{"medio": "EFECTIVO", "monto": importe}]}
         if ruc:
             venta["cliente"] = {"tipoDocumento": "RUC", "numero": ruc}
-        if confirma:
-            venta["confirmaParecida"] = True
+        if confirma is not None:  # sin el campo, la API no pregunta por una venta parecida (cliente que no la conoce)
+            venta["confirmaParecida"] = confirma
         return venta
 
     def vender(self, pedido: dict) -> tuple[int, dict]:
@@ -291,7 +291,9 @@ class Guion:
             print("  AVISO: el operador ya tenía la caja abierta; la prueba sigue en ella (no está recién abierta).")
         primera = self.vender_ok(self.pedido(importe))
         print(f"  1.ª venta: boleta {primera['comprobante']['numeroCompleto']} por S/ {primera['total']}")
-        segunda = self.pedido(importe, confirma=self.args.sin_confirmar_en_terminal)
+        # Como la terminal: «false» en el primer intento (provoca el 409) y «true» al confirmar. Con
+        # --sin-confirmar-en-terminal va sin el campo, como un cliente que no conoce la confirmación.
+        segunda = self.pedido(importe, confirma=None if self.args.sin_confirmar_en_terminal else False)
         if not self.args.sin_confirmar_en_terminal:
             estado, cuerpo = self.vender(segunda)
             print(f"  2.ª venta igual, sin confirmar: HTTP {estado} codigo={cuerpo.get('codigo')} "
@@ -301,9 +303,10 @@ class Guion:
                          "Usa --sin-confirmar-en-terminal).")
             segunda["confirmaParecida"] = True  # el reenvío lleva el mismo uuid: la API no guardó nada en el 409
         else:
-            print("  Se omite la comprobación del 409 (--sin-confirmar-en-terminal).")
+            print("  Se omite la comprobación del 409 (--sin-confirmar-en-terminal): la 2.ª va sin confirmaParecida.")
         segunda = self.vender_ok(segunda)
-        print(f"  2.ª venta confirmada (confirmaParecida=true): boleta {segunda['comprobante']['numeroCompleto']}")
+        como = "sin confirmaParecida" if self.args.sin_confirmar_en_terminal else "confirmada (confirmaParecida=true)"
+        print(f"  2.ª venta {como}: boleta {segunda['comprobante']['numeroCompleto']}")
         self.imprimir(self.esperar([primera["comprobante"]["id"], segunda["comprobante"]["id"]], 30))
         if self.args.sin_cerrar:
             print("  --sin-cerrar: la caja queda abierta.")
@@ -339,7 +342,8 @@ def main() -> int:
     p.add_argument("--importe", type=Decimal, default=Decimal("20.00"), help="duplicada: importe (por defecto 20.00)")
     p.add_argument("--sin-cerrar", action="store_true", help="duplicada: deja la caja abierta")
     p.add_argument("--sin-confirmar-en-terminal", action="store_true",
-                   help="duplicada: salta la comprobación del 409 y manda la 2.ª con confirmaParecida (API anterior)")
+                   help="duplicada: manda la 2.ª sin confirmaParecida, como un cliente que no conoce la confirmación: "
+                        "la API no pregunta (sirve también con una API anterior)")
     p.add_argument("--semilla", type=int, default=None,
                    help="Semilla de los importes (por defecto al azar: repetir el guion no choca con ventas parecidas)")
     args = p.parse_args()

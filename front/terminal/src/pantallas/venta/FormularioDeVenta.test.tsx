@@ -339,7 +339,7 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
     await usuaria.click(screen.getByRole('button', { name: 'Generar venta · S/ 100.00' }));
     await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');
     expect(cuerpos).toEqual([
-      { uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'TARJETA', monto: '100' }] },
+      { uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'TARJETA', monto: '100' }], confirmaParecida: false },
     ]);
   });
 
@@ -392,7 +392,7 @@ describe('FormularioDeVenta · envío sin duplicar', () => {
     const dialogo = await screen.findByRole('dialog', { name: 'Venta parecida' });
     expect(dialogo).toHaveTextContent('Hace 45 s registraste una venta igual (B003-152, S/ 20.00). ¿Es otra venta?');
     expect(cuerpos).toHaveLength(1);
-    expect(cuerpos[0]).not.toHaveProperty('confirmaParecida');
+    expect(cuerpos[0]!['confirmaParecida']).toBe(false);
 
     await usuaria.click(within(dialogo).getByRole('button', { name: 'Sí, registrar' }));
     await screen.findByText('Venta registrada · B001-00000007 · S/ 100.00');

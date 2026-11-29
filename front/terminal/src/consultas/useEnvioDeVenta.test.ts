@@ -110,7 +110,8 @@ describe('useEnvioDeVenta', () => {
     const { result } = montarHook();
     act(() => result.current.enviar(VENTA, RESUMEN));
     await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
-    expect(cuerpo).toEqual({ uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'EFECTIVO', monto: '100' }] });
+    // confirmaParecida: false dice que esta terminal sabe confirmar: la API puede preguntar por una venta igual.
+    expect(cuerpo).toEqual({ uuid: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ mangueraId: 11, importe: '100.00' }], comprobante: 'BOLETA', pagos: [{ medio: 'EFECTIVO', monto: '100' }], confirmaParecida: false });
   });
 
   it('con la red caída dos veces y luego un 200 hace 3 peticiones con el mismo uuid y registra una venta', async () => {
@@ -211,7 +212,7 @@ describe('useEnvioDeVenta', () => {
     expect(recibidas[2]).not.toBe(recibidas[0]);
   });
 
-  it('confirmar una venta parecida la registra, con confirmaParecida en el cuerpo', async () => {
+  it('el primer envío lleva confirmaParecida: false y confirmar una venta parecida la registra con true', async () => {
     const cuerpos: Array<Record<string, unknown>> = [];
     apiDeVentas(['parecida']);
     servidor.events.on('request:start', async ({ request }) => {
@@ -223,6 +224,7 @@ describe('useEnvioDeVenta', () => {
     act(() => result.current.confirmarParecida());
     await waitFor(() => expect(result.current.estado.tipo).toBe('registrada'));
     servidor.events.removeAllListeners();
+    expect(cuerpos[0]).toMatchObject({ confirmaParecida: false });
     expect(cuerpos[1]).toMatchObject({ uuid: cuerpos[0]!['uuid'], confirmaParecida: true });
   });
 

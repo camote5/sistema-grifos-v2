@@ -118,7 +118,7 @@ def venta(azar, mangueras: dict, producto: str | None = None, importe=None) -> d
     producto = producto or azar.choice(sorted(mangueras))
     monto = importe or azar.choice(IMPORTES)
     return {"uuid": str(uuid.uuid4()), "comprobante": "BOLETA",
-            "items": [{"mangueraId": mangueras[producto], "importe": monto}], "confirmaParecida": True,
+            "items": [{"mangueraId": mangueras[producto], "importe": monto}],
             "pagos": [{"medio": azar.choice(MEDIOS), "monto": monto}]}
 
 

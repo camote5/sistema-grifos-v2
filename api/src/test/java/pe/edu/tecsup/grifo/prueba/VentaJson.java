@@ -15,7 +15,7 @@ public final class VentaJson {
     private Integer kilometraje;
     private String cliente;
     private Integer clienteCredito;
-    private boolean confirmaParecida;
+    private Boolean confirmaParecida;
 
     public static VentaJson boleta() {
         return new VentaJson();
@@ -72,6 +72,12 @@ public final class VentaJson {
         return this;
     }
 
+    /** Un cliente que sabe confirmar y aún no confirmó (confirmaParecida: false): la API puede preguntar. */
+    public VentaJson sinConfirmar() {
+        this.confirmaParecida = false;
+        return this;
+    }
+
     public UUID uuid() {
         return uuid;
     }
@@ -81,7 +87,7 @@ public final class VentaJson {
                 + "],\"pagos\":[" + String.join(",", pagos) + "]"
                 + (cliente != null ? ",\"cliente\":" + cliente : "")
                 + (clienteCredito != null ? ",\"clienteCreditoId\":" + clienteCredito : "")
-                + (confirmaParecida ? ",\"confirmaParecida\":true" : "")
+                + (confirmaParecida != null ? ",\"confirmaParecida\":" + confirmaParecida : "")
                 + (unidad != null ? ",\"unidadId\":" + unidad + ",\"kilometraje\":" + kilometraje : "") + "}";
     }
 }

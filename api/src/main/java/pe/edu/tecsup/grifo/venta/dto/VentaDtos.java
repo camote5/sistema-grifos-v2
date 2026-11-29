@@ -123,7 +123,11 @@ public final class VentaDtos {
 
             Integer kilometraje,
 
-            /** El operador confirma que es otra venta aunque se parezca a una reciente de su caja (nulo = no). */
+            /**
+             * false: el cliente sabe confirmar y aún no confirmó (una venta igual a una reciente de su caja da 409).
+             * true: el operador confirma que es otra venta. Nulo: un cliente que no conoce la confirmación; no se
+             * le pregunta y la venta no queda marcada.
+             */
             Boolean confirmaParecida) {
     }
 

@@ -333,7 +333,7 @@ class BancoDeCelda(Banco):
             else:
                 item["galones"] = Decimal(self.azar.choice(["2.500", "5.000", "8.250", "10.000"]))
                 importe = self.cotizar(token, item)
-            venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA", "confirmaParecida": True}
+            venta = {"uuid": str(uuid.uuid4()), "items": [item], "comprobante": "BOLETA"}
             caso = (i + self.azar.randrange(6)) % 6
             cliente = self.azar.choice(clientes)
             if caso == 4:

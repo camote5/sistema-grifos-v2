@@ -163,13 +163,17 @@ public class VentaService {
 
         // 2. Pagos, venta parecida y crédito.
         BigDecimal aCredito = validarPagos(solicitud.pagos(), total);
+        // Solo se pregunta a quien sabe confirmar (confirmaParecida: false). Sin el campo es un cliente que no conoce
+        // la confirmación (una terminal sin recargar): un 409 la bloquearía, así que se guarda sin marcar.
         boolean confirmoParecida = false;
-        VentaParecidaException.Parecida parecida = buscarParecida(caja, calculos, solicitud.pagos(), ahora);
-        if (parecida != null) {
-            if (!Boolean.TRUE.equals(solicitud.confirmaParecida())) {
-                throw new VentaParecidaException(parecida);
+        if (solicitud.confirmaParecida() != null) {
+            VentaParecidaException.Parecida parecida = buscarParecida(caja, calculos, solicitud.pagos(), ahora);
+            if (parecida != null) {
+                if (!solicitud.confirmaParecida()) {
+                    throw new VentaParecidaException(parecida);
+                }
+                confirmoParecida = true;
             }
-            confirmoParecida = true;
         }
         List<Despacho> lineas = new ArrayList<>();
         for (Calculo c : calculos) {

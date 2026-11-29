@@ -75,7 +75,7 @@ class VentaParecidaTest {
     }
 
     private VentaJson unaDeVeinte() {
-        return VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "20.00");
+        return VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "20.00").sinConfirmar();
     }
 
     @Test
@@ -136,11 +136,11 @@ class VentaParecidaTest {
     void otraMangueraOtroImporteOOtroMedioNoSeParece() throws Exception {
         vender(unaDeVeinte()).andExpect(status().isCreated());
 
-        vender(VentaJson.boleta().importe(otraManguera, "20.00").pago("EFECTIVO", "20.00"))
+        vender(VentaJson.boleta().importe(otraManguera, "20.00").pago("EFECTIVO", "20.00").sinConfirmar())
                 .andExpect(status().isCreated());
-        vender(VentaJson.boleta().importe(e.manguera, "30.00").pago("EFECTIVO", "30.00"))
+        vender(VentaJson.boleta().importe(e.manguera, "30.00").pago("EFECTIVO", "30.00").sinConfirmar())
                 .andExpect(status().isCreated());
-        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("TARJETA", "20.00"))
+        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("TARJETA", "20.00").sinConfirmar())
                 .andExpect(status().isCreated());
     }
 
@@ -168,29 +168,33 @@ class VentaParecidaTest {
     @Test
     void lasLineasSeComparanComoConjuntoSinImportarElOrden() throws Exception {
         vender(VentaJson.boleta().importe(e.manguera, "20.00").importe(otraManguera, "10.00")
-                .pago("EFECTIVO", "30.00")).andExpect(status().isCreated());
+                .pago("EFECTIVO", "30.00").sinConfirmar()).andExpect(status().isCreated());
 
         vender(VentaJson.boleta().importe(otraManguera, "10.00").importe(e.manguera, "20.00")
-                .pago("EFECTIVO", "30.00")).andExpect(status().isConflict());
+                .pago("EFECTIVO", "30.00").sinConfirmar()).andExpect(status().isConflict());
     }
 
     @Test
     void unaLineaDeMasONoSeParece() throws Exception {
         vender(VentaJson.boleta().importe(e.manguera, "20.00").importe(e.manguera, "20.00")
-                .pago("EFECTIVO", "40.00")).andExpect(status().isCreated());
+                .pago("EFECTIVO", "40.00").sinConfirmar()).andExpect(status().isCreated());
 
         vender(VentaJson.boleta().importe(e.manguera, "20.00").importe(e.manguera, "20.00")
-                .importe(otraManguera, "5.00").pago("EFECTIVO", "45.00")).andExpect(status().isCreated());
+                .importe(otraManguera, "5.00").pago("EFECTIVO", "45.00").sinConfirmar())
+                .andExpect(status().isCreated());
     }
 
     @Test
     void unPagoMixtoConOtroRepartoNoSeParece() throws Exception {
-        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "12.00").pago("TARJETA", "8.00"))
+        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "12.00").pago("TARJETA", "8.00")
+                .sinConfirmar())
                 .andExpect(status().isCreated());
 
-        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "10.00").pago("TARJETA", "10.00"))
+        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "10.00").pago("TARJETA", "10.00")
+                .sinConfirmar())
                 .andExpect(status().isCreated());
-        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("TARJETA", "8.00").pago("EFECTIVO", "12.00"))
+        vender(VentaJson.boleta().importe(e.manguera, "20.00").pago("TARJETA", "8.00").pago("EFECTIVO", "12.00")
+                .sinConfirmar())
                 .andExpect(status().isConflict());
     }
 
@@ -205,10 +209,11 @@ class VentaParecidaTest {
 
     @Test
     void sePuedeCompararUnaVentaPorGalonesContraUnaPorImporte() throws Exception {
-        vender(VentaJson.boleta().galones(e.manguera, "1").pago("EFECTIVO", "16.50")).andExpect(status().isCreated());
+        vender(VentaJson.boleta().galones(e.manguera, "1").pago("EFECTIVO", "16.50").sinConfirmar())
+                .andExpect(status().isCreated());
 
         // 16.50 de importe a S/ 16.50 el galón: el importe calculado de la línea es el mismo.
-        vender(VentaJson.boleta().importe(e.manguera, "16.50").pago("EFECTIVO", "16.50"))
+        vender(VentaJson.boleta().importe(e.manguera, "16.50").pago("EFECTIVO", "16.50").sinConfirmar())
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("VENTA_PARECIDA"));
     }
 
@@ -222,5 +227,18 @@ class VentaParecidaTest {
 
         mvc.perform(post(BASE).header("Authorization", "Bearer " + otro).contentType(MediaType.APPLICATION_JSON)
                 .content(unaDeVeinte().json())).andExpect(status().isCreated());
+    }
+
+    @Test
+    void unClienteQueNoConoceLaConfirmacionGuardaLaVentaIgualSinPreguntarNiMarcarla() throws Exception {
+        vender(unaDeVeinte()).andExpect(status().isCreated());
+        VentaJson sinElCampo = VentaJson.boleta().importe(e.manguera, "20.00").pago("EFECTIVO", "20.00");
+        assertThat(sinElCampo.json()).doesNotContain("confirmaParecida");
+
+        vender(sinElCampo).andExpect(status().isCreated());
+
+        assertThat(jdbc.queryForObject("SELECT confirmo_parecida FROM venta WHERE uuid = ?", Boolean.class,
+                sinElCampo.uuid())).isFalse();
+        assertThat(ventas()).isEqualTo(2);
     }
 }

@@ -185,7 +185,9 @@ export function useEnvioDeVenta({ alRegistrar }: OpcionesDeEnvio = {}) {
       if (enCurso.current) return;
       enCurso.current = true;
       dudosa.current = false;
-      envio.current = { uuid: crypto.randomUUID(), venta, resumen };
+      // confirmaParecida: false dice a la API que esta terminal sabe confirmar: si la venta es igual a una reciente de
+      // la caja responde 409 y se pregunta. Sin el campo (un cliente que no conoce la confirmación) no se intercepta.
+      envio.current = { uuid: crypto.randomUUID(), venta: { ...venta, confirmaParecida: false }, resumen };
       marcarVentaPendiente();
       void intentar(1);
     },
