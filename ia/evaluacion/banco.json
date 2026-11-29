@@ -78,6 +78,30 @@
   "periodo": "hoy"
  },
  {
+  "pregunta": "¿Qué cajas no cuadraron este mes?",
+  "rol": "DUENO",
+  "herramienta": "cajas",
+  "periodo": "mes"
+ },
+ {
+  "pregunta": "¿Hubo descuadres de caja ayer?",
+  "rol": "ADMIN",
+  "herramienta": "cajas",
+  "periodo": "ayer"
+ },
+ {
+  "pregunta": "¿Quién tuvo faltantes al cerrar su caja esta semana?",
+  "rol": "ADMIN",
+  "herramienta": "cajas",
+  "periodo": "semana"
+ },
+ {
+  "pregunta": "¿Cuadraron las cajas de hoy?",
+  "rol": "DUENO",
+  "herramienta": "cajas",
+  "periodo": "hoy"
+ },
+ {
   "pregunta": "¿Hay merma anormal esta semana?",
   "rol": "DUENO",
   "herramienta": "merma",

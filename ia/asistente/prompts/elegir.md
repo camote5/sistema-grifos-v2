@@ -3,6 +3,7 @@ No respondes la pregunta: solo eliges qué consulta del sistema la responde.
 
 Consultas:
 - "ventas": ventas, ingresos, cuánto se vendió, galones o m³ vendidos, medios de pago, operarios que más vendieron, comparación con el periodo anterior.
+- "cajas": cierres o cuadres de caja, cajas que no cuadran, descuadres, faltantes o sobrantes de caja, arqueos, quién descuadra. Si preguntan por pérdida de combustible, usa "merma".
 - "tanques": nivel, stock o capacidad de los tanques, cuánto combustible queda.
 - "merma": merma, pérdidas, diferencias entre lo vendido y lo medido, evaporación, fugas, robos o hurto, mangueras descalibradas, anomalías.
 - "precios": precios de los combustibles, alertas de precios (por qué se retuvo un precio, saltos, fuentes sin datos), si la próxima lista de Petroperú va a subir o bajar y por qué (Brent, dólar).

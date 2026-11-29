@@ -160,7 +160,7 @@ MANANA = re.compile(r"(pasado\s+)?\bma[ñn]ana\b")
 NO_ES_EL_DIA = re.compile(r"(?:\b(?:la|esta|media|cada|buena|hasta|turnos?|turno\s+de|(?:los|las)\s+de|est[aá]n?\s+de"
                           r"|tocan?\s+de|trabajan?\s+de|entran?\s+de)|turnos?\s*:)\s*$")
 # Consultas de lo que ya pasó: de un día que todavía no llega no hay nada que responder.
-DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador")
+DE_LO_PASADO = ("ventas", "merma", "asistencia", "anomalias", "ventas_operador", "sesiones_operador", "cajas")
 DE_HORARIO = re.compile(r"\b(?:qui[eé]n(?:es)?|trabaj\w*|abr\w+|cierr\w+|turnos?|horarios?|descans\w+)\b")
 
 

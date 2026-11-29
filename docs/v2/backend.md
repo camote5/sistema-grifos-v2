@@ -1496,7 +1496,7 @@ y los compara con los **30 anteriores**. Devuelve una lista, lo más grave prime
 |---|---|
 | `caja_descuadre_operador` | Un operador con al menos 5 cierres, 3 descuadres y 30 % de sus cierres descuadrados |
 | `caja_descuadre_turno` | Lo mismo para un turno de una sede, si descuadran **dos o más** personas (si es una sola, es hallazgo de esa persona) |
-| `caja_impecable_operador` | Un operador con 10 cierres o más y ninguno descuadrado: para reconocerlo |
+| `caja_impecable_operador` | Un operador con 8 cierres o más y ninguno descuadrado: para reconocerlo |
 
 Cada hallazgo lleva `clave` (estable: `tipo:estación:sujeto`), `estacionId`, `estacionCodigo`, `sujeto`, `ventana`,
 `cifras` y `anterior` (cierres, descuadres, faltante, sobrante, neto, porcentaje, operadores con descuadre),
@@ -1556,9 +1556,39 @@ corresponde aprobarla al dueño.
 `herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta) y `contexto` (tipo, sede,
 trabajador o turno, motivo).
 
-**Límites de esta parte.** Solo hallazgos de caja; asistencia, merma y precios vienen después. El asistente todavía no
-tiene una consulta para el detalle de las cajas de una persona, así que no puede profundizar si se le pregunta. El
-panel y la app aún no piden la revisión ni distinguen un aviso: mientras tanto no se genera ninguno.
+**De dónde salen los hallazgos.** Todos llegan al mismo formato y pasan por las mismas reglas:
+
+| Hallazgo | Fuente | Quién lo recibe |
+|---|---|---|
+| Cajas que no cuadran (operador, turno) y cajas impecables | Analítica (4.27) | Administrador de la sede; dueño (todas las sedes) |
+| `asistencia_faltas`, `asistencia_tardanzas`, `asistencia_puntual` | `GET /personal/resumen` de los últimos 30 días completos y de los 30 anteriores: las faltas y tardanzas las cuenta la API (4.14); aquí solo el umbral (`IA_AVISOS_FALTAS` 3, `IA_AVISOS_TARDANZAS` 4, puntual con 12 días programados o más) | Solo el administrador de la sede |
+| `merma_tanque` | Las reglas de `merma.py` (4.12) sobre los últimos 7 días: operativa (2) o posible fuga (3); tolerable solo sirve de seguimiento | Administrador y dueño, sede por sede |
+| `precio_irregular` | El historial de precios de cada combustible: 4 cambios o más en 30 días (`IA_AVISOS_CAMBIOS_DE_PRECIO`) que además cambian de sentido 2 veces o doblan los del período anterior | Administrador y dueño, sede por sede |
+
+Merma y precios son fuentes secundarias: si una sede no responde, se avisa lo demás. Sin analítica no se da por hecha
+la revisión y se reintenta en la siguiente.
+
+**Cruce por persona.** Los avisos de una misma persona (por su nombre, sin tildes ni orden) salen como uno solo:
+«Varios puntos sobre …» si hay algún problema, o «Reconocimiento: …, puntual y con sus cajas cuadradas» si todo es
+bueno. El tope de 3 se cuenta después de agrupar. Cada hallazgo del grupo se recuerda por separado.
+
+**Quién aprueba.** Con gravedad 3 (descuadres frecuentes o altos, 6 faltas o más, posible fuga) y en **todo** aviso de
+precios, el texto dice que cualquier medida le corresponde aprobarla al dueño. En el centro, el dueño recibe sus propios
+avisos de cajas, merma y precios; los de asistencia no, porque esos datos no salen de la sede.
+
+**Reparos a la redacción.** Además de las cifras, el texto del modelo se descarta si no nombra a quien trata el aviso,
+si acusa o decide (robo, hurto, culpa, fraude, investigar, sancionar, despedir, denunciar) o si debía mencionar al dueño
+y no lo hace. El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
+
+**Seguir la conversación.** El `contexto` del aviso lleva la consulta con la que sigue: `cajas` (mes), `asistencia`
+(mes), `merma` (semana) o `precios`. La consulta **`cajas`** es nueva (dueño y administrador): los cierres del período
+desde el reporte, cuántos descuadran, cuánto falta o sobra y de quién es cada descuadre («¿qué cajas no cuadraron este
+mes?»). Las preguntas de cajas se eligen antes que las del personal: «faltantes al cerrar su caja» no es una falta.
+
+**Límites.** Las alertas que ya calcula `ms-precios` (4.17) no se convierten en avisos: siguen saliendo en la consulta
+`precios`. La verificación comprueba que cada cifra exista en los hechos, no que el modelo la rotule bien; por eso los
+bloques con las cifras exactas acompañan siempre al texto. El panel y la app aún no piden la revisión ni distinguen un
+aviso: mientras tanto no se genera ninguno.
 
 ## 5. Permisos
 

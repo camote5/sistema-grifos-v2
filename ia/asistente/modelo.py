@@ -194,6 +194,10 @@ def elegir_por_palabras(pregunta: str, rol: str = "DUENO", historial: list[dict]
     return seguida | {"trabajador": anterior.get("trabajador")} if rol == "ADMIN" else seguida
 
 
+DE_CAJAS = re.compile(r"\bcajas?\b|cuadr|arqueo|sobrante")
+NO_ES_DE_CAJAS = re.compile(r"merma|fuga|tanque|vend|venta|sesi[oó]n|abri[oó]|abiert")
+
+
 def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     texto = pregunta.lower()
     periodo = ("quincena" if rol == "ADMIN" and "quincena" in texto else "ayer" if re.search(r"\bayer\b", texto)
@@ -201,6 +205,11 @@ def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     if (QUIEBRE.search(texto) and DE_COMBUSTIBLE.search(texto) and not EN_PASADO.search(texto)
             and not COMPROBANTE.search(texto) and not SUNAT.search(texto)):
         return _de_quiebre(periodo, rol)
+    # Las cajas van antes que el personal: «faltantes al cerrar su caja» no es una pregunta de faltas.
+    if DE_CAJAS.search(texto) and not NO_ES_DE_CAJAS.search(texto):
+        eleccion = {"herramienta": "cajas", "periodo": "mes" if periodo == "quincena" else periodo, "fecha": None,
+                    "por": "palabras"}
+        return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
     if rol == "ADMIN":
         if operador := _operador_nombrado(texto):
             return {"herramienta": "ventas_operador", "periodo": periodo, "fecha": None, "trabajador": operador,

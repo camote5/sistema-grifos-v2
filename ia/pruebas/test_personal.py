@@ -130,7 +130,7 @@ class AsistenteDelAdministradorTests(unittest.TestCase):
         del_dueno = modelo.esquema_de_eleccion("DUENO")["properties"]["herramienta"]["enum"]
         del_admin = modelo.esquema_de_eleccion("ADMIN")["properties"]["herramienta"]["enum"]
         self.assertEqual(set(del_dueno), {"ventas", "tanques", "merma", "precios", "envios_sunat", "equipamiento", "quiebre_de_stock",
-                                         "conversacion", "fuera_de_alcance"})
+                                         "cajas", "conversacion", "fuera_de_alcance"})
         self.assertTrue({"horario", "asistencia", "anomalias"} <= set(del_admin))
         self.assertNotIn("quincena", modelo.esquema_de_eleccion("DUENO")["properties"]["periodo"]["enum"])
 

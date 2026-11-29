@@ -20,7 +20,7 @@ from decimal import Decimal
 from . import config, formato
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
-from .herramientas import LIMA, SIN_SERVICIO, bloque
+from .herramientas import LIMA, SIN_SERVICIO, Periodo, _sin_tildes, bloque, merma
 
 registro = logging.getLogger("asistente")
 
@@ -35,10 +35,16 @@ DIAS = 30   # la ventana de los hallazgos (la fija la analítica)
 
 
 @dataclass(frozen=True)
-class Aviso:
+class Parte:
+    """Un hallazgo dentro de un aviso: es lo que se recuerda como ya avisado."""
     clave: str
     estado: str          # problema, mejora o reconocimiento
     gravedad: int
+
+
+@dataclass(frozen=True)
+class Aviso:
+    partes: list[Parte]
     motivo: str          # por qué se avisa ahora: nuevo, empeoro, sigue, mejoro, reconocimiento
     hechos: dict         # lo único que el modelo puede citar
     plantilla: str
@@ -46,45 +52,219 @@ class Aviso:
     renglones: list[str]
     contexto: dict
 
+    @property
+    def estado(self) -> str:
+        return self.partes[0].estado
+
+    @property
+    def gravedad(self) -> int:
+        return max(p.gravedad for p in self.partes)
+
 
 # ---------- juntar ----------
 
-def hallazgos(cliente: ClienteGrifo) -> list[dict] | None:
-    """Los hallazgos de la analítica con el token de quien mira; None si no está disponible o no le corresponde."""
+def _de_la_analitica(cliente: ClienteGrifo) -> list[dict]:
+    """Los hallazgos de caja (4.27) con el token de quien mira; vacío si no le corresponden."""
     if not config.ANALITICA_URL:
-        return None
+        return []
     lector = cliente.con_base(config.ANALITICA_URL)
     try:
         filas = lector.get("/analitica/v1/hallazgos")
     except ErrorApi as error:
-        if SIN_SERVICIO(error.estado) or error.estado == 403:
+        if error.estado == 403:
+            return []
+        raise
+    finally:
+        lector.cerrar()
+    return filas if isinstance(filas, list) else []
+
+
+def _de_asistencia(fila: dict, antes: dict | None, ventana: tuple[date, date]) -> list[dict]:
+    """
+    Los hallazgos de una persona con el resumen que ya calcula la API (faltas y tardanzas son reglas suyas, 4.14): aquí
+    solo se comparan dos períodos contra umbrales.
+    """
+    def cifras(f: dict | None) -> dict:
+        f = f or {}
+        return {"programados": f.get("diasProgramados", 0), "trabajados": f.get("diasTrabajados", 0),
+                "faltas": f.get("diasFaltados", 0), "tardanzas": f.get("tardanzas", 0),
+                "minutosTardanza": f.get("minutosTardanza", 0)}
+    actual, anterior = cifras(fila), cifras(antes)
+    sujeto = {"tipo": "trabajador", "id": fila["trabajadorId"], "nombre": fila["nombre"]}
+    base = {"estacionId": None, "estacionCodigo": None, "sujeto": sujeto, "cifras": actual, "anterior": anterior,
+            "ventana": {"desde": ventana[0].isoformat(), "hasta": ventana[1].isoformat()}}
+
+    def uno(tipo: str, campo: str, minimo: int, grave: int, muy_grave: int | None) -> dict | None:
+        ahora, previo = actual[campo], anterior[campo]
+        if ahora >= minimo:
+            gravedad = 3 if muy_grave and ahora >= muy_grave else 2 if ahora >= grave else 1
+            tendencia = ("nuevo" if previo < minimo else "empeora" if ahora > previo else "mejora" if ahora < previo
+                         else "igual")
+        elif previo >= minimo and actual["programados"] >= config.AVISOS_MINIMO_PROGRAMADOS:
+            gravedad, tendencia = 0, "mejora"
+        else:
+            return None
+        return base | {"tipo": tipo, "clave": f"{tipo}:{fila['trabajadorId']}", "gravedad": gravedad,
+                       "tendencia": tendencia}
+
+    salida = [h for h in (
+        uno("asistencia_faltas", "faltas", config.AVISOS_FALTAS, config.AVISOS_FALTAS + 1, config.AVISOS_FALTAS + 3),
+        uno("asistencia_tardanzas", "tardanzas", config.AVISOS_TARDANZAS, config.AVISOS_TARDANZAS + 2, None)) if h]
+    if (not salida and actual["programados"] >= config.AVISOS_MINIMO_PUNTUAL and actual["faltas"] == 0
+            and actual["tardanzas"] == 0):
+        salida.append(base | {"tipo": "asistencia_puntual", "clave": f"asistencia_puntual:{fila['trabajadorId']}",
+                              "gravedad": 0, "tendencia": "igual"})
+    return salida
+
+
+def _del_personal(cliente: ClienteGrifo, hoy: date) -> list[dict]:
+    """Faltas, tardanzas y puntualidad de los últimos 30 días completos contra los 30 anteriores. Solo el administrador."""
+    hasta = hoy - timedelta(days=1)
+    desde = hasta - timedelta(days=DIAS - 1)
+    try:
+        actual = cliente.get("/api/v1/personal/resumen", desde=desde.isoformat(), hasta=hasta.isoformat())
+        anterior = cliente.get("/api/v1/personal/resumen", desde=(desde - timedelta(days=DIAS)).isoformat(),
+                               hasta=(desde - timedelta(days=1)).isoformat())
+    except ErrorApi as error:
+        if error.estado in (403, 404):
+            return []   # el dueño no ve al personal; en el centro la ruta no existe
+        raise
+    antes = {f["trabajadorId"]: f for f in anterior} if isinstance(anterior, list) else {}
+    return [h for f in (actual if isinstance(actual, list) else [])
+            for h in _de_asistencia(f, antes.get(f["trabajadorId"]), (desde, hasta))]
+
+
+NIVEL_DE_MERMA = {texto: nivel for nivel, texto in formato.NIVELES.items()}
+GRAVEDAD_DE_MERMA = {"FUGA": 3, "OPERATIVA": 2, "TOLERABLE": 0}
+
+
+def _de_merma(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict]:
+    """La merma de los últimos 7 días completos, con las reglas de merma.py (4.12): un hallazgo por tanque con lecturas."""
+    dias = [hoy - timedelta(days=i) for i in range(7, 0, -1)]
+    per = Periodo("semanal", "los últimos 7 días", dias, {})
+    salida = []
+    for t in merma(cliente, per).hechos["tanques"]:
+        nivel = NIVEL_DE_MERMA.get(t["nivel"])
+        if nivel not in GRAVEDAD_DE_MERMA:
+            continue   # sin lecturas no se afirma nada
+        gravedad = GRAVEDAD_DE_MERMA[nivel]
+        salida.append({"tipo": "merma_tanque", "clave": f"merma_tanque:{sede or ''}:{t['tanque']}", "estacionCodigo": sede,
+                       "sujeto": {"tipo": "tanque", "id": t["tanque"], "nombre": t["combustible"]},
+                       "ventana": {"desde": dias[0].isoformat(), "hasta": dias[-1].isoformat()}, "cifras": t,
+                       "anterior": {}, "gravedad": gravedad, "tendencia": "nuevo" if gravedad else "mejora"})
+    return salida
+
+
+def _cambios(precios: list[dict], desde: date, hasta: date) -> dict:
+    """Cuántas veces cambió el precio en la ventana, entre qué valores y cuántas veces invirtió el sentido."""
+    orden = sorted((p for p in precios if p.get("vigenteDesde") and p.get("precio") is not None),
+                   key=lambda p: p["vigenteDesde"])
+    dentro, previo, sentidos = [], None, []
+    for p in orden:
+        dia = datetime.fromisoformat(p["vigenteDesde"]).astimezone(LIMA).date()
+        valor = Decimal(str(p["precio"]))
+        if desde <= dia <= hasta:
+            if previo is not None and valor != previo:
+                sentidos.append(valor > previo)
+            dentro.append(valor)
+        if dia <= hasta:
+            previo = valor
+    vaivenes = sum(1 for a, b in zip(sentidos, sentidos[1:]) if a != b)
+    return {"cambios": len(dentro), "vaivenes": vaivenes, "minimo": min(dentro) if dentro else None,
+            "maximo": max(dentro) if dentro else None}
+
+
+def _de_precios(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict]:
+    """Un combustible cuyo precio cambió muchas veces en 30 días, subiendo y bajando, o mucho más que en los 30 anteriores."""
+    hasta = hoy - timedelta(days=1)
+    desde = hasta - timedelta(days=DIAS - 1)
+    salida = []
+    for p in cliente.get("/api/v1/productos", tipo="COMBUSTIBLE", soloActivos="true"):
+        historial = cliente.get(f"/api/v1/productos/{p['id']}/precios")
+        if not isinstance(historial, list):
+            continue
+        actual = _cambios(historial, desde, hasta)
+        anterior = _cambios(historial, desde - timedelta(days=DIAS), desde - timedelta(days=1))
+
+        def irregular(c: dict, otro: dict) -> bool:
+            return c["cambios"] >= config.AVISOS_CAMBIOS_DE_PRECIO and (
+                c["vaivenes"] >= 2 or c["cambios"] >= 2 * max(otro["cambios"], 1))
+        if irregular(actual, anterior):
+            gravedad = 3 if actual["cambios"] >= 2 * config.AVISOS_CAMBIOS_DE_PRECIO else 2
+            tendencia = "empeora" if irregular(anterior, {"cambios": 0}) and actual["cambios"] > anterior["cambios"] \
+                else "nuevo"
+        elif irregular(anterior, {"cambios": 0}):
+            gravedad, tendencia = 0, "mejora"
+        else:
+            continue
+        nombre = p.get("nombreCorto") or p["nombre"]
+        salida.append({"tipo": "precio_irregular", "clave": f"precio_irregular:{sede or ''}:{p['id']}",
+                       "estacionCodigo": sede, "sujeto": {"tipo": "combustible", "id": p["id"], "nombre": nombre},
+                       "ventana": {"desde": desde.isoformat(), "hasta": hasta.isoformat()}, "cifras": actual,
+                       "anterior": anterior, "gravedad": gravedad, "tendencia": tendencia})
+    return salida
+
+
+def _de_cada_sede(cliente: ClienteGrifo, hoy: date) -> list[dict]:
+    """
+    Merma y precios salen de la API de cada sede: en una sede, la suya; en el centro, la de cada una con el mismo token.
+    Son fuentes secundarias: si una sede no responde, se sigue con lo demás.
+    """
+    apis = [(codigo, cliente.con_base(url)) for codigo, url in config.SEDES.items()] if config.SEDES else [(None, cliente)]
+    salida = []
+    try:
+        for sede, api in apis:
+            for fuente in (_de_merma, _de_precios):
+                try:
+                    salida += fuente(api, sede, hoy)
+                except (ErrorApi, KeyError, TypeError, ValueError) as error:
+                    registro.warning("avisos: %s de %s no disponible: %s", fuente.__name__, sede or "la sede", error)
+    finally:
+        for _, api in apis:
+            if api is not cliente:
+                api.cerrar()
+    return salida
+
+
+def hallazgos(cliente: ClienteGrifo, rol: str | None = None, hoy: date | None = None) -> list[dict] | None:
+    """
+    Todos los hallazgos que le corresponden a quien mira; None si lo principal (la analítica) no está disponible. Lo
+    del personal es solo del administrador de una sede.
+    """
+    hoy = hoy or datetime.now(LIMA).date()
+    try:
+        lista = _de_la_analitica(cliente)
+        if rol == "ADMIN" and not config.SEDES:
+            lista = lista + _del_personal(cliente, hoy)
+    except ErrorApi as error:
+        if SIN_SERVICIO(error.estado):
             return None
         raise
     except ValueError:
         return None
-    finally:
-        lector.cerrar()
-    return filas if isinstance(filas, list) else None
+    return lista + _de_cada_sede(cliente, hoy)
 
 
 # ---------- decidir ----------
 
+RECONOCIMIENTOS = {"caja_impecable_operador", "asistencia_puntual"}
+
+
 def _estado(h: dict) -> str:
-    if h["tipo"] == "caja_impecable_operador":
+    if h["tipo"] in RECONOCIMIENTOS:
         return RECONOCIMIENTO
     return PROBLEMA if h.get("gravedad", 0) >= 1 else MEJORA
 
 
-def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date, tope: int | None = None) -> list[tuple[dict, str]]:
+def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date) -> list[tuple[dict, str]]:
     """
     Qué hallazgos se avisan ahora y por qué. «avisados»: clave → {estado, gravedad, cuando} de lo ya dicho.
     - Nunca avisado: se avisa un problema o un reconocimiento. Una mejora de algo que nunca se avisó no dice nada.
     - Ya avisado como problema: se vuelve si se corrigió (seguimiento), si subió de gravedad, o como recordatorio
       pasados IA_AVISOS_RECORDAR_DIAS.
     - Ya avisado como mejora o reconocimiento: solo se vuelve si ahora es un problema.
-    Lo más grave primero; como mucho «tope» por revisión (lo demás espera a la siguiente).
+    Lo más grave primero. El tope se aplica después de agrupar por persona.
     """
-    tope = config.AVISOS_TOPE if tope is None else tope
     elegidos = []
     for h in lista:
         estado, antes = _estado(h), avisados.get(h["clave"])
@@ -99,80 +279,231 @@ def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date, tope: int |
             motivo = "nuevo" if estado == PROBLEMA else None
         if motivo:
             elegidos.append((h, motivo))
-    orden = {"empeoro": 0, "nuevo": 1, "sigue": 2, "mejoro": 3, "reconocimiento": 4}
-    elegidos.sort(key=lambda par: (-par[0].get("gravedad", 0), orden[par[1]], par[0]["clave"]))
-    return elegidos[:tope]
+    elegidos.sort(key=lambda par: (-par[0].get("gravedad", 0), ORDEN[par[1]], par[0]["clave"]))
+    return elegidos
 
 
-# ---------- redactar ----------
+ORDEN = {"empeoro": 0, "nuevo": 1, "sigue": 2, "mejoro": 3, "reconocimiento": 4}
+
+
+# ---------- armar ----------
 
 def _fecha(iso: str) -> str:
     return date.fromisoformat(iso).strftime("%d/%m/%Y")
 
 
-def _cifras(c: dict) -> dict:
+def _cifras_de_caja(c: dict) -> dict:
     return {"cierres": c["cierres"], "descuadrados": c["descuadres"],
             "porcentaje_descuadrado": formato.porcentaje(c["porcentaje"]) if c.get("porcentaje") is not None else None,
             "faltante": formato.soles(c["faltante"]), "sobrante": formato.soles(c["sobrante"])}
 
 
-def armar(h: dict, motivo: str) -> Aviso:
-    """El aviso de un hallazgo: hechos, plantilla y estructura, todo desde sus cifras."""
-    estado, c, a = _estado(h), h["cifras"], h["anterior"]
-    nombre, sede = h["sujeto"]["nombre"], h["estacionCodigo"]
-    desde, hasta = _fecha(h["ventana"]["desde"]), _fecha(h["ventana"]["hasta"])
+def _cifras_de_precio(c: dict) -> dict:
+    return {"cambios_de_precio": c["cambios"], "veces_que_cambio_de_sentido": c["vaivenes"],
+            "precio_minimo": formato.soles(c["minimo"]) if c["minimo"] is not None else None,
+            "precio_maximo": formato.soles(c["maximo"]) if c["maximo"] is not None else None}
+
+
+def _cifras_de_asistencia(c: dict) -> dict:
+    return {"dias_programados": c["programados"], "dias_trabajados": c["trabajados"], "faltas": c["faltas"],
+            "tardanzas": c["tardanzas"], "tiempo_de_tardanza": formato.duracion(c["minutosTardanza"])}
+
+
+def _de_caja(h: dict, estado: str, nombre: str, quien: str, desde: str, hasta: str) -> tuple[str, str, list[str], str]:
+    c, a = h["cifras"], h["anterior"]
     es_turno = h["tipo"] == "caja_descuadre_turno"
-    quien = f"el turno {nombre} de {sede}" if es_turno else f"{nombre} ({sede})"
-    requiere_dueno = estado == PROBLEMA and h["gravedad"] >= 3
-    hechos = {"tipo": h["tipo"], "motivo_del_aviso": motivo, "sede": sede,
-              "turno" if es_turno else "trabajador": nombre, "desde": desde, "hasta": hasta, "dias_del_periodo": DIAS,
-              "periodo": _cifras(c), "periodo_anterior": _cifras(a), "gravedad": h.get("gravedad", 0),
-              "requiere_aprobacion_del_dueno": requiere_dueno}
-    if es_turno:
-        hechos["personas_con_descuadre"] = c["operadoresConDescuadre"]
     antes = (f"En los {DIAS} días anteriores fueron {a['descuadres']} de {a['cierres']}." if a["cierres"]
              else f"En los {DIAS} días anteriores no tuvo cierres.")
     dinero = f"faltante de {formato.soles(c['faltante'])}" + (
         f" y sobrante de {formato.soles(c['sobrante'])}" if c["sobrante"] else "")
     if estado == RECONOCIMIENTO:
-        titulo = f"Reconocimiento: {nombre} cuadra todas sus cajas"
-        plantilla = (f"{quien} cerró {c['cierres']} cajas entre el {desde} y el {hasta} sin un solo descuadre. "
-                     "Conviene reconocérselo; un incentivo lo decide quien administra.")
-        propuesta = "Propuesta: reconocer su trabajo; el incentivo lo decides tú."
-    elif estado == MEJORA:
-        titulo = f"Seguimiento: {nombre} corrigió sus cierres"
-        plantilla = (f"{quien} ya no descuadra: {c['descuadres']} de {c['cierres']} cierres entre el {desde} y el "
-                     f"{hasta}. {antes}")
-        propuesta = "Propuesta: nada que corregir; conviene decírselo."
-    elif es_turno:
-        titulo = f"Cajas que no cuadran en el turno {nombre} de {sede}"
-        plantilla = (f"En {quien} descuadraron {c['descuadres']} de {c['cierres']} cierres entre el {desde} y el "
-                     f"{hasta} ({formato.porcentaje(c['porcentaje'])}), con {dinero}, entre "
-                     f"{c['operadoresConDescuadre']} personas: no parece cosa de una sola. {antes} Conviene revisar "
-                     "cómo se cierra la caja en ese turno y el fondo con que se abre.")
-        propuesta = "Propuesta: revisar el procedimiento de cierre y el fondo de caja de ese turno."
+        return (f"{nombre} cuadra todas sus cajas",
+                f"{quien} cerró {c['cierres']} cajas entre el {desde} y el {hasta} sin un solo descuadre.",
+                [f"Cierres sin descuadre: {c['cierres']}"], "reconocer su trabajo; el incentivo lo decides tú")
+    cifras = [f"Cierres descuadrados: {c['descuadres']} de {c['cierres']}"
+              + (f" ({formato.porcentaje(c['porcentaje'])})" if c["descuadres"] else ""),
+              f"Faltante: {formato.soles(c['faltante'])}" + (
+                  f" · Sobrante: {formato.soles(c['sobrante'])}" if c["sobrante"] else ""),
+              f"{DIAS} días anteriores: {a['descuadres']} de {a['cierres']} descuadrados"]
+    if estado == MEJORA:
+        return (f"{nombre} corrigió sus cierres",
+                f"{quien} ya no descuadra: {c['descuadres']} de {c['cierres']} cierres entre el {desde} y el {hasta}. "
+                f"{antes}", cifras, "decírselo: ya no hay nada que corregir")
+    if es_turno:
+        return (f"cajas que no cuadran en el turno {nombre} de {h['estacionCodigo']}",
+                f"En {quien} descuadraron {c['descuadres']} de {c['cierres']} cierres entre el {desde} y el {hasta} "
+                f"({formato.porcentaje(c['porcentaje'])}), con {dinero}, entre {c['operadoresConDescuadre']} personas: "
+                f"no parece cosa de una sola. {antes}", cifras,
+                "revisar cómo se cierra la caja en ese turno y el fondo con que se abre")
+    return (f"cajas que no cuadran: {nombre}",
+            f"{quien} descuadró {c['descuadres']} de sus {c['cierres']} cierres entre el {desde} y el {hasta} "
+            f"({formato.porcentaje(c['porcentaje'])}), con {dinero}. {antes}", cifras,
+            "revisar con esa persona sus cierres y el conteo del efectivo")
+
+
+def _de_personal(h: dict, estado: str, nombre: str, desde: str, hasta: str) -> tuple[str, str, list[str], str]:
+    c, a = h["cifras"], h["anterior"]
+    if estado == RECONOCIMIENTO:
+        return (f"{nombre}, sin faltas ni tardanzas",
+                f"{nombre} cumplió sus {c['programados']} días programados entre el {desde} y el {hasta} sin faltas ni "
+                "tardanzas.", [f"Días programados cumplidos: {c['programados']}", "Faltas: 0 · Tardanzas: 0"],
+                "reconocer su puntualidad; el incentivo lo decides tú")
+    if h["tipo"] == "asistencia_faltas":
+        cifras = [f"Faltas: {c['faltas']} de {c['programados']} días programados",
+                  f"{DIAS} días anteriores: {a['faltas']} de {a['programados']}"]
+        if estado == MEJORA:
+            return (f"{nombre} dejó de faltar",
+                    f"{nombre} faltó {c['faltas']} de sus {c['programados']} días programados entre el {desde} y el "
+                    f"{hasta}; en los {DIAS} días anteriores fueron {a['faltas']} de {a['programados']}.", cifras,
+                    "decírselo: ya no hay nada que corregir")
+        return (f"faltas repetidas: {nombre}",
+                f"{nombre} faltó {c['faltas']} de sus {c['programados']} días programados entre el {desde} y el "
+                f"{hasta}. En los {DIAS} días anteriores fueron {a['faltas']} de {a['programados']}.", cifras,
+                "conversarlo con esa persona y tenerlo en cuenta al calcular su pago y sus bonos")
+    cifras = [f"Tardanzas: {c['tardanzas']} ({formato.duracion(c['minutosTardanza'])} en total)",
+              f"{DIAS} días anteriores: {a['tardanzas']} ({formato.duracion(a['minutosTardanza'])})"]
+    if estado == MEJORA:
+        return (f"{nombre} mejoró su puntualidad",
+                f"{nombre} llegó tarde {c['tardanzas']} veces entre el {desde} y el {hasta}; en los {DIAS} días "
+                f"anteriores fueron {a['tardanzas']}.", cifras, "decírselo: ya no hay nada que corregir")
+    return (f"tardanzas repetidas: {nombre}",
+            f"{nombre} llegó tarde {c['tardanzas']} veces entre el {desde} y el {hasta}, "
+            f"{formato.duracion(c['minutosTardanza'])} en total. En los {DIAS} días anteriores fueron {a['tardanzas']}.",
+            cifras, "conversarlo con esa persona y tenerlo en cuenta en los bonos de puntualidad")
+
+
+def _de_un_tanque(h: dict, estado: str, donde: str, desde: str, hasta: str) -> tuple[str, str, list[str], str]:
+    t, nombre = h["cifras"], h["sujeto"]["nombre"]
+    quien = f"{nombre} (tanque {t['tanque']}{donde})"
+    cifras = [f"Nivel: {t['nivel']}"]
+    texto = f"{quien}: {t['nivel']} entre el {desde} y el {hasta}"
+    if t.get("merma_porcentaje"):
+        texto += f", con merma de {t['merma']} ({t['merma_porcentaje']}) sobre {t['despachado']} despachados"
+        cifras.append(f"Merma: {t['merma']} ({t['merma_porcentaje']}) sobre {t['despachado']} despachados")
+    texto += "."
+    p = t.get("perdida_sin_ventas")
+    if p:
+        texto += f" Sin ventas perdió {p['cantidad']} entre {p['desde']} y {p['hasta']}."
+        cifras.append(f"Sin ventas perdió {p['cantidad']} entre {p['desde']} y {p['hasta']}")
+    for x in t.get("sospechosos", []):
+        cifras.append(f"Revisar {x['nombre']}: {x['merma']} en {x['veces']} intervalos")
+    if estado == MEJORA:
+        return (f"la merma de {nombre} volvió a lo tolerable", texto, cifras,
+                "seguir midiendo: ya no hay nada que corregir")
+    if NIVEL_DE_MERMA.get(t["nivel"]) == "FUGA":
+        return (f"posible fuga en {nombre} (tanque {t['tanque']})", texto, cifras,
+                "revisar el tanque y sus tuberías, y las lecturas de las horas sin ventas")
+    return (f"merma fuera de lo normal en {nombre} (tanque {t['tanque']})", texto, cifras,
+            "revisar la calibración de las mangueras y los despachos señalados")
+
+
+def _de_un_precio(h: dict, estado: str, donde: str, desde: str, hasta: str) -> tuple[str, str, list[str], str]:
+    c, a, nombre = h["cifras"], h["anterior"], h["sujeto"]["nombre"]
+    cifras = [f"Cambios de precio: {c['cambios']}" + (f" (cambió de sentido {c['vaivenes']} veces)" if c["vaivenes"] else ""),
+              f"{DIAS} días anteriores: {a['cambios']} cambios"]
+    if c["minimo"] is not None:
+        cifras.insert(1, f"Entre {formato.soles(c['minimo'])} y {formato.soles(c['maximo'])}")
+    if estado == MEJORA:
+        return (f"el precio de {nombre} se estabilizó",
+                f"El precio de {nombre}{donde} cambió {c['cambios']} veces entre el {desde} y el {hasta}; en los {DIAS} "
+                f"días anteriores fueron {a['cambios']}.", cifras, "seguir así: ya no hay nada que corregir")
+    rango = f", entre {formato.soles(c['minimo'])} y {formato.soles(c['maximo'])}" if c["minimo"] is not None else ""
+    vaiven = f", cambiando de sentido {c['vaivenes']} veces" if c["vaivenes"] else ""
+    return (f"el precio de {nombre} cambia de forma irregular",
+            f"El precio de {nombre}{donde} cambió {c['cambios']} veces entre el {desde} y el {hasta}{rango}{vaiven}. En "
+            f"los {DIAS} días anteriores cambió {a['cambios']} veces.", cifras,
+            "revisar quién cambia el precio y por qué, y compararlo con la lista de Petroperú")
+
+
+SIGUE_CON = {"caja": ("cajas", "mes"), "asistencia": ("asistencia", "mes"), "merma": ("merma", "semana"),
+             "precio": ("precios", "hoy")}
+
+
+def _mayuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
+def armar(h: dict, motivo: str) -> Aviso:
+    """El aviso de un hallazgo: hechos, plantilla y estructura, todo desde sus cifras."""
+    estado, nombre, sede = _estado(h), h["sujeto"]["nombre"], h.get("estacionCodigo")
+    desde, hasta = _fecha(h["ventana"]["desde"]), _fecha(h["ventana"]["hasta"])
+    de_caja, es_turno = h["tipo"].startswith("caja_"), h["tipo"] == "caja_descuadre_turno"
+    campo = {"turno": "turno", "tanque": "combustible", "combustible": "combustible"}.get(h["sujeto"]["tipo"], "trabajador")
+    # El precio lo fija el dueño: todo problema de precios es suyo. Lo demás, solo lo grave.
+    requiere_dueno = estado == PROBLEMA and (h["gravedad"] >= 3 or h["tipo"] == "precio_irregular")
+    hechos = {"tipo": h["tipo"], "motivo_del_aviso": motivo, campo: nombre,
+              "desde": desde, "hasta": hasta, "requiere_aprobacion_del_dueno": requiere_dueno}
+    if sede:
+        hechos["sede"] = sede
+    donde = f" en {sede}" if sede else ""
+    if h["tipo"] == "merma_tanque":
+        titulo, texto, cifras, propuesta = _de_un_tanque(h, estado, donde, desde, hasta)
+        hechos |= {"tanque": h["cifras"]["tanque"], "periodo": h["cifras"]}
+    elif h["tipo"] == "precio_irregular":
+        titulo, texto, cifras, propuesta = _de_un_precio(h, estado, donde, desde, hasta)
+        hechos |= {"dias_del_periodo": DIAS, "periodo": _cifras_de_precio(h["cifras"]),
+                   "periodo_anterior": _cifras_de_precio(h["anterior"])}
+    elif de_caja:
+        hechos["dias_del_periodo"] = DIAS
+        quien = f"el turno {nombre} de {sede}" if es_turno else f"{nombre} ({sede})"
+        titulo, texto, cifras, propuesta = _de_caja(h, estado, nombre, quien, desde, hasta)
+        hechos |= {"periodo": _cifras_de_caja(h["cifras"]), "periodo_anterior": _cifras_de_caja(h["anterior"])}
+        if es_turno:
+            hechos["personas_con_descuadre"] = h["cifras"]["operadoresConDescuadre"]
     else:
-        titulo = f"Cajas que no cuadran: {nombre}"
-        plantilla = (f"{quien} descuadró {c['descuadres']} de sus {c['cierres']} cierres entre el {desde} y el "
-                     f"{hasta} ({formato.porcentaje(c['porcentaje'])}), con {dinero}. {antes} Conviene revisar con "
-                     "esa persona sus cierres y el conteo del efectivo.")
-        propuesta = "Propuesta: revisar con esa persona sus cierres y el conteo del efectivo."
+        hechos["dias_del_periodo"] = DIAS
+        titulo, texto, cifras, propuesta = _de_personal(h, estado, nombre, desde, hasta)
+        hechos |= {"periodo": _cifras_de_asistencia(h["cifras"]),
+                   "periodo_anterior": _cifras_de_asistencia(h["anterior"])}
+    hechos["propuesta"] = propuesta
+    prefijo = "Reconocimiento: " if estado == RECONOCIMIENTO else "Seguimiento: " if estado == MEJORA else ""
+    plantilla = f"{texto} Conviene {propuesta}."
+    aprueba = "Cualquier medida le corresponde aprobarla al dueño."
+    renglones = [f"Periodo: del {desde} al {hasta}", *cifras, f"Propuesta: {propuesta}."]
     if requiere_dueno:
-        plantilla += " Por el monto o la frecuencia, cualquier medida le corresponde aprobarla al dueño."
-        propuesta += " Cualquier medida le corresponde aprobarla al dueño."
-    renglones = [f"Periodo: del {desde} al {hasta}"]
-    if estado != RECONOCIMIENTO:
-        renglones += [f"Cierres descuadrados: {c['descuadres']} de {c['cierres']}"
-                      + (f" ({formato.porcentaje(c['porcentaje'])})" if c["descuadres"] else ""),
-                      f"Faltante: {formato.soles(c['faltante'])}" + (
-                          f" · Sobrante: {formato.soles(c['sobrante'])}" if c["sobrante"] else ""),
-                      f"{DIAS} días anteriores: {a['descuadres']} de {a['cierres']}"]
-    else:
-        renglones.append(f"Cierres sin descuadre: {c['cierres']}")
-    renglones.append(propuesta)
-    contexto = {"herramienta": "aviso", "tipo": h["tipo"], "sede": sede, "motivo": motivo,
-                ("turno" if es_turno else "trabajador"): nombre}
-    return Aviso(h["clave"], estado, h.get("gravedad", 0), motivo, hechos, plantilla, titulo, renglones, contexto)
+        plantilla += f" Por la frecuencia o el monto, {aprueba[0].lower()}{aprueba[1:]}"
+        renglones.append(aprueba)
+    # «herramienta» y «periodo» son la consulta con la que sigue la conversación si la persona pregunta por el aviso.
+    consulta, periodo_de = SIGUE_CON[h["tipo"].split("_")[0]]
+    contexto = {"herramienta": consulta, "periodo": periodo_de, "tipo": h["tipo"], "motivo": motivo, campo: nombre} \
+        | ({"sede": sede} if sede else {})
+    return Aviso([Parte(h["clave"], estado, h.get("gravedad", 0))], motivo, hechos, plantilla,
+                 prefijo + _mayuscula(titulo) if prefijo else _mayuscula(titulo), renglones, contexto)
+
+
+def _persona(aviso: Aviso) -> str | None:
+    nombre = aviso.contexto.get("trabajador")
+    return " ".join(sorted(_sin_tildes(nombre).split())) if nombre else None
+
+
+def agrupar(avisos: list[Aviso], tope: int | None = None) -> list[Aviso]:
+    """
+    Cruza: los avisos de una misma persona salen como uno solo (sus descuadres y sus tardanzas juntos; o su puntualidad y
+    sus cajas cuadradas en un mismo reconocimiento). Como mucho «tope» avisos; lo demás espera a la siguiente revisión.
+    """
+    tope = config.AVISOS_TOPE if tope is None else tope
+    grupos: dict[str, list[Aviso]] = {}
+    for i, aviso in enumerate(avisos):
+        grupos.setdefault(_persona(aviso) or f"#{i}", []).append(aviso)
+    salida = []
+    for varios in grupos.values():
+        if len(varios) == 1:
+            salida.append(varios[0])
+            continue
+        primero, nombre = varios[0], varios[0].contexto["trabajador"]
+        estados = {a.estado for a in varios}
+        titulo = (f"Reconocimiento: {nombre}, puntual y con sus cajas cuadradas" if estados == {RECONOCIMIENTO}
+                  else f"Varios puntos sobre {nombre}" if PROBLEMA in estados else f"Seguimiento: {nombre}")
+        hechos = {"trabajador": nombre, "motivo_del_aviso": primero.motivo,
+                  "requiere_aprobacion_del_dueno": any(a.hechos["requiere_aprobacion_del_dueno"] for a in varios),
+                  "puntos": [{k: v for k, v in a.hechos.items() if k not in ("trabajador",)} for a in varios]}
+        if primero.contexto.get("sede") or any(a.contexto.get("sede") for a in varios):
+            hechos["sede"] = next(a.contexto["sede"] for a in varios if a.contexto.get("sede"))
+        renglones = [r for a in varios for r in [a.titulo + ":", *a.renglones]]
+        contexto = primero.contexto | {"tipo": "varios", "tipos": [a.contexto["tipo"] for a in varios]}
+        salida.append(Aviso([p for a in varios for p in a.partes], primero.motivo, hechos,
+                            " ".join(a.plantilla for a in varios), titulo, renglones, contexto))
+    return salida[:tope]
 
 
 # Lo que un aviso nunca dice: acusa o decide por la persona. Si el modelo lo escribe, sale la plantilla.
@@ -183,7 +514,8 @@ PROHIBIDO = re.compile(r"\brob[oóa]\w*|\bhurt\w*|\bculpa\w*|\bfraud\w*|\bdeshon
 def reparos(texto: str, aviso: Aviso) -> list[str]:
     """Por qué no se acepta una redacción (aparte de las cifras): vacío si está bien."""
     faltas = []
-    sujeto = aviso.contexto.get("trabajador") or aviso.contexto.get("turno") or ""
+    sujeto = (aviso.contexto.get("trabajador") or aviso.contexto.get("turno") or aviso.contexto.get("combustible")
+              or "")
     if sujeto.lower() not in texto.lower():
         faltas.append("no nombra a quien trata el aviso")
     if PROHIBIDO.search(texto):
@@ -210,10 +542,11 @@ def avisados(de: str) -> dict[str, dict]:
 
 def _anotar(de: str, aviso: Aviso, ahora: datetime) -> None:
     with closing(_abrir()) as conexion, conexion:
-        conexion.execute("INSERT INTO aviso (quien, clave, estado, gravedad, cuando) VALUES (?, ?, ?, ?, ?) "
-                         "ON CONFLICT (quien, clave) DO UPDATE SET estado = excluded.estado, "
-                         "gravedad = excluded.gravedad, cuando = excluded.cuando",
-                         (de, aviso.clave, aviso.estado, aviso.gravedad, ahora.isoformat(timespec="seconds")))
+        conexion.executemany("INSERT INTO aviso (quien, clave, estado, gravedad, cuando) VALUES (?, ?, ?, ?, ?) "
+                             "ON CONFLICT (quien, clave) DO UPDATE SET estado = excluded.estado, "
+                             "gravedad = excluded.gravedad, cuando = excluded.cuando",
+                             [(de, p.clave, p.estado, p.gravedad, ahora.isoformat(timespec="seconds"))
+                              for p in aviso.partes])
 
 
 def _toca_revisar(de: str, ahora: datetime) -> bool:
@@ -269,13 +602,12 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
     try:
         if not forzar and not _toca_revisar(de, ahora):
             return []
-        lista = hallazgos(cliente)
+        lista = hallazgos(cliente, de.split(":")[0], ahora.date())
         if lista is None:
             return []   # sin analítica no se da por revisado: se vuelve a intentar en la siguiente
         _revisado(de, ahora)
         nuevos = []
-        for h, motivo in decidir(lista, avisados(de), ahora.date()):
-            aviso = armar(h, motivo)
+        for aviso in agrupar([armar(h, motivo) for h, motivo in decidir(lista, avisados(de), ahora.date())]):
             escrito = redactar(aviso)
             texto, modelo = escrito if escrito else (aviso.plantilla, None)
             respuesta = {"respuesta": texto, "resumen": texto, "bloques": [bloque(aviso.titulo, aviso.renglones)],
