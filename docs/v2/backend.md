@@ -1805,7 +1805,9 @@ ver: así no le quita las novedades a la pestaña que sí se mira. Como `nuevos`
 revisión (de novedades o de avisos) dice más `sinLeer` que los no leídos que tiene el panel, o al abrir el chat en ese
 caso, pide la última página del historial y agrega los avisos más nuevos que no tiene, hasta cubrir la diferencia:
 cuentan como no leídos, cambian el gesto y asoman en el globito. Nunca repite lo ya pintado ni las preguntas; un pedido
-a la vez y solo cuando cambia el número; si se marcó todo leído mientras llegaba, lo traído se pinta ya leído. Al cambiar
+a la vez y solo cuando cambia el número; si se marcó todo leído mientras llegaba, lo traído se pinta ya leído. Si
+`sinLeer` baja porque otro equipo lo leyó todo, la cuenta con que se calcula la diferencia baja con él (lo no leído de
+esta pestaña se queda): el siguiente aviso que se lleve el otro equipo también se trae. Al cambiar
 de pantalla el panel de la burbuja se cierra del todo: no se vuelve a abrir solo al regresar. En el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su
 propuesta y un botón que envía la pregunta de detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat
 (la página o la burbuja) los marca como leídos. Un aviso cuenta como turno anterior de la conversación, con su título

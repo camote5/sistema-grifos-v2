@@ -407,6 +407,21 @@ describe('ChatProvider', () => {
       expect(result.current.chat.ultimoNuevo).toBeNull();
     });
 
+    it('si otro equipo leyó lo anterior, el siguiente aviso que se llevó también se trae del historial', async () => {
+      const visto = historialFalso(() => [turno(1), turno(2), turno(3), turno(4, { gesto: 'alerta' })]);
+      const { result, cliente } = await enProveedor();
+      act(() => result.current.chat.recibir([turno(1), turno(2), turno(3)]));
+      await subirSinLeer(cliente, 3);
+      // Se leyeron en otro equipo: el servidor dice 0 (aquí siguen sin leer, a propósito).
+      await subirSinLeer(cliente, 0);
+      // Llegó una novedad al otro equipo: aquí solo sube el número.
+      await subirSinLeer(cliente, 1);
+      await waitFor(() => expect(textos(result.current.chat)).toContain('novedad 4'));
+      expect(visto.historiales).toBe(1);
+      expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 4' });
+      expect(result.current.chat.gesto).toBe('alerta');
+    });
+
     it('al abrir el chat con sinLeer mayor que lo que tiene, vuelve a traer la última página', async () => {
       let pagina: TurnoGuardado[] = [];
       const visto = historialFalso(() => pagina);

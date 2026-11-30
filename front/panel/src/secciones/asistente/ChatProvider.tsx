@@ -208,8 +208,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   // Después de repartir lo nuevo (el efecto de arriba): si el servidor sabe de más sin leer, otra pestaña se lo llevó.
   // Solo cuando cambia el número: un hueco que el historial no cierra no se vuelve a pedir en cada revisión.
+  // Si otro equipo lo leyó todo, el servidor baja: la cuenta para la diferencia baja con él (lo no leído de aquí, no).
   useEffect(() => {
-    if (sinLeer !== undefined) ponerseAlDia(sinLeer);
+    if (sinLeer === undefined) return;
+    cuentaNoLeidos.current = Math.min(cuentaNoLeidos.current, sinLeer);
+    ponerseAlDia(sinLeer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sinLeer]);
 
