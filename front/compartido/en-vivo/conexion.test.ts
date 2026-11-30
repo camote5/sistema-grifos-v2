@@ -153,4 +153,16 @@ describe('crearConexion', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(otra.pedirTicket).toHaveBeenCalledTimes(1);
   });
+
+  it('entrega el evento novedad (PetroIA) a quien lo escucha y a nadie más', async () => {
+    const { conexion } = armar();
+    const recibidos: string[] = [];
+    conexion.alRecibir('novedad', () => recibidos.push('novedad'));
+    conexion.alRecibir('venta', () => recibidos.push('venta'));
+    conexion.iniciar();
+    await vi.advanceTimersByTimeAsync(0);
+    EventSourceFalso.ultima().emitir('open');
+    EventSourceFalso.ultima().emitir('novedad');
+    expect(recibidos).toEqual(['novedad']);
+  });
 });

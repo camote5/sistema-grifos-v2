@@ -25,6 +25,12 @@ export type RespuestaAsistente = {
   resumen?: string | null;
   /** El asistente lo escribió por iniciativa propia (backend 4.28): el turno no tiene pregunta. */
   aviso?: boolean;
+  /** El gesto de PetroIA para este mensaje (backend 4.28). Un mensaje guardado sin él se lee como `tranquilo`. */
+  gesto?: 'tranquilo' | 'alerta' | 'contento';
+  /** El tipo de la novedad (4.29), cuando el mensaje es una novedad. */
+  novedad?: string;
+  /** Quien mira hizo la acción: no cuenta como no leído ni cambia el gesto. */
+  propio?: boolean;
 };
 
 /** Lo que devuelve la revisión de avisos: los que el asistente acaba de escribir y cuántos hay sin leer. */
@@ -115,6 +121,12 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
      */
     async revisarAvisos(): Promise<RevisionDeAvisos> {
       const response = await enviar(new Request(`${base}/api/v1/asistente/avisos/revisar`, { method: 'POST', headers: { Accept: 'application/json' } }));
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      return exigir<RevisionDeAvisos>(response.ok ? { data: cuerpo as RevisionDeAvisos, response } : { error: cuerpo, response });
+    },
+    /** Escribe en el chat las novedades (4.29) que aún no vio quien mira y entrega `{nuevos, sinLeer}`, como `revisarAvisos`. */
+    async revisarNovedades(): Promise<RevisionDeAvisos> {
+      const response = await enviar(new Request(`${base}/api/v1/asistente/novedades/revisar`, { method: 'POST', headers: { Accept: 'application/json' } }));
       const cuerpo: unknown = await response.json().catch(() => undefined);
       return exigir<RevisionDeAvisos>(response.ok ? { data: cuerpo as RevisionDeAvisos, response } : { error: cuerpo, response });
     },

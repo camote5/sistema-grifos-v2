@@ -5,9 +5,9 @@ import { asistenteApi } from './cliente';
 
 /**
  * Pregunta al asistente de IA. No toca la caché de consultas: cada pregunta es una acción, no un dato que
- * se vuelva a pedir. `cancelar()` aborta la petición en curso (el modelo local puede tardar) y al salir de
- * la sección se aborta sola. La conversación NO se guarda aquí ni en el almacenamiento del navegador (la guarda el
- * asistente en su máquina): quien llama pasa los turnos anteriores en `historial`.
+ * se vuelva a pedir. `cancelar()` aborta la petición en curso (el modelo local puede tardar) y al desmontarse
+ * quien lo usa (`ChatProvider`, en el `Marco`: al cerrar sesión) se aborta sola. La conversación NO se guarda aquí
+ * ni en el almacenamiento del navegador (la guarda el asistente en su máquina): quien llama pasa los turnos anteriores en `historial`.
  */
 export function usePreguntar() {
   const controlador = useRef<AbortController | null>(null);

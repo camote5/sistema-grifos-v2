@@ -71,7 +71,7 @@ describe('Asistente', () => {
       return HttpResponse.json(RESPUESTA);
     });
     montar('/asistente');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Asistente' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'PetroIA' })).toBeInTheDocument();
     const usuario = userEvent.setup();
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.click(enviar());
@@ -95,7 +95,7 @@ describe('Asistente', () => {
   it('una respuesta armada con datos del sistema lo dice; fuera de alcance no nombra consulta', async () => {
     preparar(() => HttpResponse.json({ ...RESPUESTA, origen: 'plantilla', herramienta: 'fuera_de_alcance', respuesta: 'Respondo sobre ventas.' }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -109,7 +109,7 @@ describe('Asistente', () => {
       return HttpResponse.json(RESPUESTA);
     });
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.dblClick(enviar());
@@ -122,7 +122,7 @@ describe('Asistente', () => {
     const { abierta } = compuerta();
     const pedidos = preparar((n) => (n === 1 ? abierta.then(() => HttpResponse.json(RESPUESTA)) : HttpResponse.json(RESPUESTA)));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.click(enviar());
@@ -142,7 +142,7 @@ describe('Asistente', () => {
   it('un 503 dice que no esta disponible y «Reintentar» repite la misma pregunta sin duplicarla', async () => {
     const pedidos = preparar((n) => (n === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(RESPUESTA)));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.click(enviar());
@@ -158,7 +158,7 @@ describe('Asistente', () => {
   it('un error de red tambien dice que no esta disponible', async () => {
     preparar(() => HttpResponse.error());
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -169,7 +169,7 @@ describe('Asistente', () => {
   it('un 4xx muestra el detail de la respuesta, sin «Reintentar»', async () => {
     preparar(() => HttpResponse.json({ detail: 'El asistente es para el dueño y el administrador' }, { status: 403 }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -185,7 +185,7 @@ describe('Asistente', () => {
     };
     preparar();
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), '¿Cuánto se vendió ayer?');
     await usuario.click(enviar());
@@ -198,7 +198,7 @@ describe('Asistente', () => {
   it('el registro con scroll se alcanza con el teclado y el error no lleva role="alert" dentro', async () => {
     preparar(() => new HttpResponse(null, { status: 503 }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     expect(screen.getByRole('log', { name: 'Conversación con el asistente' })).toHaveAttribute('tabindex', '0');
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
@@ -302,7 +302,7 @@ describe('Asistente', () => {
     guardado = new HttpResponse(null, { status: 404 });
     preparar();
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -319,7 +319,7 @@ describe('Asistente', () => {
       }),
     );
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -335,7 +335,7 @@ describe('Asistente', () => {
   it('la conversacion no va al almacenamiento del navegador y «Nueva conversación» corta el hilo sin borrarla', async () => {
     preparar();
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -354,7 +354,7 @@ describe('Asistente', () => {
     const contexto = { herramienta: 'ventas', periodo: 'hoy', fecha: null, trabajador: null, elemento: null, comprobante: null, sede: null };
     const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}`, contexto }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     const preguntar = async (texto: string, n: number) => {
       await usuario.type(campo(), texto);
@@ -381,7 +381,7 @@ describe('Asistente', () => {
     const de = (herramienta: string) => ({ herramienta, periodo: 'hoy', fecha: null, trabajador: null, elemento: null, comprobante: null, sede: null });
     const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}`, contexto: de(n === 2 ? 'conversacion' : n === 3 ? 'fuera_de_alcance' : 'ventas') }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     for (const [n, texto] of ['¿Cuánto se vendió hoy?', 'gracias', '¿va a llover?', '¿y ayer?'].entries()) {
       await usuario.type(campo(), texto);
@@ -394,7 +394,7 @@ describe('Asistente', () => {
   it('una respuesta sin contexto (un asistente sin actualizar) no entra al historial', async () => {
     const pedidos = preparar((n) => HttpResponse.json({ ...RESPUESTA, respuesta: `respuesta ${n}` }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -408,7 +408,7 @@ describe('Asistente', () => {
   it('un saludo no dice «cifras verificadas»: no trae cifras', async () => {
     preparar(() => HttpResponse.json({ ...RESPUESTA, respuesta: 'Hola, Manuel. ¿En qué te ayudo?', herramienta: 'conversacion' }));
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     const usuario = userEvent.setup();
     await usuario.type(campo(), 'hola');
     await usuario.click(enviar());
@@ -499,17 +499,17 @@ describe('Asistente', () => {
   it('el contador cuenta hasta 500 y el campo no admite mas', async () => {
     preparar();
     montar('/asistente');
-    await screen.findByRole('heading', { level: 1, name: 'Asistente' });
+    await screen.findByRole('heading', { level: 1, name: 'PetroIA' });
     expect(campo()).toHaveAttribute('maxLength', '500');
     await userEvent.setup().type(campo(), 'hola');
     expect(screen.getByText('4/500')).toBeInTheDocument();
   });
 
-  it('el menu tiene «Asistente» en «Análisis»', async () => {
+  it('el menu tiene «PetroIA» en «Análisis»', async () => {
     preparar();
     montar('/asistente');
     const grupo = await screen.findByRole('list', { name: 'Análisis' });
-    expect(within(grupo).getByRole('link', { name: 'Asistente' })).toHaveAttribute('href', '/asistente');
+    expect(within(grupo).getByRole('link', { name: 'PetroIA' })).toHaveAttribute('href', '/asistente');
   });
 });
 
@@ -546,6 +546,8 @@ describe('Asistente · avisos por iniciativa', () => {
     const marcados: number[] = [];
     servidor.use(
       http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos, sinLeer })),
+      // La revisión de novedades de la burbuja trae el mismo `sinLeer` del servidor, hasta que se marca como leído.
+      http.post(`${BASE}/api/v1/asistente/novedades/revisar`, () => HttpResponse.json({ nuevos: [], sinLeer: marcados.length > 0 ? 0 : sinLeer })),
       http.post(`${BASE}/api/v1/asistente/avisos/leidos`, () => {
         marcados.push(1);
         return HttpResponse.json({ sinLeer: 0 });
@@ -558,7 +560,7 @@ describe('Asistente · avisos por iniciativa', () => {
     preparar();
     conAvisos([AVISO], 2);
     montar('/reportes');
-    const enlace = await screen.findByRole('link', { name: /Asistente/ });
+    const enlace = await screen.findByRole('link', { name: /PetroIA/ });
     await waitFor(() => expect(enlace).toHaveTextContent('2 avisos sin leer'));
   });
 
@@ -576,7 +578,7 @@ describe('Asistente · avisos por iniciativa', () => {
     expect(document.querySelectorAll('.asistente-burbuja--propia')).toHaveLength(0);
     // al abrir el chat queda leído y el contador del menú desaparece
     await waitFor(() => expect(marcados).toHaveLength(1));
-    expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer');
+    expect(screen.getByRole('link', { name: /PetroIA/ })).not.toHaveTextContent('sin leer');
 
     await userEvent.setup().click(registro.getByRole('button', { name: 'Ver los cierres del mes' }));
     expect(await registro.findByText('Cajas del mes: 5 de 9.')).toBeInTheDocument();
@@ -617,7 +619,7 @@ describe('Asistente · avisos por iniciativa', () => {
     montar('/asistente');
     const registro = within(await screen.findByRole('log'));
     expect(await registro.findByText('Cajas que no cuadran: Jorge Huamán')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer'));
+    await waitFor(() => expect(screen.getByRole('link', { name: /PetroIA/ })).not.toHaveTextContent('sin leer'));
     expect(registro.getAllByText('Aviso del asistente')).toHaveLength(1);
   });
 
@@ -625,7 +627,7 @@ describe('Asistente · avisos por iniciativa', () => {
     preparar();
     servidor.use(http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => new HttpResponse(null, { status: 503 })));
     montar('/asistente');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Asistente' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Asistente/ })).not.toHaveTextContent('sin leer');
+    expect(await screen.findByRole('heading', { level: 1, name: 'PetroIA' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /PetroIA/ })).not.toHaveTextContent('sin leer');
   });
 });

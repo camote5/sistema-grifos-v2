@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import avisos, config, conversacion, modelo, proveedores, sedes
+from . import avisos, config, conversacion, modelo, novedades, proveedores, sedes
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -248,6 +248,7 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
     if not respuesta.get("bloques"):
         respuesta["bloques"] = conversacion.bloques(respuesta["respuesta"])
     respuesta.setdefault("resumen", None)
+    respuesta.setdefault("gesto", "tranquilo")   # el de PetroIA al responder (4.28); avisos y novedades traen el suyo
     # Lo respondido queda en el historial de quien preguntó. Si no se puede guardar, la respuesta sale igual.
     try:
         de = None if not config.HISTORIAL else _identidad(authorization) if config.SEDES else identidad.get("quien")
@@ -330,6 +331,22 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
     finally:
         cliente.cerrar()
     return {"nuevos": nuevos, "sinLeer": avisos.sin_leer(de)}
+
+
+@app.post("/api/v1/asistente/novedades/revisar")
+def revisar_novedades(authorization: str = Header(default="")) -> dict:
+    """
+    Lo que el panel y la app piden cada 20 s y al llegar el evento «novedad»: el asistente escribe en el chat de quien
+    mira las novedades que aún no vio, con plantillas y sin el modelo (4.28). Si no se puede saber quién mira, responde
+    como la revisión de avisos (401, 403 o el error de la API): un «sinLeer: 0» falso borraría el contador. Ya sabido
+    quién es, si la API o el centro no dan las novedades responde 200 sin mensajes nuevos, su «sinLeer» y sin avanzar.
+    """
+    de, cliente = _quien_mira(authorization)
+    try:
+        rol, _, usuario = (de or "").partition(":")
+        return novedades.revisar(de, rol, usuario, cliente)
+    finally:
+        cliente.cerrar()
 
 
 @app.get("/api/v1/asistente/avisos")

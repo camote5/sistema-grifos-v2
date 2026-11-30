@@ -711,13 +711,17 @@ def _soltar(de: str, anterior: str) -> None:
 
 
 def sin_leer(de: str | None) -> int:
-    """Cuántos avisos tiene esa persona en su historial después del último que marcó como leído."""
+    """
+    Cuántos avisos y novedades tiene esa persona en su historial después del último que marcó como leído. Lo que hizo
+    ella misma («propio», 4.28) queda en el chat pero no cuenta.
+    """
     if not config.HISTORIAL or not de:
         return 0
     try:
         with closing(_abrir()) as conexion:
             fila = conexion.execute("SELECT leido FROM revision WHERE quien = ?", (de,)).fetchone()
-            return conexion.execute("SELECT count(*) FROM turno WHERE quien = ? AND id > ? AND pregunta = ''",
+            return conexion.execute("SELECT count(*) FROM turno WHERE quien = ? AND id > ? AND pregunta = '' "
+                                    "AND COALESCE(json_extract(respuesta, '$.propio'), 0) = 0",
                                     (de, fila[0] if fila else 0)).fetchone()[0]
     except (sqlite3.Error, OSError) as error:
         registro.warning("no se pudieron contar los avisos: %s", error)
@@ -769,7 +773,8 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
             respuesta = {"respuesta": texto, "resumen": texto, "bloques": [bloque(aviso.titulo, aviso.renglones)],
                          "herramienta": "aviso", "origen": "modelo" if escrito else "plantilla", "verificada": True,
                          "generadoEn": ahora.isoformat(timespec="seconds"), "contexto": aviso.contexto,
-                         "modelo": modelo, "eleccion": "iniciativa", "aviso": True}
+                         "modelo": modelo, "eleccion": "iniciativa", "aviso": True,
+                         "gesto": "alerta" if any(p.estado == PROBLEMA for p in aviso.partes) else "contento"}
             numero = guardado.guardar(de, "", respuesta)
             if numero is None:
                 continue   # no se pudo guardar: no se da por avisado

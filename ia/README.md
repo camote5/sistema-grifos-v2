@@ -20,7 +20,7 @@ precios; lee `/api/v1/precios/panorama`, y con `IA_CENTRO_URL` lo pide al centro
 
 Toda respuesta trae `bloques` (título, renglones y grupos armados en código con los datos) y, si redactó el modelo, `resumen`; el panel y la app pintan los bloques.
 
-Con `IA_HISTORIAL` (la ruta de un archivo en un volumen), cada pregunta respondida queda guardada por persona: `GET` y `DELETE /api/v1/asistente/historial`. Copia para el respaldo: `python -m asistente.historial > copia.db`.
+Con `IA_HISTORIAL` (la ruta de un archivo en un volumen), cada pregunta respondida queda guardada por persona: `GET` y `DELETE /api/v1/asistente/historial`. `POST /api/v1/asistente/novedades/revisar` escribe ahí las novedades de la sede o del centro con plantillas, sin el modelo (docs/v2/backend.md 4.28). Copia para el respaldo: `python -m asistente.historial > copia.db`.
 
 Si el modelo no está disponible, el asistente sigue respondiendo con las plantillas (mismos datos).
 

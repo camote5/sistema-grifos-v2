@@ -1,0 +1,284 @@
+/* PetroIA: la burbuja flotante, su globito, el panel del chat y los gestos del dibujo. Valores del apéndice A del
+   diseño (prototipo aprobado petroia-prototipo.dc.html). Nada en estilos en línea (CSP). Todos los movimientos van al
+   final, dentro de prefers-reduced-motion: no-preference; quien pide menos movimiento no ve ninguno. */
+
+/* ---- Burbuja: 64 px, a 24 px de los bordes, encima del contenido (el menú usa 5 y 10) y debajo de los diálogos,
+   que van en la capa superior del navegador. El contenido deja ese hueco abajo (panel.css). ---- */
+.petroia-burbuja {
+  position: fixed;
+  inset-block-end: 24px;
+  inset-inline-end: 24px;
+  z-index: 20;
+  inline-size: 64px;
+  block-size: 64px;
+}
+.petroia-burbuja__boton {
+  box-sizing: border-box;
+  inline-size: 64px;
+  block-size: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1d4ed8;
+  box-shadow: 0 10px 24px rgba(29, 78, 216, 0.35);
+  cursor: pointer;
+}
+.petroia-burbuja__boton:focus-visible {
+  outline: 3px solid var(--g-foco);
+  outline-offset: 3px;
+}
+.petroia-burbuja__contador {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
+  box-sizing: border-box;
+  min-inline-size: 26px;
+  block-size: 26px;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  border-radius: 13px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* ---- Globito: asoma a la izquierda de la burbuja; no recibe clics, así nunca tapa un botón. ---- */
+.petroia-globito {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 76px;
+  pointer-events: none;
+}
+.petroia-globito__burbuja {
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: min(330px, calc(100vw - 124px));
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  /* Con borde: en el modo oscuro el fondo es el de las tarjetas y la sombra no se ve; --g-borde se distingue en los dos. */
+  border: 1px solid var(--g-borde);
+  border-radius: 18px 18px 4px 18px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  box-shadow: 0 8px 24px rgba(17, 26, 44, 0.16);
+}
+.petroia-globito p {
+  margin: 0;
+}
+.petroia-globito__quien {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--g-texto-suave);
+}
+.petroia-globito__quien--alerta {
+  color: var(--g-ambar-texto);
+}
+/* Un texto largo se corta a la vista en tres renglones; el texto completo sigue en la página para el lector. */
+.petroia-globito__texto {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.petroia-globito__mas {
+  justify-self: end;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--g-texto-suave);
+}
+
+/* ---- Panel del chat: 400 × 600 px sobre la burbuja, o lo que quepa en pantallas chicas. ---- */
+.petroia-panel {
+  position: absolute;
+  inset-block-end: 76px;
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  inline-size: min(400px, calc(100vw - 48px));
+  block-size: min(600px, calc(100dvh - 124px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  gap: 12px;
+  padding: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(17, 26, 44, 0.24);
+}
+/* La página quita los márgenes bajo `.asistente`; aquí el chat va fuera de ella. */
+.petroia-panel p {
+  margin: 0;
+}
+.petroia-panel__titulo {
+  margin: 0;
+  font-size: 18px;
+}
+/* Cabecera en dos renglones: el título con el «✕» a la derecha, y debajo las acciones. */
+.petroia-panel .asistente-chat__cabecera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+.petroia-panel .asistente-chat__acciones {
+  grid-column: 1 / -1;
+}
+.petroia-panel__cerrar {
+  box-sizing: border-box;
+  inline-size: max(32px, var(--g-tamano-objetivo, 24px));
+  block-size: max(32px, var(--g-tamano-objetivo, 24px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-texto-suave);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.petroia-panel__cerrar:hover {
+  border-color: var(--g-borde);
+  color: var(--g-texto);
+}
+.petroia-panel__cerrar:focus-visible {
+  outline: 3px solid var(--g-foco);
+  outline-offset: 2px;
+}
+/* En el panel la conversación ocupa el alto que queda (en la página tiene su propio mínimo y máximo). */
+.petroia-panel .asistente-mensajes {
+  min-block-size: 0;
+  max-block-size: none;
+}
+/* Las sugerencias en una sola fila que se desplaza: no le quitan alto a la conversación. */
+.petroia-panel .asistente-sugerencias {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.petroia-panel .asistente-sugerencias > * {
+  flex: none;
+}
+
+/* ---- El dibujo: los giros se hacen sobre la propia figura. ---- */
+.petroia__brazo--saludo {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+}
+.petroia__ojos,
+.petroia__senal {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.petroia--pensando {
+  transform-origin: 50% 90%;
+}
+
+/* ---- Movimientos (apéndice A): solo si no se pidió reducirlos. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes petroia-flota {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  @keyframes petroia-saludo {
+    0%, 60%, 100% { transform: rotate(0); }
+    70% { transform: rotate(-16deg); }
+    80% { transform: rotate(8deg); }
+    90% { transform: rotate(-12deg); }
+  }
+  @keyframes petroia-parpadeo {
+    0%, 92%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.1); }
+  }
+  @keyframes petroia-alerta {
+    0%, 68%, 100% { transform: translate(0, 0); }
+    73% { transform: translate(0, -7px); }
+    78% { transform: translate(-4px, 0); }
+    83% { transform: translate(4px, 0); }
+    88% { transform: translate(-3px, 0); }
+    93% { transform: translate(2px, 0); }
+  }
+  @keyframes petroia-pulso {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.18); }
+  }
+  @keyframes petroia-brinca {
+    0%, 55%, 100% { transform: translateY(0) rotate(0); }
+    65% { transform: translateY(-10px) rotate(-5deg); }
+    75% { transform: translateY(0) rotate(0); }
+    85% { transform: translateY(-6px) rotate(5deg); }
+  }
+  @keyframes petroia-mece {
+    0%, 100% { transform: rotate(-3deg); }
+    50% { transform: rotate(3deg); }
+  }
+  @keyframes petroia-punto {
+    0%, 100% { opacity: 0.2; }
+    40% { opacity: 1; }
+  }
+  /* Al llegar un mensaje: la burbuja rebota, el número rojo late y el globito aparece y se va en sus 6 s. */
+  @keyframes petroia-rebote {
+    0%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-9px); }
+    60% { transform: translateY(0); }
+    80% { transform: translateY(-3px); }
+  }
+  @keyframes petroia-pop {
+    0%, 100% { transform: scale(1); }
+    40% { transform: scale(1.28); }
+  }
+  @keyframes petroia-globo {
+    0% { opacity: 0; transform: translateY(8px); }
+    8%, 85% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(4px); }
+  }
+
+  .petroia--tranquilo {
+    animation: petroia-flota 3.2s ease-in-out infinite;
+  }
+  .petroia__brazo--saludo {
+    animation: petroia-saludo 2.8s ease-in-out infinite;
+  }
+  .petroia__ojos--parpadean {
+    animation: petroia-parpadeo 4s infinite;
+  }
+  .petroia--alerta {
+    animation: petroia-alerta 1.8s ease-in-out infinite;
+  }
+  .petroia__senal {
+    animation: petroia-pulso 0.9s ease-in-out infinite;
+  }
+  .petroia--contento {
+    animation: petroia-brinca 2s ease-in-out infinite;
+  }
+  .petroia--pensando {
+    animation: petroia-mece 3.6s ease-in-out infinite;
+  }
+  .petroia__punto--1 {
+    animation: petroia-punto 1.4s infinite;
+  }
+  .petroia__punto--2 {
+    animation: petroia-punto 1.4s 0.2s infinite;
+  }
+  .petroia__punto--3 {
+    animation: petroia-punto 1.4s 0.4s infinite;
+  }
+  .petroia-burbuja--llego .petroia-burbuja__boton {
+    animation: petroia-rebote 0.9s ease-in-out;
+  }
+  .petroia-burbuja--llego .petroia-burbuja__contador {
+    animation: petroia-pop 0.6s ease-in-out 0.3s;
+  }
+  .petroia-globito__burbuja {
+    animation: petroia-globo 6s ease-in-out both;
+  }
+}
