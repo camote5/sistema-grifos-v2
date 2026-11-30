@@ -66,14 +66,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.navegacion.AvisosDelAsistente
 import com.tecsup.grifo.movil.navegacion.Gesto
-import com.tecsup.grifo.movil.navegacion.RutaAjustes
-import com.tecsup.grifo.movil.navegacion.RutaAuditoria
-import com.tecsup.grifo.movil.navegacion.RutaEmergencia
-import com.tecsup.grifo.movil.navegacion.RutaEstacion
-import com.tecsup.grifo.movil.navegacion.RutaEstaciones
-import com.tecsup.grifo.movil.navegacion.RutaInicio
-import com.tecsup.grifo.movil.navegacion.RutaPrecios
-import com.tecsup.grifo.movil.navegacion.RutaVentas
+import com.tecsup.grifo.movil.navegacion.RUTAS_DEL_PANEL
+import com.tecsup.grifo.movil.navegacion.RutaAsistente
 import com.tecsup.grifo.movil.ui.asistente.AsistenteContenido
 import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.asistente.Texto
@@ -86,6 +80,8 @@ import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.Tinta
 import kotlin.reflect.KClass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Lo que el globito se queda a la vista antes de guardarse. */
@@ -100,12 +96,11 @@ private const val NOVEDADES_MS = 20_000L
  */
 val EspacioDeLaBurbuja = 80.dp
 
-/** Las pantallas del dueño donde flota la burbuja: todas las del grafo de las secciones salvo la del asistente. */
-private val RUTAS_CON_BURBUJA = setOf<KClass<*>>(RutaInicio::class, RutaVentas::class, RutaPrecios::class, RutaEmergencia::class,
-    RutaEstaciones::class, RutaEstacion::class, RutaAuditoria::class, RutaAjustes::class)
-
-/** En la pestaña del asistente el chat ya está abierto; en el ingreso (o sin pantalla) no hay dueño. */
-fun mostrarBurbuja(ruta: KClass<*>?): Boolean = ruta in RUTAS_CON_BURBUJA
+/**
+ * Las pantallas del dueño donde flota la burbuja: todas las del grafo de las secciones (`RUTAS_DEL_PANEL`) salvo la del
+ * asistente, donde el chat ya está abierto; en el ingreso (o sin pantalla) no hay dueño.
+ */
+fun mostrarBurbuja(ruta: KClass<*>?): Boolean = ruta != null && ruta != RutaAsistente::class && ruta in RUTAS_DEL_PANEL
 
 /** «Abrir PetroIA» o «Abrir PetroIA, N mensajes sin leer»: el número es el mismo del contador rojo. */
 fun descripcionDeLaBurbuja(sinLeer: Int): Texto =
@@ -188,7 +183,7 @@ fun BurbujaPetroIA(
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.Bottom) {
         // Siempre en la pantalla, vacía si no hay nada que decir: así se anuncia lo que aparece.
-        Box(Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Box(Modifier.weight(1f, fill = false)) {
             if (globito != null) {
                 Globito(globito, rotulo ?: rotuloDelGlobito(null).resolver(recursos), gesto == Gesto.ALERTA, masMensajes,
                     Modifier.graphicsLayer { alpha = globo.value; translationY = (1f - globo.value) * 8.dp.toPx() })
@@ -224,8 +219,10 @@ fun BurbujaPetroIA(
 @Composable
 private fun Globito(texto: String, rotulo: String, alerta: Boolean, masMensajes: Int?, modifier: Modifier = Modifier) {
     val forma = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
+    // Se anuncia entero (rótulo, texto y «+N») sin tomar el foco.
     Column(
-        modifier.widthIn(max = 300.dp).shadow(6.dp, forma).background(MaterialTheme.colorScheme.surface, forma)
+        modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.widthIn(max = 300.dp).shadow(6.dp, forma)
+            .background(MaterialTheme.colorScheme.surface, forma)
             .border(1.dp, MaterialTheme.colorScheme.outline, forma).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -254,8 +251,10 @@ fun PetroIAEnLasSecciones(avisos: AvisosDelAsistente, conversacion: AsistenteVie
     val gestoDeAvisos by avisos.gesto.collectAsStateWithLifecycle()
     val turno by avisos.globito.collectAsStateWithLifecycle()
     val nuevosSinLeer by avisos.nuevosSinLeer.collectAsStateWithLifecycle()
-    val estado by conversacion.estado.collectAsStateWithLifecycle()
-    val gesto = gestoDeLaBurbuja(estado.pensando, gestoDeAvisos)
+    // Solo `pensando`: escribir en la hoja no recompone la capa de la burbuja.
+    val pensandoFlujo = remember(conversacion) { conversacion.estado.map { it.pensando }.distinctUntilChanged() }
+    val pensando by pensandoFlujo.collectAsStateWithLifecycle(conversacion.estado.value.pensando)
+    val gesto = gestoDeLaBurbuja(pensando, gestoDeAvisos)
     val recursos = LocalContext.current.resources
     val globito = turno.takeIf { !abierta }
     LaunchedEffect(globito) { if (globito != null) esperarYGuardarGlobito(avisos::guardarGlobito) }

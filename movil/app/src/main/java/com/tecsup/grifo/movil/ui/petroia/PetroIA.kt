@@ -84,7 +84,7 @@ fun animacionesDelSistema(): Boolean {
  * PetroIA, la gota de petróleo que da la cara por el asistente: el dibujo del prototipo aprobado con sus cuatro gestos y
  * sus movimientos (flota 3,2 s y saluda 2,8 s tranquilo; parpadea cada 4 s; tiembla 1,8 s en alerta; da un doble brinco
  * de 2 s contento; se mece 3,6 s con puntos en secuencia pensando). Sin `animar` queda quieto. Es decorativo: lo nombra
- * quien lo usa. La señal «!» va arriba a la izquierda, para que el contador de la burbuja nunca la tape.
+ * quien lo usa. En la gota la señal «!» va arriba a la izquierda, para que el contador de la burbuja nunca la tape.
  */
 @Composable
 fun PetroIA(
@@ -124,7 +124,7 @@ fun PetroIA(
             }
             drawPath(rutas.gota, CUERPO)
             drawPath(rutas.brillo, BRILLO, alpha = 0.75f, style = trazo(8f))
-            cara(gesto, rutas, m, colorDeLosPuntos)
+            cara(gesto, rutas, m, colorDeLosPuntos, senal = if (encuadre == Encuadre.GOTA) Offset(56f, 60f) else Offset(164f, 74f))
         }
     }
 }
@@ -152,7 +152,7 @@ private fun DrawScope.linea(x1: Float, y1: Float, x2: Float, y2: Float, color: C
     drawLine(color, Offset(x1, y1), Offset(x2, y2), strokeWidth = 5f, cap = StrokeCap.Round)
 
 /** La cara de cada gesto: ojos, mejillas, boca y lo que lo acompaña (la señal de alerta, los puntos al pensar). */
-private fun DrawScope.cara(gesto: Gesto, rutas: Rutas, m: Movimientos, colorDeLosPuntos: Color) {
+private fun DrawScope.cara(gesto: Gesto, rutas: Rutas, m: Movimientos, colorDeLosPuntos: Color, senal: Offset) {
     when (gesto) {
         Gesto.ALERTA -> {
             linea(68f, 132f, 98f, 138f)
@@ -164,11 +164,12 @@ private fun DrawScope.cara(gesto: Gesto, rutas: Rutas, m: Movimientos, colorDeLo
             drawCircle(OJO, 2.8f, Offset(89f, 159f))
             drawCircle(OJO, 2.8f, Offset(137f, 159f))
             ovalo(OJO, 110f, 198f, 9f, 10f)
-            // La señal, reflejada a la izquierda (x = 220 − 164) y latiendo sobre su centro.
-            scale(m.senal(), pivot = Offset(56f, 74f)) {
-                drawCircle(ALERTA, 20f, Offset(56f, 74f))
-                linea(56f, 62f, 56f, 78f, CUERPO)
-                drawCircle(CUERPO, 3f, Offset(56f, 86f))
+            // La señal, latiendo sobre su centro: arriba a la derecha en la figura entera, como el prototipo, y arriba a
+            // la izquierda en la gota de la burbuja, donde el contador rojo la taparía.
+            scale(m.senal(), pivot = senal) {
+                drawCircle(ALERTA, 20f, senal)
+                linea(senal.x, senal.y - 12f, senal.x, senal.y + 4f, CUERPO)
+                drawCircle(CUERPO, 3f, Offset(senal.x, senal.y + 12f))
             }
         }
         Gesto.CONTENTO -> {

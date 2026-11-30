@@ -13,6 +13,7 @@ import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
 import com.tecsup.grifo.movil.datos.remoto.RevisionDeAvisosDto
 import com.tecsup.grifo.movil.navegacion.AvisosDelAsistente
 import com.tecsup.grifo.movil.navegacion.Gesto
+import com.tecsup.grifo.movil.navegacion.RUTAS_DEL_PANEL
 import com.tecsup.grifo.movil.navegacion.RutaAjustes
 import com.tecsup.grifo.movil.navegacion.RutaAsistente
 import com.tecsup.grifo.movil.navegacion.RutaAuditoria
@@ -78,6 +79,8 @@ class BurbujaPetroIATest {
         assertFalse(mostrarBurbuja(null))
         listOf(RutaInicio::class, RutaVentas::class, RutaPrecios::class, RutaEmergencia::class, RutaEstaciones::class,
             RutaEstacion::class, RutaAuditoria::class, RutaAjustes::class).forEach { assertTrue(it.simpleName, mostrarBurbuja(it)) }
+        // Sale de la lista de pantallas del panel: una pantalla nueva del panel lleva la burbuja sin tocar otra lista.
+        RUTAS_DEL_PANEL.filter { it != RutaAsistente::class }.forEach { assertTrue(it.simpleName, mostrarBurbuja(it)) }
     }
 
     @Test

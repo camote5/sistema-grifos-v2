@@ -80,7 +80,7 @@ import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 
 /**
  * Navegación de la app del dueño. Sin sesión: el acceso. Con sesión: cinco secciones con barra inferior (Inicio,
- * Ventas, Precios, Emergencia, Asistente); Estaciones y el monitor de una estación se abren desde Inicio, y
+ * Ventas, Precios, Emergencia, PetroIA) y la burbuja de PetroIA encima, salvo en su pestaña; Estaciones y el monitor de una estación se abren desde Inicio, y
  * Auditoría y Cuenta desde el menú de perfil. Cada sección conserva su pila y su estado al cambiar y al girar.
  * Una sesión vencida (401) vacía la pila y lleva al ingreso una sola vez: Atrás no vuelve a ninguna pantalla.
  */
@@ -242,7 +242,8 @@ private fun conversacionDelAsistente(nav: NavHostController, pantalla: NavBackSt
 private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,
     RutaPrecios::class, RutaEmergencia::class, RutaAsistente::class)
 
-private val RUTAS_DEL_PANEL = RUTAS_DE_SECCION + listOf(RutaAuditoria::class, RutaAjustes::class)
+/** Todas las pantallas del grafo de las secciones; de aquí sale también dónde flota la burbuja de PetroIA. */
+internal val RUTAS_DEL_PANEL = RUTAS_DE_SECCION + listOf(RutaAuditoria::class, RutaAjustes::class)
 
 private fun esDelPanel(destino: NavDestination): Boolean = !destino.hierarchy.any { it.hasRoute(RutaLogin::class) } &&
     destino.hierarchy.any { it.hasRoute(RutaPanel::class) }
