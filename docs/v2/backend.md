@@ -202,7 +202,8 @@ la cookie), el token lleva el claim `can` y por el otro enlace responde 401. La 
      pago único o `MIXTO`), `comprobante` `{comprobanteId, ventaId, estacionId, estado}` (cuando
      cambia el estado ante SUNAT; un reintento que lo deja igual no avisa), `caja` `{cajaId, estacionId, operadorId, estado}` (abrir,
      entregar, cerrar), `precio` `{productoId, precio}` (llega a todos) y `bloqueo`
-     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`.
+     `{estacionId, bloqueada, motivo}`. El panel filtra por `estacionId`. Además, `novedad` `{numero}` solo a
+     administradores y dueños, al confirmarse una novedad (4.29).
 6. **Sesión del navegador (V26).** El React envía `X-Grifo-Cliente: navegador` en `POST /auth/login`,
    `/auth/login-pin` y `/auth/renovar`. Con esa cabecera el token de acceso dura **15 minutos**
    (`GRIFO_ACCESO_NAVEGADOR`) y la respuesta deja la cookie `grifo_renovacion` (`HttpOnly; Secure;
@@ -1258,6 +1259,7 @@ también. No depende de que el código se acuerde de avisar. Vender no espera a 
 | `turno_caja`, `comprobante` | Al crear y en cada cambio |
 | `venta` (entera: con `detalles`, `pagos` y `despachos`; cada despacho con su manguera, su tanque, sus galones y su hora) | Al crear o cambiar la venta, un detalle o un pago |
 | `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
+| `novedad` (4.29; nunca `ingreso_pendiente`, tampoco en la carga inicial) | Solo al crearla |
 
 **Qué sale de la sede.** Al enviar, la API lee el **estado actual** de la fila de las vistas del esquema `analitica`
 (V24): exactamente lo que la analítica ya podía leer. No salen contraseñas, PIN, credenciales de terminal, DNI, XML
@@ -1298,6 +1300,13 @@ anterior era otra venta; V35 de la sede). El centro la guarda en `consolidado.ve
 DEFAULT false`) y la expone como última columna de `analitica.venta`. Una sede anterior que no envía la clave no falla:
 `jsonb_populate_record` la deja en nulo y el centro la completa con `false` al guardar; un centro anterior ignora la clave.
 
+**La novedad no es una copia (29/11/26, V6 de `ms-central`).** No va al esquema `consolidado`: `Consolidado.recibir` la
+desvía a `NovedadesDelCentro.anotar`, que la guarda en la tabla `novedad` del centro con su propio `numero` creciente
+(4.29). Se anota una sola vez por `(sede, id de origen)` y nunca se reemplaza ni se borra por la sede: recibirla otra vez
+o marcada borrada no cambia nada. Una fila sin `tipo`, sin `cuando` legible o sin `datos` (una sede de otra versión) se
+cuenta como ignorada y el lote sigue. **Orden de despliegue:** primero el centro con V6; un centro anterior ignora
+las novedades y la sede las da por enviadas.
+
 **Qué ve el dueño.** `GET /api/v1/sedes/{codigo}/sincronizacion` en `ms-central`: último lote, cuándo llegó y cuántas
 filas de cada tabla tiene el centro. El latido informa `pendientesDeEnvio`; con pendientes y sin lotes en 10 minutos,
 la sede muestra la alerta `SINCRONIZACION_ATRASADA`.
@@ -1311,7 +1320,8 @@ demás sigue saliendo. Los errores del servidor o de red no apartan nada: se rei
 
 **Carga inicial sin huecos.** Primero se encienden los disparadores y recién después se copian los ids, con las tablas
 de origen bloqueadas contra escrituras durante esa copia (un instante, una sola vez): una venta que se estuviera
-guardando en ese momento entra por la carga o por su disparador, nunca por ninguno.
+guardando en ese momento entra por la carga o por su disparador, nunca por ninguno. La tabla `novedad` también
+se bloquea: una novedad que se estuviera anotando espera ese instante y no se pierde.
 
 **Límites conocidos.** Si una instalación con centro arranca alguna vez sin él, la bandeja se vacía y al volver se
 reenvía todo lo que exista; lo único que no llega son las filas borradas en ese intervalo. Guardar un usuario o un
@@ -1388,6 +1398,7 @@ stock, que responden de toda la empresa (4.12).
 | `GET /api/v1/productos` | `ms-central` | Los combustibles del catálogo que alguna sede vende; su `id` es el número de su código (`002` → 2) |
 | `GET /api/v1/productos/{id}/precios-por-estacion` | `ms-central` | El precio vigente en cada sede, pedido a cada una |
 | `PUT /api/v1/productos/{id}/precio` | `ms-central` | 409: los precios los publica `ms-precios` |
+| `GET /api/v1/novedades` | `ms-central` | Las novedades de todas las sedes, de la base del centro (4.29); `sede=<código>` filtra |
 | `POST /api/v1/asistente/preguntar` | El asistente del centro (4.22) | La sede se nombra en la pregunta («…en E02») o va en `sede` |
 
 **Si una sede no responde** (sin internet, apagada), el resumen no falla: esa sede aparece con **lo último que
@@ -1530,8 +1541,8 @@ En su lugar se avisa, cuando el stock teórico del tanque es **≤ 0**:
 - Un tanque **sin ninguna recepción registrada** tiene stock 0 y también sale «sin stock».
 - En la terminal el dato llega con el panel: se refresca con los avisos en vivo o cada 30 s de respaldo, no en el
   instante de cada venta.
-- La venta no lee el stock ni puede fallar por él: el cálculo vive solo en las lecturas (`PanelTerminalService`,
-  `MonitoreoService`).
+- La venta no lee el stock ni puede fallar por él: el cálculo vive en las lecturas (`PanelTerminalService`,
+  `MonitoreoService`) y, después del commit y en otro hilo, en la novedad `tanque_sin_stock` (4.29).
 
 ### 4.27 Hallazgos: los patrones que el asistente convierte en avisos
 
@@ -1732,6 +1743,64 @@ turno anterior de la conversación, con su título como pregunta.
 el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
 «Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada.
 
+### 4.29 Novedades: la sede anota lo importante y lo entrega
+
+Primera parte de **PetroIA** (29/11/26): cada vez que pasa algo que el administrador o el dueño deben saber, la sede
+anota una **novedad** (tabla `novedad`, V36) con los datos para contarlo en una frase. El asistente la convierte después
+en un mensaje del chat con una plantilla, sin el modelo.
+
+| Tipo | Cuándo nace | `datos` | Clave | Autor |
+|---|---|---|---|---|
+| `comprobante_rechazado` | un comprobante pasa a `RECHAZADO` | `{comprobante: "B003-00047075", motivo}` (el mensaje de SUNAT) | `comprobante_rechazado:<id>` | — |
+| `caja_con_faltante` | una caja se cierra con más de S/ 1.00 de diferencia (falte o sobre); S/ 1.00 exacto no | `{operador, turno, diferencia: "-20.00"}` | `caja_con_faltante:<id>` | quien la cerró |
+| `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
+| `precio_cambiado` | cambia el precio vigente de un combustible, en la sede o aplicado desde ms-precios (el de un producto de tienda no deja novedad) | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
+| `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
+| `tanque_sin_stock` | una venta deja el stock teórico de un tanque de sus despachos en 0 o menos (4.26); una vez por vaciada: las ventas siguientes con el tanque en negativo no dejan otra y una nueva recepción de cisterna lo vuelve a armar | `{tanque: "T1", combustible}` (código del tanque y nombre del producto) | `tanque_sin_stock:<tanqueId>:<última recepción de ese tanque, o 0>` | — |
+
+- Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que
+  informa ms-precios (`AUTOMATICO`, `MANUAL`, `FORZADO`, `MANUAL_EMERGENCIA`) y `null` si se cambió en la sede.
+- `autor` es siempre el `username` en minúsculas: el asistente no le avisa en rojo a quien hizo la acción. Lo que hace
+  el dueño desde el centro (las órdenes de 4.20) lleva `autor = <usuario del centro, hasta 33 caracteres>@centro`: su
+  cuenta espejo (`DuenoDelCentro.nombreLocal`), nunca su usuario del centro tal cual, para no confundirlo con un
+  administrador de la sede que se llame igual. Quien compare autores para el dueño debe compararlo con ese nombre.
+- **Nunca frena la operación.** `OyenteDeNovedades` escucha los eventos después del commit (los de 4.2, más
+  `HechosParaNovedad.PrecioAplicado` y `BloqueoCambiado`, que traen el precio anterior, el origen y quién fue), lee lo
+  que falta en una transacción de lectura propia y anota en otra (`Novedades.anotar`). Cualquier error queda en el log
+  como WARN y la operación responde igual. El stock de `tanque_sin_stock` se calcula en un hilo virtual propio, no en
+  el de la venta: la venta responde sin esperarlo. Las pruebas la apagan (`grifo.novedades.revisar-stock=false`) salvo
+  `TanqueSinStockTest`; sin la propiedad, como en producción, siempre corre.
+- **Sin duplicados.** Un hecho que se avisa dos veces (un reintento) tiene la misma clave: `ON CONFLICT DO NOTHING` y
+  `anotar` devuelve `false`.
+- **Sin saltos.** Las inserciones toman un candado (`pg_advisory_xact_lock`) antes del `INSERT`: los números se
+  confirman en orden y quien pide «después de n» no se salta ninguna. La lista, `ultimo` y `total` se leen en una sola
+  transacción `REPEATABLE READ` (en la sede y en el centro): una novedad confirmada mientras se responde no entra en
+  `ultimo` sin entrar en la lista.
+- **En vivo.** Al confirmarse, sale el evento SSE `novedad` a los administradores con `{numero}`: solo la señal para
+  que el panel consulte en ese momento.
+- `GET /novedades?despuesDe=<n>&limite=<1..100>` (`ADMIN` y `DUENO`; `limite` 50 por defecto) →
+  `{novedades: [{numero, tipo, sede, sedeNombre, cuando, autor, datos}], ultimo, total}`. Con `despuesDe`, las
+  siguientes en orden ascendente; sin él, las últimas `limite`, también en orden ascendente. `ultimo` es el mayor
+  número existente (0 si no hay) y `total`, cuántas hay después de `despuesDe`. `sede` es `GRIFO_SEDE_CODIGO` y
+  `sedeNombre` el nombre de esa estación; fuera del modo celda, ambos `null`.
+- **Al centro.** La tabla tiene su vista `analitica.novedad` y su disparador de la bandeja de salida (4.21), solo al
+  insertar y nunca para `ingreso_pendiente` (lo aprueba el administrador de la sede); la carga inicial tampoco lo
+  incluye. Viajan en los lotes de siempre: el centro nunca le pide novedades a la sede.
+- **En el centro (V6 de `ms-central`).** `Consolidado.recibir` desvía cada fila `novedad` a
+  `NovedadesDelCentro.anotar`, en la transacción del lote: el mismo candado `pg_advisory_xact_lock` que la sede, luego
+  `INSERT … ON CONFLICT (sede_id, origen_id) DO NOTHING` en la tabla `novedad` del centro (`numero` propio, `origen_id`
+  el de la sede). El mismo lote dos veces, o en las dos copias del centro a la vez, deja una sola; dos sedes con el
+  mismo id de origen no chocan. Una fila marcada borrada no borra nada. Una fila sin `tipo`, sin `cuando` legible o sin
+  `datos` se ignora sin tocar la base, así el lote no se rompe. Una con un dato que la base no acepta (por ejemplo
+  `\u0000` en `datos`) responde 400 como las demás filas, y la celda envía el lote de a una fila. El candado se
+  mantiene hasta el commit del lote: los lotes que traen novedades se procesan de a uno.
+- **El dueño en el centro.** `GET /api/v1/novedades?despuesDe=&limite=&sede=<código>` (solo `DUENO`; una celda recibe
+  403) con la misma forma que en la sede. `numero` es el del centro; `sede` es el código de la sede de origen y
+  `sedeNombre` su nombre del registro del centro. `sede` filtra la lista, `ultimo` y `total`. `limite` fuera de 1..100
+  responde 400. Cada administrador sigue leyendo solo las de su sede, en su sede.
+- Se conservan **30 días**: en la sede, una tarea diaria borra las más viejas; en el centro, que no tiene tareas
+  programadas, cada novedad que se anota borra las de más de 30 días (por `cuando`).
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
@@ -1745,6 +1814,7 @@ el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón d
 | `/monitoreo/**`, `GET /analisis-ia` | ✔ | — | ✔ | — |
 | `POST /analisis-ia` | — | — | — | ✔ |
 | `GET /historial-configuracion` | ✔ | — | ✔ | — |
+| `GET /novedades` (4.29) | ✔ | — | ✔ | — |
 | `GET /combustibles/catalogo` (4.18) | ✔ | — | ✔ | — |
 | `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
 | `GET /jornadas/actual`, `POST /jornadas/actual/cierre` (la propia) | — | ✔ | — | — |
@@ -1769,6 +1839,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Configuración | productos y precios, tanques, islas, surtidores y mangueras (de la v1, con `estacionId`); `DELETE /islas/{id}`, `/islas/{id}/surtidores/{id}`, `.../mangueras/{id}`, `/tanques/{id}`, `/productos/{id}` (4.11); `GET /ramales?estacionId=&soloLibres=`, `DELETE /tanques/{id}/ramales/{ramalId}` (4.13) |
 | Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
+| Novedades | `GET /novedades?despuesDe=&limite=` (4.29) |
 | Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, bloques, resumen, origen, herramienta, datos}` (4.12) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |

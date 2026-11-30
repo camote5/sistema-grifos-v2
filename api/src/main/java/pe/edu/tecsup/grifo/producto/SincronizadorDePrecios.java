@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import pe.edu.tecsup.grifo.aviso.EventosDeOperacion;
 import pe.edu.tecsup.grifo.comun.Fechas;
 import pe.edu.tecsup.grifo.estacion.EstacionRepository;
+import pe.edu.tecsup.grifo.novedad.HechosParaNovedad;
 import pe.edu.tecsup.grifo.usuario.AdministradorInicial;
 
 /**
@@ -286,6 +287,9 @@ public class SincronizadorDePrecios {
         }
         precios.save(new PrecioProducto(producto, precio, momento, usuarioId, estacionId, p.version()));
         eventos.publishEvent(new EventosDeOperacion.PrecioCambiado(producto.getId(), precio, estacionId));
+        // lo publicó ms-precios: la novedad no tiene autor en la sede (usuarioId es la cuenta técnica)
+        eventos.publishEvent(new HechosParaNovedad.PrecioAplicado(producto.getId(), estacionId,
+                anterior.map(PrecioProducto::getPrecio).orElse(null), precio, p.origen(), null));
         return true;
     }
 }

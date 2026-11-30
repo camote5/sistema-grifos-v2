@@ -60,7 +60,7 @@ Solo en la red privada. Ninguno se publica a internet.
 | `POST /api/v1/auth/login` | `ms-central` | Límite de ingreso |
 | `GET /api/v1/reportes/diario`, `semanal`, `mensual` | Analítica del centro | Se reescribe a `/analitica/v1/reportes/…` |
 | `/api/v1/asistente/…` | Asistente | Espera hasta 90 s |
-| `/api/v1/…` (todo lo demás) | `ms-central` | Monitoreo, bloqueo, series, combustibles, precios por sede, panorama, sedes |
+| `/api/v1/…` (todo lo demás) | `ms-central` | Monitoreo, bloqueo, series, combustibles, precios por sede, panorama, sedes, novedades (`GET /api/v1/novedades`) |
 | `/analitica/…` | Analítica del centro | |
 | `/central/api/…`, `/precios/api/…` | `ms-central`, `ms-precios` | Las mismas API con su prefijo, que se quita |
 | `/version.json` | Archivo | Qué commit está desplegado |
@@ -280,6 +280,10 @@ de este repositorio). Lo que sigue fuera del repositorio:
 
 Un `docker compose` **a mano** en una máquina lleva `--env-file maquina.env --env-file secretos.env --env-file .env`; sin eso, el contenedor
 se recrea sin las opciones del repositorio.
+
+**Orden al actualizar: primero el centro, después las sedes** (el autodespliegue ya va en ese orden). Una sede
+actualizada antes que el centro da por enviadas las novedades que genera mientras tanto y nunca le llegan al dueño
+(docs/v2/backend.md 4.21 y 4.29).
 
 ### Pruebas
 

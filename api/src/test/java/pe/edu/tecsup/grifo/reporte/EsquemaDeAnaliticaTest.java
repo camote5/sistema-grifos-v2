@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 class EsquemaDeAnaliticaTest {
 
     static final List<String> VISTAS = List.of("comprobante", "despacho", "despacho_de_tanque", "estacion", "isla",
-            "manguera", "operador",
+            "manguera", "novedad", "operador",
             "pago_venta", "producto", "serie_comprobante", "surtidor", "tanque", "terminal", "turno", "turno_caja", "usuario",
             "venta", "venta_detalle");
 

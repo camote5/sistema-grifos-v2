@@ -111,6 +111,8 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/analisis-ia/**").hasAnyRole(ADMIN, DUENO)
                         // Monitoreo en vivo de las estaciones: la app del dueño.
                         .requestMatchers(HttpMethod.GET, "/api/v1/monitoreo/**").hasAnyRole(ADMIN, DUENO)
+                        // Novedades de la sede (4.29): el administrador y el dueño.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/novedades").hasAnyRole(ADMIN, DUENO)
 
                         // El panel de la terminal donde se trabaja: quien vende.
                         .requestMatchers(HttpMethod.GET, "/api/v1/terminales/actual").hasAnyRole(ADMIN, OPERADOR)

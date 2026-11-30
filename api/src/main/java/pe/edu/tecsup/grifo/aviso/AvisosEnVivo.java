@@ -208,6 +208,14 @@ public class AvisosEnVivo {
                 .map(Map.Entry::getKey).toList(), "bloqueo", evento);
     }
 
+    /**
+     * Nació una novedad (docs/v2/backend.md 4.29): solo la señal, para que el panel pida GET /novedades en ese
+     * momento. Lo llama Novedades después de confirmarla.
+     */
+    public void avisarNovedad(long numero) {
+        enviarATodos(administradores, "novedad", Map.of("numero", numero));
+    }
+
     /** Un comentario cada 25 segundos mantiene viva la conexión a través de nginx. */
     @Scheduled(fixedRate = 25_000)
     void latido() {

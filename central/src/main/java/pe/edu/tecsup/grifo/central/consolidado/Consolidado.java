@@ -16,6 +16,7 @@ import pe.edu.tecsup.grifo.central.comun.RecursoNoEncontradoException;
 import pe.edu.tecsup.grifo.central.consolidado.Lote.Fila;
 import pe.edu.tecsup.grifo.central.consolidado.Lote.Recibido;
 import pe.edu.tecsup.grifo.central.consolidado.Lote.Sincronizacion;
+import pe.edu.tecsup.grifo.central.novedad.NovedadesDelCentro;
 import pe.edu.tecsup.grifo.central.sede.Sede;
 import pe.edu.tecsup.grifo.central.sede.SedeRepository;
 import tools.jackson.databind.JsonNode;
@@ -45,11 +46,13 @@ public class Consolidado {
 
     private final JdbcTemplate jdbc;
     private final SedeRepository sedes;
+    private final NovedadesDelCentro novedades;
     private final Map<String, String> sentencias = new ConcurrentHashMap<>();
 
-    public Consolidado(JdbcTemplate jdbc, SedeRepository sedes) {
+    public Consolidado(JdbcTemplate jdbc, SedeRepository sedes, NovedadesDelCentro novedades) {
         this.jdbc = jdbc;
         this.sedes = sedes;
+        this.novedades = novedades;
     }
 
     /** O entra todo el lote o no entra nada. */
@@ -63,6 +66,21 @@ public class Consolidado {
                 throw new DatoInvalidoException("Cada fila lleva su tabla y su id");
             }
             String tabla = fila.tabla().toLowerCase(Locale.ROOT);
+            if ("novedad".equals(tabla)) {
+                // no es una copia: se anota una vez y no se reemplaza ni se borra (4.29). La incompleta se ignora.
+                try {
+                    if (!Boolean.TRUE.equals(fila.borrada()) && fila.datos() instanceof ObjectNode datos
+                            && novedades.anotar(sede.getId(), fila.id(), datos)) {
+                        recibidas++;
+                    } else {
+                        ignoradas++;
+                    }
+                } catch (DataIntegrityViolationException e) {
+                    // como las demás filas: 400, y la celda la envía de a una
+                    throw new DatoInvalidoException("La fila novedad " + fila.id() + " tiene un dato que no se puede guardar");
+                }
+                continue;
+            }
             if (!TABLAS.contains(tabla)) {
                 ignoradas++;   // de una celda más nueva: se guardará cuando el centro se actualice
                 continue;
