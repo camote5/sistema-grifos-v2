@@ -86,11 +86,12 @@ def _propio(novedad: dict, rol: str, usuario: str) -> bool:
     Lo hizo quien mira: queda en su chat ya leído. El dueño no tiene cuenta propia en la sede: lo que ordena desde el
     centro (un bloqueo) lo firma su cuenta espejo, «<usuario del centro, 33 letras como mucho>@centro»
     (DuenoDelCentro.nombreLocal); solo cuenta si mira a través del centro, así un administrador que se llame igual no
-    pasa por el dueño. Un precio que no fijó el sistema (origen distinto de AUTOMATICO, y no cambiado en la sede) se
-    toma como suyo.
+    pasa por el dueño. En el centro se compara solo con ese nombre espejo: lo que hizo un administrador de la sede con
+    el mismo usuario que el dueño no es del dueño. Un precio que no fijó el sistema (origen distinto de AUTOMATICO, y
+    no cambiado en la sede) se toma como suyo.
     """
     autor = novedad.get("autor")
-    if autor and (autor == usuario or (config.SEDES and autor == f"{usuario[:33]}@centro")):
+    if autor and autor == (f"{usuario[:33]}@centro" if config.SEDES else usuario):
         return True
     datos = novedad.get("datos")
     origen = datos.get("origen") if isinstance(datos, dict) else None

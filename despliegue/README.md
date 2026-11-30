@@ -59,7 +59,8 @@ Solo en la red privada. Ninguno se publica a internet.
 |---|---|---|
 | `POST /api/v1/auth/login` | `ms-central` | Límite de ingreso |
 | `GET /api/v1/reportes/diario`, `semanal`, `mensual` | Analítica del centro | Se reescribe a `/analitica/v1/reportes/…` |
-| `/api/v1/asistente/…` | Asistente | Espera hasta 90 s |
+| `GET /api/v1/asistente/historial`, `POST /api/v1/asistente/novedades/revisar` | Asistente | Espera hasta 90 s; límite general (no el del asistente): las novedades se piden cada 20 s por pantalla abierta |
+| `/api/v1/asistente/…` (lo demás) | Asistente | Espera hasta 90 s |
 | `/api/v1/…` (todo lo demás) | `ms-central` | Monitoreo, bloqueo, series, combustibles, precios por sede, panorama, sedes, novedades (`GET /api/v1/novedades`) |
 | `/analitica/…` | Analítica del centro | |
 | `/central/api/…`, `/precios/api/…` | `ms-central`, `ms-precios` | Las mismas API con su prefijo, que se quita |
@@ -75,8 +76,8 @@ Solo en la red privada. Ninguno se publica a internet.
 | Qué | Límite | Ráfaga |
 |---|---|---|
 | Ingreso (`/api/v1/auth/login`) | 5 por minuto | 5 |
-| Asistente | 10 por minuto | 5 |
-| Todo lo demás | 20 por segundo | 40 |
+| Asistente (sin el historial ni `novedades/revisar`) | 10 por minuto | 5 |
+| Todo lo demás (con el historial y `novedades/revisar` del asistente) | 20 por segundo | 40 |
 
 Además `ms-central` hace esperar 15 minutos a la cuenta del dueño tras 5 contraseñas fallidas seguidas.
 
@@ -284,6 +285,18 @@ se recrea sin las opciones del repositorio.
 **Orden al actualizar: primero el centro, después las sedes** (el autodespliegue ya va en ese orden). Una sede
 actualizada antes que el centro da por enviadas las novedades que genera mientras tanto y nunca le llegan al dueño
 (docs/v2/backend.md 4.21 y 4.29).
+
+**Después de actualizar, recargar nginx en el `borde` y en cada sede.** Copiar la configuración no recrea el
+contenedor, y nginx sigue con la que leyó al arrancar: sin recargarlo, una ruta nueva (como
+`/api/v1/asistente/novedades/revisar`) cae en el límite del asistente, 10 por minuto, y el panel recibe 429.
+
+```bash
+cd /proyectos/despliegue && source codigo/despliegue/scripts/vm.sh
+en_vm 10.10.50.40 "docker exec grifo_centro_nginx nginx -s reload" </dev/null      # borde
+while read -r nombre ip tipo prefijo; do [[ $tipo == celda ]] || continue
+  en_vm "$ip" "docker exec grifo_${prefijo}_nginx nginx -s reload" </dev/null || echo "FALLÓ $nombre"
+done < <(maquinas)
+```
 
 ### Pruebas
 

@@ -1696,11 +1696,16 @@ como un mensaje con una **plantilla fija: ninguna pasa por el modelo ni gasta GP
   cuenta como no leído (`sinLeer` excluye los propios). El dueño no tiene cuenta propia en la sede: lo que ordena desde
   el centro (bloquear o desbloquear) lo firma su cuenta espejo, `<usuario del centro, cortado a 33>@centro`
   (`DuenoDelCentro.nombreLocal`), y es suyo solo cuando mira a través del centro: un administrador de la sede que se
-  llame igual no coincide con el nombre espejo. Un `precio_cambiado` con `origen` distinto de `AUTOMATICO` y no nulo
-  (fijado a mano en ms-precios) también se toma como suyo.
+  llame igual no coincide con el nombre espejo. En el centro (`IA_SEDES` puesto) se compara **solo** con ese nombre
+  espejo, nunca con el usuario tal cual: lo que hizo en una sede un administrador con el mismo usuario que el dueño le
+  llega al dueño como no leído; sin `IA_SEDES` se compara solo con el usuario. Un `precio_cambiado` con `origen`
+  distinto de `AUTOMATICO` y no nulo (fijado a mano en ms-precios) también se toma como suyo (solo para el dueño).
 - *Sin duplicados:* la API se consulta fuera de toda transacción; después, en una sola `BEGIN IMMEDIATE`, se relee el
   último visto, se descartan las ya escritas, se escriben los turnos y se avanza. Dos pestañas o los dos procesos del
   servicio no escriben la misma novedad dos veces.
+- *Un solo cliente recibe `nuevos`:* cada novedad va en `nuevos` solo a la primera revisión que la pide. Otra pestaña u
+  otro equipo de la misma cuenta recibe `nuevos: []` con un `sinLeer` mayor y la recupera del historial
+  (`GET /api/v1/asistente/historial`; ver «En el panel»).
 - *Nunca falla la pantalla:* ya identificada la persona, si la API o el centro no dan las novedades responde 200 con
   `nuevos: []` y su `sinLeer` real, y no avanza: la siguiente revisión lo reintenta. Si no se puede saber quién mira,
   responde como la revisión de avisos (401, 403 o el error de la API al comprobar la sesión): un `sinLeer: 0` falso

@@ -302,6 +302,15 @@ class RevisarTests(ConApi):
         largo = "a" * 40
         self.assertTrue(novedades._propio(novedad(2, "estacion_bloqueada", {}, autor="a" * 33 + "@centro"), "DUENO", largo))
 
+    def test_el_dueno_no_toma_por_propias_las_acciones_de_un_administrador_con_su_mismo_nombre(self):
+        self.por_el_centro()
+        self.empezar("t-ana", desde=0)
+        caja = {"operador": "Jorge Paucar", "turno": "Mañana", "diferencia": "-20.00"}
+        self.lista = [novedad(1, "caja_con_faltante", caja, autor="ana")]
+        r = self.revisar("t-ana").json()
+        self.assertEqual([n["respuesta"]["propio"] for n in r["nuevos"]], [False])
+        self.assertEqual(r["sinLeer"], 1)
+
     def test_un_administrador_con_el_mismo_nombre_no_es_el_dueno(self):
         self.empezar("t-ana-sede", desde=0)
         self.lista = [novedad(1, "estacion_bloqueada", {"motivo": "Orden del dueño"}, autor="ana@centro")]
