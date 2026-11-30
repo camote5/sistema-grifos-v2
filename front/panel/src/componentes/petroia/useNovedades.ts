@@ -1,6 +1,6 @@
 import type { RevisionDeAvisos } from '@grifo/compartido/api';
 import { useAlRecibir } from '@grifo/compartido/en-vivo';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { asistenteApi } from '../../consultas/cliente';
 import { CLAVE_AVISOS } from '../../consultas/useAvisosDelAsistente';
@@ -16,7 +16,9 @@ const CADA_VEINTE_SEGUNDOS = 20_000;
  *
  * La revisión entrega cada novedad una sola vez: se reparte apenas responde, dentro de la consulta, para que ninguna
  * respuesta se pierda aunque sus datos sean iguales a los de la anterior. Si falla (red, 503, 401) no se muestra nada
- * ni se reintenta: la siguiente vuelta de 20 s lo vuelve a pedir. Con la pestaña oculta TanStack Query no sondea.
+ * ni se reintenta: la siguiente vuelta de 20 s lo vuelve a pedir. Con la pestaña oculta no se revisa (ni el sondeo de
+ * TanStack Query ni el evento en vivo); al volver se revisa una vez. Lo que otra pestaña se llevó lo trae `ChatProvider`
+ * del historial, al ver un `sinLeer` mayor.
  */
 export function useNovedades(): void {
   const { recibir } = useChat();
@@ -43,8 +45,16 @@ export function useNovedades(): void {
     retry: false,
   });
 
+  // Con la pestaña oculta no se revisa: la revisión entrega lo nuevo a un solo cliente y se lo quitaría a la pestaña que
+  // se está mirando. Se marca vencida, así al volver la consulta se pide sola (aunque no hayan pasado sus 10 s).
+  const dejarParaLaVuelta = () => void cache.invalidateQueries({ queryKey: CLAVE_NOVEDADES, refetchType: 'none' });
+
   // Sin cancelar una revisión en curso (su respuesta trae novedades que no se vuelven a entregar): se pide otra al terminar.
   useAlRecibir(['novedad'], () => {
+    if (!focusManager.isFocused()) {
+      dejarParaLaVuelta();
+      return;
+    }
     if (cache.isFetching({ queryKey: CLAVE_NOVEDADES }) > 0) {
       otraVuelta.current = true;
       return;
@@ -55,6 +65,7 @@ export function useNovedades(): void {
   useEffect(() => {
     if (isFetching || !otraVuelta.current) return;
     otraVuelta.current = false;
-    void refetch();
+    if (focusManager.isFocused()) void refetch();
+    else dejarParaLaVuelta();
   }, [isFetching, refetch]);
 }

@@ -1,4 +1,5 @@
 import type { RevisionDeAvisos, TurnoGuardado } from '@grifo/compartido/api';
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
@@ -64,6 +65,7 @@ describe('Burbuja de PetroIA', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    focusManager.setFocused(undefined);
   });
 
   it('es un botón llamado «Abrir PetroIA, 3 mensajes sin leer» y muestra el 3 en rojo', async () => {
@@ -256,6 +258,45 @@ describe('Burbuja de PetroIA', () => {
     const confirmacion = screen.getByRole('dialog', { name: 'Borrar historial' });
     fireEvent.keyDown(within(confirmacion).getByRole('button', { name: 'Cancelar' }), { key: 'Escape' });
     expect(screen.getByRole('dialog', { name: 'PetroIA' })).toBeInTheDocument();
+  });
+
+  it('el globito dice la hora en que pasó la novedad, no «ahora»', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T12:00:00-05:00') });
+    preparar({ nuevos: [novedad(1, { respuesta: 'La estación volvió a operar.', novedad: 'estacion_desbloqueada', generadoEn: '2026-11-29T08:15:00-05:00' })], sinLeer: 1 });
+    montar('/');
+    await waitFor(() => expect(globito()).toHaveTextContent('La estación volvió a operar.'));
+    expect(globito()).toHaveTextContent('PetroIA · 08:15');
+    expect(globito()).not.toHaveTextContent('ahora');
+  });
+
+  it('cerrado al cambiar de pantalla, no se vuelve a abrir solo al regresar ni marca nada como leído', async () => {
+    const visto = preparar();
+    const enrutador = montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const usuario = userEvent.setup();
+    await usuario.click(burbuja());
+    expect(screen.getByRole('dialog', { name: 'PetroIA' })).toBeInTheDocument();
+    await waitFor(() => expect(visto.leidos).toBe(1));
+    await act(() => enrutador.navigate('/cuenta/clave'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PetroIA' })).not.toBeInTheDocument());
+    await act(() => enrutador.navigate('/'));
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    await new Promise((resolver) => setTimeout(resolver, 50));
+    expect(screen.queryByRole('dialog', { name: 'PetroIA' })).not.toBeInTheDocument();
+    expect(burbuja()).toHaveAttribute('aria-expanded', 'false');
+    expect(visto.leidos).toBe(1);
+  });
+
+  it('con la pestaña oculta el chat abierto no marca nada como leído; al volver, sí', async () => {
+    const visto = preparar();
+    servidor.use(http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [novedad(1, { gesto: 'alerta' })], sinLeer: 1 })));
+    focusManager.setFocused(false);
+    montar('/asistente');
+    expect(await screen.findByText('novedad 1')).toBeInTheDocument();
+    await new Promise((resolver) => setTimeout(resolver, 50));
+    expect(visto.leidos).toBe(0);
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(visto.leidos).toBeGreaterThan(0));
   });
 
   it('no se muestra en la ruta /asistente', async () => {

@@ -278,6 +278,8 @@ describe('ChatProvider', () => {
     servidor.use(
       http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [turno(1, { gesto: 'alerta' })], sinLeer: 1 })),
       http.delete(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({})),
+      // El sinLeer mayor hace pedir el historial, que tras borrar está vacío.
+      http.get(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({ turnos: [], hayMas: false })),
     );
     const { result, cliente } = await enProveedor();
     await waitFor(() => expect(result.current.chat.mensajes).toHaveLength(1));
@@ -290,6 +292,137 @@ describe('ChatProvider', () => {
     expect(result.current.chat.mensajes).toHaveLength(0);
     expect(result.current.chat.nuevos).toBe(0);
     expect(result.current.chat.ultimoNuevo).toBeNull();
+  });
+
+  it('un mensaje propio que llega con otros sin leer no cambia el contador, el gesto ni el globito', async () => {
+    const { result } = await enProveedor();
+    act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta' })]));
+    act(() => result.current.chat.recibir([turno(2, { gesto: 'tranquilo', propio: true })]));
+    expect(result.current.chat.nuevos).toBe(1);
+    expect(result.current.chat.gesto).toBe('alerta');
+    expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 1' });
+  });
+
+  describe('la hora de una novedad', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T12:00:00-05:00') });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('es la de cuando pasó (generadoEn), no la de cuando se escribió el mensaje; de otro día, con su fecha', async () => {
+      const { result } = await enProveedor();
+      act(() =>
+        result.current.chat.recibir([
+          turno(1, { novedad: 'caja_con_faltante', generadoEn: '2026-11-29T08:15:00-05:00' }),
+          turno(2, { novedad: 'estacion_bloqueada', generadoEn: '2026-11-28T22:40:00-05:00' }),
+          // Un aviso (no es novedad): su hora es la del turno.
+          turno(3, { generadoEn: '2026-11-29T07:00:00-05:00' }),
+          // El resumen de novedades puede llegar sin generadoEn: la del turno.
+          turno(4, { novedad: 'resumen', generadoEn: null as unknown as string }),
+        ]),
+      );
+      const horas = result.current.chat.mensajes.flatMap((m) => (m.tipo === 'asistente' ? [[m.texto, m.hora]] : []));
+      expect(horas).toEqual([
+        ['novedad 1', '08:15'],
+        ['novedad 2', '28/11 22:40'],
+        ['novedad 3', '09:00'],
+        ['novedad 4', '09:00'],
+      ]);
+    });
+  });
+
+  describe('lo que otra pestaña ya recibió', () => {
+    /** El historial responde lo que diga `pagina()`; con `retener` espera a que la prueba lo suelte. */
+    function historialFalso(pagina: () => TurnoGuardado[], retener?: Promise<void>) {
+      const visto = { historiales: 0 };
+      servidor.use(
+        http.get(`${BASE}/api/v1/asistente/historial`, async () => {
+          visto.historiales += 1;
+          if (retener !== undefined) await retener;
+          return HttpResponse.json({ turnos: pagina(), hayMas: false });
+        }),
+      );
+      return visto;
+    }
+    const subirSinLeer = (cliente: QueryClient, sinLeer: number) =>
+      act(async () => {
+        cliente.setQueryData<RevisionDeAvisos>(CLAVE_AVISOS, (previo) => (previo === undefined ? previo : { ...previo, sinLeer }));
+        await new Promise((resolver) => setTimeout(resolver, 20));
+      });
+    const textos = (chat: ReturnType<typeof useChat>) => chat.mensajes.flatMap((m) => (m.tipo === 'asistente' ? [m.texto] : []));
+
+    it('una revisión con sinLeer mayor y sin nuevos trae del historial solo los avisos que faltan, una vez', async () => {
+      const pregunta: TurnoGuardado = { id: 5, cuando: '2026-11-29T08:00:00-05:00', pregunta: '¿Cuánto se vendió ayer?', inicio: true, respuesta: { ...RESPUESTA, origen: 'modelo' } };
+      const visto = historialFalso(() => [turno(4), pregunta, turno(6, { gesto: 'alerta' }), turno(7)]);
+      servidor.use(http.post(`${BASE}/api/v1/asistente/avisos/revisar`, () => HttpResponse.json({ nuevos: [], sinLeer: 2 })));
+      const { result, cliente } = await enProveedor();
+      await waitFor(() => expect(result.current.chat.nuevos).toBe(2));
+      // Solo los dos avisos más nuevos que no estaban: ni la conversación ni un aviso ya leído.
+      expect(textos(result.current.chat)).toEqual(['novedad 6', 'novedad 7']);
+      expect(result.current.chat.gesto).toBe('alerta');
+      expect(result.current.chat.ultimoNuevo).toMatchObject({ texto: 'novedad 6' });
+      // Otra revisión con el mismo sinLeer no lo vuelve a pedir.
+      await act(() => cliente.refetchQueries({ queryKey: CLAVE_AVISOS }));
+      await new Promise((resolver) => setTimeout(resolver, 20));
+      expect(visto.historiales).toBe(1);
+    });
+
+    it('una pregunta hecha en esta pestaña no se repite al traer lo que falta', async () => {
+      servidor.use(http.post(`${BASE}/api/v1/asistente/preguntar`, () => HttpResponse.json(RESPUESTA)));
+      const guardada: TurnoGuardado = { id: 10, cuando: '2026-11-29T08:00:00-05:00', pregunta: '¿Cuánto se vendió ayer?', inicio: false, respuesta: { ...RESPUESTA, origen: 'modelo' } };
+      historialFalso(() => [guardada, turno(11)]);
+      const { result, cliente } = await enProveedor();
+      act(() => result.current.chat.preguntar('¿Cuánto se vendió ayer?'));
+      await waitFor(() => expect(result.current.chat.pendiente).toBe(false));
+      await subirSinLeer(cliente, 1);
+      await waitFor(() => expect(result.current.chat.nuevos).toBe(1));
+      expect(result.current.chat.mensajes.filter((m) => m.tipo === 'persona')).toHaveLength(1);
+      expect(textos(result.current.chat)).toEqual([RESPUESTA.respuesta, 'novedad 11']);
+    });
+
+    it('no pide el historial otra vez mientras va uno, ni vuelve a pedirlo si no cierra la diferencia', async () => {
+      const { abierta, abrir } = compuerta();
+      const visto = historialFalso(() => [turno(1)], abierta);
+      const { result, cliente } = await enProveedor();
+      await subirSinLeer(cliente, 3);
+      await subirSinLeer(cliente, 4);
+      expect(visto.historiales).toBe(1);
+      abrir();
+      await waitFor(() => expect(result.current.chat.nuevos).toBe(1));
+      await act(() => cliente.refetchQueries({ queryKey: CLAVE_AVISOS }));
+      await subirSinLeer(cliente, 4);
+      expect(visto.historiales).toBe(1);
+    });
+
+    it('si se marca todo leído mientras llega el historial, lo traído se pinta ya leído', async () => {
+      const { abierta, abrir } = compuerta();
+      historialFalso(() => [turno(1, { gesto: 'alerta' }), turno(2)], abierta);
+      const { result, cliente } = await enProveedor();
+      await subirSinLeer(cliente, 2);
+      act(() => result.current.chat.marcarLeidos());
+      abrir();
+      await waitFor(() => expect(textos(result.current.chat)).toEqual(['novedad 1', 'novedad 2']));
+      expect(result.current.chat.gesto).toBe('tranquilo');
+      expect(result.current.chat.nuevos).toBe(0);
+      expect(result.current.chat.ultimoNuevo).toBeNull();
+    });
+
+    it('al abrir el chat con sinLeer mayor que lo que tiene, vuelve a traer la última página', async () => {
+      let pagina: TurnoGuardado[] = [];
+      const visto = historialFalso(() => pagina);
+      const { result, cliente } = await enProveedor();
+      act(() => result.current.chat.cargarHistorial());
+      await waitFor(() => expect(visto.historiales).toBe(1));
+      // La revisión no encontró nada que traer (el aviso aún no estaba en el historial).
+      await subirSinLeer(cliente, 1);
+      await waitFor(() => expect(visto.historiales).toBe(2));
+      expect(result.current.chat.nuevos).toBe(0);
+      pagina = [turno(5)];
+      act(() => result.current.chat.cargarHistorial());
+      await waitFor(() => expect(result.current.chat.nuevos).toBe(1));
+      expect(visto.historiales).toBe(3);
+      expect(textos(result.current.chat)).toEqual(['novedad 5']);
+    });
   });
 
   it('nuevos cuenta los no leídos sin los propios', async () => {

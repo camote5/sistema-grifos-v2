@@ -29,8 +29,10 @@ export function Burbuja() {
   const { gesto, ultimoNuevo, nuevos } = useChat();
   const sinLeer = useAvisosDelAsistente().data?.sinLeer ?? 0;
   const { pathname } = useLocation();
-  // Abierto en la ruta donde se abrió: al pasar a otra pantalla (o a la del asistente) se cierra solo.
+  // Abierto en la ruta donde se abrió: al pasar a otra pantalla (o a la del asistente) se cierra del todo, y al regresar
+  // no se vuelve a abrir solo (abierto, el chat marca todo como leído).
   const [abiertoEn, setAbiertoEn] = useState<string | null>(null);
+  if (abiertoEn !== null && abiertoEn !== pathname) setAbiertoEn(null);
   const abierto = abiertoEn === pathname;
   // El último globito que ya se guardó: no vuelve a asomar hasta que llegue otro mensaje.
   const [guardado, setGuardado] = useState<Mensaje | null>(null);
@@ -117,7 +119,7 @@ export function Burbuja() {
         {globito !== null && globito.tipo === 'asistente' && (
           // Un nodo por mensaje: su animación de 6 s empieza de cero aunque el anterior siga a la vista.
           <div key={globito.id} className="petroia-globito__burbuja">
-            <p className={`petroia-globito__quien${gesto === 'alerta' ? ' petroia-globito__quien--alerta' : ''}`}>PetroIA · ahora</p>
+            <p className={`petroia-globito__quien${gesto === 'alerta' ? ' petroia-globito__quien--alerta' : ''}`}>{`PetroIA · ${globito.hora}`}</p>
             <p className="petroia-globito__texto">{globito.texto}</p>
             {nuevos > 1 && (
               <p className="petroia-globito__mas">

@@ -1795,7 +1795,18 @@ bloques con las cifras exactas acompañan siempre al texto.
 `novedad` (que la sede emite a los administradores); en la página del asistente la revisión sigue aunque no se dibuje.
 Lo nuevo va al chat y el `sinLeer` de la respuesta es el número rojo de la burbuja y del menú (el mismo). Si la
 revisión falla no se muestra nada ni se reintenta: la siguiente vuelta de 20 s lo pide otra vez. Un mensaje propio no
-asoma en el globito ni sube el número. En el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su
+asoma en el globito ni sube el número (ni corta el globito de otro que siga a la vista). Una novedad lleva en el chat y
+en el globito («PetroIA · 08:15») la hora en que pasó (`generadoEn`), no la de cuando se escribió el mensaje; de otro
+día, con su fecha («28/11 22:40»).
+
+*Varias pestañas o equipos de la misma cuenta.* Con la pestaña oculta el panel no revisa (ni cada 20 s ni con el evento
+en vivo, que la deja marcada para revisar al volver) y el chat abierto no marca nada como leído hasta que se vuelve a
+ver: así no le quita las novedades a la pestaña que sí se mira. Como `nuevos` llega a un solo cliente, cuando una
+revisión (de novedades o de avisos) dice más `sinLeer` que los no leídos que tiene el panel, o al abrir el chat en ese
+caso, pide la última página del historial y agrega los avisos más nuevos que no tiene, hasta cubrir la diferencia:
+cuentan como no leídos, cambian el gesto y asoman en el globito. Nunca repite lo ya pintado ni las preguntas; un pedido
+a la vez y solo cuando cambia el número; si se marcó todo leído mientras llegaba, lo traído se pinta ya leído. Al cambiar
+de pantalla el panel de la burbuja se cierra del todo: no se vuelve a abrir solo al regresar. En el chat un aviso va sin pregunta, marcado «Aviso del asistente», con su
 propuesta y un botón que envía la pregunta de detalle (por ejemplo «¿Qué cajas no cuadraron este mes?»); abrir el chat
 (la página o la burbuja) los marca como leídos. Un aviso cuenta como turno anterior de la conversación, con su título
 como pregunta.

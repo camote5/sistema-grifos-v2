@@ -66,7 +66,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // Los gestos de lo que llegó sin leer (sin los propios) y el más grave de lo último que llegó.
   const [noLeidos, setNoLeidos] = useState<GestoDeMensaje[]>([]);
   const [ultimoNuevo, setUltimoNuevo] = useState<Mensaje | null>(null);
-  const avisosNuevos = useAvisosDelAsistente().data?.nuevos;
+  // Cuántos no leídos sabe este cliente, al instante (el estado llega en el siguiente render): se compara con `sinLeer`.
+  const cuentaNoLeidos = useRef(0);
+  // Sube con cada «todo leído»: lo que llega de un historial pedido antes ya no cuenta como no leído.
+  const lecturas = useRef(0);
+  // Un historial pedido para traer lo que otra pestaña recibió: uno a la vez.
+  const recuperando = useRef(false);
+  const revisionDeAvisos = useAvisosDelAsistente().data;
+  const avisosNuevos = revisionDeAvisos?.nuevos;
+  const sinLeer = revisionDeAvisos?.sinLeer;
   const marcarAvisosLeidos = useMarcarAvisosLeidos();
   useRevisionDeAvisosCadaDiezMinutos();
 
@@ -78,8 +86,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     return guardados.flatMap((turno, i) => {
       if (pintados.current.has(turno.id)) return [];
       pintados.current.add(turno.id);
-      const hora = horaDeGuardado(turno.cuando);
       const r = turno.respuesta;
+      // Una novedad lleva la hora en que pasó (`generadoEn`), no la de cuando se escribió el mensaje; el resumen puede no traerla.
+      const hora = horaDeGuardado(r.novedad != null ? (r.generadoEn ?? turno.cuando) : turno.cuando);
       const esAviso = r.aviso === true;
       const seguir = esAviso ? seguirDesdeAviso(r.contexto) : undefined;
       return [
@@ -106,8 +115,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   });
 
   // Al abrir el chat por primera vez: lo ya conversado. Si el historial no responde (o el asistente aún no lo tiene), se
-  // empieza en blanco y se vuelve a pedir la próxima vez que se abra.
+  // empieza en blanco y se vuelve a pedir la próxima vez que se abra. Ya cargado, al abrir se trae lo que falte.
   function cargarHistorial() {
+    if (historial.current === 'cargado' && sinLeer !== undefined) ponerseAlDia(sinLeer);
     if (historial.current !== 'sin_cargar') return;
     historial.current = 'cargando';
     asistenteApi()
@@ -135,7 +145,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
    * Lo que el asistente escribió por iniciativa propia (avisos, novedades), al final de la conversación. Lo ya pintado
    * se salta; lo nuevo que no es propio queda sin leer hasta que se marca todo como leído.
    */
-  function recibir(guardados: ReadonlyArray<TurnoGuardado>) {
+  function recibir(guardados: ReadonlyArray<TurnoGuardado>, yaLeidos = false) {
     const llegados = guardados.flatMap((turno) => {
       const deTurno = comoMensajes([turno], false);
       return deTurno.length > 0 ? [{ turno, mensajes: deTurno }] : [];
@@ -143,14 +153,48 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (llegados.length === 0) return;
     turnos.current = [...turnos.current, ...guardados.filter((t) => conDatos(t.respuesta)).map(comoTurnoAnterior)].slice(-TURNOS_DE_MEMORIA);
     setMensajes((previos) => [...previos, ...llegados.flatMap((l) => l.mensajes)]);
-    const ajenos = llegados.filter((l) => l.turno.respuesta.propio !== true);
+    const ajenos = yaLeidos ? [] : llegados.filter((l) => l.turno.respuesta.propio !== true);
+    // Sin ajenos no se toca lo no leído: un mensaje propio no corta el globito de una alerta que sigue a la vista.
+    if (ajenos.length === 0) return;
+    cuentaNoLeidos.current += ajenos.length;
     setNoLeidos((previos) => [...previos, ...ajenos.map((l) => gestoDe(l.turno))]);
     // El más grave; entre iguales, el más reciente. Su último mensaje es la respuesta del asistente.
     const masGrave = ajenos.reduce<(typeof ajenos)[number] | null>(
       (elegido, l) => (elegido === null || GRAVEDAD[gestoDe(l.turno)] >= GRAVEDAD[gestoDe(elegido.turno)] ? l : elegido),
       null,
     );
-    setUltimoNuevo(masGrave === null ? null : masGrave.mensajes.at(-1)!);
+    setUltimoNuevo(masGrave!.mensajes.at(-1)!);
+  }
+
+  /**
+   * Lo que otra pestaña u otro equipo de la misma cuenta ya recibió: la revisión entrega `nuevos` a un solo cliente y a
+   * los demás solo les sube `sinLeer` (backend 4.28). Si el servidor dice más sin leer que los que hay aquí, se pide la
+   * última página del historial y van a `recibir` los avisos más nuevos que aquí no están, hasta cubrir la diferencia
+   * (`pintados` evita repetir; las preguntas y respuestas no se tocan). Un pedido a la vez; si se marcó todo leído
+   * mientras llegaba, se pinta ya leído.
+   */
+  function ponerseAlDia(sinLeerDelServidor: number) {
+    const faltan = sinLeerDelServidor - cuentaNoLeidos.current;
+    if (faltan <= 0 || recuperando.current) return;
+    recuperando.current = true;
+    const lectura = lecturas.current;
+    asistenteApi()
+      .historial()
+      .then((pagina) => {
+        const elegidos: TurnoGuardado[] = [];
+        let ajenos = 0;
+        for (let i = pagina.turnos.length - 1; i >= 0 && ajenos < faltan; i -= 1) {
+          const t = pagina.turnos[i]!;
+          if (t.respuesta.aviso !== true || pintados.current.has(t.id)) continue;
+          elegidos.unshift(t);
+          if (t.respuesta.propio !== true) ajenos += 1;
+        }
+        recibir(elegidos, lecturas.current !== lectura);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        recuperando.current = false;
+      });
   }
 
   // Los avisos que trae la revisión (el menú la mantiene en todas las pantallas) van a la conversación. Lo no leído lo
@@ -162,8 +206,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avisosNuevos]);
 
+  // Después de repartir lo nuevo (el efecto de arriba): si el servidor sabe de más sin leer, otra pestaña se lo llevó.
+  // Solo cuando cambia el número: un hueco que el historial no cierra no se vuelve a pedir en cada revisión.
+  useEffect(() => {
+    if (sinLeer !== undefined) ponerseAlDia(sinLeer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sinLeer]);
+
   /** Al abrir el chat: todo queda leído aquí y en el asistente (el contador del menú pasa a cero). */
   function marcarLeidos() {
+    cuentaNoLeidos.current = 0;
+    lecturas.current += 1;
     setNoLeidos([]);
     setUltimoNuevo(null);
     marcarAvisosLeidos();
@@ -191,6 +244,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       turnos.current = [];
       nueva.current = false;
       pintados.current.clear();
+      cuentaNoLeidos.current = 0;
+      lecturas.current += 1;
       setMensajes([]);
       setMasViejo(null);
       setHayMas(false);
@@ -282,7 +337,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         pendiente,
         preguntar: (pregunta) => enviar(pregunta),
         cancelar,
-        recibir,
+        recibir: (guardados) => recibir(guardados),
         cargarHistorial,
         verAnteriores,
         hayMas,

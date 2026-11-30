@@ -1,6 +1,7 @@
 import { Boton } from '@grifo/compartido/ui';
 import { useSesion } from '@grifo/compartido/sesion';
-import { useEffect, useRef, useState } from 'react';
+import { focusManager } from '@tanstack/react-query';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
 import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
 import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
@@ -35,6 +36,11 @@ export function ChatAbierto({ titulo, acciones }: ChatAbiertoProps) {
   const sinLeer = revision.data?.sinLeer ?? 0;
   // La primera vez se marca al abrir, haya o no algo sin leer, en cuanto se sabe qué trae la revisión de avisos.
   const marcada = useRef(false);
+  // Si la pestaña se ve: el mismo criterio que el sondeo de TanStack Query.
+  const visible = useSyncExternalStore(
+    (avisar) => focusManager.subscribe(avisar),
+    () => focusManager.isFocused(),
+  );
 
   // Al volver a abrir el chat se baja al final aunque hayan llegado turnos más viejos mientras no se miraba.
   useEffect(() => {
@@ -57,16 +63,17 @@ export function ChatAbierto({ titulo, acciones }: ChatAbiertoProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Con el chat abierto todo queda leído: lo que había al abrir y lo que llegue mientras se mira.
+  // Con el chat abierto todo queda leído: lo que había al abrir y lo que llegue mientras se mira. Con la pestaña oculta
+  // nadie lo mira (y otra pestaña de la misma cuenta podría estar mirando): se marca al volver.
   useEffect(() => {
-    if (revision.isPending) return;
+    if (revision.isPending || !visible) return;
     if (!marcada.current || nuevos > 0 || sinLeer > 0) {
       marcada.current = true;
       marcarLeidos();
     }
     // `marcarLeidos` cambia en cada render del proveedor: lo que dispara es lo que llega.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision.isPending, nuevos, sinLeer]);
+  }, [revision.isPending, nuevos, sinLeer, visible]);
 
   const enviar = (pregunta: string) => chat.preguntar(pregunta);
 

@@ -1,6 +1,6 @@
 import type { RevisionDeAvisos, TurnoGuardado } from '@grifo/compartido/api';
 import { EnVivoProvider } from '@grifo/compartido/en-vivo';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
@@ -49,9 +49,14 @@ const textos = (chat: ReturnType<typeof useChat>) => chat.mensajes.flatMap((m) =
 describe('useNovedades', () => {
   beforeEach(() => {
     FuenteFalsa.todas = [];
+    // Un sinLeer mayor que lo recibido hace pedir el historial (lo que se llevó otra pestaña): aquí está vacío.
+    servidor.use(http.get(`${BASE}/api/v1/asistente/historial`, () => HttpResponse.json({ turnos: [], hayMas: false })));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'], shouldAdvanceTime: true });
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    focusManager.setFocused(undefined);
+  });
 
   it('pide la revisión cada 20 segundos y al llegar el evento novedad', async () => {
     const respuestas: RevisionDeAvisos[] = [
@@ -159,6 +164,66 @@ describe('useNovedades', () => {
     }
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     await vi.waitFor(() => expect(avisos).toBe(2));
+  });
+
+  it('con la pestaña oculta no revisa, ni cada 20 s ni con el evento novedad; al volver revisa una vez', async () => {
+    let pedidos = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/novedades/revisar`, () => {
+        pedidos += 1;
+        return HttpResponse.json({ nuevos: [], sinLeer: 0 });
+      }),
+    );
+    montarHook();
+    await vi.waitFor(() => expect(pedidos).toBe(1));
+    await vi.waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+    act(() => FuenteFalsa.todas[0]!.emitir('open'));
+    act(() => focusManager.setFocused(false));
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    act(() => FuenteFalsa.todas[0]!.emitir('novedad'));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(pedidos).toBe(1);
+    act(() => focusManager.setFocused(true));
+    await vi.waitFor(() => expect(pedidos).toBe(2));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(pedidos).toBe(2);
+  });
+
+  it('un evento novedad con la pestaña oculta un momento se revisa al volver, aunque la revisión no haya vencido', async () => {
+    let pedidos = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/novedades/revisar`, () => {
+        pedidos += 1;
+        return HttpResponse.json(pedidos === 1 ? { nuevos: [], sinLeer: 0 } : { nuevos: [novedad(4)], sinLeer: 1 });
+      }),
+    );
+    const { result } = montarHook();
+    await vi.waitFor(() => expect(pedidos).toBe(1));
+    await vi.waitFor(() => expect(FuenteFalsa.todas).toHaveLength(1));
+    act(() => FuenteFalsa.todas[0]!.emitir('open'));
+    act(() => focusManager.setFocused(false));
+    act(() => FuenteFalsa.todas[0]!.emitir('novedad'));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(pedidos).toBe(1);
+    // Menos que los 10 s de staleTime: sin marcarla, volver no la pediría.
+    act(() => focusManager.setFocused(true));
+    await vi.waitFor(() => expect(pedidos).toBe(2));
+    await vi.waitFor(() => expect(textos(result.current)).toEqual(['novedad 4']));
+  });
+
+  it('una revisión que trae sus nuevos no pide el historial', async () => {
+    let historiales = 0;
+    servidor.use(
+      http.post(`${BASE}/api/v1/asistente/novedades/revisar`, () => HttpResponse.json({ nuevos: [novedad(1), novedad(2)], sinLeer: 2 })),
+      http.get(`${BASE}/api/v1/asistente/historial`, () => {
+        historiales += 1;
+        return HttpResponse.json({ turnos: [], hayMas: false });
+      }),
+    );
+    const { result } = montarHook();
+    await vi.waitFor(() => expect(result.current.nuevos).toBe(2));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(historiales).toBe(0);
   });
 
   it('un evento novedad durante una revisión en curso pide otra al terminar, sin esperar los 20 s', async () => {
