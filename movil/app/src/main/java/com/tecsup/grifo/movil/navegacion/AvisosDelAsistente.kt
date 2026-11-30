@@ -68,7 +68,7 @@ class AvisosDelAsistente(
             val r = asistente.revisarAvisos()
             if (r is Resultado.Exito) {
                 _sinLeer.value = r.dato.sinLeer ?: 0
-                recibir(r.dato.nuevos.orEmpty().filterNotNull())
+                recibir(r.dato.nuevos.orEmpty().filterNotNull(), delServidor = r.dato.sinLeer)
             }
         }
     }
@@ -83,7 +83,7 @@ class AvisosDelAsistente(
             val r = asistente.revisarNovedades()
             if (r is Resultado.Exito) {
                 r.dato.sinLeer?.let { _sinLeer.value = it }
-                recibir(r.dato.nuevos.orEmpty().filterNotNull())
+                recibir(r.dato.nuevos.orEmpty().filterNotNull(), delServidor = r.dato.sinLeer)
             }
         }
     }
@@ -91,8 +91,9 @@ class AvisosDelAsistente(
     /**
      * Lo nuevo de una revisión, una sola vez por turno. El servidor entrega los nuevos a la primera revisión que pregunta:
      * si otro dispositivo (o el panel) se los llevó, llega solo un sinLeer mayor y lo que falta se lee del historial.
+     * delServidor: el sinLeer que acaba de dar el servidor, si lo dio; manda sobre lo que se cuenta aquí.
      */
-    private fun recibir(llegados: List<TurnoGuardadoDto>, yaLeidos: Boolean = false) {
+    private fun recibir(llegados: List<TurnoGuardadoDto>, yaLeidos: Boolean = false, delServidor: Int? = null) {
         val utiles = llegados.filter { it.respuesta != null && (it.id == null || recibidos.add(it.id)) }
         if (utiles.isNotEmpty()) {
             _nuevos.update { it + utiles }
@@ -103,8 +104,25 @@ class AvisosDelAsistente(
                 _gesto.value = noLeidos.maxBy { it.gravedad }
                 _globito.value = ajenos.reduce { elegido, t -> if (gestoDe(t).gravedad >= gestoDe(elegido).gravedad) t else elegido }
             }
-        } else if (llegados.isEmpty()) {
-            buscarEnElHistorial()
+        }
+        if (delServidor != null) creerAlServidor(delServidor)
+        if (utiles.isEmpty() && llegados.isEmpty()) buscarEnElHistorial()
+    }
+
+    /**
+     * Si el servidor dice que hay menos sin leer de los que se cuentan aquí, otro equipo (el panel u otro celular) leyó
+     * los más viejos: se le cree, para que la brecha con el historial se calcule bien. Con 0 todo quedó leído.
+     */
+    private fun creerAlServidor(sinLeer: Int) {
+        if (sinLeer < sinLeerBuscado) sinLeerBuscado = sinLeer
+        if (noLeidos.size <= sinLeer) return
+        repeat(noLeidos.size - sinLeer) { noLeidos.removeAt(0) }
+        _nuevosSinLeer.value = noLeidos.size
+        if (noLeidos.isEmpty()) {
+            _gesto.value = Gesto.TRANQUILO
+            _globito.value = null
+        } else {
+            _gesto.value = noLeidos.maxBy { it.gravedad }
         }
     }
 

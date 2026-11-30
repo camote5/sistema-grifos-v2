@@ -202,6 +202,37 @@ class AvisosDelAsistenteTest {
     }
 
     @Test
+    fun `si otro equipo leyo todo se cree al servidor y lo siguiente se recupera del historial`() {
+        novedades = { RevisionDeAvisosDto(listOf(novedad(7, "contento"), novedad(8, "contento"), novedad(9, "contento")), 3) }
+        pagina = { PaginaDeHistorialDto(listOf(novedad(7, "contento"), novedad(8, "contento"), novedad(9, "contento"), novedad(10, "alerta"))) }
+        avisos.revisarNovedades()
+        assertEquals(3, avisos.nuevosSinLeer.value)
+
+        // El dueño los leyó en el panel: el servidor dice 0 y aquí todo queda leído.
+        novedades = { RevisionDeAvisosDto(emptyList(), 0) }
+        ahora = ahora.plusSeconds(20)
+        avisos.revisarNovedades()
+        assertEquals(0, avisos.sinLeer.value)
+        assertEquals(0, avisos.nuevosSinLeer.value)
+        assertEquals(Gesto.TRANQUILO, avisos.gesto.value)
+        assertNull(avisos.globito.value)
+        assertEquals(0, api.historiales)
+
+        // Una novedad nueva que se llevó el panel: 1 sin leer sin nuevos; se busca en el historial una sola vez.
+        novedades = { RevisionDeAvisosDto(emptyList(), 1) }
+        ahora = ahora.plusSeconds(20)
+        avisos.revisarNovedades()
+        assertEquals(1, api.historiales)
+        assertEquals(listOf(7L, 8L, 9L, 10L), avisos.nuevos.value.map { it.id })
+        assertEquals(Gesto.ALERTA, avisos.gesto.value)
+        assertEquals(10L, avisos.globito.value?.id)
+        assertEquals(1, avisos.nuevosSinLeer.value)
+        ahora = ahora.plusSeconds(20)
+        avisos.revisarNovedades()
+        assertEquals(1, api.historiales)
+    }
+
+    @Test
     fun `una brecha que el historial no cierra no lo vuelve a pedir en cada revision`() {
         novedades = { RevisionDeAvisosDto(emptyList(), 2) }
         pagina = { throw IOException("sin red") }

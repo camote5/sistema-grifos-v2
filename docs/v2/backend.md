@@ -1821,7 +1821,9 @@ lo nuevo va al chat una sola vez y lo no leído que no es propio da el gesto (al
 y el «+N» hasta que se lee. La conversación vive en el grafo de las secciones: sigue al cambiar de pestaña. Los `nuevos`
 los recibe solo la primera revisión que pregunta: si llega un `sinLeer` mayor que lo conocido sin `nuevos` (el panel u
 otro celular se los llevó), la app lee una vez la última página del historial y toma de ahí los últimos mensajes sin
-leer que no son propios (si el chat se lee mientras tanto, llegan ya leídos). Una novedad muestra la hora en
+leer que no son propios (si el chat se lee mientras tanto, llegan ya leídos). Si el servidor dice que hay menos sin leer
+de los que la app cuenta (otro equipo los leyó), la app le cree: descarta los más viejos para calcular esa brecha y, con
+0, vuelve a tranquilo y quita el globito y el «+N». Una novedad muestra la hora en
 que pasó (`respuesta.generadoEn`), no la de `cuando`, con la fecha si no es de hoy en Lima («28/11 23:10»).
 La app pide `POST /novedades/revisar` en el acto al pasar a primer plano y cada 20 s mientras sigue en él
 (`repeatOnLifecycle(RESUMED)` de la actividad, en todas las secciones, también en la pestaña del asistente); en segundo
