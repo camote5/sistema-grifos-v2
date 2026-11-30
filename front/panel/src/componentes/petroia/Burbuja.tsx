@@ -1,4 +1,3 @@
-import { Boton } from '@grifo/compartido/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
@@ -110,7 +109,11 @@ export function Burbuja() {
                 PetroIA
               </h2>
             }
-            acciones={<Boton onClick={cerrar}>Cerrar</Boton>}
+            cerrar={
+              <button type="button" className="petroia-panel__cerrar" aria-label="Cerrar PetroIA" onClick={cerrar}>
+                ✕
+              </button>
+            }
           />
         </div>
       )}
@@ -139,7 +142,7 @@ export function Burbuja() {
         aria-controls={abierto ? idPanel : undefined}
         onClick={() => (abierto ? cerrar() : setAbiertoEn(pathname))}
       >
-        <PetroIA gesto={gesto} tamano={44} />
+        <PetroIA gesto={gesto} tamano={48} encuadre="gota" />
       </button>
       {sinLeer > 0 && (
         <span ref={contador} className="petroia-burbuja__contador" aria-hidden="true">

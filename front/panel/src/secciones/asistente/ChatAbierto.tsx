@@ -15,8 +15,8 @@ const LIMITE = 500;
 type ChatAbiertoProps = {
   /** El título del chat: «PetroIA» en la página y en el panel de la burbuja. */
   titulo: ReactNode;
-  /** Más botones junto a «Nueva conversación» y «Borrar historial» (el «Cerrar» de la burbuja). */
-  acciones?: ReactNode;
+  /** El botón de cerrar, en el renglón del título y a la derecha (el «✕» de la burbuja); la página no lo lleva. */
+  cerrar?: ReactNode;
 };
 
 /**
@@ -25,7 +25,7 @@ type ChatAbiertoProps = {
  * Al montarse carga lo ya conversado (solo la primera vez) y, mientras se ve, todo queda leído: lo que había al abrir y
  * lo que llegue. Nada va al almacenamiento del navegador.
  */
-export function ChatAbierto({ titulo, acciones }: ChatAbiertoProps) {
+export function ChatAbierto({ titulo, cerrar }: ChatAbiertoProps) {
   const { estado } = useSesion();
   const rol = estado.tipo === 'activa' ? estado.usuario.rol : undefined;
   const chat = useChat();
@@ -96,6 +96,7 @@ export function ChatAbierto({ titulo, acciones }: ChatAbiertoProps) {
     <>
       <div className="asistente-chat__cabecera">
         {titulo}
+        {cerrar}
         <div className="asistente-chat__acciones">
           <Boton disabled={pendiente || mensajes.length === 0} onClick={chat.nuevaConversacion}>
             Nueva conversación
@@ -103,7 +104,6 @@ export function ChatAbierto({ titulo, acciones }: ChatAbiertoProps) {
           <Boton disabled={pendiente || mensajes.length === 0} onClick={() => setConfirmandoBorrado(true)}>
             Borrar historial
           </Boton>
-          {acciones}
         </div>
       </div>
       <Conversacion

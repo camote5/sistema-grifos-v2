@@ -42,4 +42,44 @@ describe('PetroIA', () => {
     expect(rellenos(dibujar('alerta'))).toContain('#f59e0b');
     expect(rellenos(dibujar('pensando'))).toContain('#1d4ed8');
   });
+
+  it('por defecto es la figura completa: brazos y pies, señal arriba a la derecha y puntos azules (fondo claro)', () => {
+    const svg = dibujar('pensando');
+    expect(svg.querySelectorAll('.petroia__brazo')).toHaveLength(1);
+    expect(rellenos(svg)).toContain('#141d2b');
+    expect([...svg.querySelectorAll('.petroia__punto')].map((p) => p.getAttribute('fill'))).toEqual(['#1d4ed8', '#1d4ed8', '#1d4ed8']);
+    const senal = dibujar('alerta').querySelector('.petroia__senal circle')!;
+    expect(senal).toHaveAttribute('cx', '164');
+  });
+
+  describe('encuadre gota (la burbuja)', () => {
+    function gota(gesto: 'tranquilo' | 'alerta' | 'contento' | 'pensando', tamano = 48) {
+      const { container } = render(<PetroIA gesto={gesto} tamano={tamano} encuadre="gota" />);
+      return container.querySelector('svg')!;
+    }
+
+    it('muestra solo la gota, como el prototipo: su caja y sin brazos ni pies', () => {
+      const svg = gota('tranquilo', 59);
+      expect(svg).toHaveAttribute('viewBox', '30 4 160 236');
+      expect(svg).toHaveAttribute('height', '59');
+      expect(svg).toHaveAttribute('width', String((59 * 160) / 236));
+      expect(svg.querySelector('.petroia__brazo')).toBeNull();
+      expect(rellenos(svg)).not.toContain('#141d2b');
+      expect(svg.querySelector('.petroia__cuerpo')).toHaveAttribute('d', GOTA);
+    });
+
+    it('los tres puntos de pensando son blancos: sobre el azul de la burbuja se ven', () => {
+      const puntos = [...gota('pensando').querySelectorAll('.petroia__punto')];
+      expect(puntos.map((p) => p.getAttribute('fill'))).toEqual(['#ffffff', '#ffffff', '#ffffff']);
+    });
+
+    it('la señal de alerta va arriba a la izquierda de la gota, donde el contador no la tapa', () => {
+      const senal = gota('alerta').querySelector('.petroia__senal')!;
+      const circulo = senal.querySelector('circle[r="20"]')!;
+      expect(Number(circulo.getAttribute('cx'))).toBeLessThan(110);
+      expect(circulo).toHaveAttribute('fill', '#f59e0b');
+      // El «!» va con ella.
+      expect(senal.querySelector('path')!.getAttribute('d')).toBe(`M${circulo.getAttribute('cx')} ${Number(circulo.getAttribute('cy')) - 12} L${circulo.getAttribute('cx')} ${Number(circulo.getAttribute('cy')) + 4}`);
+    });
+  });
 });

@@ -79,6 +79,33 @@ describe('Burbuja de PetroIA', () => {
     expect(css()).toMatch(/\.petroia-burbuja__contador\s*\{[^}]*background:\s*#dc2626/);
   });
 
+  it('dentro de la burbuja va solo la gota, como en el prototipo', async () => {
+    preparar();
+    montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const dibujo = burbuja().querySelector('svg')!;
+    expect(dibujo).toHaveAttribute('viewBox', '30 4 160 236');
+    expect(dibujo.querySelector('.petroia__brazo')).toBeNull();
+  });
+
+  it('el globito tiene un borde de 1 px con el token de borde: se separa de las tarjetas también en oscuro', () => {
+    expect(css()).toMatch(/\.petroia-globito__burbuja\s*\{[^}]*border:\s*1px solid var\(--g-borde\)/);
+  });
+
+  it('en el panel la cabecera lleva «✕ Cerrar PetroIA» en el renglón del título, fuera de las acciones', async () => {
+    preparar();
+    montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const usuario = userEvent.setup();
+    await usuario.click(burbuja());
+    const chat = screen.getByRole('dialog', { name: 'PetroIA' });
+    const cerrar = within(chat).getByRole('button', { name: 'Cerrar PetroIA' });
+    expect(cerrar).toHaveTextContent('✕');
+    expect(within(chat).getByRole('heading', { name: 'PetroIA' }).nextElementSibling).toBe(cerrar);
+    expect(cerrar.closest('.asistente-chat__acciones')).toBeNull();
+    expect(within(chat).queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument();
+  });
+
   it('con un solo mensaje sin leer lo dice en singular', async () => {
     preparar({ nuevos: [novedad(1)], sinLeer: 1 });
     montar('/');
@@ -227,7 +254,7 @@ describe('Burbuja de PetroIA', () => {
     expect(burbuja()).toHaveAttribute('aria-expanded', 'false');
 
     await usuario.click(burbuja());
-    await usuario.click(within(screen.getByRole('dialog', { name: 'PetroIA' })).getByRole('button', { name: 'Cerrar' }));
+    await usuario.click(within(screen.getByRole('dialog', { name: 'PetroIA' })).getByRole('button', { name: 'Cerrar PetroIA' }));
     expect(screen.queryByRole('dialog', { name: 'PetroIA' })).not.toBeInTheDocument();
     expect(burbuja()).toHaveFocus();
 

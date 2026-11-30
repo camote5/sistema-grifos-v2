@@ -64,6 +64,8 @@
   display: grid;
   gap: 4px;
   padding: 12px 14px;
+  /* Con borde: en el modo oscuro el fondo es el de las tarjetas y la sombra no se ve; --g-borde se distingue en los dos. */
+  border: 1px solid var(--g-borde);
   border-radius: 18px 18px 4px 18px;
   background: var(--g-tarjeta);
   color: var(--g-texto);
@@ -120,8 +122,38 @@
   margin: 0;
   font-size: 18px;
 }
+/* Cabecera en dos renglones: el título con el «✕» a la derecha, y debajo las acciones. */
 .petroia-panel .asistente-chat__cabecera {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+.petroia-panel .asistente-chat__acciones {
+  grid-column: 1 / -1;
+}
+.petroia-panel__cerrar {
+  box-sizing: border-box;
+  inline-size: max(32px, var(--g-tamano-objetivo, 24px));
+  block-size: max(32px, var(--g-tamano-objetivo, 24px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-texto-suave);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.petroia-panel__cerrar:hover {
+  border-color: var(--g-borde);
+  color: var(--g-texto);
+}
+.petroia-panel__cerrar:focus-visible {
+  outline: 3px solid var(--g-foco);
+  outline-offset: 2px;
 }
 /* En el panel la conversación ocupa el alto que queda (en la página tiene su propio mínimo y máximo). */
 .petroia-panel .asistente-mensajes {
