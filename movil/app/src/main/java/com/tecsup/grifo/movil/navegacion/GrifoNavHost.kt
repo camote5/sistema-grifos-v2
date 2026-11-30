@@ -153,10 +153,8 @@ fun GrifoNavHost(
                     )
                 }
                 composable<RutaAsistente> { pantalla ->
-                    val sinConexion = stringResource(R.string.asistente_sin_conexion)
-                    val fallo = stringResource(R.string.asistente_fallo)
                     AsistenteScreen(
-                        viewModel = viewModel(factory = fabrica { AsistenteViewModel(it.asistenteRepository, it.panoramaRepository, sinConexion, fallo) }),
+                        viewModel = conversacionDelAsistente(nav, pantalla),
                         avisos = avisosDelAsistente(nav, pantalla),
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         perfil = { Perfil(nav, pantalla) },
@@ -218,6 +216,15 @@ private fun resumenDelPanel(nav: NavHostController, pantalla: NavBackStackEntry)
 private fun avisosDelAsistente(nav: NavHostController, pantalla: NavBackStackEntry): AvisosDelAsistente {
     val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
     return viewModel(viewModelStoreOwner = grafo, factory = fabrica { AvisosDelAsistente(it.asistenteRepository) })
+}
+
+/** La conversación también vive en el grafo: la pestaña (y la burbuja) comparten una sola y una pregunta en curso sigue al salir. */
+@Composable
+private fun conversacionDelAsistente(nav: NavHostController, pantalla: NavBackStackEntry): AsistenteViewModel {
+    val grafo = remember(pantalla) { nav.getBackStackEntry(RutaPanel) }
+    val sinConexion = stringResource(R.string.asistente_sin_conexion)
+    val fallo = stringResource(R.string.asistente_fallo)
+    return viewModel(viewModelStoreOwner = grafo, factory = fabrica { AsistenteViewModel(it.asistenteRepository, it.panoramaRepository, sinConexion, fallo) })
 }
 
 private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,

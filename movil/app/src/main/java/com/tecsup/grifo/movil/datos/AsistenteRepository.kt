@@ -27,6 +27,9 @@ class AsistenteRepository(
     /** Los avisos que el asistente escribe por iniciativa propia. Cualquier fallo es «sin avisos»: es un complemento. */
     suspend fun revisarAvisos(): Resultado<RevisionDeAvisosDto> = llamarApi(almacen, control) { api.revisarAvisos() }
 
+    /** Las novedades de las sedes, igual que los avisos: cualquier fallo es «sin novedades». */
+    suspend fun revisarNovedades(): Resultado<RevisionDeAvisosDto> = llamarApi(almacen, control) { api.revisarNovedades() }
+
     suspend fun marcarAvisosLeidos(): Resultado<RevisionDeAvisosDto> = llamarApi(almacen, control) { api.marcarAvisosLeidos() }
 
     companion object {

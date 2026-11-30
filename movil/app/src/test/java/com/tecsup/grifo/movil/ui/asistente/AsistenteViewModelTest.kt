@@ -54,6 +54,7 @@ class AsistenteViewModelTest {
             return if (antes == null) guardado() else anterior()
         }
         override suspend fun revisarAvisos() = RevisionDeAvisosDto()
+        override suspend fun revisarNovedades() = RevisionDeAvisosDto()
         override suspend fun marcarAvisosLeidos() = RevisionDeAvisosDto()
 
         override suspend fun preguntar(pregunta: PreguntaRequest): RespuestaAsistenteDto {
@@ -446,5 +447,34 @@ class AsistenteViewModelTest {
         assertEquals("06:10", horaDeLima("2026-11-26T11:10:00Z"))
         assertNull(horaDeLima("no es una fecha"))
         assertNull(horaDeLima(null))
+    }
+
+    private fun novedad(id: Long, generadoEn: String? = "2026-11-28T23:10:00-05:00") = TurnoGuardadoDto(id,
+        "2026-11-29T08:00:00-05:00", "", false, RespuestaAsistenteDto("La caja de Jorge cerró con S/ 20.00 de menos.",
+            "novedad", "plantilla", generadoEn, aviso = true, gesto = "alerta", novedad = "caja_con_faltante"))
+
+    @Test
+    fun `la conversacion se conserva al salir de la pestana del asistente y volver`() {
+        // El ViewModel vive en el grafo de las secciones: al volver a la pestaña es el mismo y la pantalla le vuelve a
+        // pasar toda la lista de nuevos. La pregunta en curso termina aunque no se vea.
+        val compuerta = CompletableDeferred<Unit>()
+        responder = { compuerta.await(); RespuestaAsistenteDto("Hoy se vendió S/ 10.00.", "ventas", "plantilla", null) }
+        viewModel.recibirAvisos(listOf(novedad(7)))
+        viewModel.enviar("¿ventas de hoy?")
+        assertTrue(viewModel.estado.value.pensando)
+        compuerta.complete(Unit) // mientras tanto el dueño estaba en otra pestaña
+        viewModel.recibirAvisos(listOf(novedad(7), novedad(8))) // al volver
+        assertEquals(listOf("La caja de Jorge cerró con S/ 20.00 de menos.", "¿ventas de hoy?", "Hoy se vendió S/ 10.00.",
+            "La caja de Jorge cerró con S/ 20.00 de menos."), viewModel.estado.value.mensajes.map { it.texto })
+        assertFalse(viewModel.estado.value.pensando)
+    }
+
+    @Test
+    fun `una novedad lleva la hora en que paso y no la hora en que se escribio`() {
+        guardado = { PaginaDeHistorialDto(listOf(novedad(7), novedad(8, generadoEn = null), aviso(9))) }
+        val mensajes = viewModel.estado.value.mensajes
+        assertEquals("2026-11-28T23:10:00-05:00", mensajes[0].cuando)
+        assertEquals("2026-11-29T08:00:00-05:00", mensajes[1].cuando) // sin la hora del hecho, la del mensaje
+        assertEquals("2026-11-28T09:00:00-05:00", mensajes[2].cuando) // un aviso no es una novedad: su hora es la del turno
     }
 }

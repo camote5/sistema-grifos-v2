@@ -1815,7 +1815,13 @@ como pregunta.
 
 **En la app del dueño.** Lo mismo contra el centro: la barra inferior pide la revisión mientras la app se ve y pone
 el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
-«Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada.
+«Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada. Las novedades las pide
+`AvisosDelAsistente.revisarNovedades()` como mucho cada 20 s y nunca con otra en curso (el pulso de avisos no cambia);
+lo nuevo va al chat una sola vez y lo no leído que no es propio da el gesto (alerta > contento > tranquilo), el globito
+y el «+N» hasta que se lee. La conversación vive en el grafo de las secciones: sigue al cambiar de pestaña. Los `nuevos`
+los recibe solo la primera revisión que pregunta: si llega un `sinLeer` mayor que lo conocido sin `nuevos` (el panel u
+otro celular se los llevó), la app lee una vez la última página del historial y toma de ahí los últimos mensajes sin
+leer que no son propios. Una novedad muestra la hora en que pasó (`respuesta.generadoEn`), no la de `cuando`.
 
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 

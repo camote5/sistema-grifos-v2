@@ -60,7 +60,7 @@ class AsistenteViewModel(
         val esAviso = respuesta.aviso == true
         val delAsistente = Mensaje(false, respuesta.respuesta, verificado = respuesta.herramienta !in SIN_DATOS,
             bloques = respuesta.bloques.limpios(), resumen = respuesta.resumen?.takeIf { it.isNotBlank() }, aviso = esAviso,
-            seguir = if (esAviso) Seguimiento.de(respuesta.contexto?.herramienta) else null)
+            seguir = if (esAviso) Seguimiento.de(respuesta.contexto?.herramienta) else null, cuando = t.hora)
         if (esAviso) listOf(delAsistente) else listOf(Mensaje(true, t.pregunta.orEmpty()), delAsistente)
     }
 

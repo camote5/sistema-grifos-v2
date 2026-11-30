@@ -20,6 +20,8 @@ data class Mensaje(
     val aviso: Boolean = false,
     /** Con qué consulta se pide el detalle de un aviso. */
     val seguir: Seguimiento? = null,
+    /** La hora del mensaje guardado (ISO con desfase); la de una novedad es cuándo pasó. */
+    val cuando: String? = null,
 )
 
 /** La consulta con la que sigue la conversación desde un aviso; la pantalla pone el texto del botón y la pregunta. */

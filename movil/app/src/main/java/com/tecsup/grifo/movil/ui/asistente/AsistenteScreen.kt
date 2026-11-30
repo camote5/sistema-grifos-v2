@@ -251,7 +251,7 @@ private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado
             }
             .padding(horizontal = 14.dp, vertical = 12.dp)) {
             if (mensaje.aviso) {
-                Text(stringResource(R.string.asistente_aviso), color = Accion, style = MaterialTheme.typography.labelMedium,
+                Text(listOfNotNull(stringResource(R.string.asistente_aviso), horaDeLima(mensaje.cuando)).joinToString(" · "), color = Accion, style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
             }
             if (!delUsuario && mensaje.bloques.isNotEmpty()) {
