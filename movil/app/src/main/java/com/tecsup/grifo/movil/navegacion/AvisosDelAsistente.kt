@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * que corra solo: revisa cuando la app se lo pide con la sesión del dueño. Vive en el grafo de las secciones: la barra
  * le pide revisar mientras se ve (como mucho cada 10 minutos) y muestra cuántos hay sin leer; el chat pinta los nuevos.
  * Si el asistente no responde no se reintenta antes ni se muestra error. Las novedades de las sedes llegan igual, por su
- * propia revisión (como mucho cada 20 s); de lo no leído que no es propio salen el gesto de PetroIA, el globito y el «+N».
+ * propia revisión (la burbuja la pide cada 20 s; aquí se limita a una cada 15 s); de lo no leído que no es propio salen el gesto de PetroIA, el globito y el «+N».
  */
 class AvisosDelAsistente(
     private val asistente: AsistenteRepository,
@@ -73,7 +73,7 @@ class AvisosDelAsistente(
         }
     }
 
-    /** Se puede llamar seguido: pide como mucho una revisión cada 20 s y nunca con otra en curso. */
+    /** Se puede llamar seguido: pide como mucho una revisión cada 15 s (margen sobre la vuelta de 20 s) y nunca con otra en curso. */
     fun revisarNovedades() {
         val intento = ultimaNovedad
         if (revisionDeNovedades?.isActive == true) return
@@ -164,7 +164,9 @@ class AvisosDelAsistente(
     private companion object {
         // Diez minutos, con 5 s de margen sobre el pulso de 10 s de la pantalla.
         val PULSO: Duration = Duration.ofSeconds(595)
-        val CADA_NOVEDAD: Duration = Duration.ofSeconds(20)
+        // 15 s: margen sobre la vuelta de 20 s de la burbuja, para que un reloj que atrasa no salte una vuelta ni se
+        // descarte el pedido al volver de segundo plano.
+        val CADA_NOVEDAD: Duration = Duration.ofSeconds(15)
 
         /** Un mensaje guardado sin gesto (o con uno que esta versión no conoce) se lee como tranquilo. */
         fun gestoDe(t: TurnoGuardadoDto): Gesto = when (t.respuesta?.gesto) {

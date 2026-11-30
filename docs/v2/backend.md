@@ -1816,7 +1816,8 @@ como pregunta.
 **En la app del dueño.** Lo mismo contra el centro: la barra inferior pide la revisión mientras la app se ve y pone
 el contador en la pestaña «PetroIA»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
 «Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada. Las novedades las pide
-`AvisosDelAsistente.revisarNovedades()` como mucho cada 20 s y nunca con otra en curso (el pulso de avisos no cambia);
+`AvisosDelAsistente.revisarNovedades()` como mucho cada 15 s (margen sobre la vuelta de 20 s, como el pulso de avisos
+de 595 s para 10 min) y nunca con otra en curso (el pulso de avisos no cambia);
 lo nuevo va al chat una sola vez y lo no leído que no es propio da el gesto (alerta > contento > tranquilo), el globito
 y el «+N» hasta que se lee. La conversación vive en el grafo de las secciones: sigue al cambiar de pestaña. Los `nuevos`
 los recibe solo la primera revisión que pregunta: si llega un `sinLeer` mayor que lo conocido sin `nuevos` (el panel u

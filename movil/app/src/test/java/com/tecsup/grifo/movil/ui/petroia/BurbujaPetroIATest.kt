@@ -4,6 +4,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.tecsup.grifo.movil.R
+import com.tecsup.grifo.movil.datos.AsistenteRepository
+import com.tecsup.grifo.movil.datos.Sesion
+import com.tecsup.grifo.movil.datos.remoto.AsistenteApi
+import com.tecsup.grifo.movil.datos.remoto.PaginaDeHistorialDto
+import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
+import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
+import com.tecsup.grifo.movil.datos.remoto.RevisionDeAvisosDto
+import com.tecsup.grifo.movil.navegacion.AvisosDelAsistente
 import com.tecsup.grifo.movil.navegacion.Gesto
 import com.tecsup.grifo.movil.navegacion.RutaAjustes
 import com.tecsup.grifo.movil.navegacion.RutaAsistente
@@ -15,8 +23,10 @@ import com.tecsup.grifo.movil.navegacion.RutaInicio
 import com.tecsup.grifo.movil.navegacion.RutaLogin
 import com.tecsup.grifo.movil.navegacion.RutaPrecios
 import com.tecsup.grifo.movil.navegacion.RutaVentas
+import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
 import java.io.File
+import java.time.Instant
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -103,6 +113,43 @@ class BurbujaPetroIATest {
         ciclo.currentState = Lifecycle.State.RESUMED
         runCurrent()
         assertEquals(3, pedidos)
+        revision.cancel()
+    }
+
+    @Test
+    fun `la vuelta de 20 s y el limite del asistente no se saltan ninguna revision`() = runTest {
+        var pedidos = 0
+        val api = object : AsistenteApi {
+            override suspend fun preguntar(pregunta: PreguntaRequest) = RespuestaAsistenteDto("", null, null, null)
+            override suspend fun historial(antes: Long?) = PaginaDeHistorialDto(emptyList())
+            override suspend fun revisarNovedades(): RevisionDeAvisosDto {
+                pedidos++
+                return RevisionDeAvisosDto(emptyList(), 0)
+            }
+            override suspend fun revisarAvisos() = RevisionDeAvisosDto(emptyList(), 0)
+            override suspend fun marcarAvisosLeidos() = RevisionDeAvisosDto(sinLeer = 0)
+        }
+        // Un reloj de pared que atrasa un poco respecto de la espera: cada vuelta de 20 s se lee como 19,98 s.
+        val avisos = AvisosDelAsistente(AsistenteRepository(api, AlmacenEnMemoria(Sesion("t", "maria", "DUENO", Long.MAX_VALUE)))) {
+            Instant.ofEpochMilli(testScheduler.currentTime * 999 / 1000)
+        }
+        val ciclo = cicloDePrueba()
+        ciclo.currentState = Lifecycle.State.RESUMED
+        val revision = launch { ciclo.pedirNovedadesMientrasSeVe(avisos::revisarNovedades) }
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(4, pedidos) // a los 0, 20, 40 y 60 s: ninguna vuelta descartada
+
+        // A segundo plano al segundo 61 y de vuelta 16 s después de la última revisión: se pide en el acto.
+        advanceTimeBy(1_000)
+        ciclo.currentState = Lifecycle.State.CREATED
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(4, pedidos)
+        ciclo.currentState = Lifecycle.State.RESUMED
+        runCurrent()
+        assertEquals(5, pedidos)
         revision.cancel()
     }
 

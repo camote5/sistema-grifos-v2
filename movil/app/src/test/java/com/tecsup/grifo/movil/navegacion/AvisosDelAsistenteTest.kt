@@ -98,7 +98,7 @@ class AvisosDelAsistenteTest {
             propio = propio))
 
     @Test
-    fun `no pide novedades dos veces en menos de 20 segundos`() {
+    fun `no pide novedades dos veces en menos de 15 segundos`() {
         val compuerta = CompletableDeferred<Unit>()
         novedades = { compuerta.await(); RevisionDeAvisosDto(emptyList(), 0) }
         avisos.revisarNovedades()
@@ -109,7 +109,7 @@ class AvisosDelAsistenteTest {
         ahora = ahora.plusSeconds(10)
         avisos.revisarNovedades() // 35 s desde la primera: ya toca
         assertEquals(2, api.revisionesDeNovedades)
-        ahora = ahora.plusSeconds(19)
+        ahora = ahora.plusSeconds(14)
         avisos.revisarNovedades()
         assertEquals(2, api.revisionesDeNovedades)
         ahora = ahora.plusSeconds(1)
