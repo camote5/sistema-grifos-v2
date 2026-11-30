@@ -477,4 +477,14 @@ class AsistenteViewModelTest {
         assertEquals("2026-11-29T08:00:00-05:00", mensajes[1].cuando) // sin la hora del hecho, la del mensaje
         assertEquals("2026-11-28T09:00:00-05:00", mensajes[2].cuando) // un aviso no es una novedad: su hora es la del turno
     }
+
+    @Test
+    fun `la hora de un mensaje de otro dia lleva su fecha`() {
+        val hoy = java.time.LocalDate.parse("2026-11-29")
+        assertEquals("08:00", horaDelMensaje("2026-11-29T08:00:00-05:00", hoy))
+        assertEquals("28/11 23:10", horaDelMensaje("2026-11-28T23:10:00-05:00", hoy))
+        assertEquals("28/11 23:10", horaDelMensaje("2026-11-29T04:10:00Z", hoy)) // en Lima aún era el 28
+        assertNull(horaDelMensaje(null, hoy))
+        assertNull(horaDelMensaje("ayer", hoy))
+    }
 }

@@ -56,6 +56,8 @@ class AvisosDelAsistente(
     private val noLeidos = mutableListOf<Gesto>()
     // El sinLeer que ya se buscó en el historial: una brecha que no se cierra no se vuelve a buscar en cada revisión.
     private var sinLeerBuscado = 0
+    // Cuántas veces se leyó el chat: lo que el historial trae después de una lectura ya está leído.
+    private var lecturas = 0
 
     fun revisar() {
         val intento = ultimoIntento
@@ -90,12 +92,12 @@ class AvisosDelAsistente(
      * Lo nuevo de una revisión, una sola vez por turno. El servidor entrega los nuevos a la primera revisión que pregunta:
      * si otro dispositivo (o el panel) se los llevó, llega solo un sinLeer mayor y lo que falta se lee del historial.
      */
-    private fun recibir(llegados: List<TurnoGuardadoDto>) {
+    private fun recibir(llegados: List<TurnoGuardadoDto>, yaLeidos: Boolean = false) {
         val utiles = llegados.filter { it.respuesta != null && (it.id == null || recibidos.add(it.id)) }
         if (utiles.isNotEmpty()) {
             _nuevos.update { it + utiles }
             val ajenos = utiles.filter { it.respuesta?.propio != true }
-            if (ajenos.isNotEmpty()) {
+            if (ajenos.isNotEmpty() && !yaLeidos) {
                 noLeidos += ajenos.map(::gestoDe)
                 _nuevosSinLeer.value = noLeidos.size
                 _gesto.value = noLeidos.maxBy { it.gravedad }
@@ -110,6 +112,7 @@ class AvisosDelAsistente(
         val faltan = _sinLeer.value - noLeidos.size
         if (faltan <= 0 || _sinLeer.value <= sinLeerBuscado || lecturaDelHistorial?.isActive == true) return
         sinLeerBuscado = _sinLeer.value
+        val lecturasAlEmpezar = lecturas
         lecturaDelHistorial = viewModelScope.launch {
             val r = asistente.historial()
             if (r !is Resultado.Exito) return@launch
@@ -117,7 +120,8 @@ class AvisosDelAsistente(
             val sinLeer = r.dato.turnos.orEmpty().filterNotNull().filter {
                 it.respuesta?.aviso == true && it.pregunta.isNullOrBlank() && it.respuesta.propio != true && it.id !in recibidos
             }.takeLast(faltan)
-            if (sinLeer.isNotEmpty()) recibir(sinLeer)
+            // Si el chat se leyó mientras tanto, van a la conversación sin volver a marcarse como no leídos.
+            if (sinLeer.isNotEmpty()) recibir(sinLeer, yaLeidos = lecturas != lecturasAlEmpezar)
         }
     }
 
@@ -133,6 +137,7 @@ class AvisosDelAsistente(
         _gesto.value = Gesto.TRANQUILO
         _globito.value = null
         sinLeerBuscado = 0
+        lecturas++
         if (_sinLeer.value == 0) return
         _sinLeer.value = 0
         viewModelScope.launch { asistente.marcarAvisosLeidos() }

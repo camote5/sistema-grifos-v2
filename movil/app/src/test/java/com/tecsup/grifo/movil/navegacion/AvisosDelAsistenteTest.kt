@@ -26,7 +26,7 @@ class AvisosDelAsistenteTest {
 
     private var revision: () -> RevisionDeAvisosDto = { RevisionDeAvisosDto(emptyList(), 0) }
     private var novedades: suspend () -> RevisionDeAvisosDto = { RevisionDeAvisosDto(emptyList(), 0) }
-    private var pagina: () -> PaginaDeHistorialDto = { PaginaDeHistorialDto(emptyList()) }
+    private var pagina: suspend () -> PaginaDeHistorialDto = { PaginaDeHistorialDto(emptyList()) }
     private val api = object : AsistenteApi {
         var revisiones = 0
         var marcados = 0
@@ -215,5 +215,19 @@ class AvisosDelAsistenteTest {
         avisos.revisarNovedades()
         assertEquals(2, api.historiales)
         assertEquals(listOf(5L), avisos.nuevos.value.map { it.id })
+    }
+
+    @Test
+    fun `si se lee el chat mientras se busca en el historial lo encontrado va al chat pero ya leido`() {
+        val compuerta = CompletableDeferred<Unit>()
+        pagina = { compuerta.await(); PaginaDeHistorialDto(listOf(novedad(5))) }
+        novedades = { RevisionDeAvisosDto(emptyList(), 1) }
+        avisos.revisarNovedades()
+        avisos.leidos() // la pantalla del chat está abierta
+        compuerta.complete(Unit)
+        assertEquals(listOf(5L), avisos.nuevos.value.map { it.id })
+        assertEquals(Gesto.TRANQUILO, avisos.gesto.value)
+        assertEquals(0, avisos.nuevosSinLeer.value)
+        assertNull(avisos.globito.value)
     }
 }

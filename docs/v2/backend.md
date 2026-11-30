@@ -1821,7 +1821,8 @@ lo nuevo va al chat una sola vez y lo no leído que no es propio da el gesto (al
 y el «+N» hasta que se lee. La conversación vive en el grafo de las secciones: sigue al cambiar de pestaña. Los `nuevos`
 los recibe solo la primera revisión que pregunta: si llega un `sinLeer` mayor que lo conocido sin `nuevos` (el panel u
 otro celular se los llevó), la app lee una vez la última página del historial y toma de ahí los últimos mensajes sin
-leer que no son propios. Una novedad muestra la hora en que pasó (`respuesta.generadoEn`), no la de `cuando`.
+leer que no son propios (si el chat se lee mientras tanto, llegan ya leídos). Una novedad muestra la hora en
+que pasó (`respuesta.generadoEn`), no la de `cuando`, con la fecha si no es de hoy en Lima («28/11 23:10»).
 
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 
