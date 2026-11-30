@@ -34,6 +34,7 @@ import com.tecsup.grifo.movil.ui.componentes.TarjetaGrifo
 import com.tecsup.grifo.movil.ui.componentes.textoDeError
 import com.tecsup.grifo.movil.ui.theme.Divisor
 import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 
 /** Auditoría: las últimas ventas de cada estación, en vivo. */
@@ -57,7 +58,7 @@ fun AuditoriaContenido(estado: AuditoriaUiState, alVolver: () -> Unit, alActuali
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alActualizar) }
                     item {
                         TarjetaGrifo(Modifier.fillMaxWidth()) {

@@ -29,7 +29,7 @@
     <string name="seccion_ventas">Ventas</string>
     <string name="seccion_precios">Precios</string>
     <string name="seccion_emergencia">Emergencia</string>
-    <string name="seccion_asistente">Asistente</string>
+    <string name="seccion_asistente">PetroIA</string>
     <string name="asistente_subtitulo">Responde con los números reales del sistema.</string>
     <string name="asistente_bienvenida">Hola. Puedo decirte cuánto se vendió, cómo están los tanques y si la merma de combustible es tolerable, una anomalía operativa o una posible fuga.</string>
     <string name="asistente_etiqueta">Pregunta al asistente</string>
@@ -52,6 +52,20 @@
         <item quantity="one">%d aviso sin leer</item>
         <item quantity="other">%d avisos sin leer</item>
     </plurals>
+    <!-- PetroIA: la burbuja flotante, su globito y la hoja del chat -->
+    <string name="petroia_abrir">Abrir PetroIA</string>
+    <plurals name="petroia_abrir_sin_leer">
+        <item quantity="one">Abrir PetroIA, %1$d mensaje sin leer</item>
+        <item quantity="other">Abrir PetroIA, %1$d mensajes sin leer</item>
+    </plurals>
+    <string name="petroia_globito_rotulo">PetroIA · %1$s</string>
+    <string name="petroia_globito_ahora">PetroIA · ahora</string>
+    <plurals name="petroia_globito_mas">
+        <item quantity="one">%1$d mensaje más</item>
+        <item quantity="other">%1$d mensajes más</item>
+    </plurals>
+    <string name="petroia_titulo">PetroIA</string>
+    <string name="petroia_cerrar">Cerrar PetroIA</string>
     <string name="asistente_sin_conexion">No se pudo conectar con el servidor. Revisa la señal e intenta de nuevo.</string>
     <string name="asistente_fallo">El asistente no pudo responder. Intenta de nuevo en un momento.</string>
     <string name="asistente_sugerencia_ventas">¿Cuánto se vendió hoy?</string>

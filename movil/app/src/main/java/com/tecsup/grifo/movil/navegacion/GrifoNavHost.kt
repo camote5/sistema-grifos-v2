@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +68,9 @@ import com.tecsup.grifo.movil.ui.ventas.VentasScreen
 import com.tecsup.grifo.movil.ui.ventas.VentasViewModel
 import com.tecsup.grifo.movil.ui.inicio.InicioScreen
 import com.tecsup.grifo.movil.ui.inicio.InicioViewModel
+import com.tecsup.grifo.movil.ui.petroia.PetroIAEnLasSecciones
+import com.tecsup.grifo.movil.ui.petroia.RevisarNovedadesMientrasSeVe
+import com.tecsup.grifo.movil.ui.petroia.mostrarBurbuja
 import com.tecsup.grifo.movil.ui.theme.AccionSuave
 import com.tecsup.grifo.movil.ui.theme.BordeTarjeta
 import com.tecsup.grifo.movil.ui.theme.Fondo
@@ -181,6 +186,13 @@ fun GrifoNavHost(
                 }
             }
         }
+        // PetroIA flota sobre las secciones del dueño (no en el ingreso ni en la pestaña del asistente), sobre la barra.
+        if (actual != null && esDelPanel(actual) && mostrarBurbuja(RUTAS_DEL_PANEL.firstOrNull { actual.hasRoute(it) })) entrada?.let {
+            Box(Modifier.fillMaxSize().padding(margen)) {
+                PetroIAEnLasSecciones(avisosDelAsistente(nav, it), conversacionDelAsistente(nav, it), alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
+                    Modifier.align(Alignment.BottomEnd).fillMaxWidth().padding(16.dp))
+            }
+        }
     }
 }
 
@@ -230,6 +242,8 @@ private fun conversacionDelAsistente(nav: NavHostController, pantalla: NavBackSt
 private val RUTAS_DE_SECCION = listOf(RutaInicio::class, RutaEstaciones::class, RutaEstacion::class, RutaVentas::class,
     RutaPrecios::class, RutaEmergencia::class, RutaAsistente::class)
 
+private val RUTAS_DEL_PANEL = RUTAS_DE_SECCION + listOf(RutaAuditoria::class, RutaAjustes::class)
+
 private fun esDelPanel(destino: NavDestination): Boolean = !destino.hierarchy.any { it.hasRoute(RutaLogin::class) } &&
     destino.hierarchy.any { it.hasRoute(RutaPanel::class) }
 
@@ -239,6 +253,8 @@ private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination, avi
     val sinLeer by avisos.sinLeer.collectAsStateWithLifecycle()
     // La barra está en todas las secciones: es quien le pide al asistente que revise (él limita la revisión real).
     ActualizarCada10Segundos(avisos::revisar)
+    // Y las novedades de las sedes, cada 20 s mientras la app está en primer plano (también en la pestaña del asistente).
+    RevisarNovedadesMientrasSeVe(avisos::revisarNovedades)
     Column {
         HorizontalDivider(color = BordeTarjeta)
         NavigationBar(containerColor = Tarjeta) {

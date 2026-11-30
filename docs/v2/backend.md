@@ -1814,7 +1814,7 @@ propuesta y un botón que envía la pregunta de detalle (por ejemplo «¿Qué ca
 como pregunta.
 
 **En la app del dueño.** Lo mismo contra el centro: la barra inferior pide la revisión mientras la app se ve y pone
-el contador en la pestaña «Asistente»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
+el contador en la pestaña «PetroIA»; el chat pinta el aviso con su botón de detalle y lo marca leído. La app suma
 «Ver mensajes anteriores». Sin notificaciones push: con la app cerrada no llega nada. Las novedades las pide
 `AvisosDelAsistente.revisarNovedades()` como mucho cada 20 s y nunca con otra en curso (el pulso de avisos no cambia);
 lo nuevo va al chat una sola vez y lo no leído que no es propio da el gesto (alerta > contento > tranquilo), el globito
@@ -1823,6 +1823,14 @@ los recibe solo la primera revisión que pregunta: si llega un `sinLeer` mayor q
 otro celular se los llevó), la app lee una vez la última página del historial y toma de ahí los últimos mensajes sin
 leer que no son propios (si el chat se lee mientras tanto, llegan ya leídos). Una novedad muestra la hora en
 que pasó (`respuesta.generadoEn`), no la de `cuando`, con la fecha si no es de hoy en Lima («28/11 23:10»).
+La app pide `POST /novedades/revisar` en el acto al pasar a primer plano y cada 20 s mientras sigue en él
+(`repeatOnLifecycle(RESUMED)` de la actividad, en todas las secciones, también en la pestaña del asistente); en segundo
+plano no pide nada. La burbuja de PetroIA (56 dp, a 16 dp de los bordes, sobre la barra inferior) flota en todas las
+pantallas del dueño salvo el ingreso y la pestaña del asistente; las listas dejan 80 dp libres al final para que no tape
+el último elemento. El número rojo es el `sinLeer` del servidor; el globito («PetroIA · <hora>», con el «+N») asoma con
+lo último que no es propio y se guarda a los 6 s; al tocarla se abre la misma conversación en una hoja inferior, que
+marca todo como leído (y lo que llegue con ella abierta). Mientras la conversación espera una respuesta, el gesto es
+`pensando`. Sin animaciones si el sistema las tiene desactivadas.
 
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 

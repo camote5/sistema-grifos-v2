@@ -64,6 +64,7 @@ import com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.datos.remoto.dto.ResumenEjecutivoDto
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 
 /** Pestaña Emergencia: el estado de cada sede y el bloqueo remoto. El precio de emergencia llega en la M3. */
 @Composable
@@ -109,14 +110,14 @@ fun EmergenciaContenido(
                 }
             }
         }
-        SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).padding(bottom = EspacioDeLaBurbuja))
     }
     estado.dialogo?.let { DialogoDeBloqueo(it, alCerrarDialogo, alConfirmar) }
 }
 
 @Composable
 private fun Cuerpo(estado: EmergenciaUiState, alReintentar: () -> Unit, alAbrirDialogo: (Int) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alReintentar) }
         item { Text(stringResource(R.string.emergencia_sedes), style = MaterialTheme.typography.titleMedium) }
         items(estado.sedes.size) { i -> TarjetaDeEmergencia(estado.sedes[i]) { alAbrirDialogo(estado.sedes[i].id) } }
