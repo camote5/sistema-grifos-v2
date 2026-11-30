@@ -22,6 +22,10 @@ interface AsistenteApi {
     @POST("api/v1/asistente/avisos/revisar")
     suspend fun revisarAvisos(): RevisionDeAvisosDto
 
+    /** Escribe en el chat las novedades de las sedes que aún no vio quien mira (4.28, «Novedades en el chat»). */
+    @POST("api/v1/asistente/novedades/revisar")
+    suspend fun revisarNovedades(): RevisionDeAvisosDto
+
     @POST("api/v1/asistente/avisos/leidos")
     suspend fun marcarAvisosLeidos(): RevisionDeAvisosDto
 }
@@ -39,7 +43,10 @@ data class TurnoGuardadoDto(
     val pregunta: String?,
     val inicio: Boolean?,
     val respuesta: RespuestaAsistenteDto?,
-)
+) {
+    /** La hora que se muestra: la de una novedad es cuándo pasó (generadoEn), no cuándo la escribió el asistente. */
+    val hora: String? get() = respuesta?.takeIf { it.novedad != null }?.generadoEn ?: cuando
+}
 
 /**
  * historial: los turnos anteriores de esta conversación. El asistente los usa solo para entender una pregunta de
@@ -83,6 +90,12 @@ data class RespuestaAsistenteDto(
     val resumen: String? = null,
     /** El asistente lo escribió por iniciativa propia (4.28): el turno no tiene pregunta. */
     val aviso: Boolean? = null,
+    /** El gesto de PetroIA: "tranquilo", "alerta" o "contento". Sin él (un aviso de antes del 29/11/26), tranquilo. */
+    val gesto: String? = null,
+    /** El tipo de novedad (4.29), cuando el mensaje es una novedad; su generadoEn es la hora en que pasó. */
+    val novedad: String? = null,
+    /** Lo hizo quien mira: no cuenta como no leído, no cambia el gesto ni asoma en el globito. */
+    val propio: Boolean? = null,
 )
 
 /** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */

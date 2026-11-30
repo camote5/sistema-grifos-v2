@@ -59,6 +59,7 @@ import com.tecsup.grifo.movil.ui.theme.Divisor
 import com.tecsup.grifo.movil.ui.theme.GrifoTheme
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -128,7 +129,7 @@ fun PreciosContenido(
                 }
             }
         }
-        SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(avisos, Modifier.align(Alignment.BottomCenter).padding(bottom = EspacioDeLaBurbuja))
     }
     estado.dialogo?.let { CambiarPrecioDialogo(it, estado.cambioBloqueado, alGuardarPrecio, alCerrarDialogo, alCorregirPrecio) }
 }
@@ -140,7 +141,7 @@ private fun Cuerpo(
     selector: (@Composable () -> Unit)?,
 ) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (selector != null) item(key = "selector") { selector() }
         item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }

@@ -20,6 +20,8 @@ data class Mensaje(
     val aviso: Boolean = false,
     /** Con qué consulta se pide el detalle de un aviso. */
     val seguir: Seguimiento? = null,
+    /** La hora del mensaje guardado (ISO con desfase); la de una novedad es cuándo pasó. */
+    val cuando: String? = null,
 )
 
 /** La consulta con la que sigue la conversación desde un aviso; la pantalla pone el texto del botón y la pregunta. */
@@ -86,6 +88,17 @@ val PronosticoDto.historial: HistorialDelArbol
 
 /** Las alertas que ya retuvieron algo piden revisar Emergencia. */
 val AlertaDto.requiereIntervencion: Boolean get() = tipo == "CALCULO_RETENIDO" || tipo == "LISTA_ILEGIBLE"
+
+/** La hora de Lima de un mensaje: «23:10» si es de hoy y «28/11 23:10» si es de otro día; null si no se puede leer. */
+fun horaDelMensaje(iso: String?, hoy: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneId.of("America/Lima"))): String? = try {
+    iso?.let {
+        val enLima = java.time.OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.of("America/Lima"))
+        val hora = enLima.toLocalTime().toString().take(5)
+        if (enLima.toLocalDate() == hoy) hora else "%02d/%02d %s".format(enLima.dayOfMonth, enLima.monthValue, hora)
+    }
+} catch (e: java.time.format.DateTimeParseException) {
+    null
+}
 
 /** La hora de Lima («06:10») de un instante ISO con desfase; null si falta o no se puede leer. */
 fun horaDeLima(iso: String?): String? = try {

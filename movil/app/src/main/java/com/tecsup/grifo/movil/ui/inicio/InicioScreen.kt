@@ -71,6 +71,7 @@ import com.tecsup.grifo.movil.ui.theme.PeligroSuave
 import com.tecsup.grifo.movil.ui.theme.TextoSecundario
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.ui.theme.Tinta
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 import java.time.LocalTime
 
@@ -158,7 +159,7 @@ private fun Cuerpo(
     selector: (@Composable () -> Unit)?,
 ) {
     val indicadores = estado.indicadores ?: return
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Sin sedes no hay selector: nada de un elemento vacío que deje un hueco en la lista.
         if (selector != null) item(key = "selector") { selector() }

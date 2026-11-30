@@ -29,6 +29,7 @@ import com.tecsup.grifo.movil.ui.componentes.Formato
 import com.tecsup.grifo.movil.ui.componentes.textoDeError
 import com.tecsup.grifo.movil.ui.inicio.TarjetaDeSede
 import com.tecsup.grifo.movil.ui.theme.GrifoTheme
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 
 /** Todas las estaciones; al tocar una se abre su monitor. Se abre desde Inicio, con flecha de volver. */
@@ -52,7 +53,7 @@ fun EstacionesContenido(estado: EstacionesUiState, alVolver: () -> Unit, alActua
             alReintentar = alActualizar,
         ) {
             PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = alActualizar, modifier = Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (estado.datosDesactualizados) item { AvisoDeDatosViejos(Formato.hora(estado.resumen?.actualizadoEn), alActualizar) }
                     items(estado.estaciones, key = { it.estacionId }) { TarjetaDeSede(it) { alAbrirEstacion(it.estacionId) } }
                 }

@@ -87,10 +87,10 @@ fun AsistenteScreen(viewModel: AsistenteViewModel, avisos: AvisosDelAsistente, a
     AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia, viewModel::verAnteriores)
 }
 
-/** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. */
+/** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. cabecera: la de la hoja de PetroIA. */
 @Composable
 fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit, alEscribir: (String) -> Unit, alEnviar: (String) -> Unit,
-    alAbrirEmergencia: () -> Unit = {}, alVerAnteriores: () -> Unit = {}) {
+    alAbrirEmergencia: () -> Unit = {}, alVerAnteriores: () -> Unit = {}, cabecera: (@Composable () -> Unit)? = null) {
     val lista = rememberLazyListState()
     val hayPanel = estado.precios !is EstadoDePrecios.Cargando
     // Se baja al final cuando cambia el último mensaje, no cuando se traen turnos más viejos por arriba.
@@ -108,7 +108,8 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
         R.string.asistente_sugerencia_merma, R.string.asistente_sugerencia_semana, R.string.asistente_sugerencia_subida,
         R.string.asistente_sugerencia_alertas, R.string.asistente_sugerencia_precios).map { stringResource(it) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        CabeceraOscura(stringResource(R.string.seccion_asistente), subtitulo = stringResource(R.string.asistente_subtitulo), acciones = { perfil() })
+        if (cabecera != null) cabecera()
+        else CabeceraOscura(stringResource(R.string.seccion_asistente), subtitulo = stringResource(R.string.asistente_subtitulo), acciones = { perfil() })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = lista, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (hayPanel) item(key = "panel-de-precios") { PanelDePrecios(estado.precios, alAbrirEmergencia) }
@@ -251,7 +252,7 @@ private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado
             }
             .padding(horizontal = 14.dp, vertical = 12.dp)) {
             if (mensaje.aviso) {
-                Text(stringResource(R.string.asistente_aviso), color = Accion, style = MaterialTheme.typography.labelMedium,
+                Text(listOfNotNull(stringResource(R.string.asistente_aviso), horaDelMensaje(mensaje.cuando)).joinToString(" · "), color = Accion, style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
             }
             if (!delUsuario && mensaje.bloques.isNotEmpty()) {

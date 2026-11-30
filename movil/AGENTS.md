@@ -38,7 +38,7 @@ di/
 - **No subas `local.properties`.**
 - **`gradlew` necesita permiso de ejecución.** Desde Windows:
   `git update-index --chmod=+x movil/gradlew`.
-- Barra inferior: Inicio, Ventas, Precios, Emergencia, Asistente. Estaciones y el monitor de una estación se
+- Barra inferior: Inicio, Ventas, Precios, Emergencia, PetroIA (el asistente). Estaciones y el monitor de una estación se
   abren desde Inicio; Auditoría y Cuenta, desde el menú de perfil de la cabecera. Diseño de referencia:
   `docs/v2/prototipo/movil/*.dc.html`; estado de la app: [`docs/v2/movil.md`](../docs/v2/movil.md).
 - Solo se dibuja lo que la API ya entrega: sin cifras inventadas ni pantallas «Próximamente». Los montos son

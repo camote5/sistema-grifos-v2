@@ -55,6 +55,7 @@ import com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave
 import com.tecsup.grifo.movil.ui.theme.PeligroSuave
 import com.tecsup.grifo.movil.ui.theme.TextoTenue
 import com.tecsup.grifo.movil.ui.theme.Tinta
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 
 /** Monitor de una estación: niveles, islas y ventas en vivo. Se abre desde Inicio. */
@@ -95,7 +96,7 @@ private fun EstadoDeLaSede(e: EstacionEnVivoDto) {
 private fun Monitor(e: EstacionEnVivoDto, desactualizado: Boolean, alAbrirEmergencia: () -> Unit, alReintentar: () -> Unit) {
     val productos = e.tanques.map { it.producto }.distinct().sorted()
     val activas = e.islas.count { it.activa && it.surtidoresOperativos > 0 }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (desactualizado) item { AvisoDeDatosViejos(Formato.hora(e.actualizadoEn), alReintentar) }
         if (e.bloqueada) item {
             TarjetaGrifo(Modifier.fillMaxWidth(), fondo = PeligroSuave, borde = Peligro) {

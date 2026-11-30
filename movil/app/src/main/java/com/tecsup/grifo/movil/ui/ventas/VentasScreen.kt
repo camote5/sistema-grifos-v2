@@ -84,6 +84,7 @@ import com.tecsup.grifo.movil.ui.theme.ColoresCombustible
 import com.tecsup.grifo.movil.ui.theme.PeligroSobreSuave
 import com.tecsup.grifo.movil.ui.theme.PeligroSuave
 import com.tecsup.grifo.movil.ui.theme.TextoSobreOscuro
+import com.tecsup.grifo.movil.ui.petroia.EspacioDeLaBurbuja
 import java.math.BigDecimal
 
 private val COLORES_DE_MEDIO = mapOf(
@@ -128,7 +129,7 @@ fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @
         // Una sola lista para todos los estados: el nodo de los selectores (con su clave) es el mismo mientras llegan
         // los datos, así que no se recrea y se conservan el foco y la posición de TalkBack.
         PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = acciones.actualizar, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item(key = "selectores") { Selectores(estado, acciones) }
                 when {
                     cargando -> item(key = "estado") { CargandoEnLista() }
