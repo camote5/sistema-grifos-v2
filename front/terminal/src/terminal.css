@@ -164,19 +164,23 @@ body {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  /* En una pantalla baja (tableta en horizontal con las barras del navegador) el contenido se desplaza en vez de
+     aplastar a los operadores. */
+  overflow-y: auto;
 }
 @media (min-width: 64rem) {
   .t-ingreso {
     flex-direction: row;
   }
   .t-equipo {
-    inline-size: 440px;
+    /* Se estrecha en tabletas (1024 a 1366 px) para que el PIN y el teclado quepan lado a lado; 440 px desde 1375. */
+    inline-size: clamp(320px, 32vw, 440px);
     flex-shrink: 0;
-    padding: 48px 40px;
+    padding: 48px clamp(28px, 3vw, 40px);
     justify-content: space-between;
   }
   .t-ingreso__principal {
-    padding: 40px 56px;
+    padding: 40px clamp(32px, 4vw, 56px);
   }
 }
 
@@ -189,6 +193,8 @@ body {
 /* La sección de operadores toma el alto que sobra; el resto (aviso, PIN, teclado) mide lo suyo. */
 .t-ingreso__principal > .t-seccion {
   flex: 1 1 0;
+  /* Nunca menos que el título y una fila de operadores: sin esto, con poco alto quedaban en cero y no se podía elegir. */
+  min-block-size: 118px;
 }
 .t-seccion__titulo {
   margin: 0;
@@ -280,7 +286,8 @@ body {
   align-items: flex-start;
 }
 .t-pin__datos {
-  flex: 1 1 280px;
+  flex: 1 1 240px;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -452,7 +459,9 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--g-fondo);
-  color: var(--t-texto);
+  /* El texto sigue al tema (claro u oscuro), como las tarjetas: con --t-texto fijo los títulos quedaban oscuros
+     sobre fondo oscuro en un equipo en modo oscuro. */
+  color: var(--g-texto);
   font-variant-numeric: tabular-nums;
 }
 .t-cabecera {
@@ -1172,6 +1181,18 @@ body {
 }
 .t-cabecera .t-cabecera__boton:disabled {
   opacity: 0.55;
+}
+/* Tableta en vertical: la cabecera pasa a dos filas en vez de recortar los botones («Salir» quedaba fuera). */
+@media (max-width: 63.99rem) {
+  .t-cabecera,
+  .t-cabecera__acciones {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .t-cabecera__acciones {
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
 }
 /* Jornada (prototipo Main): contador HH:MM:SS y, debajo, el turno y la tardanza. */
 .t-jornada {
