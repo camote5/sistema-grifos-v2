@@ -222,6 +222,34 @@ describe('Asistente', () => {
     expect(pedidos).toHaveLength(2);
   });
 
+  it('una guía del tutorial trae el enlace a su sección y las otras guías a un toque', async () => {
+    const guia = {
+      ...RESPUESTA,
+      origen: 'plantilla',
+      herramienta: 'tutorial',
+      respuesta: 'Contar y cerrar una caja. 1. Entra a «Turnos y cajas».',
+      bloques: [{ titulo: 'Contar y cerrar una caja', grupos: [{ titulo: null, renglones: ['1. Entra a «Turnos y cajas».', '2. Toca «Cerrar caja».'] }], nota: null }],
+      destino: 'cajas',
+      sugerencias: [{ texto: 'Ver otras guías', pregunta: '¿Qué guías tienes?' }],
+    };
+    const lista = { ...RESPUESTA, origen: 'plantilla', herramienta: 'tutorial', respuesta: 'Puedo guiarte paso a paso.', sugerencias: [{ texto: 'Contar y cerrar una caja', pregunta: '¿Cómo cierro una caja?' }] };
+    const pedidos = preparar((n) => HttpResponse.json(n === 1 ? guia : lista));
+    const enrutador = montar('/asistente');
+    const usuario = userEvent.setup();
+    await usuario.click(within(await screen.findByRole('group', { name: 'Sugerencias' })).getByRole('button', { name: 'Guías de uso' }));
+    const registro = within(screen.getByRole('log'));
+    expect(await registro.findByText('2. Toca «Cerrar caja».')).toBeInTheDocument();
+    expect(registro.getByText('Guía de uso del panel')).toBeInTheDocument();
+    expect(registro.getByRole('link', { name: 'Ir a Turnos y cajas' })).toHaveAttribute('href', '/cajas');
+    // una guía no es un aviso: tocar su texto no saca del chat
+    await usuario.click(registro.getByText('2. Toca «Cerrar caja».'));
+    expect(enrutador.state.location.pathname).toBe('/asistente');
+    // «Ver otras guías» pregunta en el chat
+    await usuario.click(registro.getByRole('button', { name: 'Ver otras guías' }));
+    expect(await registro.findByRole('button', { name: 'Contar y cerrar una caja' })).toBeInTheDocument();
+    expect(pedidos.map((p) => p.cuerpo.pregunta)).toEqual(['¿Qué guías tienes?', '¿Qué guías tienes?']);
+  });
+
   it('el DUENO ve 3 sugerencias y el ADMIN las 6', async () => {
     preparar(undefined, 'DUENO');
     montar('/asistente');
@@ -240,6 +268,7 @@ describe('Asistente', () => {
       'Turnos de mañana',
       'Tardanzas de hoy',
       'Anomalías de la semana',
+      'Guías de uso',
     ]);
     await userEvent.setup().click(within(grupo).getByRole('button', { name: 'Tardanzas de hoy' }));
     expect(await screen.findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();

@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes
+from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes, tutorial
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -444,6 +444,11 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         persona = conversacion.primer_nombre(yo)
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         historial = _historial(cuerpo.historial, rol)
+        # «¿Cómo cierro una caja?»: una guía del panel escrita en código (4.31). No se le pregunta al modelo.
+        if rol == "ADMIN" and (guia := tutorial.responder(cuerpo.pregunta)):
+            return {"herramienta": "tutorial", "eleccion": "palabras", "modelo": None,
+                    "contexto": _contexto("tutorial", {}, rol, sede),
+                    "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | guia
         # La persona contestó al aviso «dime de cuál» solo con la sede: se responde la pregunta que quedó pendiente.
         # (Precios y quiebre de stock se responden sin sede: tras ellos no quedó nada pendiente y se elige de nuevo.)
         if (sede and historial and historial[-1]["sede"] is None and historial[-1]["herramienta"] not in SIN_SEDE

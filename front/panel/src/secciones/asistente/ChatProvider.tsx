@@ -91,7 +91,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const hora = horaDeGuardado(r.novedad != null ? (r.generadoEn ?? turno.cuando) : turno.cuando);
       const esAviso = r.aviso === true;
       const seguir = esAviso ? seguirDesdeAviso(r.contexto) : undefined;
-      const destino = esAviso ? destinoDeAviso(r.destino) : undefined;
+      const destino = destinoDeAviso(r.destino);
       return [
         ...(turno.inicio && !(primeroDeTodos && i === 0) ? [{ id: siguienteId.current++, tipo: 'separador' as const }] : []),
         ...(esAviso ? [] : [{ id: siguienteId.current++, tipo: 'persona' as const, texto: turno.pregunta, hora }]),
@@ -105,6 +105,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ...(esAviso && { aviso: true }),
           ...(seguir !== undefined && { seguir }),
           ...(destino !== undefined && { destino }),
+          ...(r.sugerencias != null && r.sugerencias.length > 0 && { sugerencias: r.sugerencias }),
         },
       ];
     });
@@ -277,6 +278,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (respuesta.contexto != null && conDatos(respuesta)) {
           turnos.current = [...turnos.current, { pregunta: limpia, ...respuesta.contexto }].slice(-TURNOS_DE_MEMORIA);
         }
+        const destino = destinoDeAviso(respuesta.destino);
         setMensajes((previos) => [
           ...previos,
           {
@@ -286,6 +288,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             pie: pieDeRespuesta(respuesta),
             hora: ahora(),
             ...(respuesta.bloques != null && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
+            ...(destino !== undefined && { destino }),
+            ...(respuesta.sugerencias != null && respuesta.sugerencias.length > 0 && { sugerencias: respuesta.sugerencias }),
           },
         ]);
       },

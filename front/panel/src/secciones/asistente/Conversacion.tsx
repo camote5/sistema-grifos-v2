@@ -17,8 +17,10 @@ export type Mensaje =
       aviso?: boolean;
       /** Con qué pregunta se sigue la conversación desde un aviso. */
       seguir?: { texto: string; pregunta: string };
-      /** La sección del panel donde se atiende lo avisado. */
+      /** La sección del panel donde se atiende lo avisado, o de la que trata una guía. */
       destino?: { texto: string; a: string };
+      /** Preguntas a un toque que propone la respuesta (otras guías del tutorial). */
+      sugerencias?: ReadonlyArray<{ texto: string; pregunta: string }>;
     }
   | { id: number; tipo: 'error'; texto: string; hora: string; reintentoDe?: number }
   /** Donde empezó una conversación nueva: lo anterior sigue a la vista, pero ya no cuenta para un «¿y ayer?». */
@@ -65,6 +67,9 @@ const SECCIONES_DE_UN_AVISO: Record<string, { a: string; nombre: string }> = {
   estaciones: { a: '/estaciones', nombre: 'Estaciones' },
   solicitudes: { a: '/solicitudes', nombre: 'Solicitudes de ingreso' },
   personal: { a: '/personal', nombre: 'Personal' },
+  programacion: { a: '/programacion', nombre: 'Programación' },
+  terminales: { a: '/terminales', nombre: 'Terminales' },
+  reportes: { a: '/reportes', nombre: 'Reportes' },
 };
 
 /** A dónde lleva un aviso. Una sección que este panel no conoce (un asistente más nuevo) no pinta enlace. */
@@ -78,6 +83,7 @@ export function pieDeRespuesta(respuesta: Pick<RespuestaAsistente, 'origen' | 'h
   if (respuesta.aviso === true) {
     return respuesta.origen === 'modelo' ? 'Redactado por la IA con cifras verificadas · tú decides qué hacer' : 'Armado con los datos del sistema · tú decides qué hacer';
   }
+  if (respuesta.herramienta === 'tutorial') return 'Guía de uso del panel';
   // Un saludo o una charla no consulta nada: no hay cifras que verificar.
   if (respuesta.herramienta === 'conversacion') return 'Conversación · sin datos del sistema';
   const origen = respuesta.origen === 'modelo' ? 'Redactado por la IA con cifras verificadas' : 'Respuesta armada con los datos del sistema';
@@ -157,7 +163,7 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
           <div
             key={m.id}
             className={`asistente-burbuja asistente-burbuja--ia${m.aviso === true ? ' asistente-burbuja--aviso' : ''}`}
-            onClick={m.destino !== undefined ? (evento) => alTocarAviso(evento, m.destino!.a) : undefined}
+            onClick={m.aviso === true && m.destino !== undefined ? (evento) => alTocarAviso(evento, m.destino!.a) : undefined}
           >
             {m.aviso === true && <p className="asistente-burbuja__marca">Aviso del asistente</p>}
             {m.bloques != null && m.bloques.length > 0 ? (
@@ -165,7 +171,7 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             ) : (
               <p className="asistente-burbuja__texto">{m.texto}</p>
             )}
-            {((m.seguir !== undefined && alSeguir !== undefined) || m.destino !== undefined) && (
+            {(((m.seguir !== undefined || m.sugerencias !== undefined) && alSeguir !== undefined) || m.destino !== undefined) && (
               <div className="asistente-burbuja__seguir">
                 {m.destino !== undefined && (
                   <Link className="g-boton g-boton--secundario" to={m.destino.a}>
@@ -177,6 +183,12 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
                     {m.seguir.texto}
                   </Boton>
                 )}
+                {alSeguir !== undefined &&
+                  m.sugerencias?.map((s) => (
+                    <Boton key={s.texto} disabled={deshabilitado} onClick={() => alSeguir(s.pregunta)}>
+                      {s.texto}
+                    </Boton>
+                  ))}
               </div>
             )}
             <p className="asistente-burbuja__pie">
