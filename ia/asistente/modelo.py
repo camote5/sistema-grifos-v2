@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import config, conversacion, proveedores
+from . import config, conversacion, proveedores, retrospectiva
 from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -92,6 +92,7 @@ def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = Non
         try:
             respuesta = _chat(sistema, usuario, esquema, solo_local)
         except ModeloNoDisponible:
+            retrospectiva.anotar("modelo_no_disponible", paso="elegir")
             break  # ya se intentó con todos los modelos que había
         try:
             eleccion = json.loads(respuesta.texto)
@@ -99,8 +100,10 @@ def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = Non
             eleccion = None
         if _valida(eleccion, esquema):
             return eleccion | {"por": "modelo"}
+        retrospectiva.anotar("eleccion_invalida", modelo=respuesta.modelo, texto=respuesta.texto)
         if solo_local or not config.nube_activa() or respuesta.modelo == config.MODELO:
             break  # quien respondió mal ya era el local
+    retrospectiva.anotar("por_palabras")
     return elegir_por_palabras(pregunta, rol, historial)
 
 

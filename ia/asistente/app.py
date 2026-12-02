@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import avisos, config, conversacion, modelo, novedades, proveedores, sedes
+from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -223,9 +223,11 @@ def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
     try:
         redaccion = modelo.conversar(pregunta, persona, rol, ahora)
     except modelo.ModeloNoDisponible:
+        retrospectiva.anotar("modelo_no_disponible", paso="conversar")
         return en_plantilla
     texto = redaccion.texto.strip()
     if not conversacion.aceptable(texto):
+        retrospectiva.anotar("conversacion_no_aceptable", modelo=redaccion.modelo, texto=texto)
         registro.warning("conversación descartada: traía una cifra o algo del grifo sin datos")
         return en_plantilla
     return {"respuesta": conversacion.con_temas(texto, rol) if tipo == "saludo" else texto, "origen": "modelo",
@@ -235,7 +237,17 @@ def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
 @app.post("/api/v1/asistente/preguntar")
 def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
     identidad: dict = {}
-    respuesta = _responder(cuerpo, authorization, identidad)
+    retrospectiva.empezar()
+    try:
+        respuesta = _responder(cuerpo, authorization, identidad)
+    except Exception:
+        retrospectiva.cerrar(None, None, None)   # una pregunta que falla no deja tropiezos
+        raise
+    # Los tropiezos de esta respuesta quedan en la retrospectiva (4.30). Si no se puede guardar, la respuesta sale igual.
+    try:
+        retrospectiva.cerrar(cuerpo.pregunta, identidad.get("rol"), respuesta, bool(cuerpo.historial))
+    except Exception:  # noqa: BLE001 — la retrospectiva nunca tumba una respuesta ya armada
+        registro.warning("no se pudo guardar la retrospectiva", exc_info=True)
     # En el centro, una respuesta con datos dice siempre de qué sede es.
     if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
         sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
@@ -303,12 +315,15 @@ def _redactor_de_avisos():
             redaccion = modelo.avisar(aviso.hechos)
         except modelo.ModeloNoDisponible:
             registro.warning("modelo no disponible: el aviso sale con plantilla")
+            retrospectiva.anotar("modelo_no_disponible", paso="avisar")
             return None
         inventadas = no_respaldados(redaccion.texto, aviso.hechos)
         reparos = avisos.reparos(redaccion.texto, aviso)
         if inventadas or reparos or not redaccion.texto:
             registro.warning("aviso descartado; cifras sin respaldo: %s; reparos: %s",
                              sorted(map(str, inventadas)), reparos)
+            retrospectiva.anotar("aviso_descartado", modelo=redaccion.modelo, cifras=retrospectiva.legibles(inventadas),
+                                 reparos=reparos, texto=redaccion.texto)
             return None
         return redaccion.texto, redaccion.modelo
     return redactar
@@ -321,6 +336,7 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
     quien mira y deja en su chat lo que merece aviso. Devuelve los avisos nuevos y cuántos tiene sin leer.
     """
     de, cliente = _quien_mira(authorization)
+    retrospectiva.empezar()
     try:
         nuevos = avisos.revisar(de, cliente, _redactor_de_avisos())
     except ErrorApi as error:
@@ -330,6 +346,10 @@ def revisar_avisos(authorization: str = Header(default="")) -> dict:
         nuevos = []
     finally:
         cliente.cerrar()
+        try:   # los avisos que el modelo redactó mal quedan en la retrospectiva (4.30), sin pregunta
+            retrospectiva.cerrar(None, de.split(":")[0] if de else None, None)
+        except Exception:  # noqa: BLE001 — la retrospectiva nunca tumba la revisión
+            registro.warning("no se pudo guardar la retrospectiva", exc_info=True)
     return {"nuevos": nuevos, "sinLeer": avisos.sin_leer(de)}
 
 
@@ -347,6 +367,37 @@ def revisar_novedades(authorization: str = Header(default="")) -> dict:
         return novedades.revisar(de, rol, usuario, cliente)
     finally:
         cliente.cerrar()
+
+
+def _solo_el_dueno(authorization: str) -> None:
+    """La retrospectiva mezcla preguntas de todos los que usan esta máquina: solo la lee el dueño, con su propio token."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Inicia sesión para usar el asistente")
+    if config.SEDES and not config.CENTRO_URL:
+        raise HTTPException(403, "La retrospectiva es para el dueño")
+    cliente = ClienteGrifo(authorization.removeprefix("Bearer "), config.CENTRO_URL if config.SEDES else None)
+    try:
+        yo = cliente.get("/api/v1/auth/yo")
+    except ErrorApi as error:
+        raise HTTPException(error.estado, str(error)) from error
+    finally:
+        cliente.cerrar()
+    if not isinstance(yo, dict) or yo.get("rol") != "DUENO":
+        raise HTTPException(403, "La retrospectiva es para el dueño")
+
+
+@app.get("/api/v1/asistente/retrospectiva")
+def leer_retrospectiva(dias: int = Query(default=30, ge=1, le=365), authorization: str = Header(default="")) -> dict:
+    """El árbol de tropiezos del asistente de esta máquina en los últimos «dias» días (4.30). Solo para el dueño."""
+    _solo_el_dueno(authorization)
+    return retrospectiva.resumen(dias)
+
+
+@app.get("/api/v1/asistente/retrospectiva/candidatos")
+def leer_candidatos(authorization: str = Header(default="")) -> dict:
+    """Los tropiezos como casos propuestos para el banco de preguntas (4.30). Solo para el dueño."""
+    _solo_el_dueno(authorization)
+    return {"candidatos": retrospectiva.candidatos()}
 
 
 @app.get("/api/v1/asistente/avisos")
@@ -384,6 +435,7 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         yo = cliente.get("/api/v1/auth/yo")
         if identidad is not None and isinstance(yo, dict):
             identidad["quien"] = guardado.quien(yo)
+            identidad["rol"] = yo.get("rol")
         if (sede or sin_sede) and yo.get("rol") != "DUENO":
             raise HTTPException(403, "El asistente del centro es para el dueño")
         if yo.get("rol") not in ROLES:
@@ -401,10 +453,16 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
             eleccion["periodo"] = eleccion["periodo"] or "hoy"
         else:
             hoy = datetime.now(LIMA).date()
-            eleccion = _al_horario(_con_manana(modelo.elegir(cuerpo.pregunta, rol, historial), cuerpo.pregunta, hoy),
-                                   cuerpo.pregunta, disponibles, hoy)
+            elegida = modelo.elegir(cuerpo.pregunta, rol, historial)
+            eleccion = _al_horario(_con_manana(elegida, cuerpo.pregunta, hoy), cuerpo.pregunta, disponibles, hoy)
+            if eleccion != elegida:
+                retrospectiva.anotar("periodo_corregido", **{
+                    cual: {campo: e.get(campo) for campo in ("herramienta", "periodo", "fecha")}
+                    for cual, e in (("antes", elegida), ("despues", eleccion))})
         nombre = (eleccion["herramienta"] if eleccion["herramienta"] in disponibles
                   or eleccion["herramienta"] == "conversacion" else "fuera_de_alcance")
+        if nombre != eleccion["herramienta"]:
+            retrospectiva.anotar("consulta_no_permitida", elegida=eleccion["herramienta"])
         if sin_sede and nombre not in SIN_SEDE:
             return _elige_una_sede(de, _contexto(nombre, eleccion, rol, None) if nombre in disponibles else None)
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
@@ -413,6 +471,7 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
                 "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} \
             | ({"sede": sede, "sedeNombre": de.get(sede, sede)} if sede else {})
         if nombre == "fuera_de_alcance":
+            retrospectiva.anotar("sin_respuesta")
             return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
                            "origen": "plantilla", "verificada": True, "datos": None}
         if nombre == "conversacion":
@@ -456,6 +515,7 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos, persona)
     except modelo.ModeloNoDisponible:
         registro.warning("modelo no disponible: respondo con plantilla")
+        retrospectiva.anotar("modelo_no_disponible", paso="redactar")
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
     texto = redaccion.texto
@@ -464,6 +524,8 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
                   else no_respaldados(texto, resultado.hechos, cuerpo.pregunta))
     if inventadas or not texto:
         registro.warning("redacción descartada; cifras sin respaldo: %s", sorted(map(str, inventadas)))
+        retrospectiva.anotar("cifra_sin_respaldo" if inventadas else "texto_vacio", modelo=redaccion.modelo,
+                             cifras=retrospectiva.legibles(inventadas), texto=texto)
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
     # Sin estructura propia (un «no hubo ventas hoy») el bloque ya es esa frase: no se repite como resumen.

@@ -54,6 +54,19 @@ Límite conocido: el puntaje mide la consulta y el periodo elegidos, todavía no
 Una pregunta nueva que el asistente respondió mal se agrega al banco con su respuesta correcta: así no vuelve a pasar
 sin que se note.
 
+## Retrospectiva
+
+Con `IA_RETROSPECTIVA` (la ruta de un archivo en un volumen), cada tropiezo que el código detecta queda guardado y
+clasificado (`asistente/retrospectiva.py`; docs/v2/backend.md 4.30), sin el usuario ni los datos de la consulta. El dueño
+lo lee en `GET /api/v1/asistente/retrospectiva` y `…/retrospectiva/candidatos`. Para volver esos tropiezos casos del banco:
+
+```bash
+cd ia
+GRIFO_TOKEN=<token del dueño> .venv/bin/python -m evaluacion.recoger --url https://<sede>/api/v1/asistente/retrospectiva/candidatos
+# revisar evaluacion/candidatos.json: corregir consulta y periodo, quitar nombres reales, marcar "confirmado": true
+.venv/bin/python -m evaluacion.recoger --incorporar
+```
+
 ## Conversación y memoria
 
 - Un saludo o un «gracias» los responde la consulta `conversacion`: sin datos, sin cifras (`asistente/conversacion.py`).

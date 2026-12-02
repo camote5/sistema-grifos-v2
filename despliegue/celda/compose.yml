@@ -138,6 +138,8 @@ services:
       IA_ANALITICA_URL: http://analitica:8000
       # El historial de conversaciones, en un volumen de esta máquina: sobrevive a reinicios y despliegues.
       IA_HISTORIAL: /datos/historial.db
+      # La retrospectiva (backend 4.30): los tropiezos del asistente, en el mismo volumen. Solo la lee el dueño.
+      IA_RETROSPECTIVA: /datos/retrospectiva.db
       # Ollama corre en este equipo (fuera de Docker) con la GPU.
       OLLAMA_URL: http://host.docker.internal:11434
       IA_MODELO: ${IA_MODELO:-qwen3.5:9b}

@@ -1893,6 +1893,52 @@ en un mensaje del chat con una plantilla, sin el modelo.
 - Se conservan **30 días**: en la sede, una tarea diaria borra las más viejas; en el centro, que no tiene tareas
   programadas, cada novedad que se anota borra las de más de 30 días (por `cuando`).
 
+### 4.30 Retrospectiva: el asistente anota sus tropiezos y los vuelve pruebas
+
+El asistente ya detectaba sus errores (descarta una redacción con cifras sin respaldo, decide por palabras clave si el
+modelo elige mal, corrige en código un periodo), pero cada uno solo dejaba una línea en el log. Desde aquí quedan
+guardados y clasificados, y cada uno puede volverse una pregunta del banco de evaluación.
+
+**El árbol** (`ia/asistente/retrospectiva.py`). Solo entran tropiezos que el código ya detecta; no hay heurísticas nuevas.
+
+| Rama | Tipo | Cuándo se anota |
+|---|---|---|
+| `eleccion` | `eleccion_invalida` | El modelo devolvió una elección que no cumple el esquema |
+| `eleccion` | `por_palabras` | Ningún modelo dio una elección válida y se decidió por palabras clave |
+| `eleccion` | `consulta_no_permitida` | Eligió una consulta que ese rol no tiene |
+| `eleccion` | `periodo_corregido` | El código cambió el periodo o la consulta elegidos («mañana», el horario) |
+| `eleccion` | `sin_respuesta` | Terminó en «fuera de alcance» (no siempre es un error: de aquí salen las consultas que faltan) |
+| `redaccion` | `cifra_sin_respaldo` | La verificación encontró cifras o códigos que no están en los datos |
+| `redaccion` | `texto_vacio` | El modelo redactó vacío |
+| `redaccion` | `conversacion_no_aceptable` | Un saludo traía cifras o algo del grifo |
+| `redaccion` | `aviso_descartado` | Un aviso con cifras sin respaldo o con reparos |
+| `disponibilidad` | `modelo_no_disponible` | Ningún modelo respondió al elegir, redactar, conversar o avisar |
+
+**Qué se guarda.** Fecha, rama, tipo, rol, sede, pregunta, consulta, periodo, quién eligió (modelo o palabras), si era
+una pregunta de seguimiento y un detalle (las cifras sin respaldo, el comienzo del texto descartado, la elección antes
+y después de la corrección). **No se guarda** el usuario ni los datos de la consulta. Va a un archivo SQLite de la
+máquina (`IA_RETROSPECTIVA`, en el mismo volumen que el historial); se conservan los últimos 5 000. Con la variable
+vacía no se guarda nada, y si el archivo falla la pregunta se responde igual.
+
+**Reglas.** El asistente nunca lee este registro para elegir ni para redactar: sigue sin recordar cifras. Cada máquina
+(cada sede y el centro) tiene el suyo.
+
+| Ruta | Qué devuelve |
+|---|---|
+| `GET /api/v1/asistente/retrospectiva?dias=30` | El árbol con sus cuentas por rama y tipo, por consulta y por modelo, y los últimos ejemplos de cada tipo |
+| `GET /api/v1/asistente/retrospectiva/candidatos` | Una entrada por pregunta distinta, con la forma de un caso del banco más `motivo`, `confianza`, `seguimiento` y `veces` |
+
+Las dos son **solo para el dueño**, comprobado con su propio token: el registro mezcla preguntas de todos los que usan
+esa máquina.
+
+**De tropiezo a caso del banco** (`ia/evaluacion/recoger.py`). Los candidatos son propuestas: en una redacción
+descartada o un periodo corregido la elección final era buena (confianza alta); si decidieron las palabras clave hay
+que confirmarla (media); sin respuesta, o si dependía de la conversación anterior, quizá debía ser otra consulta (baja).
+El script los descarga a `ia/evaluacion/candidatos.json` (fuera del repositorio), una persona corrige la consulta y el
+periodo, cambia los nombres reales por ficticios y marca `"confirmado": true`; con `--incorporar` entran a `banco.json`
+con `"origen": "retrospectiva"`. Nunca entran solos: un caso mal etiquetado mediría mal a todos los modelos. El informe
+de `evaluar.py` dice cuántos de esos casos pasan.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |
