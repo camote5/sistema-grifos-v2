@@ -43,13 +43,18 @@ def calificar(casos: list[dict], elegir: Callable[..., dict]) -> dict:
     una pregunta de seguimiento: se le pasa a «elegir» como tercer argumento y se cuenta además aparte.
     """
     resultado = {"total": len(casos), "herramienta_ok": 0, "periodo_ok": 0, "por_palabras": 0, "fallos": [],
-                 "por_herramienta": {}, "segundos": [], "seguimiento": {"total": 0, "ok": 0}}
+                 "por_herramienta": {}, "segundos": [], "seguimiento": {"total": 0, "ok": 0},
+                 "retrospectiva": {"total": 0, "ok": 0}}
     for caso in casos:
         esperada = caso["herramienta"]
         cuenta = resultado["por_herramienta"].setdefault(esperada, {"total": 0, "ok": 0})
         cuenta["total"] += 1
         if caso.get("historial"):
             resultado["seguimiento"]["total"] += 1
+        # Un caso que entró por la retrospectiva (4.30) fue un tropiezo real: se cuenta además aparte.
+        de_retrospectiva = caso.get("origen") == "retrospectiva"
+        if de_retrospectiva:
+            resultado["retrospectiva"]["total"] += 1
         inicio = time.perf_counter()
         try:
             eleccion = (elegir(caso["pregunta"], caso["rol"], caso["historial"]) if caso.get("historial")
@@ -69,4 +74,6 @@ def calificar(casos: list[dict], elegir: Callable[..., dict]) -> dict:
             resultado["periodo_ok"] += 1
             if caso.get("historial"):
                 resultado["seguimiento"]["ok"] += 1
+            if de_retrospectiva:
+                resultado["retrospectiva"]["ok"] += 1
     return resultado

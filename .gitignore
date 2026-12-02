@@ -19,6 +19,8 @@ build/
 !**/gradle/wrapper/gradle-wrapper.jar
 
 # --- Python / Django (analitica/) ---
+# Candidatos de la retrospectiva del asistente (backend 4.30): se revisan antes de entrar al banco.
+ia/evaluacion/candidatos.json
 __pycache__/
 *.py[cod]
 .venv/

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 from asistente.herramientas import PERIODOS, herramientas_de
 from evaluacion import puntaje
@@ -130,3 +131,102 @@ class InformeTests(unittest.TestCase):
         texto = evaluar.informe("m", puntaje.calificar(CASOS[:1], siempre("ventas")), None)
         self.assertIn("Ninguno.", texto)
         self.assertNotIn("## Redactar", texto)
+
+
+class RetrospectivaTests(unittest.TestCase):
+    """Los tropiezos del asistente entran al banco solo confirmados por una persona (docs/v2/backend.md 4.30)."""
+
+    def setUp(self):
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        self.banco = Path(carpeta.name) / "banco.json"
+        self.candidatos = Path(carpeta.name) / "candidatos.json"
+        self.banco.write_text(json.dumps(CASOS, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    def recibido(self, pregunta, **mas):
+        return {"pregunta": pregunta, "rol": "DUENO", "herramienta": "ventas", "periodo": "ayer",
+                "motivo": "cifra_sin_respaldo", "confianza": "alta", "seguimiento": False, "veces": 2,
+                "ultima": "2026-12-02T10:00:00-05:00"} | mas
+
+    def pendientes(self):
+        return json.loads(self.candidatos.read_text(encoding="utf-8"))
+
+    def test_recoge_solo_lo_que_el_banco_no_tiene_y_sin_confirmar(self):
+        from evaluacion import recoger
+        nuevos = recoger.recoger([self.recibido("¿Cuánto vendí HOY?"),      # ya está en el banco, escrita de otro modo
+                                  self.recibido("¿cuánto vendí ayer?"), self.recibido("cuanto vendi ayer")],
+                                 self.banco, self.candidatos)
+        self.assertEqual(nuevos, 1)
+        self.assertEqual([(c["pregunta"], c["confirmado"]) for c in self.pendientes()], [("¿cuánto vendí ayer?", False)])
+
+    def test_recoger_otra_vez_no_duplica_ni_pisa_lo_ya_revisado(self):
+        from evaluacion import recoger
+        recoger.recoger([self.recibido("¿cuánto vendí ayer?")], self.banco, self.candidatos)
+        revisado = self.pendientes()
+        revisado[0] |= {"confirmado": True, "periodo": "ayer"}
+        self.candidatos.write_text(json.dumps(revisado), encoding="utf-8")
+        self.assertEqual(recoger.recoger([self.recibido("¿cuánto vendí ayer?"), self.recibido("¿y la semana?")],
+                                         self.banco, self.candidatos), 1)
+        self.assertEqual([(c["pregunta"], c["confirmado"]) for c in self.pendientes()],
+                         [("¿cuánto vendí ayer?", True), ("¿y la semana?", False)])
+
+    def test_incorpora_solo_los_confirmados_y_el_banco_queda_valido(self):
+        from evaluacion import recoger
+        recoger.recoger([self.recibido("¿cuánto vendí ayer?"), self.recibido("¿y la semana?", periodo="semana")],
+                        self.banco, self.candidatos)
+        revisado = self.pendientes()
+        revisado[0]["confirmado"] = True
+        self.candidatos.write_text(json.dumps(revisado), encoding="utf-8")
+        self.assertEqual(recoger.incorporar(self.banco, self.candidatos), 1)
+        casos = puntaje.cargar_banco(self.banco)
+        self.assertEqual(casos[:2], CASOS)   # lo que ya estaba no cambia
+        self.assertEqual(casos[2], {"pregunta": "¿cuánto vendí ayer?", "rol": "DUENO", "herramienta": "ventas",
+                                    "periodo": "ayer", "origen": "retrospectiva", "motivo": "cifra_sin_respaldo"})
+        self.assertEqual([c["pregunta"] for c in self.pendientes()], ["¿y la semana?"])
+
+    def test_un_confirmado_mal_etiquetado_no_toca_el_banco(self):
+        from evaluacion import recoger
+        recoger.recoger([self.recibido("¿cuánto vendí ayer?")], self.banco, self.candidatos)
+        revisado = self.pendientes()
+        revisado[0] |= {"confirmado": True, "herramienta": "no_existe"}
+        self.candidatos.write_text(json.dumps(revisado), encoding="utf-8")
+        antes = self.banco.read_text(encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "caso 3"):
+            recoger.incorporar(self.banco, self.candidatos)
+        self.assertEqual(self.banco.read_text(encoding="utf-8"), antes)
+        self.assertEqual(len(self.pendientes()), 1)
+        self.assertEqual(list(self.banco.parent.glob("*.nuevo.json")), [])
+
+    def test_sin_confirmados_no_cambia_nada(self):
+        from evaluacion import recoger
+        recoger.recoger([self.recibido("¿cuánto vendí ayer?")], self.banco, self.candidatos)
+        antes = self.banco.read_text(encoding="utf-8")
+        self.assertEqual(recoger.incorporar(self.banco, self.candidatos), 0)
+        self.assertEqual(self.banco.read_text(encoding="utf-8"), antes)
+
+    def test_el_banco_real_se_reescribe_igual(self):
+        # incorporar reescribe el archivo entero: su formato no debe mover ni una línea de lo que ya estaba
+        texto = puntaje.BANCO.read_text(encoding="utf-8")
+        self.assertEqual(json.dumps(json.loads(texto), ensure_ascii=False, indent=1) + "\n", texto)
+
+    def test_los_casos_de_la_retrospectiva_se_cuentan_aparte_y_salen_en_el_informe(self):
+        from evaluacion import evaluar
+        casos = [CASOS[0] | {"origen": "retrospectiva", "motivo": "por_palabras"},
+                 CASOS[1] | {"origen": "retrospectiva", "motivo": "sin_respuesta"}]
+        r = puntaje.calificar(casos, siempre("ventas"))
+        self.assertEqual(r["retrospectiva"], {"total": 2, "ok": 1})
+        self.assertIn("| Tropiezos reales que entraron por la retrospectiva: consulta y periodo correctos | 1 de 2 (50.0 %) |",
+                      evaluar.informe("m", r, None))
+        self.assertNotIn("retrospectiva", evaluar.informe("m", puntaje.calificar(CASOS, siempre("ventas")), None))
+
+    def test_desde_un_archivo_de_retrospectiva(self):
+        from asistente import config, retrospectiva
+        from evaluacion import recoger
+        archivo = self.banco.parent / "retrospectiva.db"
+        with patch.object(config, "RETROSPECTIVA", str(archivo)):
+            retrospectiva.empezar()
+            retrospectiva.anotar("por_palabras")
+            retrospectiva.cerrar("bentas de ayer", "DUENO", {"contexto": {"herramienta": "ventas", "periodo": "ayer"}})
+        self.assertEqual([(c["pregunta"], c["confianza"]) for c in recoger.desde_el_archivo(archivo)],
+                         [("bentas de ayer", "media")])
+        self.assertNotEqual(config.RETROSPECTIVA, str(archivo))   # la configuración queda como estaba

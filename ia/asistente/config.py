@@ -43,6 +43,9 @@ ANALITICA_URL = os.getenv("IA_ANALITICA_URL", "").strip().rstrip("/")
 # El archivo del historial de conversaciones (docs/v2/backend.md 4.12), sobre un volumen de la máquina. Vacío: no se
 # guarda historial.
 HISTORIAL = os.getenv("IA_HISTORIAL", "").strip()
+# El archivo de la retrospectiva (docs/v2/backend.md 4.30): los tropiezos del asistente, para quien lo mantiene. Vacío:
+# no se guardan.
+RETROSPECTIVA = os.getenv("IA_RETROSPECTIVA", "").strip()
 # Avisos por iniciativa (docs/v2/backend.md 4.28). La revisión la pide el panel o la app; la revisión real se hace como
 # mucho cada IA_AVISOS_CADA_HORAS por persona, con IA_AVISOS_TOPE avisos por vez. Un problema ya avisado que sigue igual
 # se recuerda pasados IA_AVISOS_RECORDAR_DIAS.
