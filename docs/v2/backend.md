@@ -1835,6 +1835,12 @@ lo último que no es propio y se guarda a los 6 s; al tocarla se abre la misma c
 marca todo como leído (y lo que llegue con ella abierta). Mientras la conversación espera una respuesta, el gesto es
 `pensando`. Sin animaciones si el sistema las tiene desactivadas.
 
+**A un clic del problema (2/12/26).** Cada aviso y cada novedad llevan `destino`: el nombre de la sección del panel
+donde se atiende (`cajas`, `comprobantes`, `tanques`, `combustibles`, `estaciones`, `solicitudes`, `personal`). Lo decide
+el código por el tipo (`avisos.DESTINOS`, `novedades.DESTINOS`), nunca el modelo, y es un nombre, no una ruta: el panel
+lo convierte en el enlace «Ir a <sección>» (tocar el aviso en cualquier parte hace lo mismo) y no pinta nada si no conoce la sección. El resumen «Y N novedades más» no
+lo lleva. Llega a la sección, no al registro: las novedades no traen el identificador de la caja o del tanque.
+
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 
 Primera parte de **PetroIA** (29/11/26): cada vez que pasa algo que el administrador o el dueño deben saber, la sede

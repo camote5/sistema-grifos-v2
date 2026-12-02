@@ -30,8 +30,18 @@ GESTOS = {"comprobante_rechazado": ALERTA, "caja_con_faltante": ALERTA, "estacio
           "ingreso_pendiente": TRANQUILO}
 
 
+# A qué sección del panel lleva cada novedad (4.28): el nombre de la sección, no su ruta, que es cosa del panel.
+DESTINOS = {"comprobante_rechazado": "comprobantes", "caja_con_faltante": "cajas", "estacion_bloqueada": "estaciones",
+            "estacion_desbloqueada": "estaciones", "precio_cambiado": "combustibles", "tanque_sin_stock": "tanques",
+            "ingreso_pendiente": "solicitudes"}
+
+
 def gesto(tipo: str) -> str:
     return GESTOS.get(tipo, TRANQUILO)
+
+
+def destino(tipo: str) -> str | None:
+    return DESTINOS.get(tipo)
 
 
 def _comprobante(d: dict, en: str) -> str:
@@ -104,7 +114,7 @@ def _mensaje(novedad: dict, rol: str, usuario: str) -> dict:
             "origen": "plantilla", "verificada": True, "generadoEn": novedad.get("cuando"),
             "sede": novedad.get("sede"), "sedeNombre": novedad.get("sedeNombre"), "modelo": None,
             "eleccion": "iniciativa", "aviso": True, "novedad": novedad["tipo"], "gesto": gesto(novedad["tipo"]),
-            "propio": _propio(novedad, rol, usuario)}
+            "propio": _propio(novedad, rol, usuario)} | ({"destino": destino(novedad["tipo"])} if destino(novedad["tipo"]) else {})
 
 
 def _resumen(cuantas: int, resumidas: list[dict], rol: str, usuario: str, cuando: str | None) -> dict:
