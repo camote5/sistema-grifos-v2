@@ -114,6 +114,7 @@ export function ChatAbierto({ titulo, cerrar }: ChatAbiertoProps) {
         deshabilitado={pendiente}
         fin={fin}
         alSeguir={(pregunta) => enviar(pregunta)}
+        conGuias={rol === 'ADMIN'}
         antes={
           hayMas && (
             <div className="asistente-anteriores">

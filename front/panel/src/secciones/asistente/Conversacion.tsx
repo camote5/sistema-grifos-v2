@@ -102,6 +102,8 @@ type ConversacionProps = {
   antes?: ReactNode;
   /** Envía la pregunta con la que se pide el detalle de un aviso. */
   alSeguir?: (pregunta: string) => void;
+  /** Con el chat vacío, al administrador se le presenta PetroIA y se le ofrecen las guías del panel (backend 4.31). */
+  conGuias?: boolean;
 };
 
 /**
@@ -134,7 +136,7 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
 }
 
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
-export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir }: ConversacionProps) {
+export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir, conGuias = false }: ConversacionProps) {
   const navegar = useNavigate();
   /**
    * Tocar un aviso en cualquier parte lleva a su sección, igual que su enlace «Ir a …» (que es lo que usa el teclado).
@@ -148,7 +150,18 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
   return (
     <div role="log" tabIndex={0} aria-label="Conversación con el asistente" className="asistente-mensajes">
       {antes}
-      {mensajes.length === 0 && <p className="asistente-vacio">¿Qué quieres consultar? Elige una sugerencia o escribe tu pregunta.</p>}
+      {mensajes.length === 0 &&
+        (conGuias && alSeguir !== undefined ? (
+          <div className="asistente-vacio">
+            <p>Hola, soy PetroIA. Te respondo con los datos del grifo y también te guío paso a paso en las tareas del panel.</p>
+            <Boton disabled={deshabilitado} onClick={() => alSeguir('¿Qué guías tienes?')}>
+              Ver las guías de uso
+            </Boton>
+            <p>O elige una sugerencia, o escribe tu pregunta.</p>
+          </div>
+        ) : (
+          <p className="asistente-vacio">¿Qué quieres consultar? Elige una sugerencia o escribe tu pregunta.</p>
+        ))}
       {mensajes.map((m) =>
         m.tipo === 'persona' ? (
           <div key={m.id} className="asistente-burbuja asistente-burbuja--propia">

@@ -14,6 +14,8 @@ export const servidor = setupServer(
   // El menú pide al asistente que revise sus avisos en cada pantalla: por defecto no hay ninguno.
   http.post('http://api.prueba/api/v1/asistente/avisos/revisar', () => HttpResponse.json({ nuevos: [], sinLeer: 0 })),
   http.post('http://api.prueba/api/v1/asistente/avisos/leidos', () => HttpResponse.json({ sinLeer: 0 })),
+  // Por defecto el asistente no tiene la respuesta en dos tiempos (como uno sin actualizar): el chat pregunta como siempre.
+  http.post('http://api.prueba/api/v1/asistente/preguntar/progresivo', () => new HttpResponse(null, { status: 404 })),
   // La burbuja de PetroIA pide las novedades al entrar y cada 20 s: por defecto no hay ninguna.
   http.post('http://api.prueba/api/v1/asistente/novedades/revisar', () => HttpResponse.json({ nuevos: [], sinLeer: 0 })),
 );

@@ -48,6 +48,9 @@
     <string name="asistente_seguir_precios_pregunta">¿Cómo van los precios?</string>
     <string name="asistente_seguir_sunat">Ver los envíos a SUNAT</string>
     <string name="asistente_seguir_sunat_pregunta">¿Cómo van los envíos a SUNAT?</string>
+    <string name="asistente_ir_ventas">Ir a Ventas</string>
+    <string name="asistente_ir_precios">Ir a Precios</string>
+    <string name="asistente_ir_estaciones">Ir a Estaciones</string>
     <plurals name="asistente_avisos_sin_leer">
         <item quantity="one">%d aviso sin leer</item>
         <item quantity="other">%d avisos sin leer</item>

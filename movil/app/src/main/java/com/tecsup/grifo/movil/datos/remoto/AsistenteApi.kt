@@ -96,7 +96,13 @@ data class RespuestaAsistenteDto(
     val novedad: String? = null,
     /** Lo hizo quien mira: no cuenta como no leído, no cambia el gesto ni asoma en el globito. */
     val propio: Boolean? = null,
+    /** La sección donde se atiende lo avisado (4.28): un nombre («tanques», «comprobantes»), no una ruta. */
+    val destino: String? = null,
+    /** Preguntas a un toque que propone esta respuesta (4.32): con qué seguir o qué quiso decir la persona. */
+    val sugerencias: List<SugerenciaDto?>? = null,
 )
+
+data class SugerenciaDto(val texto: String?, val pregunta: String?)
 
 /** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
 /** Todo anulable: Gson no respeta los tipos de Kotlin y un JSON raro puede traer null en cualquier sitio. */

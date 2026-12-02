@@ -49,6 +49,7 @@ import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.ui.acceso.LoginScreen
 import com.tecsup.grifo.movil.ui.acceso.LoginViewModel
 import com.tecsup.grifo.movil.ui.asistente.AsistenteScreen
+import com.tecsup.grifo.movil.ui.asistente.Destino
 import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.auditoria.AuditoriaScreen
 import com.tecsup.grifo.movil.ui.componentes.ActualizarCada10Segundos
@@ -163,6 +164,7 @@ fun GrifoNavHost(
                         avisos = avisosDelAsistente(nav, pantalla),
                         alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
                         perfil = { Perfil(nav, pantalla) },
+                        alIrA = { irAlDestino(nav, it) },
                     )
                 }
                 composable<RutaAuditoria> { pantalla ->
@@ -190,7 +192,7 @@ fun GrifoNavHost(
         if (actual != null && esDelPanel(actual) && mostrarBurbuja(RUTAS_DEL_PANEL.firstOrNull { actual.hasRoute(it) })) entrada?.let {
             Box(Modifier.fillMaxSize().padding(margen)) {
                 PetroIAEnLasSecciones(avisosDelAsistente(nav, it), conversacionDelAsistente(nav, it), alAbrirEmergencia = { irA(nav, Seccion.EMERGENCIA) },
-                    Modifier.align(Alignment.BottomEnd).fillMaxWidth().padding(16.dp))
+                    Modifier.align(Alignment.BottomEnd).fillMaxWidth().padding(16.dp), alIrA = { destino -> irAlDestino(nav, destino) })
             }
         }
     }
@@ -290,6 +292,13 @@ private fun BarraDeSecciones(nav: NavHostController, actual: NavDestination, avi
  * elegida vuelve a su primera pantalla. Auditoría y Cuenta se cierran antes, para que nunca se guarden ni se
  * restauren. Atrás desde cualquiera vuelve a Inicio.
  */
+/** A dónde lleva un aviso de PetroIA: una sección de la barra o la lista de estaciones (que cuelga de Inicio). */
+private fun irAlDestino(nav: NavHostController, destino: Destino) = when (destino) {
+    Destino.VENTAS -> irA(nav, Seccion.VENTAS)
+    Destino.PRECIOS -> irA(nav, Seccion.PRECIOS)
+    Destino.ESTACIONES -> nav.navigate(RutaEstaciones) { launchSingleTop = true }
+}
+
 private fun irA(nav: NavHostController, seccion: Seccion) {
     val pila = nav.currentBackStack.value.mapNotNull { entrada ->
         RUTAS_DE_SECCION.plus(listOf(RutaAuditoria::class, RutaAjustes::class)).firstOrNull { entrada.destination.hasRoute(it) }

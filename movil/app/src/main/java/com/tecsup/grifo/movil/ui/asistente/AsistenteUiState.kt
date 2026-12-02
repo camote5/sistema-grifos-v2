@@ -1,6 +1,7 @@
 package com.tecsup.grifo.movil.ui.asistente
 
 import com.tecsup.grifo.movil.datos.remoto.BloqueDto
+import com.tecsup.grifo.movil.datos.remoto.SugerenciaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.AlertaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PanoramaDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PronosticoDto
@@ -22,7 +23,38 @@ data class Mensaje(
     val seguir: Seguimiento? = null,
     /** La hora del mensaje guardado (ISO con desfase); la de una novedad es cuándo pasó. */
     val cuando: String? = null,
+    /** La pantalla de la app donde se atiende lo avisado; null si esa sección solo existe en el panel. */
+    val destino: Destino? = null,
+    /** Preguntas a un toque que propone la respuesta (4.32). */
+    val sugerencias: List<Sugerencia> = emptyList(),
 )
+
+/** Una pregunta a un toque: el rótulo del botón y la pregunta que envía. */
+data class Sugerencia(val texto: String, val pregunta: String)
+
+/** Las sugerencias tal como llegan, sin las incompletas. */
+fun List<SugerenciaDto?>?.limpias(): List<Sugerencia> = orEmpty().filterNotNull().mapNotNull { s ->
+    val texto = s.texto?.trim().orEmpty()
+    val pregunta = s.pregunta?.trim().orEmpty()
+    if (texto.isEmpty() || pregunta.isEmpty()) null else Sugerencia(texto, pregunta)
+}
+
+/**
+ * A qué pantalla de la app lleva un aviso, según la sección que nombra el asistente («destino», 4.28). Las secciones
+ * que solo tiene el panel del administrador (cajas, personal, solicitudes…) no llevan a ninguna.
+ */
+enum class Destino {
+    VENTAS, PRECIOS, ESTACIONES;
+
+    companion object {
+        fun de(seccion: String?): Destino? = when (seccion) {
+            "comprobantes" -> VENTAS
+            "combustibles" -> PRECIOS
+            "tanques", "estaciones" -> ESTACIONES
+            else -> null
+        }
+    }
+}
 
 /** La consulta con la que sigue la conversación desde un aviso; la pantalla pone el texto del botón y la pregunta. */
 enum class Seguimiento {
