@@ -1,7 +1,7 @@
 import type { BloqueDeRespuesta, RespuestaAsistente } from '@grifo/compartido/api';
 import { Boton } from '@grifo/compartido/ui';
-import type { ReactNode, RefObject } from 'react';
-import { Link } from 'react-router';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
+import { Link, useNavigate } from 'react-router';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
@@ -129,6 +129,16 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
 
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
 export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir }: ConversacionProps) {
+  const navegar = useNavigate();
+  /**
+   * Tocar un aviso en cualquier parte lleva a su sección, igual que su enlace «Ir a …» (que es lo que usa el teclado).
+   * Un botón o un enlace de dentro hace lo suyo, y quien está seleccionando el texto para copiarlo no sale del chat.
+   */
+  function alTocarAviso(evento: MouseEvent<HTMLDivElement>, a: string) {
+    if (evento.target instanceof Element && evento.target.closest('a, button') !== null) return;
+    if ((window.getSelection()?.toString() ?? '') !== '') return;
+    void navegar(a);
+  }
   return (
     <div role="log" tabIndex={0} aria-label="Conversación con el asistente" className="asistente-mensajes">
       {antes}
@@ -144,7 +154,11 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             Nueva conversación
           </p>
         ) : m.tipo === 'asistente' ? (
-          <div key={m.id} className={`asistente-burbuja asistente-burbuja--ia${m.aviso === true ? ' asistente-burbuja--aviso' : ''}`}>
+          <div
+            key={m.id}
+            className={`asistente-burbuja asistente-burbuja--ia${m.aviso === true ? ' asistente-burbuja--aviso' : ''}`}
+            onClick={m.destino !== undefined ? (evento) => alTocarAviso(evento, m.destino!.a) : undefined}
+          >
             {m.aviso === true && <p className="asistente-burbuja__marca">Aviso del asistente</p>}
             {m.bloques != null && m.bloques.length > 0 ? (
               <Estructura bloques={m.bloques} resumen={m.resumen ?? null} />

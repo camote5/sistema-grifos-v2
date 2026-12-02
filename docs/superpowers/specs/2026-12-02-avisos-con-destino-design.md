@@ -30,6 +30,9 @@ Cada aviso debe llevar a un clic al lugar del panel donde se resuelve.
   sus propias pantallas. Una sección que el panel no conoce no pinta enlace.
 - **A la sección, no al registro.** Las novedades no traen el identificador de la caja o del tanque; llegar al
   registro exacto pide cambiar la API de la sede y queda fuera.
+- **Todo el aviso se puede tocar.** Un clic o un toque en cualquier parte del aviso lleva a su sección, igual que el
+  enlace (que queda para el teclado y los lectores de pantalla). Un botón de dentro hace lo suyo, y quien selecciona
+  el texto para copiarlo no sale del chat.
 - El resumen «Y N novedades más» no lleva destino: junta tipos distintos.
 - Los mensajes guardados antes de este cambio no tienen `destino` y se ven como hoy.
 - Sin CSS nuevo: el enlace usa las clases de botón que el panel ya tiene.

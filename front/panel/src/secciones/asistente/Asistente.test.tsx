@@ -600,6 +600,32 @@ describe('Asistente · avisos por iniciativa', () => {
     expect(registro.getByRole('button', { name: 'Ver los cierres del mes' })).toBeInTheDocument();
   });
 
+  it('tocar el aviso en cualquier parte también lleva a su sección; tocar el botón de seguimiento, no', async () => {
+    preparar(() => HttpResponse.json({ ...RESPUESTA, herramienta: 'cajas', respuesta: 'Cajas del mes: 5 de 9.' }));
+    guardado = { turnos: [{ ...AVISO, respuesta: { ...AVISO.respuesta, destino: 'cajas' } }], hayMas: false };
+    conAvisos([], 0);
+    const enrutador = montar('/asistente');
+    const usuario = userEvent.setup();
+    const registro = within(await screen.findByRole('log'));
+    // el botón de seguimiento pregunta en el chat: no saca de la conversación
+    await usuario.click(await registro.findByRole('button', { name: 'Ver los cierres del mes' }));
+    expect(await registro.findByText('Cajas del mes: 5 de 9.')).toBeInTheDocument();
+    expect(enrutador.state.location.pathname).toBe('/asistente');
+    // el cuerpo del aviso lleva a la sección
+    await usuario.click(registro.getByText('Cajas que no cuadran: Jorge Huamán'));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe('/cajas'));
+  });
+
+  it('tocar un aviso sin destino no lleva a ningún lado', async () => {
+    preparar();
+    guardado = { turnos: [AVISO], hayMas: false };
+    conAvisos([], 0);
+    const enrutador = montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    await userEvent.setup().click(await registro.findByText('Cajas que no cuadran: Jorge Huamán'));
+    expect(enrutador.state.location.pathname).toBe('/asistente');
+  });
+
   it('un aviso sin destino, o con una sección que el panel no conoce, no pinta enlace', async () => {
     preparar();
     guardado = { turnos: [AVISO, { ...AVISO, id: 10, respuesta: { ...AVISO.respuesta, destino: 'seccion_que_no_existe' } }], hayMas: false };
