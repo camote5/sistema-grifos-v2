@@ -1945,6 +1945,30 @@ periodo, cambia los nombres reales por ficticios y marca `"confirmado": true`; c
 con `"origen": "retrospectiva"`. Nunca entran solos: un caso mal etiquetado mediría mal a todos los modelos. El informe
 de `evaluar.py` dice cuántos de esos casos pasan.
 
+### 4.31 Tutorial: PetroIA enseña a usar el panel
+
+Para que el personal administrativo se adapte al sistema sin un manual aparte, el asistente responde «¿cómo se hace…?»
+con una guía corta y el botón para ir a esa pantalla.
+
+- **Las guías están escritas en código** (`ia/asistente/tutorial.py`): título, pasos numerados, una nota y la sección
+  del panel. El modelo no las redacta ni las elige: si las redactara podría nombrar un botón que no existe. Los nombres
+  entre «» son los rótulos reales del panel; si una pantalla cambia uno, se cambia en la guía.
+- **Qué guía corresponde lo deciden palabras de la pregunta**, antes de llamar al modelo: debe empezar como una
+  pregunta de cómo se hace («cómo», «dónde», «quiero», «necesito»…) y traer el verbo y el objeto de una guía. Una
+  pregunta de datos («¿cómo van las ventas?») no encaja y sigue su camino normal. «Tutorial», «guías» o «¿cómo uso el
+  sistema?» devuelven la lista de guías.
+- **Solo para el administrador**, que es quien usa el panel. El dueño sigue igual.
+- La respuesta es `herramienta: "tutorial"`, `origen: "plantilla"`, sin datos, con `destino` (4.28) y `sugerencias`:
+  preguntas a un toque (`[{texto, pregunta}]`) que el panel pinta como botones («Ver otras guías», o cada guía en la
+  lista). Ambos campos quedan en el historial.
+- **En el panel**: el chip «Guías de uso» entre las sugerencias del administrador y, en la burbuja, «Guía de esta
+  pantalla» cuando la pantalla abierta tiene guía (cajas, combustibles, solicitudes, programación, personal,
+  estaciones, terminales, reportes).
+
+Guías actuales: contar y cerrar una caja, cambiar un precio, aprobar el ingreso de un operador, activar un equipo,
+programar turnos, registrar a un trabajador, bloquear una estación, sacar a un operador de una terminal y descargar un
+reporte.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

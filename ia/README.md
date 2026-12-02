@@ -54,6 +54,12 @@ Límite conocido: el puntaje mide la consulta y el periodo elegidos, todavía no
 Una pregunta nueva que el asistente respondió mal se agrega al banco con su respuesta correcta: así no vuelve a pasar
 sin que se note.
 
+## Tutorial
+
+Si el administrador pregunta cómo se hace algo («¿cómo cierro una caja?»), responde una guía escrita en código
+(`asistente/tutorial.py`), con el botón a esa sección del panel y las otras guías a un toque. No usa el modelo
+(docs/v2/backend.md 4.31).
+
 ## Retrospectiva
 
 Con `IA_RETROSPECTIVA` (la ruta de un archivo en un volumen), cada tropiezo que el código detecta queda guardado y

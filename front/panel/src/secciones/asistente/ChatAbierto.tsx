@@ -3,6 +3,7 @@ import { useSesion } from '@grifo/compartido/sesion';
 import { focusManager } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
+import { useLocation } from 'react-router';
 import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
 import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
 import { Conversacion } from './Conversacion';
@@ -28,6 +29,7 @@ type ChatAbiertoProps = {
 export function ChatAbierto({ titulo, cerrar }: ChatAbiertoProps) {
   const { estado } = useSesion();
   const rol = estado.tipo === 'activa' ? estado.usuario.rol : undefined;
+  const ruta = useLocation().pathname;
   const chat = useChat();
   const { mensajes, pendiente, cancelar, texto, setTexto, aviso, hayMas, cargandoAnteriores, cargarHistorial, sinBajar, marcarLeidos, nuevos } = chat;
   const fin = useRef<HTMLDivElement>(null);
@@ -143,7 +145,7 @@ export function ChatAbierto({ titulo, cerrar }: ChatAbiertoProps) {
           aviso
         )}
       </div>
-      <Sugerencias rol={rol} deshabilitadas={pendiente} alElegir={(pregunta) => enviar(pregunta)} />
+      <Sugerencias rol={rol} ruta={ruta} deshabilitadas={pendiente} alElegir={(pregunta) => enviar(pregunta)} />
       <form className="asistente-redactor" onSubmit={alEnviar}>
         <label className="g-campo__etiqueta asistente-redactor__etiqueta">
           <span>Tu pregunta</span>

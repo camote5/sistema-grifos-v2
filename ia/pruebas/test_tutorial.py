@@ -1,0 +1,114 @@
+"""
+El tutorial del panel (docs/v2/backend.md 4.31): el administrador pregunta cómo se hace algo y el asistente responde con
+una guía escrita en código (nunca redactada por el modelo), con el botón para ir a esa sección y otras guías a un toque.
+"""
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from asistente import app as servicio
+from asistente import config, modelo, novedades, tutorial
+from asistente.api_grifo import ClienteGrifo
+
+FUERA = {"herramienta": "fuera_de_alcance", "periodo": "hoy", "fecha": None, "por": "modelo"}
+
+
+class GuiasTests(unittest.TestCase):
+
+    def test_reconoce_cada_guia_por_como_se_pregunta(self):
+        casos = {"¿Cómo cierro una caja?": "cerrar_caja", "como hago para contar la caja de un operador": "cerrar_caja",
+                 "¿Dónde cambio el precio del diésel?": "cambiar_precio", "cómo se cambia un precio": "cambiar_precio",
+                 "¿Cómo apruebo el ingreso de un operador?": "aprobar_ingreso",
+                 "como activo un equipo nuevo": "activar_equipo", "¿cómo registro una tablet para la terminal?": "activar_equipo",
+                 "¿Cómo programo los turnos de la semana?": "programar_turnos",
+                 "necesito registrar a un trabajador nuevo, ¿cómo lo hago?": "nuevo_trabajador",
+                 "¿Cómo bloqueo la estación por una fuga?": "bloquear_estacion",
+                 "como saco a un operador de la terminal": "sacar_operador",
+                 "¿Cómo descargo el reporte del mes?": "descargar_reporte"}
+        self.assertEqual({p: tutorial.guia_de(p).clave for p in casos}, casos)
+
+    def test_una_pregunta_de_datos_no_es_del_tutorial(self):
+        for pregunta in ("¿Cuánto se vendió hoy?", "¿Cómo van las ventas?", "¿Cómo se cerró la caja de Rosa ayer?",
+                         "¿Qué cajas no cuadraron este mes?", "¿Cómo va la merma?", "precio del diésel",
+                         "¿Quién trabaja mañana?", "hola, ¿cómo estás?"):
+            self.assertIsNone(tutorial.responder(pregunta), pregunta)
+
+    def test_pedir_las_guias_las_lista_todas_a_un_toque(self):
+        for pregunta in ("¿Qué guías tienes?", "tutorial", "¿Cómo uso el sistema?", "enséñame a usar el panel"):
+            r = tutorial.responder(pregunta)
+            self.assertEqual([s["texto"] for s in r["sugerencias"]], [g.titulo for g in tutorial.GUIAS], pregunta)
+            self.assertNotIn("destino", r)
+        # cada sugerencia, al tocarla, abre su guía
+        self.assertEqual([tutorial.guia_de(s["pregunta"]).clave for s in r["sugerencias"]], [g.clave for g in tutorial.GUIAS])
+
+    def test_una_guia_trae_sus_pasos_numerados_su_seccion_y_como_volver(self):
+        r = tutorial.responder("¿Cómo cierro una caja?")
+        self.assertEqual((r["origen"], r["verificada"], r["datos"], r["destino"]), ("plantilla", True, None, "cajas"))
+        bloque = r["bloques"][0]
+        self.assertEqual(bloque["titulo"], "Contar y cerrar una caja")
+        pasos = bloque["grupos"][0]["renglones"]
+        self.assertTrue(all(p.startswith(f"{n}. ") for n, p in enumerate(pasos, start=1)))
+        self.assertIn("«Cerrar caja»", pasos[-1])
+        self.assertIn("Contar y cerrar una caja", r["respuesta"])
+        self.assertEqual(r["sugerencias"], [{"texto": "Ver otras guías", "pregunta": "¿Qué guías tienes?"}])
+
+    def test_cada_guia_lleva_a_una_seccion_y_tiene_pasos(self):
+        for guia in tutorial.GUIAS:
+            self.assertGreaterEqual(len(guia.pasos), 2, guia.clave)
+            self.assertTrue(guia.destino and guia.pregunta and guia.titulo, guia.clave)
+        self.assertEqual(len({g.clave for g in tutorial.GUIAS}), len(tutorial.GUIAS))
+
+
+class ServicioTests(unittest.TestCase):
+
+    def setUp(self):
+        self.rol = "ADMIN"
+
+        def responder(peticion: httpx.Request) -> httpx.Response:
+            if peticion.url.path == "/api/v1/auth/yo":
+                return httpx.Response(200, json={"rol": self.rol, "username": "manuel"})
+            return httpx.Response(404, json={"detail": "no simulado"})
+        original, transporte = ClienteGrifo.__init__, httpx.MockTransport(responder)
+        for parche in (patch.object(ClienteGrifo, "__init__", lambda s, token, base=None, transporte_=None:
+                                    original(s, token, base or "http://api", transporte)),
+                       patch.object(config, "SEDES", {}), patch.object(config, "HISTORIAL", ""),
+                       patch.object(config, "RETROSPECTIVA", "")):
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.cliente = TestClient(servicio.app)
+
+    def preguntar(self, texto):
+        return self.cliente.post("/api/v1/asistente/preguntar", json={"pregunta": texto},
+                                 headers={"Authorization": "Bearer t"}).json()
+
+    def test_el_administrador_recibe_la_guia_sin_que_intervenga_el_modelo(self):
+        with patch.object(modelo, "elegir", side_effect=AssertionError("no se llama al modelo")):
+            r = self.preguntar("¿Cómo cambio el precio de un combustible?")
+        self.assertEqual((r["herramienta"], r["origen"], r["destino"], r["modelo"], r["eleccion"]),
+                         ("tutorial", "plantilla", "combustibles", None, "palabras"))
+        self.assertEqual(r["bloques"][0]["titulo"], "Cambiar el precio de un combustible")
+        self.assertEqual(r["sugerencias"][0]["texto"], "Ver otras guías")
+
+    def test_el_dueno_no_recibe_las_guias_del_panel(self):
+        self.rol = "DUENO"
+        with patch.object(modelo, "elegir", return_value=dict(FUERA)):
+            r = self.preguntar("¿Cómo cambio el precio de un combustible?")
+        self.assertEqual(r["herramienta"], "fuera_de_alcance")
+
+    def test_una_pregunta_de_datos_sigue_su_camino(self):
+        with patch.object(modelo, "elegir", return_value=dict(FUERA)) as elegir:
+            self.preguntar("¿Cómo van las ventas?")
+        elegir.assert_called_once()
+
+    def test_las_secciones_de_las_guias_y_de_los_avisos_son_nombres_de_seccion(self):
+        from asistente import avisos
+        conocidas = {"cajas", "comprobantes", "tanques", "combustibles", "estaciones", "solicitudes", "personal",
+                     "programacion", "terminales", "reportes"}
+        usadas = {g.destino for g in tutorial.GUIAS} | set(avisos.DESTINOS.values()) | set(novedades.DESTINOS.values())
+        self.assertLessEqual(usadas, conocidas)   # las que el panel sabe abrir (Conversacion.tsx)
+
+
+if __name__ == "__main__":
+    unittest.main()

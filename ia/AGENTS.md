@@ -12,6 +12,8 @@ Reglas comunes en [`../AGENTS.md`](../AGENTS.md). Diseño en [`../docs/v2/backen
 - Una consulta nueva = una función en `herramientas.py` con su plantilla, su entrada en
   `prompts/elegir.md` y su prueba.
 - Dinero y volúmenes como `Decimal`, nunca `float`.
+- **Tutorial** (`tutorial.py`, 4.31): las guías del panel se escriben en código, con los rótulos reales de cada
+  pantalla; el modelo no las redacta. Una guía nueva lleva sus palabras, su sección y su prueba.
 - **Retrospectiva** (`retrospectiva.py`, 4.30): cada tropiezo que el código detecta se anota con
   `retrospectiva.anotar(...)`. Es un registro para quien mantiene el asistente: nunca se lee para elegir ni para
   redactar, no guarda el usuario ni los datos de la consulta, y un fallo suyo no tumba una respuesta.
