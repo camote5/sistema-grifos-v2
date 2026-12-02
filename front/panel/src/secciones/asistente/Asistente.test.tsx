@@ -589,6 +589,27 @@ describe('Asistente · avisos por iniciativa', () => {
     });
   });
 
+  it('un aviso con destino lleva con un enlace a la sección del panel donde se atiende', async () => {
+    preparar();
+    guardado = { turnos: [{ ...AVISO, respuesta: { ...AVISO.respuesta, destino: 'cajas' } }], hayMas: false };
+    conAvisos([], 0);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findByRole('link', { name: 'Ir a Turnos y cajas' })).toHaveAttribute('href', '/cajas');
+    // el botón de seguimiento sigue ahí, al lado
+    expect(registro.getByRole('button', { name: 'Ver los cierres del mes' })).toBeInTheDocument();
+  });
+
+  it('un aviso sin destino, o con una sección que el panel no conoce, no pinta enlace', async () => {
+    preparar();
+    guardado = { turnos: [AVISO, { ...AVISO, id: 10, respuesta: { ...AVISO.respuesta, destino: 'seccion_que_no_existe' } }], hayMas: false };
+    conAvisos([], 0);
+    montar('/asistente');
+    const registro = within(await screen.findByRole('log'));
+    expect(await registro.findAllByText('Aviso del asistente')).toHaveLength(2);
+    expect(registro.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('un aviso de SUNAT trae el botón para ver el estado de los envíos', async () => {
     const pedidos = preparar(() => HttpResponse.json({ ...RESPUESTA, herramienta: 'envios_sunat', respuesta: 'Envíos a SUNAT: 3 pendientes.' }));
     const sunat = { ...AVISO, respuesta: { ...AVISO.respuesta, contexto: { herramienta: 'envios_sunat', periodo: 'hoy', tipo: 'sunat_sin_entregar', trabajador: null, sede: 'E01' } } };

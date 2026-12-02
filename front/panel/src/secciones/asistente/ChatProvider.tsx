@@ -6,7 +6,7 @@ import { asistenteApi } from '../../consultas/cliente';
 import { horaDeLima, hoyEnLima } from '../../componentes/texto';
 import { useAvisosDelAsistente, useMarcarAvisosLeidos, useRevisionDeAvisosCadaDiezMinutos } from '../../consultas/useAvisosDelAsistente';
 import { usePreguntar } from '../../consultas/usePreguntar';
-import { pieDeRespuesta, seguirDesdeAviso } from './Conversacion';
+import { destinoDeAviso, pieDeRespuesta, seguirDesdeAviso } from './Conversacion';
 import type { Mensaje } from './Conversacion';
 import { ContextoDeChat } from './useChat';
 import type { Gesto } from './useChat';
@@ -91,6 +91,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const hora = horaDeGuardado(r.novedad != null ? (r.generadoEn ?? turno.cuando) : turno.cuando);
       const esAviso = r.aviso === true;
       const seguir = esAviso ? seguirDesdeAviso(r.contexto) : undefined;
+      const destino = esAviso ? destinoDeAviso(r.destino) : undefined;
       return [
         ...(turno.inicio && !(primeroDeTodos && i === 0) ? [{ id: siguienteId.current++, tipo: 'separador' as const }] : []),
         ...(esAviso ? [] : [{ id: siguienteId.current++, tipo: 'persona' as const, texto: turno.pregunta, hora }]),
@@ -103,6 +104,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ...(r.bloques != null && { bloques: r.bloques, resumen: r.resumen ?? null }),
           ...(esAviso && { aviso: true }),
           ...(seguir !== undefined && { seguir }),
+          ...(destino !== undefined && { destino }),
         },
       ];
     });

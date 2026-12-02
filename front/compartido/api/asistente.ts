@@ -31,6 +31,8 @@ export type RespuestaAsistente = {
   novedad?: string;
   /** Quien mira hizo la acción: no cuenta como no leído ni cambia el gesto. */
   propio?: boolean;
+  /** La sección del panel donde se atiende lo avisado (`cajas`, `tanques`, …). Es un nombre, no una ruta. */
+  destino?: string;
 };
 
 /** Lo que devuelve la revisión de avisos: los que el asistente acaba de escribir y cuántos hay sin leer. */

@@ -411,6 +411,21 @@ class ConArchivo(unittest.TestCase):
             cliente.cerrar()
 
 
+class DestinoTests(unittest.TestCase):
+
+    def test_cada_tipo_de_hallazgo_lleva_a_su_seccion_del_panel(self):
+        self.assertEqual({tipo: avisos.destino(tipo) for tipo in (
+            "caja_descuadre_operador", "caja_descuadre_turno", "caja_impecable_operador", "asistencia_faltas",
+            "asistencia_tardanzas", "asistencia_puntual", "merma_tanque", "precio_irregular", "sunat_sin_entregar",
+            "sunat_rechazados", "sunat_certificado", "venta_posible_duplicada", "varios")},
+            {"caja_descuadre_operador": "cajas", "caja_descuadre_turno": "cajas", "caja_impecable_operador": "cajas",
+             "asistencia_faltas": "personal", "asistencia_tardanzas": "personal", "asistencia_puntual": "personal",
+             "merma_tanque": "tanques", "precio_irregular": "combustibles", "sunat_sin_entregar": "comprobantes",
+             "sunat_rechazados": "comprobantes", "sunat_certificado": "comprobantes",
+             "venta_posible_duplicada": "comprobantes", "varios": "personal"})
+        self.assertIsNone(avisos.destino("algo_nuevo"))
+
+
 class RevisarTests(ConArchivo):
 
     def test_el_aviso_queda_en_el_chat_de_la_persona_con_su_estructura(self):
@@ -424,6 +439,7 @@ class RevisarTests(ConArchivo):
         self.assertIn("descuadró 5 de sus 9 cierres", r["respuesta"])
         self.assertEqual(r["bloques"][0]["titulo"], "Cajas que no cuadran: Jorge Huamán")
         self.assertEqual(r["contexto"]["trabajador"], "Jorge Huamán")
+        self.assertEqual(r["destino"], "cajas")   # a un clic de la sección del problema
         self.assertEqual(historial.leer("ADMIN:rosa")["turnos"], [])
         self.assertIn(("analitica", "/analitica/v1/hallazgos"), self.pedidos)
 

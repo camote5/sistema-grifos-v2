@@ -168,10 +168,20 @@ class RevisarTests(ConApi):
                           "generadoEn": "2026-11-28T08:04:00-05:00", "sede": "N01", "sedeNombre": "Sede Norte",
                           "origen": "plantilla"})
         self.assertEqual(novedades.visto("ADMIN:manuel"), 5)
+        self.assertEqual(turno["respuesta"]["destino"], "comprobantes")   # a un clic de la sección (4.28)
+        self.assertEqual(self.turnos()[0][1]["destino"], "comprobantes")  # y queda guardado
         # lo guardado es lo mismo que se devolvió, con sus campos nuevos
         self.assertEqual([t[1]["novedad"] for t in self.turnos()], ["comprobante_rechazado"] * 2)
         self.assertEqual(self.revisar().json()["nuevos"], [])
         self.assertEqual(self.turnos("ADMIN:rosa"), [])
+
+    def test_cada_tipo_de_novedad_lleva_a_su_seccion_del_panel(self):
+        self.assertEqual({tipo: novedades.destino(tipo) for tipo in novedades.PLANTILLAS},
+                         {"comprobante_rechazado": "comprobantes", "caja_con_faltante": "cajas",
+                          "estacion_bloqueada": "estaciones", "estacion_desbloqueada": "estaciones",
+                          "precio_cambiado": "combustibles", "tanque_sin_stock": "tanques",
+                          "ingreso_pendiente": "solicitudes"})
+        self.assertIsNone(novedades.destino("resumen"))
 
     def test_dos_revisiones_a_la_vez_no_duplican(self):
         self.empezar(desde=2)
@@ -208,6 +218,7 @@ class RevisarTests(ConApi):
         resumen = self.turnos()[0][1]
         self.assertEqual((resumen["novedad"], resumen["gesto"], resumen["propio"], resumen["aviso"]),
                          ("resumen", "alerta", False, True))
+        self.assertNotIn("destino", resumen)   # junta tipos distintos: no lleva a una sola sección
 
     def test_con_mas_de_100_pendientes_escribe_las_ultimas(self):
         self.empezar(desde=0)

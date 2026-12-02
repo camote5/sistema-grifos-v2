@@ -62,6 +62,16 @@ class Aviso:
         return max(p.gravedad for p in self.partes)
 
 
+# A qué sección del panel lleva un aviso, según con qué empieza el tipo de su hallazgo: el nombre de la sección, no su
+# ruta, que es cosa del panel. «varios» junta puntos de una misma persona.
+DESTINOS = {"caja": "cajas", "asistencia": "personal", "merma": "tanques", "precio": "combustibles",
+            "sunat": "comprobantes", "venta": "comprobantes", "varios": "personal"}
+
+
+def destino(tipo: str | None) -> str | None:
+    return DESTINOS.get((tipo or "").split("_")[0])
+
+
 # ---------- juntar ----------
 
 def _de_la_analitica(cliente: ClienteGrifo) -> list[dict]:
@@ -775,6 +785,8 @@ def revisar(de: str | None, cliente: ClienteGrifo, redactar, ahora: datetime | N
                          "generadoEn": ahora.isoformat(timespec="seconds"), "contexto": aviso.contexto,
                          "modelo": modelo, "eleccion": "iniciativa", "aviso": True,
                          "gesto": "alerta" if any(p.estado == PROBLEMA for p in aviso.partes) else "contento"}
+            if seccion := destino(aviso.contexto.get("tipo")):
+                respuesta["destino"] = seccion
             numero = guardado.guardar(de, "", respuesta)
             if numero is None:
                 continue   # no se pudo guardar: no se da por avisado

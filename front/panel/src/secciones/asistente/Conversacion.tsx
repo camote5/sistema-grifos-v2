@@ -1,6 +1,7 @@
 import type { BloqueDeRespuesta, RespuestaAsistente } from '@grifo/compartido/api';
 import { Boton } from '@grifo/compartido/ui';
 import type { ReactNode, RefObject } from 'react';
+import { Link } from 'react-router';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
@@ -16,6 +17,8 @@ export type Mensaje =
       aviso?: boolean;
       /** Con qué pregunta se sigue la conversación desde un aviso. */
       seguir?: { texto: string; pregunta: string };
+      /** La sección del panel donde se atiende lo avisado. */
+      destino?: { texto: string; a: string };
     }
   | { id: number; tipo: 'error'; texto: string; hora: string; reintentoDe?: number }
   /** Donde empezó una conversación nueva: lo anterior sigue a la vista, pero ya no cuenta para un «¿y ayer?». */
@@ -51,6 +54,23 @@ export function seguirDesdeAviso(contexto: RespuestaAsistente['contexto']): { te
     default:
       return undefined;
   }
+}
+
+/** Las secciones a las que puede llevar un aviso (el `destino` que envía el asistente), con su nombre del menú. */
+const SECCIONES_DE_UN_AVISO: Record<string, { a: string; nombre: string }> = {
+  cajas: { a: '/cajas', nombre: 'Turnos y cajas' },
+  comprobantes: { a: '/comprobantes', nombre: 'Comprobantes' },
+  tanques: { a: '/tanques', nombre: 'Tanques' },
+  combustibles: { a: '/combustibles', nombre: 'Combustibles' },
+  estaciones: { a: '/estaciones', nombre: 'Estaciones' },
+  solicitudes: { a: '/solicitudes', nombre: 'Solicitudes de ingreso' },
+  personal: { a: '/personal', nombre: 'Personal' },
+};
+
+/** A dónde lleva un aviso. Una sección que este panel no conoce (un asistente más nuevo) no pinta enlace. */
+export function destinoDeAviso(destino: RespuestaAsistente['destino']): { texto: string; a: string } | undefined {
+  const seccion = destino === undefined ? undefined : SECCIONES_DE_UN_AVISO[destino];
+  return seccion === undefined ? undefined : { texto: `Ir a ${seccion.nombre}`, a: seccion.a };
 }
 
 /** Debajo de cada respuesta: quién la redactó y qué consulta usó (fuera de alcance no nombra ninguna). */
@@ -131,11 +151,18 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             ) : (
               <p className="asistente-burbuja__texto">{m.texto}</p>
             )}
-            {m.seguir !== undefined && alSeguir !== undefined && (
+            {((m.seguir !== undefined && alSeguir !== undefined) || m.destino !== undefined) && (
               <div className="asistente-burbuja__seguir">
-                <Boton disabled={deshabilitado} onClick={() => alSeguir(m.seguir!.pregunta)}>
-                  {m.seguir.texto}
-                </Boton>
+                {m.destino !== undefined && (
+                  <Link className="g-boton g-boton--secundario" to={m.destino.a}>
+                    {m.destino.texto}
+                  </Link>
+                )}
+                {m.seguir !== undefined && alSeguir !== undefined && (
+                  <Boton disabled={deshabilitado} onClick={() => alSeguir(m.seguir!.pregunta)}>
+                    {m.seguir.texto}
+                  </Boton>
+                )}
               </div>
             )}
             <p className="asistente-burbuja__pie">
