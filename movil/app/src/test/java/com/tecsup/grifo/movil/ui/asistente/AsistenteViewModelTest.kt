@@ -15,6 +15,7 @@ import com.tecsup.grifo.movil.datos.remoto.TurnoAnterior
 import com.tecsup.grifo.movil.datos.remoto.PreguntaRequest
 import com.tecsup.grifo.movil.datos.remoto.RespuestaAsistenteDto
 import com.tecsup.grifo.movil.datos.remoto.RevisionDeAvisosDto
+import com.tecsup.grifo.movil.datos.remoto.SugerenciaDto
 import com.tecsup.grifo.movil.prueba.AlmacenEnMemoria
 import com.tecsup.grifo.movil.prueba.PanoramaApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
@@ -486,5 +487,30 @@ class AsistenteViewModelTest {
         assertEquals("28/11 23:10", horaDelMensaje("2026-11-29T04:10:00Z", hoy)) // en Lima aún era el 28
         assertNull(horaDelMensaje(null, hoy))
         assertNull(horaDelMensaje("ayer", hoy))
+    }
+
+    @Test
+    fun `una respuesta trae sus sugerencias a un toque, sin las incompletas`() {
+        responder = {
+            RespuestaAsistenteDto("Hoy se vendió S/ 1,250.50.", "ventas", "modelo", null, contexto("ventas"),
+                sugerencias = listOf(SugerenciaDto("Ventas de ayer", "¿Cuánto se vendió ayer?"), null, SugerenciaDto(" ", "x"),
+                    SugerenciaDto("Sin pregunta", null)))
+        }
+        viewModel.enviar("¿Cuánto se vendió hoy?")
+        assertEquals(listOf(Sugerencia("Ventas de ayer", "¿Cuánto se vendió ayer?")), viewModel.estado.value.mensajes.last().sugerencias)
+    }
+
+    @Test
+    fun `un aviso lleva a la pantalla de la app donde se atiende, si la app la tiene`() {
+        assertEquals(Destino.ESTACIONES, Destino.de("tanques"))
+        assertEquals(Destino.VENTAS, Destino.de("comprobantes"))
+        assertEquals(Destino.PRECIOS, Destino.de("combustibles"))
+        // Secciones que solo existen en el panel del administrador, o un asistente sin actualizar.
+        assertNull(Destino.de("cajas"))
+        assertNull(Destino.de("personal"))
+        assertNull(Destino.de(null))
+        val conDestino = aviso(7).let { it.copy(respuesta = it.respuesta!!.copy(destino = "tanques")) }
+        viewModel.recibirAvisos(listOf(conDestino, aviso(8)))
+        assertEquals(listOf(Destino.ESTACIONES, null), viewModel.estado.value.mensajes.map { it.destino })
     }
 }

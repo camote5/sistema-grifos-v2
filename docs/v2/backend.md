@@ -1969,6 +1969,45 @@ Guías actuales: contar y cerrar una caja, cambiar un precio, aprobar el ingreso
 programar turnos, registrar a un trabajador, bloquear una estación, sacar a un operador de una terminal y descargar un
 reporte.
 
+Con el chat vacío, al administrador el panel le presenta a PetroIA y le ofrece el botón «Ver las guías de uso».
+
+### 4.32 Conversación fluida: con qué seguir, aclarar, preguntas compuestas y respuesta en dos tiempos
+
+Cuatro mejoras de la conversación. En todas decide el código (`ia/asistente/seguimiento.py`); el modelo sigue haciendo
+solo dos cosas: elegir la consulta y redactar con los datos que se le pasan.
+
+- **Con qué seguir.** Toda respuesta con datos trae `sugerencias` (hasta tres `{texto, pregunta}`): la misma consulta
+  en otro periodo («Ventas de ayer» tras las de hoy) y consultas vecinas («Cajas de hoy», «Merma del mes»). Son
+  preguntas ya escritas de consultas que el rol tiene: el dueño nunca recibe las del personal. Tocar una la envía
+  como cualquier otra pregunta, con sus datos y su verificación.
+- **Aclarar en vez de cerrar.** Si la pregunta no se entendió (`fuera_de_alcance`), la respuesta trae también
+  sugerencias. Si alguna palabra deja reconocer el tema («plata» → ventas y cajas; «gente» → personal, solo al
+  administrador), el texto pasa a «No estoy seguro de qué necesitas. ¿Es alguna de estas consultas?» y se ofrecen las
+  de ese tema; si no, queda el texto de siempre con las consultas generales a un toque. El tropiezo `sin_respuesta`
+  se sigue anotando en la retrospectiva (4.30).
+- **Preguntas compuestas.** «¿Cuánto se vendió hoy y cuánto stock queda?» se parte en hasta tres preguntas y cada una
+  se responde como una pregunta propia: su elección, sus datos, su redacción y su verificación contra **sus** datos.
+  Las respuestas se entregan juntas (`herramienta: "compuesta"`, `eleccion: "partes"`, un bloque por parte; `datos`
+  por consulta; el `contexto` es el de la última parte). Solo cuenta como compuesta si cada parte, por sus palabras,
+  es una consulta con datos y todas son distintas: «¿quién faltó y quién llegó tarde?» es una sola. A la parte que no
+  dice su periodo se le pone el de la parte vecina («ventas y merma de ayer»). Si alguna parte no da datos, la
+  pregunta se responde entera, como antes. En el centro la sede se resuelve una vez y vale para todas las partes.
+  Ninguna pregunta del banco de evaluación se parte (hay una prueba que lo comprueba).
+- **Respuesta en dos tiempos.** `POST /api/v1/asistente/preguntar/progresivo` recibe lo mismo que `/preguntar` y
+  responde `application/x-ndjson`: una línea con los datos ya consultados y la plantilla en cuanto están
+  (`etapa: "datos"`, `parcial: true`) y otra con la respuesta completa (`etapa: "final"`), idéntica a la de
+  `/preguntar`. Sin nada que redactar (un saludo, una guía, una consulta de solo plantilla) llega solo la final. Un
+  error antes de la primera línea responde con su estado HTTP; después, con `etapa: "error"`. La cabecera
+  `X-Accel-Buffering: no` evita que nginx retenga la primera línea. Se guarda en el historial solo la final. El panel
+  pinta los datos con el pie «Datos del sistema · redactando el resumen…» y los reemplaza en su sitio por la completa;
+  si la redacción no llega, los datos quedan como respuesta. Con un asistente sin actualizar (404) el panel pregunta
+  por `/preguntar`. La app Android sigue usando `/preguntar`.
+
+**En la app del dueño**: las `sugerencias` se pintan como botones bajo la respuesta, y un aviso con `destino` (4.28)
+lleva a la pantalla de la app donde se atiende al tocarlo o con su botón «Ir a …»: `comprobantes` → Ventas,
+`combustibles` → Precios, `tanques` y `estaciones` → Estaciones. Las secciones que solo tiene el panel (cajas,
+personal, solicitudes) no llevan a ninguna.
+
 ## 5. Permisos
 
 | Rutas | ADMIN | OPERADOR | DUENO | REPORTES |

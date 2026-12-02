@@ -6,15 +6,20 @@ POST /api/v1/asistente/preguntar  {"pregunta": "..."}  con el token del dueño o
 Responde la redacción del modelo solo si cada cifra está respaldada por los datos de la API; si no,
 o si el modelo no está disponible, responde la plantilla armada en código con los mismos datos.
 """
+import json
 import logging
+import queue
 import re
+import threading
 import unicodedata
 from datetime import date, datetime, timedelta
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from pydantic_core import to_json
 
-from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes, tutorial
+from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes, seguimiento, tutorial
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -234,20 +239,8 @@ def _conversar(pregunta: str, persona: str | None, rol: str) -> dict:
             "verificada": True, "datos": None, "modelo": redaccion.modelo}
 
 
-@app.post("/api/v1/asistente/preguntar")
-def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
-    identidad: dict = {}
-    retrospectiva.empezar()
-    try:
-        respuesta = _responder(cuerpo, authorization, identidad)
-    except Exception:
-        retrospectiva.cerrar(None, None, None)   # una pregunta que falla no deja tropiezos
-        raise
-    # Los tropiezos de esta respuesta quedan en la retrospectiva (4.30). Si no se puede guardar, la respuesta sale igual.
-    try:
-        retrospectiva.cerrar(cuerpo.pregunta, identidad.get("rol"), respuesta, bool(cuerpo.historial))
-    except Exception:  # noqa: BLE001 — la retrospectiva nunca tumba una respuesta ya armada
-        registro.warning("no se pudo guardar la retrospectiva", exc_info=True)
+def _presentar(respuesta: dict) -> dict:
+    """Lo que toda respuesta lleva al salir: de qué sede es (en el centro), su estructura y el gesto de PetroIA."""
     # En el centro, una respuesta con datos dice siempre de qué sede es.
     if respuesta.get("sedeNombre") and respuesta.get("datos") is not None:
         sede, nombre = respuesta["sede"], respuesta["sedeNombre"]
@@ -261,6 +254,125 @@ def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict
         respuesta["bloques"] = conversacion.bloques(respuesta["respuesta"])
     respuesta.setdefault("resumen", None)
     respuesta.setdefault("gesto", "tranquilo")   # el de PetroIA al responder (4.28); avisos y novedades traen el suyo
+    return respuesta
+
+
+def _compuesta(cuerpo: Pregunta, authorization: str, identidad: dict) -> dict | None:
+    """
+    Una pregunta que pide dos o tres consultas distintas (4.32): cada parte se responde como una pregunta propia —con
+    su elección, sus datos y su verificación— y las respuestas se entregan juntas, en orden. None si la pregunta no es
+    compuesta o si alguna parte no dio datos: entonces se responde entera, como siempre.
+    """
+    partes = seguimiento.partes(cuerpo.pregunta)
+    if not partes or not authorization.startswith("Bearer "):
+        return None
+    sede = cuerpo.sede
+    if config.SEDES and not (sede and sede.strip()):
+        token = authorization.removeprefix("Bearer ")
+        de = sedes.nombres((lambda: ClienteGrifo(token, config.CENTRO_URL)) if config.CENTRO_URL else None)
+        sede = _sede(cuerpo, de)[0] or None   # la sede se dice una vez y vale para todas las partes
+    respuestas = []
+    for parte in partes:
+        respuesta = _responder(Pregunta(pregunta=parte, sede=sede), authorization, identidad)
+        if respuesta.get("datos") is None:
+            return None
+        respuestas.append(respuesta)
+    primera, ultima = respuestas[0], respuestas[-1]
+    resumenes = [r["resumen"] for r in respuestas if r.get("resumen")]
+    return {"herramienta": "compuesta", "eleccion": "partes", "contexto": ultima["contexto"],
+            "modelo": next((r["modelo"] for r in respuestas if r.get("modelo")), None),
+            "generadoEn": ultima["generadoEn"], "respuesta": " ".join(r["respuesta"] for r in respuestas),
+            "bloques": [bloque for r in respuestas for bloque in r["bloques"]],
+            "resumen": " ".join(resumenes) or None,
+            "origen": "modelo" if any(r["origen"] == "modelo" for r in respuestas) else "plantilla", "verificada": True,
+            "datos": {r["herramienta"]: r["datos"] for r in respuestas}} \
+        | {campo: primera[campo] for campo in ("sede", "sedeNombre") if campo in primera}
+
+
+def _con_sugerencias(respuesta: dict, cuerpo: Pregunta, identidad: dict) -> dict:
+    """
+    Con qué seguir (4.32): tras una respuesta con datos, consultas vecinas; si la pregunta no se entendió, las que
+    parecen venir al caso. Las escribe el código. No pisa las que ya trae la respuesta (las guías del tutorial).
+    """
+    rol = identidad.get("rol")
+    sin_entender = respuesta.pop("sinEntender", False)
+    if "sugerencias" in respuesta or rol not in ROLES:
+        return respuesta
+    contexto = respuesta.get("contexto") or {}
+    if respuesta.get("datos") is not None and respuesta["herramienta"] != "compuesta":
+        sugerencias = seguimiento.despues_de(respuesta["herramienta"], contexto.get("periodo"), rol)
+    elif respuesta["herramienta"] == "fuera_de_alcance" and sin_entender:
+        reconocido, sugerencias = seguimiento.aclarar(cuerpo.pregunta, rol)
+        if reconocido:
+            respuesta["respuesta"] = seguimiento.no_entendi(identidad.get("nombre"))
+    else:
+        sugerencias = []
+    return respuesta | {"sugerencias": sugerencias} if sugerencias else respuesta
+
+
+@app.post("/api/v1/asistente/preguntar")
+def preguntar(cuerpo: Pregunta, authorization: str = Header(default="")) -> dict:
+    return _preguntar(cuerpo, authorization)
+
+
+@app.post("/api/v1/asistente/preguntar/progresivo")
+def preguntar_progresivo(cuerpo: Pregunta, authorization: str = Header(default="")) -> StreamingResponse:
+    """
+    La misma pregunta, respondida en dos tiempos (4.32): una línea JSON con los datos ya consultados, en cuanto están
+    (`etapa: "datos"`, con la plantilla), y otra con la respuesta completa (`etapa: "final"`), que es la misma de
+    `/preguntar`. Si no hay nada que redactar llega solo la final. Un error antes de la primera línea responde con su
+    estado, como siempre; después, llega como `etapa: "error"`.
+    """
+    cola: queue.Queue = queue.Queue()
+
+    def trabajar():
+        try:
+            final = _preguntar(cuerpo, authorization, lambda parcial: cola.put(("datos", parcial)))
+            cola.put(("final", final))
+        except BaseException as error:  # noqa: BLE001 — viaja a quien espera la cola
+            cola.put(("error", error))
+
+    threading.Thread(target=trabajar, daemon=True).start()
+    etapa, cosa = cola.get()
+    if etapa == "error":
+        raise cosa
+
+    def lineas(etapa=etapa, cosa=cosa):
+        while True:
+            # con to_json las cifras salen igual que en /preguntar (un Decimal, como texto)
+            yield to_json(cosa | {"etapa": etapa}) + b"\n"
+            if etapa == "final":
+                return
+            etapa, cosa = cola.get()
+            if etapa == "error":
+                detalle = cosa.detail if isinstance(cosa, HTTPException) else "El asistente no pudo terminar la respuesta"
+                yield json.dumps({"etapa": "error", "detail": detalle}, ensure_ascii=False) + "\n"
+                return
+
+    # Sin búfer en nginx: la primera línea tiene que salir antes de que el modelo termine de redactar.
+    return StreamingResponse(lineas(), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+
+
+def _preguntar(cuerpo: Pregunta, authorization: str, al_tener_datos=None) -> dict:
+    identidad: dict = {}
+    retrospectiva.empezar()
+    try:
+        respuesta = _compuesta(cuerpo, authorization, identidad)
+        if respuesta is None:
+            parcial = None if al_tener_datos is None else \
+                (lambda datos: al_tener_datos(_presentar(dict(datos)) | {"parcial": True}))
+            respuesta = _responder(cuerpo, authorization, identidad, parcial)
+        respuesta = _con_sugerencias(respuesta, cuerpo, identidad)
+    except Exception:
+        retrospectiva.cerrar(None, None, None)   # una pregunta que falla no deja tropiezos
+        raise
+    # Los tropiezos de esta respuesta quedan en la retrospectiva (4.30). Si no se puede guardar, la respuesta sale igual.
+    try:
+        retrospectiva.cerrar(cuerpo.pregunta, identidad.get("rol"), respuesta, bool(cuerpo.historial))
+    except Exception:  # noqa: BLE001 — la retrospectiva nunca tumba una respuesta ya armada
+        registro.warning("no se pudo guardar la retrospectiva", exc_info=True)
+    _presentar(respuesta)
     # Lo respondido queda en el historial de quien preguntó. Si no se puede guardar, la respuesta sale igual.
     try:
         de = None if not config.HISTORIAL else _identidad(authorization) if config.SEDES else identidad.get("quien")
@@ -416,7 +528,7 @@ def borrar_historial(authorization: str = Header(default="")) -> dict:
     return {"borrados": guardado.borrar(_identidad(authorization))}
 
 
-def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = None) -> dict:
+def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = None, al_tener_datos=None) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(401, "Inicia sesión para usar el asistente")
     token = authorization.removeprefix("Bearer ")
@@ -436,6 +548,7 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         if identidad is not None and isinstance(yo, dict):
             identidad["quien"] = guardado.quien(yo)
             identidad["rol"] = yo.get("rol")
+            identidad["nombre"] = conversacion.primer_nombre(yo)
         if (sede or sin_sede) and yo.get("rol") != "DUENO":
             raise HTTPException(403, "El asistente del centro es para el dueño")
         if yo.get("rol") not in ROLES:
@@ -477,7 +590,7 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
             | ({"sede": sede, "sedeNombre": de.get(sede, sede)} if sede else {})
         if nombre == "fuera_de_alcance":
             retrospectiva.anotar("sin_respuesta")
-            return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol),
+            return base | {"respuesta": conversacion.fuera_de_alcance(persona, rol), "sinEntender": True,
                            "origen": "plantilla", "verificada": True, "datos": None}
         if nombre == "conversacion":
             return base | _conversar(cuerpo.pregunta, persona, rol)
@@ -516,6 +629,9 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
     if resultado.solo_plantilla:
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}
+    if al_tener_datos is not None:   # los datos ya están: salen antes de que el modelo redacte (4.32)
+        al_tener_datos(base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
+                               "datos": resultado.hechos})
     try:
         redaccion = modelo.redactar(cuerpo.pregunta, resultado.hechos, persona)
     except modelo.ModeloNoDisponible:

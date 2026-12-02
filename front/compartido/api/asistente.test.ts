@@ -93,4 +93,51 @@ describe('asistente', () => {
     expect(revision).toEqual({ nuevos: [nuevo], sinLeer: 1 });
     expect(revision.nuevos[0]!.respuesta.gesto).toBe('alerta');
   });
+
+  describe('en dos tiempos', () => {
+    const PROGRESIVA = `${RUTA}/progresivo`;
+    const lineas = (...objetos: object[]) =>
+      new HttpResponse(objetos.map((o) => `${JSON.stringify(o)}\n`).join(''), { headers: { 'Content-Type': 'application/x-ndjson' } });
+
+    it('entrega primero los datos y cumple con la respuesta completa', async () => {
+      servidor.use(http.post(PROGRESIVA, () => lineas({ ...RESPUESTA, etapa: 'datos', parcial: true }, { ...RESPUESTA, respuesta: 'Completa', origen: 'modelo', etapa: 'final' })));
+      const parciales: string[] = [];
+      const final = await crearAsistente(fuente(), { base: BASE }).preguntarEnDosTiempos('¿Cuánto se vendió?', (p) => parciales.push(p.respuesta));
+      expect(parciales).toEqual(['Hola']);
+      expect(final).toMatchObject({ respuesta: 'Completa', origen: 'modelo' });
+    });
+
+    it('con un asistente sin actualizar (404) pregunta como siempre', async () => {
+      const cuerpos: unknown[] = [];
+      servidor.use(
+        http.post(PROGRESIVA, () => new HttpResponse(null, { status: 404 })),
+        http.post(RUTA, async ({ request }) => {
+          cuerpos.push(await request.json());
+          return HttpResponse.json(RESPUESTA);
+        }),
+      );
+      const parciales: unknown[] = [];
+      const turno = { pregunta: '¿ventas?', herramienta: 'ventas' };
+      const final = await crearAsistente(fuente(), { base: BASE }).preguntarEnDosTiempos('¿y ayer?', (p) => parciales.push(p), undefined, [turno], true);
+      expect(final.respuesta).toBe('Hola');
+      expect(parciales).toEqual([]);
+      expect(cuerpos).toEqual([{ pregunta: '¿y ayer?', historial: [turno], nueva: true }]);
+    });
+
+    it('un error antes de la primera línea llega con su estado y su detalle', async () => {
+      servidor.use(http.post(PROGRESIVA, () => HttpResponse.json({ detail: 'Inicia sesión para usar el asistente' }, { status: 401 })));
+      const error = await crearAsistente(fuente(null), { base: BASE }).preguntarEnDosTiempos('hola', () => undefined).catch((e: unknown) => e);
+      expect(error).toMatchObject({ estado: 401, detalle: 'Inicia sesión para usar el asistente' });
+    });
+
+    it('si falla a medio camino o se corta sin la respuesta completa, rechaza', async () => {
+      servidor.use(http.post(PROGRESIVA, () => lineas({ ...RESPUESTA, etapa: 'datos' }, { etapa: 'error', detail: 'se cayó' })));
+      const parciales: unknown[] = [];
+      const error = await crearAsistente(fuente(), { base: BASE }).preguntarEnDosTiempos('hola', (p) => parciales.push(p)).catch((e: unknown) => e);
+      expect(parciales).toHaveLength(1);
+      expect(error).toMatchObject({ estado: 502, detalle: 'se cayó' });
+      servidor.use(http.post(PROGRESIVA, () => lineas({ ...RESPUESTA, etapa: 'datos' })));
+      await expect(crearAsistente(fuente(), { base: BASE }).preguntarEnDosTiempos('hola', () => undefined)).rejects.toBeInstanceOf(ErrorDeApi);
+    });
+  });
 });

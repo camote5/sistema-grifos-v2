@@ -60,6 +60,13 @@ Si el administrador pregunta cómo se hace algo («¿cómo cierro una caja?»), 
 (`asistente/tutorial.py`), con el botón a esa sección del panel y las otras guías a un toque. No usa el modelo
 (docs/v2/backend.md 4.31).
 
+## Conversación fluida
+
+Cada respuesta con datos trae preguntas a un toque para seguir; una pregunta que no se entendió ofrece las consultas
+que parecen venir al caso; «¿cuánto se vendió hoy y cuánto stock queda?» se parte y cada parte se responde y se
+verifica con sus propios datos; y `POST /api/v1/asistente/preguntar/progresivo` entrega los datos antes de que el
+modelo termine de redactar. Todo lo decide el código (`asistente/seguimiento.py`, docs/v2/backend.md 4.32).
+
 ## Retrospectiva
 
 Con `IA_RETROSPECTIVA` (la ruta de un archivo en un volumen), cada tropiezo que el código detecta queda guardado y

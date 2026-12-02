@@ -60,7 +60,8 @@ class AsistenteViewModel(
         val esAviso = respuesta.aviso == true
         val delAsistente = Mensaje(false, respuesta.respuesta, verificado = respuesta.herramienta !in SIN_DATOS,
             bloques = respuesta.bloques.limpios(), resumen = respuesta.resumen?.takeIf { it.isNotBlank() }, aviso = esAviso,
-            seguir = if (esAviso) Seguimiento.de(respuesta.contexto?.herramienta) else null, cuando = t.hora)
+            seguir = if (esAviso) Seguimiento.de(respuesta.contexto?.herramienta) else null, cuando = t.hora,
+            destino = if (esAviso) Destino.de(respuesta.destino) else null, sugerencias = respuesta.sugerencias.limpias())
         if (esAviso) listOf(delAsistente) else listOf(Mensaje(true, t.pregunta.orEmpty()), delAsistente)
     }
 
@@ -155,7 +156,8 @@ class AsistenteViewModel(
                     r.dato.contexto?.takeIf { it.herramienta !in SIN_DATOS }?.let { recordar(pregunta, it) }
                     // Un saludo o un «eso no lo respondo» no traen cifras del sistema que verificar.
                     Mensaje(false, r.dato.respuesta, verificado = r.dato.herramienta !in SIN_DATOS,
-                        bloques = r.dato.bloques.limpios(), resumen = r.dato.resumen?.takeIf { it.isNotBlank() })
+                        bloques = r.dato.bloques.limpios(), resumen = r.dato.resumen?.takeIf { it.isNotBlank() },
+                        sugerencias = r.dato.sugerencias.limpias())
                 }
                 is Resultado.Fallo -> when (r.error) {
                     ErrorCarga.SESION_VENCIDA -> { _estado.update { it.copy(sesionVencida = true) }; return@launch }

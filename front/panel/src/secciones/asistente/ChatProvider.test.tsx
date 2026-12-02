@@ -445,4 +445,61 @@ describe('ChatProvider', () => {
     act(() => result.current.chat.recibir([turno(1, { gesto: 'alerta', propio: true }), turno(2, { gesto: 'contento' }), turno(3)]));
     expect(result.current.chat.nuevos).toBe(2);
   });
+
+  describe('respuesta en dos tiempos', () => {
+    const PROGRESIVA = `${BASE}/api/v1/asistente/preguntar/progresivo`;
+    const BLOQUES = [{ titulo: 'Ventas de ayer', grupos: [{ titulo: null, renglones: ['Total: S/ 1,024.80'] }], nota: null }];
+    const DATOS = { ...RESPUESTA, respuesta: 'Ayer: S/ 1,024.80.', origen: 'plantilla', bloques: BLOQUES, resumen: null, parcial: true, etapa: 'datos' };
+    const FINAL = { ...RESPUESTA, bloques: BLOQUES, resumen: RESPUESTA.respuesta, sugerencias: [{ texto: 'Ventas de hoy', pregunta: '¿Cuánto se vendió hoy?' }], etapa: 'final' };
+    const codificar = (objeto: object) => new TextEncoder().encode(`${JSON.stringify(objeto)}\n`);
+
+    /** Envía los datos al instante y lo que diga `despues` cuando la prueba abre la compuerta. */
+    function enDosTiempos(despues: (control: ReadableStreamDefaultController<Uint8Array>) => void) {
+      const { abierta, abrir } = compuerta();
+      servidor.use(
+        http.post(PROGRESIVA, () => {
+          const cuerpo = new ReadableStream<Uint8Array>({
+            async start(control) {
+              control.enqueue(codificar(DATOS));
+              await abierta;
+              despues(control);
+            },
+          });
+          return new HttpResponse(cuerpo, { headers: { 'Content-Type': 'application/x-ndjson' } });
+        }),
+      );
+      return abrir;
+    }
+
+    const delAsistente = <M extends { tipo: string }>(mensajes: ReadonlyArray<M>) => mensajes.filter((m) => m.tipo === 'asistente');
+
+    it('pinta los datos mientras la IA redacta y luego los reemplaza por la respuesta completa, en su sitio', async () => {
+      const abrir = enDosTiempos((control) => {
+        control.enqueue(codificar(FINAL));
+        control.close();
+      });
+      const { result } = await enProveedor();
+      act(() => result.current.chat.preguntar('¿Cuánto se vendió ayer?'));
+      await waitFor(() => expect(delAsistente(result.current.chat.mensajes)).toHaveLength(1));
+      const parcial = delAsistente(result.current.chat.mensajes)[0]!;
+      expect(parcial).toMatchObject({ pie: 'Datos del sistema · redactando el resumen…', bloques: BLOQUES, resumen: null });
+      expect(result.current.chat.pendiente).toBe(true);
+      abrir();
+      await waitFor(() => expect(result.current.chat.pendiente).toBe(false));
+      const completos = delAsistente(result.current.chat.mensajes);
+      expect(completos).toHaveLength(1);
+      expect(completos[0]).toMatchObject({ id: parcial.id, resumen: RESPUESTA.respuesta, pie: 'Redactado por la IA con cifras verificadas · consulta ventas', sugerencias: FINAL.sugerencias });
+    });
+
+    it('si la redacción no llega, los datos quedan como respuesta y no se muestra un error', async () => {
+      const abrir = enDosTiempos((control) => control.close());
+      const { result } = await enProveedor();
+      act(() => result.current.chat.preguntar('¿Cuánto se vendió ayer?'));
+      await waitFor(() => expect(delAsistente(result.current.chat.mensajes)).toHaveLength(1));
+      abrir();
+      await waitFor(() => expect(result.current.chat.pendiente).toBe(false));
+      expect(result.current.chat.mensajes.filter((m) => m.tipo === 'error')).toHaveLength(0);
+      expect(delAsistente(result.current.chat.mensajes)[0]).toMatchObject({ pie: 'Respuesta armada con los datos del sistema · consulta ventas', bloques: BLOQUES });
+    });
+  });
 });

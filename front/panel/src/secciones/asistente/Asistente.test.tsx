@@ -706,4 +706,19 @@ describe('Asistente · avisos por iniciativa', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'PetroIA' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /PetroIA/ })).not.toHaveTextContent('sin leer');
   });
+
+  it('con el chat vacío, al administrador se le presenta PetroIA y se le ofrecen las guías', async () => {
+    const pedidos = preparar();
+    montar('/asistente');
+    expect(await screen.findByText(/Hola, soy PetroIA/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ver las guías de uso' }));
+    await waitFor(() => expect(pedidos[0]?.cuerpo.pregunta).toBe('¿Qué guías tienes?'));
+  });
+
+  it('con el chat vacío, el dueño ve la invitación de siempre, sin las guías del panel', async () => {
+    preparar(undefined, 'DUENO');
+    montar('/asistente');
+    expect(await screen.findByText('¿Qué quieres consultar? Elige una sugerencia o escribe tu pregunta.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver las guías de uso' })).not.toBeInTheDocument();
+  });
 });

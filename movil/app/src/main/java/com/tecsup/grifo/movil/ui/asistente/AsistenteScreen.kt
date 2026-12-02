@@ -76,7 +76,7 @@ import com.tecsup.grifo.movil.ui.theme.Tinta
 /** Pestaña Asistente: chat con la IA, que responde con los números reales del sistema. */
 @Composable
 fun AsistenteScreen(viewModel: AsistenteViewModel, avisos: AvisosDelAsistente, alAbrirEmergencia: () -> Unit,
-    perfil: @Composable () -> Unit) {
+    perfil: @Composable () -> Unit, alIrA: (Destino) -> Unit = {}) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val nuevos by avisos.nuevos.collectAsStateWithLifecycle()
     val sinLeer by avisos.sinLeer.collectAsStateWithLifecycle()
@@ -84,13 +84,14 @@ fun AsistenteScreen(viewModel: AsistenteViewModel, avisos: AvisosDelAsistente, a
     // Con el chat a la vista, los avisos que llegan se pintan aquí y quedan leídos.
     LaunchedEffect(nuevos) { viewModel.recibirAvisos(nuevos) }
     LaunchedEffect(sinLeer) { if (sinLeer > 0) avisos.leidos() }
-    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia, viewModel::verAnteriores)
+    AsistenteContenido(estado, perfil, viewModel::escribir, viewModel::enviar, alAbrirEmergencia, viewModel::verAnteriores, alIrA = alIrA)
 }
 
 /** Sin estado propio: dibuja lo que manda el ViewModel y le avisa de cada evento. cabecera: la de la hoja de PetroIA. */
 @Composable
 fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit, alEscribir: (String) -> Unit, alEnviar: (String) -> Unit,
-    alAbrirEmergencia: () -> Unit = {}, alVerAnteriores: () -> Unit = {}, cabecera: (@Composable () -> Unit)? = null) {
+    alAbrirEmergencia: () -> Unit = {}, alVerAnteriores: () -> Unit = {}, cabecera: (@Composable () -> Unit)? = null,
+    alIrA: (Destino) -> Unit = {}) {
     val lista = rememberLazyListState()
     val hayPanel = estado.precios !is EstadoDePrecios.Cargando
     // Se baja al final cuando cambia el último mensaje, no cuando se traen turnos más viejos por arriba.
@@ -124,7 +125,8 @@ fun AsistenteContenido(estado: AsistenteUiState, perfil: @Composable () -> Unit,
                 }
             }
             itemsIndexed(estado.mensajes) { _, m ->
-                Burbuja(m, alSeguir = m.seguir?.let { s -> { alEnviar(preguntaDe.getValue(s)) } }, habilitado = !estado.pensando)
+                Burbuja(m, alSeguir = m.seguir?.let { s -> { alEnviar(preguntaDe.getValue(s)) } }, habilitado = !estado.pensando,
+                    alIr = m.destino?.let { d -> { alIrA(d) } }, alSugerir = alEnviar)
             }
             if (estado.pensando) {
                 item {
@@ -240,7 +242,8 @@ private fun TarjetaDeAlerta(alerta: AlertaDto, alAbrirEmergencia: () -> Unit) {
 }
 
 @Composable
-private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado: Boolean = true) {
+private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado: Boolean = true, alIr: (() -> Unit)? = null,
+    alSugerir: ((String) -> Unit)? = null) {
     val delUsuario = mensaje.deUsuario
     val forma = if (delUsuario) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
     Box(Modifier.fillMaxWidth(), contentAlignment = if (delUsuario) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -250,6 +253,8 @@ private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado
                 // Un aviso se distingue por su rótulo y por un borde más marcado, no solo por el color.
                 else it.background(Tarjeta, forma).border(if (mensaje.aviso) 2.dp else 1.dp, if (mensaje.aviso) Accion else BordeTarjeta, forma)
             }
+            // Tocar un aviso en cualquier parte lleva a donde se atiende, igual que su botón «Ir a …».
+            .let { if (mensaje.aviso && alIr != null) it.clip(forma).clickable(onClick = alIr) else it }
             .padding(horizontal = 14.dp, vertical = 12.dp)) {
             if (mensaje.aviso) {
                 Text(listOfNotNull(stringResource(R.string.asistente_aviso), horaDelMensaje(mensaje.cuando)).joinToString(" · "), color = Accion, style = MaterialTheme.typography.labelMedium,
@@ -268,6 +273,20 @@ private fun Burbuja(mensaje: Mensaje, alSeguir: (() -> Unit)? = null, habilitado
                         Seguimiento.PRECIOS -> R.string.asistente_seguir_precios
                         Seguimiento.SUNAT -> R.string.asistente_seguir_sunat
                     }))
+                }
+            }
+            if (mensaje.destino != null && alIr != null) {
+                TextButton(onClick = alIr, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(when (mensaje.destino) {
+                        Destino.VENTAS -> R.string.asistente_ir_ventas
+                        Destino.PRECIOS -> R.string.asistente_ir_precios
+                        Destino.ESTACIONES -> R.string.asistente_ir_estaciones
+                    }))
+                }
+            }
+            if (alSugerir != null) mensaje.sugerencias.forEach { s ->
+                TextButton(onClick = { alSugerir(s.pregunta) }, enabled = habilitado, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(s.texto)
                 }
             }
             if (mensaje.verificado) {

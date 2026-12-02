@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
-import type { TurnoAnterior } from '@grifo/compartido/api';
+import type { RespuestaAsistente, TurnoAnterior } from '@grifo/compartido/api';
 import { asistenteApi } from './cliente';
 
 /**
@@ -12,8 +12,20 @@ import { asistenteApi } from './cliente';
 export function usePreguntar() {
   const controlador = useRef<AbortController | null>(null);
   const mutacion = useMutation({
-    mutationFn: ({ pregunta, historial, nueva = false }: { pregunta: string; historial: ReadonlyArray<TurnoAnterior>; nueva?: boolean }) => {
+    mutationFn: ({
+      pregunta,
+      historial,
+      nueva = false,
+      alTenerDatos,
+    }: {
+      pregunta: string;
+      historial: ReadonlyArray<TurnoAnterior>;
+      nueva?: boolean;
+      /** Con él la pregunta se hace en dos tiempos: recibe los datos antes de que la IA termine de redactar. */
+      alTenerDatos?: (parcial: RespuestaAsistente) => void;
+    }) => {
       controlador.current = new AbortController();
+      if (alTenerDatos !== undefined) return asistenteApi().preguntarEnDosTiempos(pregunta, alTenerDatos, controlador.current.signal, historial, nueva);
       return asistenteApi().preguntar(pregunta, controlador.current.signal, historial, nueva);
     },
   });

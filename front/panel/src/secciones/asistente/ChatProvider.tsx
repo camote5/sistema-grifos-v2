@@ -11,6 +11,8 @@ import type { Mensaje } from './Conversacion';
 import { ContextoDeChat } from './useChat';
 import type { Gesto } from './useChat';
 
+/** El pie de los datos que ya llegaron mientras la IA redacta el resumen (backend 4.32). */
+const REDACTANDO = 'Datos del sistema · redactando el resumen…';
 const NO_DISPONIBLE = 'El asistente no está disponible en este momento. Intenta en unos minutos.';
 
 const ahora = () => horaDeLima(new Date().toISOString());
@@ -271,7 +273,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const id = reintentoDe ?? siguienteId.current++;
     setAviso('');
     if (reintentoDe === undefined) setMensajes((previos) => [...previos, { id, tipo: 'persona', texto: limpia, hora: ahora() }]);
-    preguntar({ pregunta: limpia, historial: turnos.current, nueva: nueva.current }, {
+    // Los datos llegan antes que la redacción: se pintan ya, y la respuesta completa los reemplaza en su mismo sitio.
+    let parcial: { id: number; pie: string } | undefined;
+    const alTenerDatos = (datos: RespuestaAsistente) => {
+      parcial = { id: siguienteId.current++, pie: pieDeRespuesta(datos) };
+      const { id: idParcial } = parcial;
+      setMensajes((previos) => [
+        ...previos,
+        { id: idParcial, tipo: 'asistente', texto: datos.respuesta, pie: REDACTANDO, hora: ahora(), ...(datos.bloques != null && { bloques: datos.bloques, resumen: null }) },
+      ]);
+    };
+    preguntar({ pregunta: limpia, historial: turnos.current, nueva: nueva.current, alTenerDatos }, {
       onSuccess: (respuesta) => {
         nueva.current = false;
         // Solo las consultas con datos: un saludo o un «eso no lo respondo» no ayudan a entender la siguiente pregunta.
@@ -279,27 +291,31 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           turnos.current = [...turnos.current, { pregunta: limpia, ...respuesta.contexto }].slice(-TURNOS_DE_MEMORIA);
         }
         const destino = destinoDeAviso(respuesta.destino);
-        setMensajes((previos) => [
-          ...previos,
-          {
-            id: siguienteId.current++,
-            tipo: 'asistente',
-            texto: respuesta.respuesta,
-            pie: pieDeRespuesta(respuesta),
-            hora: ahora(),
-            ...(respuesta.bloques != null && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
-            ...(destino !== undefined && { destino }),
-            ...(respuesta.sugerencias != null && respuesta.sugerencias.length > 0 && { sugerencias: respuesta.sugerencias }),
-          },
-        ]);
+        const completa: Mensaje = {
+          id: parcial?.id ?? siguienteId.current++,
+          tipo: 'asistente',
+          texto: respuesta.respuesta,
+          pie: pieDeRespuesta(respuesta),
+          hora: ahora(),
+          ...(respuesta.bloques != null && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
+          ...(destino !== undefined && { destino }),
+          ...(respuesta.sugerencias != null && respuesta.sugerencias.length > 0 && { sugerencias: respuesta.sugerencias }),
+        };
+        setMensajes((previos) => (previos.some((m) => m.id === completa.id) ? previos.map((m) => (m.id === completa.id ? completa : m)) : [...previos, completa]));
       },
       onError: (error) => {
+        const yaPintado = parcial;
         if (esCancelacion(error)) {
-          // Se quita la pregunta de la lista y vuelve al campo para reenviarla.
-          setMensajes((previos) => previos.filter((m) => m.id !== id));
+          // Se quita la pregunta de la lista (y los datos que hubieran llegado) y vuelve al campo para reenviarla.
+          setMensajes((previos) => previos.filter((m) => m.id !== id && m.id !== yaPintado?.id));
           // Solo si el campo sigue vacío: no pisa lo que se haya escrito mientras tanto.
           setTexto((actual) => (actual === '' ? limpia : actual));
           setAviso('Consulta cancelada. Tu pregunta sigue escrita.');
+          return;
+        }
+        // Los datos ya están a la vista y son correctos: si falló solo la redacción, se quedan como respuesta, sin error.
+        if (yaPintado !== undefined) {
+          setMensajes((previos) => previos.map((m) => (m.id === yaPintado.id && m.tipo === 'asistente' ? { ...m, pie: yaPintado.pie } : m)));
           return;
         }
         // Sin respuesta (red) o con un 5xx el asistente no está disponible; un 4xx dice su `detail`.

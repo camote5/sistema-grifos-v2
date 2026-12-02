@@ -69,6 +69,7 @@ import com.tecsup.grifo.movil.navegacion.Gesto
 import com.tecsup.grifo.movil.navegacion.RUTAS_DEL_PANEL
 import com.tecsup.grifo.movil.navegacion.RutaAsistente
 import com.tecsup.grifo.movil.ui.asistente.AsistenteContenido
+import com.tecsup.grifo.movil.ui.asistente.Destino
 import com.tecsup.grifo.movil.ui.asistente.AsistenteViewModel
 import com.tecsup.grifo.movil.ui.asistente.Texto
 import com.tecsup.grifo.movil.ui.asistente.horaDelMensaje
@@ -245,7 +246,7 @@ private fun Globito(texto: String, rotulo: String, alerta: Boolean, masMensajes:
  */
 @Composable
 fun PetroIAEnLasSecciones(avisos: AvisosDelAsistente, conversacion: AsistenteViewModel, alAbrirEmergencia: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, alIrA: (Destino) -> Unit = {}) {
     var abierta by rememberSaveable { mutableStateOf(false) }
     val sinLeer by avisos.sinLeer.collectAsStateWithLifecycle()
     val gestoDeAvisos by avisos.gesto.collectAsStateWithLifecycle()
@@ -275,6 +276,9 @@ fun PetroIAEnLasSecciones(avisos: AvisosDelAsistente, conversacion: AsistenteVie
         HojaDePetroIA(avisos, conversacion, gesto, alCerrar = { abierta = false }, alAbrirEmergencia = {
             abierta = false
             alAbrirEmergencia()
+        }, alIrA = {
+            abierta = false
+            alIrA(it)
         })
     }
 }
@@ -283,7 +287,7 @@ fun PetroIAEnLasSecciones(avisos: AvisosDelAsistente, conversacion: AsistenteVie
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HojaDePetroIA(avisos: AvisosDelAsistente, conversacion: AsistenteViewModel, gesto: Gesto, alCerrar: () -> Unit,
-    alAbrirEmergencia: () -> Unit) {
+    alAbrirEmergencia: () -> Unit, alIrA: (Destino) -> Unit) {
     val hoja = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val alcance = rememberCoroutineScope()
     val cerrar: () -> Unit = { alcance.launch { hoja.hide() }.invokeOnCompletion { if (!hoja.isVisible) alCerrar() } }
@@ -297,7 +301,7 @@ private fun HojaDePetroIA(avisos: AvisosDelAsistente, conversacion: AsistenteVie
         LaunchedEffect(sinLeer) { if (sinLeer > 0) avisos.leidos() }
         AsistenteContenido(estado, perfil = {}, alEscribir = conversacion::escribir, alEnviar = conversacion::enviar,
             alAbrirEmergencia = alAbrirEmergencia, alVerAnteriores = conversacion::verAnteriores,
-            cabecera = { CabeceraDePetroIA(gesto, cerrar) })
+            cabecera = { CabeceraDePetroIA(gesto, cerrar) }, alIrA = alIrA)
     }
 }
 

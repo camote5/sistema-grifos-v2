@@ -1,6 +1,6 @@
 import { crearFetchConSesion } from './cliente';
 import type { FuenteDeToken, OpcionesCliente } from './cliente';
-import { exigir } from './errores';
+import { ErrorDeApi, exigir } from './errores';
 
 /**
  * Respuesta de `POST /api/v1/asistente/preguntar`. El servicio `ia/` (FastAPI) no está en el OpenAPI de
@@ -33,9 +33,14 @@ export type RespuestaAsistente = {
   propio?: boolean;
   /** La sección del panel donde se atiende lo avisado o de la que trata una guía (`cajas`, `tanques`, …). Es un nombre, no una ruta. */
   destino?: string;
-  /** Preguntas a un toque que propone esta respuesta (las guías del tutorial, backend 4.31). */
+  /** Preguntas a un toque que propone esta respuesta (las guías del tutorial, backend 4.31; con qué seguir, 4.32). */
   sugerencias?: ReadonlyArray<{ texto: string; pregunta: string }>;
+  /** Solo en la respuesta en dos tiempos (4.32): son los datos ya consultados; la redacción llega después. */
+  parcial?: boolean;
 };
+
+/** Una línea de la respuesta en dos tiempos: los datos, la respuesta completa o un fallo a medio camino. */
+type LineaEnDosTiempos = (RespuestaAsistente & { etapa: 'datos' | 'final' }) | { etapa: 'error'; detail?: string };
 
 /** Lo que devuelve la revisión de avisos: los que el asistente acaba de escribir y cuántos hay sin leer. */
 export type RevisionDeAvisos = { nuevos: ReadonlyArray<TurnoGuardado>; sinLeer: number };
@@ -111,6 +116,56 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
       const response = await enviar(peticion);
       const cuerpo: unknown = await response.json().catch(() => undefined);
       return exigir<RespuestaAsistente>(response.ok ? { data: cuerpo as RespuestaAsistente, response } : { error: cuerpo, response });
+    },
+    /**
+     * La misma pregunta, en dos tiempos (backend 4.32): `alTenerDatos` recibe los datos ya consultados en cuanto están,
+     * y la promesa se cumple con la respuesta completa (la misma de `preguntar`). Si no hay nada que redactar llega solo
+     * la completa. Un asistente sin actualizar no tiene esta ruta (404 o 405): entonces se pregunta como siempre.
+     */
+    async preguntarEnDosTiempos(
+      pregunta: string,
+      alTenerDatos: (parcial: RespuestaAsistente) => void,
+      señal?: AbortSignal,
+      historial: ReadonlyArray<TurnoAnterior> = [],
+      nueva = false,
+    ): Promise<RespuestaAsistente> {
+      const pedir = (ruta: string, acepta: string) =>
+        enviar(
+          new Request(`${base}/api/v1/asistente/${ruta}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: acepta },
+            body: JSON.stringify({
+              pregunta,
+              ...(historial.length > 0 && { historial: historial.slice(-TURNOS_DE_MEMORIA) }),
+              ...(nueva && { nueva: true }),
+            }),
+            ...(señal !== undefined && { signal: señal }),
+          }),
+        );
+      let response = await pedir('preguntar/progresivo', 'application/x-ndjson, application/json');
+      const enDosTiempos = response.ok && response.body !== null && (response.headers.get('Content-Type') ?? '').includes('ndjson');
+      if (response.status === 404 || response.status === 405) response = await pedir('preguntar', 'application/json');
+      if (!enDosTiempos) {
+        const cuerpo: unknown = await response.json().catch(() => undefined);
+        return exigir<RespuestaAsistente>(response.ok ? { data: cuerpo as RespuestaAsistente, response } : { error: cuerpo, response });
+      }
+      const lector = response.body!.getReader();
+      const decodificador = new TextDecoder();
+      let resto = '';
+      for (;;) {
+        const { done, value } = await lector.read();
+        resto += decodificador.decode(value, { stream: !done });
+        const lineas = resto.split('\n');
+        resto = done ? '' : (lineas.pop() ?? '');
+        for (const texto of lineas) {
+          if (texto.trim() === '') continue;
+          const linea = JSON.parse(texto) as LineaEnDosTiempos;
+          if (linea.etapa === 'final') return linea;
+          if (linea.etapa === 'error') throw new ErrorDeApi(502, 'El asistente no terminó la respuesta', linea.detail ?? 'El asistente no terminó la respuesta');
+          alTenerDatos(linea);
+        }
+        if (done) throw new ErrorDeApi(502, 'El asistente no terminó la respuesta', 'El asistente no terminó la respuesta');
+      }
     },
     /** El historial guardado de quien tiene la sesión; `antes` (el `id` del turno más viejo ya cargado) pide la página anterior. */
     async historial(antes?: number): Promise<PaginaDeHistorial> {
