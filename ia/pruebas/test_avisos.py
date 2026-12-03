@@ -338,7 +338,7 @@ class CajasTests(unittest.TestCase):
     def test_dice_cuantos_cierres_descuadran_y_de_quien_es_cada_uno(self):
         r = self.consultar([self.cierre("jorge.huaman", 3, -35.0), self.cierre("jorge.huaman", 5, 0.5),
                             self.cierre("jorge.huaman", 9, -18.5, "Noche"), self.cierre("ana.torres", 4, 0)])
-        self.assertEqual(r.plantilla, "Cajas de el mes de 11/2026: 2 de 4 cierres descuadraron (diferencia total "
+        self.assertEqual(r.plantilla, "Cajas del mes de 11/2026: 2 de 4 cierres descuadraron (diferencia total "
                                       "S/ -53.00). Jorge Huamán: 2 de 3, faltante S/ 53.50.")
         self.assertFalse(r.solo_plantilla)
         self.assertEqual(r.bloques[0]["grupos"][0]["renglones"],
