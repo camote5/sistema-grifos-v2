@@ -169,3 +169,29 @@ El CI falla si se pasa el presupuesto.
 - **API simulada:** MSW, con las respuestas tipadas desde OpenAPI.
 - **De punta a punta:** Playwright. Como mínimo, una venta completa en la terminal y una venta con la
   red cortada a mitad, que no debe duplicarse al volver.
+
+## 12. El panel en el móvil
+
+El administrador debe poder atender una urgencia desde su teléfono: aprobar un ingreso, bloquear una estación, sacar a
+un operador de una terminal, cerrar una caja y leer las alertas. El panel es el mismo; estas reglas lo hacen usable
+entre 320 y 640 px de ancho (`@media (max-width: 39.99rem)`).
+
+- **Campos a 16 px en pantallas táctiles** (`panel.css`, `@media (pointer: coarse)`). Safari en iPhone amplía la
+  página al tocar un campo con letra menor y la deja ampliada: todo queda cortado a los lados. Es la única regla con
+  `!important` del panel, porque debe ganar a los filtros de cada sección; ningún campo del panel usa letra mayor.
+- **Ninguna pantalla se desplaza de lado.** Una columna de rejilla o un campo nunca ensanchan la página
+  (`min-inline-size: 0`). Las tablas ya pasan a fichas con `@container tabla`.
+- **PetroIA va en la barra de arriba**, junto a «Menú» (44 px), para no tapar cifras ni botones; por eso el contenido
+  ya no deja el hueco de la burbuja al final. El globito asoma bajo la barra.
+- **El chat de la burbuja se abre a pantalla completa** y sigue al teclado: `Burbuja.tsx` le pone el alto y el
+  desplazamiento de `window.visualViewport` (`--petroia-alto`, `--petroia-arriba`); sin esa API usa `100dvh`. Con el
+  chat abierto la burbuja se oculta y se cierra con su «✕».
+- **En la página de PetroIA** las acciones van en un renglón bajo el título y las sugerencias en una fila que se
+  desplaza.
+- **Las alertas del Resumen son una lista de enlaces**: cada una lleva a la pantalla donde se atiende
+  (`destinoDeAlerta` en `Indicadores.tsx`, por el texto que arma `MonitoreoService`). Una alerta que no se reconoce se
+  pinta sin enlace.
+
+Cómo se comprobó: las 26 pantallas del panel, con datos, en un Chromium a 320, 360, 390, 430 y 768 px, midiendo que
+`scrollWidth` no pase del ancho y que ningún campo baje de 16 px. El comportamiento del teclado en Safari solo se ve
+en un iPhone real.

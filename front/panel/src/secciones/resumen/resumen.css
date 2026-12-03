@@ -293,3 +293,37 @@
     background: Highlight;
   }
 }
+
+/* Las alertas, una por renglón; cada enlace lleva a la pantalla donde se atiende y mide lo que pide un dedo. */
+.resumen-alertas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--g-ambar-texto);
+}
+.resumen-alertas a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--g-tamano-objetivo);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.resumen-alertas a::after {
+  content: '›';
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+  font-size: 18px;
+  /* En bloque: el subrayado del enlace no pasa a la flecha. */
+  display: inline-block;
+}
+/* En los teléfonos más angostos (320 px) el monto ocupa lo que mide, para que el renglón quepa en la tarjeta. */
+@media (max-width: 22.49rem) {
+  .resumen-medio__monto {
+    inline-size: auto;
+  }
+}

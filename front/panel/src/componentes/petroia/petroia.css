@@ -282,3 +282,63 @@
     animation: petroia-globo 6s ease-in-out both;
   }
 }
+
+/* ---- En el móvil: la burbuja va en la barra de arriba, junto a «Menú», para no tapar cifras ni botones; el chat se
+   abre a pantalla completa y sigue al teclado (el alto y el desplazamiento los pone Burbuja.tsx con visualViewport). ---- */
+@media (max-width: 39.99rem) {
+  .petroia-burbuja {
+    inset-block-start: 8px;
+    inset-block-end: auto;
+    inset-inline-end: 106px;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .petroia-burbuja__boton {
+    inline-size: 44px;
+    block-size: 44px;
+    border-width: 2px;
+    box-shadow: none;
+  }
+  .petroia-burbuja__boton svg {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .petroia-burbuja__contador {
+    inset-block-start: -4px;
+    inset-inline-end: -8px;
+    min-inline-size: 22px;
+    block-size: 22px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  /* El globito asoma bajo la barra, a todo el ancho. */
+  .petroia-globito {
+    position: fixed;
+    inset-block-start: 64px;
+    inset-block-end: auto;
+    inset-inline: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .petroia-globito__burbuja {
+    max-inline-size: 100%;
+    border-radius: 18px 4px 18px 18px;
+  }
+  .petroia-panel {
+    position: fixed;
+    inset-block-start: var(--petroia-arriba, 0px);
+    inset-block-end: auto;
+    inset-inline: 0;
+    inline-size: auto;
+    block-size: var(--petroia-alto, 100dvh);
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* Con el chat abierto la burbuja queda debajo: el chat se cierra con su «✕». */
+  .petroia-burbuja:has(.petroia-panel) > .petroia-burbuja__boton,
+  .petroia-burbuja:has(.petroia-panel) > .petroia-burbuja__contador {
+    visibility: hidden;
+  }
+}

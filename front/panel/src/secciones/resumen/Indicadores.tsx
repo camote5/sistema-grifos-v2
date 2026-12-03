@@ -1,10 +1,29 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { formatoSoles, formatoVolumen } from '@grifo/compartido/ui';
 import type { EstacionEnVivo } from '../../consultas/useEstacionesEnVivo';
 import { Dinero } from '../../componentes/Dinero';
 import { SIN_DATO, decimal, promedio } from '../../componentes/texto';
 
 type Detalle = { texto: string; tono?: 'sube' | 'baja' | 'alerta' };
+
+/**
+ * A qué pantalla lleva cada alerta de la estación (los textos son los de `MonitoreoService`). El orden importa: «faltan
+ * los datos de la empresa: no se pueden emitir comprobantes» es de la empresa, no de comprobantes.
+ */
+const DESTINOS_DE_ALERTA: ReadonlyArray<readonly [RegExp, string]> = [
+  [/empresa emisora|certificado digital/i, '/empresa'],
+  [/comprobante|sunat/i, '/comprobantes'],
+  [/\bcajas?\b/i, '/cajas'],
+  [/estaci[oó]n bloqueada/i, '/estaciones'],
+  [/cr[eé]dito/i, '/clientes'],
+  [/nivel|stock|tanque/i, '/tanques'],
+];
+
+/** La pantalla donde se atiende una alerta, o `undefined` si el texto no deja saberlo (se pinta sin enlace). */
+export function destinoDeAlerta(alerta: string): string | undefined {
+  return DESTINOS_DE_ALERTA.find(([patron]) => patron.test(alerta))?.[1];
+}
 
 /** Variación contra ayer a la misma hora: flecha y texto, nunca solo color. */
 function detalleDeVariacion(variacion: number | string | null | undefined): Detalle {
@@ -23,14 +42,17 @@ function detalleDeTicket(total: number | null | undefined, ventas: number | null
   return { texto: `Ticket promedio ${formatoSoles(String(medio))}` };
 }
 
-function Tarjeta({ titulo, valor, detalle }: { titulo: string; valor: ReactNode; detalle: Detalle }) {
+function Tarjeta({ titulo, valor, detalle, children }: { titulo: string; valor: ReactNode; detalle?: Detalle; children?: ReactNode }) {
   return (
     <article className="g-tarjeta resumen-indicador">
       <h4 className="resumen-indicador__titulo">{titulo}</h4>
       <strong className="resumen-indicador__valor">{valor}</strong>
-      <span className={`resumen-indicador__detalle${detalle.tono ? ` resumen-indicador__detalle--${detalle.tono}` : ''}`}>
-        {detalle.texto}
-      </span>
+      {detalle !== undefined && (
+        <span className={`resumen-indicador__detalle${detalle.tono ? ` resumen-indicador__detalle--${detalle.tono}` : ''}`}>
+          {detalle.texto}
+        </span>
+      )}
+      {children}
     </article>
   );
 }
@@ -53,11 +75,19 @@ export function Indicadores({ hoy, alertas }: { hoy: NonNullable<EstacionEnVivo[
         valor={galonesTexto === null ? SIN_DATO : formatoVolumen(galonesTexto, 'GAL')}
         detalle={{ texto: gnv === null ? '' : `y ${formatoVolumen(gnv, 'M3')} de GNV` }}
       />
-      <Tarjeta
-        titulo="Alertas"
-        valor={alertas.length}
-        detalle={alertas.length === 0 ? { texto: 'Sin alertas' } : { texto: alertas.join(' · '), tono: 'alerta' }}
-      />
+      {alertas.length === 0 ? (
+        <Tarjeta titulo="Alertas" valor={0} detalle={{ texto: 'Sin alertas' }} />
+      ) : (
+        <Tarjeta titulo="Alertas" valor={alertas.length}>
+          {/* Una alerta por renglón, y cada una lleva a la pantalla donde se atiende: en el móvil se resuelve de un toque. */}
+          <ul className="resumen-alertas">
+            {alertas.map((alerta, i) => {
+              const destino = destinoDeAlerta(alerta);
+              return <li key={`${i}-${alerta}`}>{destino === undefined ? alerta : <Link to={destino}>{alerta}</Link>}</li>;
+            })}
+          </ul>
+        </Tarjeta>
+      )}
     </section>
   );
 }

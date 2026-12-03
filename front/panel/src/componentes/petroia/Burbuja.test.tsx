@@ -376,3 +376,40 @@ describe('Burbuja de PetroIA', () => {
 function css(): string {
   return readFileSync(join(process.cwd(), 'src/componentes/petroia/petroia.css'), 'utf8');
 }
+
+describe('Burbuja de PetroIA · en el móvil', () => {
+  beforeEach(() => fingirPantalla(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('la burbuja va en la barra de arriba y el chat ocupa toda la pantalla', () => {
+    const hoja = css();
+    const movil = hoja.slice(hoja.indexOf('@media (max-width: 39.99rem)'));
+    expect(movil).toMatch(/\.petroia-burbuja \{[^}]*inset-block-start: 8px;[^}]*inset-block-end: auto;/);
+    expect(movil).toMatch(/\.petroia-panel \{[^}]*position: fixed;[^}]*inset-inline: 0;[^}]*block-size: var\(--petroia-alto, 100dvh\);/);
+  });
+
+  it('el chat abierto toma el alto y la posición de la parte visible, y los sigue cuando sale el teclado', async () => {
+    const oyentes = new Map<string, () => void>();
+    const visible = {
+      height: 640,
+      offsetTop: 0,
+      addEventListener: (tipo: string, f: () => void) => oyentes.set(tipo, f),
+      removeEventListener: (tipo: string) => oyentes.delete(tipo),
+    };
+    vi.stubGlobal('visualViewport', visible);
+    preparar();
+    montar('/');
+    await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const usuario = userEvent.setup();
+    await usuario.click(burbuja());
+    const chat = screen.getByRole('dialog', { name: 'PetroIA' });
+    expect(chat.style.getPropertyValue('--petroia-alto')).toBe('640px');
+    // Sale el teclado: la parte visible se achica y se desplaza.
+    Object.assign(visible, { height: 330, offsetTop: 48 });
+    act(() => oyentes.get('resize')?.());
+    expect(chat.style.getPropertyValue('--petroia-alto')).toBe('330px');
+    expect(chat.style.getPropertyValue('--petroia-arriba')).toBe('48px');
+    await usuario.click(within(chat).getByRole('button', { name: 'Cerrar PetroIA' }));
+    expect(oyentes.size).toBe(0);
+  });
+});

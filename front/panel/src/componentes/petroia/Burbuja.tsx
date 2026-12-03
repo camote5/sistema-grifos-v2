@@ -75,6 +75,25 @@ export function Burbuja() {
     if (abierto) panel.current?.querySelector('textarea')?.focus();
   }, [abierto]);
 
+  // En el móvil el chat ocupa toda la pantalla (petroia.css). Al salir el teclado, la parte visible se achica y puede
+  // desplazarse: el chat toma ese alto y esa posición, para que el campo de la pregunta nunca quede bajo el teclado.
+  useEffect(() => {
+    const visible = window.visualViewport;
+    const chat = panel.current;
+    if (!abierto || visible == null || chat === null) return;
+    const ajustar = () => {
+      chat.style.setProperty('--petroia-alto', `${visible.height}px`);
+      chat.style.setProperty('--petroia-arriba', `${visible.offsetTop}px`);
+    };
+    ajustar();
+    visible.addEventListener('resize', ajustar);
+    visible.addEventListener('scroll', ajustar);
+    return () => {
+      visible.removeEventListener('resize', ajustar);
+      visible.removeEventListener('scroll', ajustar);
+    };
+  }, [abierto]);
+
   // Escape y un clic fuera lo cierran. El Escape de un diálogo de dentro («Borrar historial») es de ese diálogo.
   useEffect(() => {
     if (!abierto) return;
