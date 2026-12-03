@@ -146,13 +146,14 @@ def guias_de(rol: str) -> list[Guia]:
     return [g for g in GUIAS if rol in g.roles]
 
 
-QUIEN = {"DUENO": "el dueño", "ADMIN": "el administrador de la sede"}
+# Con la preposición puesta: «le corresponde al dueño», no «a el dueño».
+A_QUIEN = {"DUENO": "al dueño", "ADMIN": "al administrador de la sede"}
 
 
 def _de_otro_rol(guia: Guia) -> dict:
     """Pidió una guía que no es de su rol: se le dice quién lo hace, sin los pasos ni el botón a esa sección."""
-    quien = " o ".join(QUIEN.get(r, r) for r in guia.roles)
-    texto = f"«{guia.titulo}» no se hace desde tu cuenta: le corresponde a {quien}. Si hace falta, avísale."
+    quien = " o ".join(A_QUIEN.get(r, f"a {r}") for r in guia.roles)
+    texto = f"«{guia.titulo}» no se hace desde tu cuenta: le corresponde {quien}. Si hace falta, avísale."
     return {"respuesta": texto, "bloques": conversacion.bloques(texto),
             "sugerencias": [{"texto": "Ver otras guías", "pregunta": LISTA}]}
 
