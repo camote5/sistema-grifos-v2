@@ -114,6 +114,20 @@
   overflow: hidden;
   box-shadow: 0 12px 32px rgba(17, 26, 44, 0.24);
 }
+/* Con pendientes hay un renglón más, entre la cabecera y la conversación; el detalle de cada uno queda en su `title`
+   para no quitarle alto a la conversación. */
+.petroia-panel:has(> .asistente-pendientes) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+}
+.petroia-panel .asistente-pendientes__detalle {
+  display: none;
+}
+/* Con tope de alto (se desplaza por dentro): con muchas filas, o con el teclado abierto en un teléfono, la conversación
+   conserva su sitio. */
+.petroia-panel .asistente-pendientes {
+  max-block-size: 30dvh;
+  overflow-y: auto;
+}
 /* La página quita los márgenes bajo `.asistente`; aquí el chat va fuera de ella. */
 .petroia-panel p {
   margin: 0;

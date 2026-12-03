@@ -1664,6 +1664,7 @@ Propone; **decidir es de quien administra** (el asistente sigue siendo de solo c
 | `GET /api/v1/asistente/avisos` | `{sinLeer}`: avisos y novedades posteriores al último marcado como leído, sin las propias |
 | `POST /api/v1/asistente/avisos/leidos` | Marca todo como leído |
 | `POST /api/v1/asistente/novedades/revisar` | Escribe en el chat las novedades (4.29) que aún no vio quien mira y devuelve `{nuevos, sinLeer}`, como la de avisos (ver «Novedades en el chat») |
+| `GET /api/v1/asistente/pendientes` | `{pendientes, total}`: lo que sigue sin resolver, por prioridad. Se calcula cada vez y no guarda nada (ver «Pendientes: lo que sigue sin resolver») |
 
 Mismos roles que el asistente (dueño y administrador; en el centro, el dueño). En una sede los hallazgos son los de esa
 sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se genera ningún aviso.
@@ -1899,6 +1900,61 @@ el código por el tipo (`avisos.DESTINOS`, `novedades.DESTINOS`), nunca el model
 lo convierte en el enlace «Ir a <sección>» (tocar el aviso en cualquier parte hace lo mismo) y no pinta nada si no conoce la sección. El resumen «Y N novedades más» no
 lo lleva. Llega a la sección, no al registro: las novedades no traen el identificador de la caja o del tanque.
 
+**Pendientes: lo que sigue sin resolver (3/12/26).** Los avisos y las novedades son mensajes: pasan y se pierden en la
+conversación. Lo importante debe seguir a la vista **hasta que se resuelva**: es la lista «Pendientes», fija sobre el
+chat de PetroIA. `GET /api/v1/asistente/pendientes` (`ia/asistente/pendientes.py`) responde `{pendientes: [...], total}`,
+ya ordenado:
+
+| Prioridad | Tipo | Cuándo es un pendiente | Fuente en la sede (con el token de quien mira) | `destino` |
+|---|---|---|---|---|
+| 1 SUNAT | `sunat_certificado` | no hay certificado digital, ya venció o vence en `IA_AVISOS_CERTIFICADO_DIAS` (30) días o menos | `GET /comprobantes/envios` (`faltaCertificado`, `certificadoVence`) | `comprobantes` |
+| 1 SUNAT | `sunat_rechazados` | hay comprobantes rechazados emitidos en los últimos 7 días (`rechazadosRecientes`) | `GET /comprobantes/envios` | `comprobantes` |
+| 1 SUNAT | `sunat_sin_entregar` | la cola lleva más de `IA_AVISOS_SUNAT_HORAS_EN_COLA` (1 h) o tiene plazos vencidos o por vencer | `GET /comprobantes/envios` (`enCola`, `colaDesde`, `vencenPronto`, `vencidos`) | `comprobantes` |
+| 2 | `estacion_bloqueada` | una estación activa tiene `bloqueada: true` | `GET /estaciones` (`bloqueoMotivo`, `bloqueadaEn`) | `estaciones` |
+| 3 | `tanque_sin_stock` | un tanque activo tiene stock teórico ≤ 0 (4.26) | `GET /tanques/stock?soloActivos=true` (`stockGal`, ya calculado por la sede: el mismo dato de la alerta del monitoreo) | `tanques` |
+| 4 | `ingreso_pendiente` | un operador espera que se apruebe su ingreso | `GET /terminales` (`ocupante.pendiente`) | `solicitudes` |
+| 4 | `activacion_pendiente` | un equipo pide activarse como terminal (4.1) | `GET /terminales/activaciones` (`referencia`, `creadaEn`) | `solicitudes` |
+| 5 | `caja_abierta_de_dias_anteriores` | hay cajas en `ABIERTO` de un día anterior a hoy (Lima) | `GET /cajas?estado=ABIERTO` | `cajas` |
+
+- **Cada pendiente:** `{clave, prioridad, tipo, titulo, detalle, destino, desde, cuenta}`. `titulo` es corto, para un
+  renglón («SUNAT · 2 sin entregar», «Caja abierta hace 2 días: Jorge Paucar»); `detalle`, una frase; `destino`, el
+  nombre de la sección del panel (como en avisos y novedades); `desde`, desde cuándo, en hora de Lima (ISO) o `null` si
+  la fuente no lo dice (el certificado y el tanque); `cuenta`, cuántos junta. `clave` es estable mientras el problema
+  siga y no lleva cifras: `<tipo>:<sede o «sede»>`, y en la estación bloqueada además su id.
+- **Uno por tipo y sede:** varias cajas, tanques, ingresos o equipos se juntan en un pendiente con su `cuenta` («3 cajas
+  abiertas de días anteriores») y `desde` es el del más antiguo. Las estaciones bloqueadas van una por una.
+- **Orden:** por prioridad; dentro de una prioridad, lo más antiguo primero (`desde`); lo que no tiene fecha va al final
+  de su prioridad y, a igual fecha, en el orden de la tabla.
+- **No guarda estado.** No hay tabla, ni «leído», ni «descartado»: se calcula del estado real cada vez que se pide, con
+  el token de quien mira. Por eso es persistente y no hay cómo descartar un pendiente: sale de la lista cuando la sede
+  deja de mostrar el problema. Excepción que conviene conocer: `sunat_rechazados` usa la regla del aviso
+  (`rechazadosRecientes`, 7 días desde la emisión) y sale por antigüedad, porque el sistema aún no reemite un rechazado
+  y con «todos los rechazados» no saldría nunca.
+- **Sin modelo.** Todos los textos son plantillas en código, como las novedades; no hay redacción que verificar y cada
+  cifra sale de la API. **Las reglas no se repiten:** SUNAT y las cajas abiertas son los mismos hallazgos de los avisos
+  (`avisos_sunat.de_sunat`, `avisos_caja_abierta.de_cajas_abiertas`; un hallazgo de gravedad 0 no es un pendiente) y el
+  stock lo calcula la sede.
+- **Quién lo recibe:** los mismos roles que el resto del asistente. En una sede, el administrador y el dueño; en el
+  centro, solo el dueño (401 sin sesión, 403 a los demás; un centro sin `IA_CENTRO_URL`, que no puede comprobar quién
+  mira, responde 403).
+- **En el centro** se recorren las sedes de `IA_SEDES` con el mismo token y cada pendiente lleva además `sede` (código)
+  y `sedeNombre` (el del registro del centro; el código si el centro no lo da), y su `detalle` dice « en <sede>».
+- **Una fuente que falla no tumba las demás:** cada fuente se lee por separado; un 403, 404, 5xx o una respuesta con
+  otra forma, o una lectura que agota su tiempo, omite solo esa fuente (queda un WARN en el log) y la ruta responde 200
+  con lo demás. Solo si no se puede conectar con la sede se deja de preguntarle por las fuentes que faltan. La respuesta
+  no dice qué fuentes faltaron: mientras una fuente esté caída, sus pendientes no aparecen.
+- **Carga:** una lectura de identidad (`/auth/yo`) y seis lecturas por sede, en serie; en el centro, además, los
+  nombres de las sedes (recordados 5 minutos).
+- **En el panel** (`Pendientes.tsx`, dentro de `ChatAbierto`: la página de PetroIA y el chat de la burbuja): una región
+  «Pendientes (N)» entre la cabecera y la conversación, fuera de lo que se desplaza. Cada fila es un enlace a su sección
+  con su número de orden; SUNAT lleva tono de alerta. Muestra cinco y «y N más». Sin pendientes, o si la consulta
+  falla, no se dibuja nada. Se pide al abrir el chat, cada 60 s y con los avisos en vivo `novedad`, `pendientes`,
+  `solicitud`, `resuelta`, `activacion`, `activacion-resuelta`, `bloqueo`, `caja` y `comprobante` (a lo más una vez cada
+  5 s). La app móvil todavía no la muestra.
+- **Falta en nginx:** la ruta aún no tiene su `location =` exacta (como la de las novedades), así que en la sede y en el
+  borde cae en `location /api/v1/asistente/`, con el límite de las preguntas (10 por minuto por IP). No usa la GPU: debe
+  ir con el límite general antes de desplegarse.
+
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 
 Primera parte de **PetroIA** (29/11/26): cada vez que pasa algo que el administrador o el dueño deben saber, la sede
@@ -2100,6 +2156,7 @@ personal, solicitudes) no llevan a ninguna.
 | `GET /novedades` (4.29) | ✔ | — | ✔ | — |
 | `GET /combustibles/catalogo` (4.18) | ✔ | — | ✔ | — |
 | `POST /asistente/preguntar` (servicio `ia/`) | ✔ | — | ✔ | — |
+| `GET /asistente/pendientes` (servicio `ia/`, 4.28; en el centro, solo el dueño) | ✔ | — | ✔ | — |
 | `GET /jornadas/actual`, `POST /jornadas/actual/cierre` (la propia) | — | ✔ | — | — |
 | `PUT /jornadas/{id}`, `/programacion/**`, `/personal/**` (4.14) | ✔ | — | — | — |
 
@@ -2123,7 +2180,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Jornadas y personal (4.14) | `GET /jornadas/actual`, `POST /jornadas/actual/cierre`, `PUT /jornadas/{id}`, `GET/PUT /programacion`, `GET /programacion/turnos`, `POST /programacion/copiar-semana`, `GET /personal/resumen`, `GET /personal/{trabajadorId}/jornadas`, `GET /personal/anomalias` |
 | Historial | `GET /historial-configuracion?entidad=&entidadId=&limite=` (4.11) |
 | Novedades | `GET /novedades?despuesDe=&limite=` (4.29) |
-| Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, bloques, resumen, origen, herramienta, datos}` (4.12) |
+| Asistente (servicio `ia/`) | `POST /asistente/preguntar` `{pregunta}` → `{respuesta, bloques, resumen, origen, herramienta, datos}` (4.12) ; `GET /asistente/pendientes` → `{pendientes, total}` (4.28) |
 | Inventario | recepciones, mediciones, stock y mermas (de la v1, con `estacionId`) |
 | Cajas | `POST /cajas`, `GET /cajas`, `GET /cajas/actual`, `POST /cajas/actual/entrega`, `GET /cajas/{id}`, `POST /cajas/{id}/movimientos`, `POST /cajas/{id}/cierre` |
 | Ventas | `POST /ventas`, `POST /ventas/cotizacion`, `GET /ventas`, `GET /ventas/{id}` |

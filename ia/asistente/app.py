@@ -19,7 +19,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from pydantic_core import to_json
 
-from . import avisos, config, conversacion, modelo, novedades, proveedores, retrospectiva, sedes, seguimiento, tutorial
+from . import (avisos, config, conversacion, modelo, novedades, pendientes, proveedores, retrospectiva, sedes, seguimiento,
+               tutorial)
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
@@ -477,6 +478,25 @@ def revisar_novedades(authorization: str = Header(default="")) -> dict:
     try:
         rol, _, usuario = (de or "").partition(":")
         return novedades.revisar(de, rol, usuario, cliente)
+    finally:
+        cliente.cerrar()
+
+
+@app.get("/api/v1/asistente/pendientes")
+def leer_pendientes(authorization: str = Header(default="")) -> dict:
+    """
+    Lo que sigue sin resolver, por prioridad (4.28, «Pendientes»): la lista fija sobre el chat. Se calcula cada vez con
+    el token de quien mira y no guarda nada. Mismos roles que el resto del asistente; un centro que no puede comprobar
+    quién mira (sin IA_CENTRO_URL) no entrega nada.
+    """
+    de, cliente = _quien_mira(authorization)
+    try:
+        if not config.SEDES:
+            return pendientes.calcular(cliente)
+        if not config.CENTRO_URL:
+            raise HTTPException(403, "El asistente es para el dueño y el administrador")
+        token = authorization.removeprefix("Bearer ")
+        return pendientes.calcular(cliente, sedes.nombres(lambda: ClienteGrifo(token, config.CENTRO_URL)))
     finally:
         cliente.cerrar()
 

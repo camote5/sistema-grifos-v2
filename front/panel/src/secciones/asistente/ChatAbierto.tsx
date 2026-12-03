@@ -7,6 +7,7 @@ import { useLocation } from 'react-router';
 import { DialogoDeConfirmacion } from '../../componentes/DialogoDeConfirmacion';
 import { useAvisosDelAsistente } from '../../consultas/useAvisosDelAsistente';
 import { Conversacion } from './Conversacion';
+import { Pendientes } from './Pendientes';
 import { Sugerencias } from './Sugerencias';
 import { useChat } from './useChat';
 import './asistente.css';
@@ -21,7 +22,8 @@ type ChatAbiertoProps = {
 };
 
 /**
- * El chat abierto con PetroIA, el mismo en la página del asistente y en el panel de la burbuja: la conversación, la
+ * El chat abierto con PetroIA, el mismo en la página del asistente y en el panel de la burbuja: los pendientes (fijos
+ * arriba, backend 4.28), la conversación, la
  * región de estado, las sugerencias y el campo de la pregunta, sobre la conversación de `ChatProvider` (en el `Marco`).
  * Al montarse carga lo ya conversado (solo la primera vez) y, mientras se ve, todo queda leído: lo que había al abrir y
  * lo que llegue. Nada va al almacenamiento del navegador.
@@ -108,6 +110,8 @@ export function ChatAbierto({ titulo, cerrar }: ChatAbiertoProps) {
           </Boton>
         </div>
       </div>
+      {/* Fuera del contenedor que se desplaza: la lista queda fija mientras se conversa. */}
+      <Pendientes />
       <Conversacion
         mensajes={mensajes}
         alReintentar={chat.reintentar}
