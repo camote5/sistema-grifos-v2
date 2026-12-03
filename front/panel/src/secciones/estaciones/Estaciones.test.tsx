@@ -110,6 +110,9 @@ describe('Estaciones', () => {
     expect(screen.getByRole('link', { name: 'Nueva estación' })).toHaveAttribute('href', '/estaciones/nueva');
     expect(screen.getByRole('link', { name: 'Empresa emisora' })).toHaveAttribute('href', '/empresa');
     expect(within(central).getByRole('link', { name: 'Editar Grifo Central' })).toHaveAttribute('href', '/estaciones/1');
+    // el bloqueo de emergencia es del dueño: al administrador no se le ofrece
+    expect(screen.queryByRole('button', { name: /Bloqueo de emergencia/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Desbloquear/ })).not.toBeInTheDocument();
     // La lista completa pide también las inactivas.
     expect(api.pedidos.some((p) => !p.has('soloActivas'))).toBe(true);
     expect(screen.getByRole('link', { name: 'Estaciones' })).toHaveAttribute('aria-current', 'page');
@@ -146,7 +149,7 @@ describe('Estaciones', () => {
   });
 
   it('bloquear sin motivo muestra un mensaje y no envía nada; con motivo bloquea, avisa y vuelve a pedir estaciones y monitoreo', async () => {
-    const api = preparar();
+    const api = preparar('DUENO');
     aceptarBloqueo(api, 1);
     const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     montar('/estaciones');
@@ -172,7 +175,7 @@ describe('Estaciones', () => {
   });
 
   it('desbloquear pide confirmación y envía bloquear=false', async () => {
-    const api = preparar();
+    const api = preparar('DUENO');
     aceptarBloqueo(api, 2);
     montar('/estaciones');
     const usuario = userEvent.setup();
@@ -188,7 +191,7 @@ describe('Estaciones', () => {
   });
 
   it('un rechazo de la API al bloquear deja abierto el diálogo con el motivo escrito y muestra el mensaje ahí', async () => {
-    const api = preparar();
+    const api = preparar('DUENO');
     servidor.use(
       http.post(`${BASE}/api/v1/estaciones/1/bloqueo`, () => {
         api.envios.push({ ruta: '/estaciones/1/bloqueo', cuerpo: null });
@@ -210,7 +213,7 @@ describe('Estaciones', () => {
 
   it('si otra persona bloquea la estación con el diálogo de bloqueo abierto, no se vuelve «Sí, desbloquear»', async () => {
     vi.stubGlobal('EventSource', FuenteFalsa);
-    const api = preparar('ADMIN', EMPRESA, true);
+    const api = preparar('DUENO', EMPRESA, true);
     aceptarBloqueo(api, 1);
     montar('/estaciones');
     const usuario = userEvent.setup();
@@ -235,7 +238,7 @@ describe('Estaciones', () => {
 
   it('si otra persona desbloquea con la confirmación de desbloqueo abierta, no se vuelve el formulario de bloqueo', async () => {
     vi.stubGlobal('EventSource', FuenteFalsa);
-    const api = preparar('ADMIN', EMPRESA, true);
+    const api = preparar('DUENO', EMPRESA, true);
     aceptarBloqueo(api, 2);
     montar('/estaciones');
     const usuario = userEvent.setup();
@@ -256,7 +259,7 @@ describe('Estaciones', () => {
 
   it('el aviso «bloqueo» actualiza la lista y, tras bloquear aquí, el Resumen muestra la pastilla «Estación bloqueada»', async () => {
     vi.stubGlobal('EventSource', FuenteFalsa);
-    const api = preparar('ADMIN', EMPRESA, true);
+    const api = preparar('DUENO', EMPRESA, true);
     aceptarBloqueo(api, 1);
     const enrutador = montar('/');
     // El Resumen primero: su monitoreo queda en la caché, sin bloqueo.

@@ -172,7 +172,7 @@ El CI falla si se pasa el presupuesto.
 
 ## 12. El panel en el móvil
 
-El administrador debe poder atender una urgencia desde su teléfono: aprobar un ingreso, bloquear una estación, sacar a
+El administrador debe poder atender una urgencia desde su teléfono: aprobar un ingreso, sacar a
 un operador de una terminal, cerrar una caja y leer las alertas. El panel es el mismo; estas reglas lo hacen usable
 entre 320 y 640 px de ancho (`@media (max-width: 39.99rem)`).
 

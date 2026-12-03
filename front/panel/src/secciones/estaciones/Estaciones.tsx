@@ -15,10 +15,12 @@ function Estado({ estacion }: { estacion: EstacionDeLista }) {
   return estacion.bloqueada ? <Pastilla tono="rojo">Bloqueada</Pastilla> : <Pastilla tono="verde">En operación</Pastilla>;
 }
 
-/** Las estaciones con su estado. Las ven el administrador y el dueño; ambos bloquean, solo el administrador cambia datos. */
+/** Las estaciones con su estado. Las ven el administrador y el dueño; solo el dueño bloquea y solo el administrador cambia datos. */
 export function Estaciones() {
   const { estado } = useSesion();
   const esAdmin = estado.tipo === 'activa' && estado.usuario.rol === 'ADMIN';
+  // El bloqueo de emergencia es una decisión del dueño (03/12/26): al administrador la API le responde 403.
+  const esDueno = estado.tipo === 'activa' && estado.usuario.rol === 'DUENO';
   const { search } = useLocation();
   const consulta = useEstaciones();
   const empresa = useEmpresa();
@@ -90,7 +92,7 @@ export function Estaciones() {
                   </p>
                 )}
                 <div className="estaciones-acciones">
-                  <Bloqueo estacion={e} onAviso={avisar} />
+                  {esDueno && <Bloqueo estacion={e} onAviso={avisar} />}
                   {esAdmin && (
                     <Link
                       className="g-boton g-boton--secundario estaciones-enlace"

@@ -16,7 +16,7 @@ type BloqueoProps = {
 type Intencion = 'bloquear' | 'desbloquear';
 
 /**
- * Bloqueo remoto de emergencia (ADMIN y DUEÑO). Bloquear pide el motivo y dice qué pasa; desbloquear pide
+ * Bloqueo remoto de emergencia (solo el DUEÑO). Bloquear pide el motivo y dice qué pasa; desbloquear pide
  * confirmación. La acción se fija al abrir el diálogo: si otra persona cambia el estado mientras tanto, el
  * diálogo se cierra y lo dice, en vez de convertirse en la acción contraria. Con éxito o error la lista y el
  * monitoreo se vuelven a pedir (`useAccionesDeEstaciones`).

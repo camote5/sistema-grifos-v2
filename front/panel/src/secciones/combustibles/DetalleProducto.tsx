@@ -80,6 +80,8 @@ function PaginaDelProducto({ id }: { id: number }) {
 function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso | undefined; avisar: (aviso: Aviso) => void }) {
   const { estado } = useSesion();
   const esAdmin = estado.tipo === 'activa' && estado.usuario.rol === 'ADMIN';
+  // Cambiar un precio es una decisión del dueño (03/12/26): al administrador la API le responde 403.
+  const esDueno = estado.tipo === 'activa' && estado.usuario.rol === 'DUENO';
   const navegar = useNavigate();
   const acciones = useAccionesDeProductos();
   const precios = usePrecios(producto.id ?? 0);
@@ -111,10 +113,12 @@ function Detalle({ producto, aviso, avisar }: { producto: Producto; aviso: Aviso
           )}
           {soloPreciosPropios ? (
             <p className="combustibles-ayuda">Lo publica el centro: no se cambia desde aquí.</p>
-          ) : (
+          ) : esDueno ? (
             <div>
               <CambiarPrecio producto={producto} alCambiar={(texto) => avisar({ tipo: 'ok', texto })} />
             </div>
+          ) : (
+            <p className="combustibles-ayuda">El precio lo cambia el dueño.</p>
           )}
         </section>
 

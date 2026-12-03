@@ -68,8 +68,8 @@ class AvisoDePreciosControllerTest {
 
     @Test
     void con_ms_precios_activo_el_cambio_manual_es_409() throws Exception {
-        String admin = Escenario.entrar(mvc, "v.admin");
-        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
+        String dueno = Escenario.entrar(mvc, "v.dueno");
+        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + dueno)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":17.25}"))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

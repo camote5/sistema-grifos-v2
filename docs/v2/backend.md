@@ -28,7 +28,7 @@ propio repositorio y base de datos para comparar cuál backend es más sólido.
 
 | Rol | Dónde trabaja | Qué puede hacer |
 |---|---|---|
-| `ADMIN` | Panel web | Todo: configuración, usuarios, cierre de cajas, anulaciones, reportes |
+| `ADMIN` | Panel web | Configuración, usuarios, cierre de cajas, anulaciones, reportes. **No** bloquea estaciones ni cambia precios (03/12/26) |
 | `OPERADOR` | Terminal web de playa | Abrir su caja, vender, registrar lecturas. Reemplaza a CAJERO y PLAYERO |
 | `DUENO` | App Kotlin | Monitoreo en vivo, reportes y análisis; además bloquea estaciones y cambia precios |
 | `REPORTES` | Servicio de IA (`ia/`) | Solo leer `/reportes/**` y registrar `POST /analisis-ia` |
@@ -419,8 +419,9 @@ La consulta de "hoy" suma el detalle solo de las ventas del día (`LEFT JOIN LAT
 las escrituras en `venta_detalle` mientras se construye: en una base con historia, la migración se aplica fuera
 del horario de venta.
 
-**Bloqueo remoto:** el dueño o el administrador bloquean una estación con un motivo
-(`POST /estaciones/{id}/bloqueo`). Mientras dure no se vende ni se abren cajas; las terminales lo
+**Bloqueo remoto:** **solo el dueño** bloquea una estación con un motivo
+(`POST /estaciones/{id}/bloqueo`; desde el 03/12/26 al administrador la API le responde 403 y el panel no le
+muestra el botón). Mientras dure no se vende ni se abren cajas; las terminales lo
 ven en su panel. El dueño también puede cambiar precios desde la app.
 
 **Alertas de los envíos a SUNAT** (`GET /comprobantes/envios`): comprobantes sin enviar desde hace
@@ -1961,8 +1962,10 @@ con una guía corta y el botón para ir a esa pantalla.
 - **Cada guía es de un rol** (`roles`, por defecto `ADMIN`) y se reparte por el rol **del token** de quien pregunta
   (03/12/26). «Cambiar el precio de un combustible» y «Bloquear una estación» son del `DUENO`: al administrador no se
   le listan ni se le ofrecen como «Guía de esta pantalla», y si las pide con sus palabras recibe una plantilla que dice
-  a quién le corresponde, sin pasos y sin `destino`. Hoy el dueño no recibe el tutorial (sus guías describirían la
-  app, no el panel), así que esas dos quedan escritas pero no se muestran a nadie.
+  a quién le corresponde, sin pasos y sin `destino`. Coincide con los permisos de la API (sección 5): al administrador
+  esas dos rutas le responden 403 y el panel no le muestra «Bloqueo de emergencia» ni «Cambiar precio». Hoy el dueño
+  no recibe el tutorial (sus guías describirían la app, no el panel), así que esas dos quedan escritas pero no se
+  muestran a nadie.
 - La respuesta es `herramienta: "tutorial"`, `origen: "plantilla"`, sin datos, con `destino` (4.28) y `sugerencias`:
   preguntas a un toque (`[{texto, pregunta}]`) que el panel pinta como botones («Ver otras guías», o cada guía en la
   lista). Ambos campos quedan en el historial.
@@ -2019,6 +2022,7 @@ personal, solicitudes) no llevan a ninguna.
 |---|---|---|---|---|
 | Consultas de configuración e inventario | ✔ | ✔ | ✔ | — |
 | Cambios de configuración, inventario, usuarios, estaciones, terminales | ✔ | — | — | — |
+| `POST /estaciones/{id}/bloqueo` y `PUT /productos/{id}/precio` (03/12/26: decisiones del dueño) | — | — | ✔ | — |
 | `POST /cajas` (abrir la propia), `POST /ventas`, `POST /ventas/cotizacion`, lecturas | ✔* | ✔ | — | — |
 | Cerrar cajas, notas de crédito, reintentar envíos | ✔ | — | — | — |
 | Consultar ventas, cajas y comprobantes | ✔ | ✔ (las suyas) | ✔ | — |

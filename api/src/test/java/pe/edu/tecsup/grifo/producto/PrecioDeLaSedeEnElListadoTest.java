@@ -98,7 +98,7 @@ class PrecioDeLaSedeEnElListadoTest {
     void con_precio_propio_la_sede_no_admite_el_cambio_manual() throws Exception {
         precioDeLaSede("17.33");
 
-        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
+        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + Escenario.entrar(mvc, "v.dueno"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":19.40}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Esta sede cobra el precio que publica el centro: no se cambia aquí"));
@@ -108,7 +108,7 @@ class PrecioDeLaSedeEnElListadoTest {
 
     @Test
     void sin_precio_propio_la_sede_si_admite_el_cambio_manual() throws Exception {
-        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
+        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + Escenario.entrar(mvc, "v.dueno"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":19.40}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precioVigente").value(19.40));

@@ -120,9 +120,10 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/terminales/**").hasAnyRole(ADMIN, DUENO)
                         .requestMatchers("/api/v1/terminales/**").hasRole(ADMIN)
 
-                        // El dueño también bloquea estaciones y cambia precios desde su app.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/estaciones/*/bloqueo").hasAnyRole(ADMIN, DUENO)
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/productos/*/precio").hasAnyRole(ADMIN, DUENO)
+                        // Bloquear una estación y cambiar un precio son decisiones del dueño (03/12/26): el administrador
+                        // de la sede ya no puede. Van antes que las reglas generales de estaciones y productos.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/estaciones/*/bloqueo").hasRole(DUENO)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/productos/*/precio").hasRole(DUENO)
 
                         // El precio de cada estación (ms-precios): lectura del administrador y el dueño.
                         .requestMatchers(HttpMethod.GET, "/api/v1/productos/*/precios-por-estacion")

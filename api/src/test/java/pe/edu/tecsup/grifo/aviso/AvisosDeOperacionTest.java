@@ -274,7 +274,8 @@ class AvisosDeOperacionTest {
         MockHttpServletResponse terminal = suscribir(operador);
         MockHttpServletResponse ajena = suscribir(operadorOtra);
 
-        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
+        // el precio lo cambia el dueño: el administrador ya no puede
+        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + Escenario.entrar(mvc, "e.dueno"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":17.25}")).andExpect(status().isOk());
 
         for (MockHttpServletResponse quien : List.of(panel, terminal, ajena)) {
@@ -309,7 +310,8 @@ class AvisosDeOperacionTest {
         MockHttpServletResponse terminal = suscribir(operador);
         MockHttpServletResponse ajena = suscribir(operadorOtra);
 
-        mvc.perform(post("/api/v1/estaciones/" + e.estacion + "/bloqueo").header("Authorization", "Bearer " + admin)
+        // la bloquea el dueño: el administrador ya no puede
+        mvc.perform(post("/api/v1/estaciones/" + e.estacion + "/bloqueo").header("Authorization", "Bearer " + Escenario.entrar(mvc, "e.dueno"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"bloquear\":true,\"motivo\":\"Robo\"}"))
                 .andExpect(status().isOk());
 
