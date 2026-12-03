@@ -21,6 +21,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -61,7 +62,9 @@ import pe.edu.tecsup.grifo.producto.ProductoRepository;
 import pe.edu.tecsup.grifo.producto.SincronizadorDePrecios;
 import pe.edu.tecsup.grifo.prueba.Escenario;
 import pe.edu.tecsup.grifo.prueba.VentaJson;
+import pe.edu.tecsup.grifo.terminal.EventosDeActivacion;
 import pe.edu.tecsup.grifo.terminal.EventosDeIngreso;
+import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.ActivacionPendiente;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 
 /**
@@ -284,6 +287,31 @@ class NovedadesTest {
     }
 
     // ---------- ingresos ----------
+
+    @Test
+    void unEquipoQuePideActivarseDejaNovedadPeroNoSeAnotaParaElCentro() {
+        Boolean activa = jdbc.queryForObject("SELECT activa FROM sincronizacion_central WHERE id = 1", Boolean.class);
+        jdbc.update("UPDATE sincronizacion_central SET activa = true WHERE id = 1");
+        try {
+            OffsetDateTime ahora = OffsetDateTime.now();
+            eventos.publishEvent(new EventosDeActivacion.Solicitada(
+                    new ActivacionPendiente(456789L, "Tablet de la isla 2", ahora, ahora.plusMinutes(30))));
+
+            List<Map<String, Object>> filas = nuevas();
+            assertThat(filas).hasSize(1);
+            Map<String, Object> activacion = filas.getFirst();
+            assertThat(activacion.get("tipo")).isEqualTo("activacion_pendiente");
+            assertThat(activacion.get("clave")).isEqualTo("activacion_pendiente:456789");
+            assertThat(activacion.get("autor")).isNull();
+            String datos = (String) activacion.get("datos");
+            assertThat(JsonPath.<String>read(datos, "$.equipo")).isEqualTo("Tablet de la isla 2");
+            assertThat(JsonPath.<Integer>read(datos, "$.solicitud")).isEqualTo(456789);
+            // la resuelve el administrador de la sede: no viaja al centro
+            assertThat(paraElCentro(activacion.get("id"))).isZero();
+        } finally {
+            jdbc.update("UPDATE sincronizacion_central SET activa = ? WHERE id = 1", activa);
+        }
+    }
 
     @Test
     void unIngresoPendienteDejaNovedadPeroNoSeAnotaParaElCentro() {

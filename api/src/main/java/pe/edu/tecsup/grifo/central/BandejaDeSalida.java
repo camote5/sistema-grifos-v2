@@ -102,9 +102,9 @@ public class BandejaDeSalida {
             jdbc.execute("LOCK TABLE " + ORIGENES + " IN SHARE MODE");
             int anotadas = 0;
             for (String tabla : TABLAS) {
-                // el ingreso pendiente no sale de la sede, igual que en su disparador (V36)
+                // el ingreso y la activación pendientes no salen de la sede, igual que en su disparador (V37)
                 anotadas += jdbc.update("INSERT INTO evento_salida (tabla, fila_id) SELECT ?, id FROM analitica." + tabla
-                        + ("novedad".equals(tabla) ? " WHERE tipo <> 'ingreso_pendiente'" : "") + " ORDER BY id", tabla);
+                        + ("novedad".equals(tabla) ? " WHERE tipo NOT IN ('ingreso_pendiente', 'activacion_pendiente')" : "") + " ORDER BY id", tabla);
             }
             jdbc.update("UPDATE sincronizacion_central SET carga_inicial_en = now() WHERE id = 1");
             log.info("Sincronización con el centro activada: {} filas anotadas para la carga inicial", anotadas);

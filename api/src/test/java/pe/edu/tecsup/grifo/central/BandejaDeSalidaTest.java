@@ -154,14 +154,17 @@ class BandejaDeSalidaTest {
         // las que ya existían entran por la carga inicial, salvo el ingreso pendiente
         long antes = novedad("estacion_bloqueada");
         long pendienteAntes = novedad("ingreso_pendiente");
+        long activacionAntes = novedad("activacion_pendiente");
         bandeja.activar();
         assertThat(anotadas("novedad", antes)).isEqualTo(1);
         assertThat(anotadas("novedad", pendienteAntes)).isZero();
+        assertThat(anotadas("novedad", activacionAntes)).isZero();
 
         // las nuevas, por su disparador
         jdbc.update("DELETE FROM evento_salida");
         long despues = novedad("precio_cambiado");
         long pendienteDespues = novedad("ingreso_pendiente");
+        long activacionDespues = novedad("activacion_pendiente");
 
         List<Fila> filas = bandeja.leer(300).filas();
         Fila enviada = fila(filas, "novedad", despues);
@@ -171,6 +174,7 @@ class BandejaDeSalidaTest {
         assertThat(enviada.datos().get("cuando").asString()).isNotBlank();
         assertThat(enviada.datos().get("datos").get("motivo").asString()).isEqualTo("prueba");
         assertThat(filas.stream().filter(f -> f.tabla().equals("novedad") && f.id() == pendienteDespues)).isEmpty();
+        assertThat(filas.stream().filter(f -> f.tabla().equals("novedad") && f.id() == activacionDespues)).isEmpty();
     }
 
     @Test
