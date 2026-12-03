@@ -17,7 +17,8 @@ from asistente.herramientas import bloque, bloques_de, texto_de
 from asistente.proveedores import Respuesta
 from asistente.verificacion import no_respaldados, numeros
 from pruebas import (sede_simulada, test_asistente, test_envios_sunat, test_personal, test_precios,
-                     test_quiebre_de_la_empresa, test_quiebre_de_stock, test_sesiones_operador, test_ventas_operador)
+                     test_quiebre_de_la_empresa, test_quiebre_de_stock, test_sesiones_operador, test_terminales,
+                     test_ventas_operador)
 
 LIMA = herramientas.LIMA
 HOY = datetime.now(LIMA).date()
@@ -169,6 +170,15 @@ class CadaConsultaTests(unittest.TestCase):
             herramientas.periodo("hoy", hoy=hoy), "rosa quispe")
         self.comprobar(sesiones)
         self.assertEqual(sesiones.bloques[0]["grupos"][0]["titulo"], "Último inicio de sesión")
+
+    def test_terminales(self):
+        t = test_terminales
+        con_gente = herramientas.terminales(t.cliente_con(t.TERMINALES, t.VENDIDO), HOY_PERIODO)
+        self.comprobar(con_gente)
+        self.assertEqual([g["titulo"] for g in con_gente.bloques[0]["grupos"]],
+                         ["Con un operador trabajando", "Ingresos que esperan aprobación", "Estado de las terminales",
+                          "Libres", "Sin equipo activado", "Desactivadas"])
+        self.comprobar(herramientas.terminales(t.cliente_con(t.SIN_NADIE), HOY_PERIODO))
 
     def test_equipamiento(self):
         r = herramientas.equipamiento(self.cliente(sede_simulada.api()), HOY_PERIODO, "M-7-1")

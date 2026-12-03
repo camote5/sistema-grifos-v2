@@ -140,6 +140,18 @@ DE_COMBUSTIBLE = re.compile(r"combustible|tanques?\b|regular|premium|di[eé]sel|
 EN_PASADO = re.compile(r"acab[oó]\b|acabaron|qued[eé] sin|quedamos sin")
 
 
+# Terminales ahora (4.12): «terminal» con una palabra de estado («abierta», «activas», «ocupadas», «libres»), «¿qué
+# terminales…?», o quién está trabajando ahora. «Terminal» sola no basta: «cuánto vendió la terminal 11» es de ventas.
+# Va después de las consultas con un operador nombrado y solo vale para hoy: de ayer no hay un «ahora».
+TERMINALES = re.compile(
+    r"\bterminal(?:es)?\b.*\b(?:abiert[ao]s?|activ[ao]s?|ocupad[ao]s?|libres?|disponibles?|desactivad[ao]s?|en uso"
+    r"|funcionando|trabajando|ahora|sin equipo|sin activar)\b"
+    r"|\b(?:qu[eé]|cu[aá]les|cu[aá]ntas)\s+terminales\b|\balguna\s+terminal\b|\bestado\s+de\s+(?:las|cada)\s+terminal"
+    r"|\bqui[eé]n(?:es)?\s+(?:est[aá]n?\s+)?(?:trabaj\w+|atiend\w+|atend\w+|despach\w+)\s+(?:ahora|ahorita|en\s+este\s+momento)"
+    r"|\bqui[eé]n(?:es)?\s+est[aá]n?\s+(?:trabajando|atendiendo|despachando|en\s+(?:la|las|una)\s+(?:terminal(?:es)?|islas?|playa))"
+    r"(?!\s+(?:de\s+)?ma[ñn]ana)")
+
+
 def _de_quiebre(periodo: str, rol: str) -> dict:
     eleccion = {"herramienta": "quiebre_de_stock", "periodo": "mes" if periodo == "quincena" and rol != "ADMIN"
                 else periodo, "fecha": None, "por": "palabras"}
@@ -222,6 +234,8 @@ def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         if operador := _operador_nombrado(texto, SESION):
             return {"herramienta": "sesiones_operador", "periodo": periodo, "fecha": None, "trabajador": operador,
                     "por": "palabras"}
+        if periodo == "hoy" and TERMINALES.search(texto):
+            return {"herramienta": "terminales", "periodo": "hoy", "fecha": None, "trabajador": None, "por": "palabras"}
         if re.search(r"horario|programad|turno le toca|qu[eé] turno|descansa", texto):
             return {"herramienta": "horario", "periodo": periodo, "fecha": None, "trabajador": None, "por": "palabras"}
         if re.search(r"asistencia|falt[oóa]|tardanza|tarde|horas|extra|puntual|destacad|quincena|trabaj", texto):

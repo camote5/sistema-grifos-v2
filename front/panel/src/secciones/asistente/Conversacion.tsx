@@ -42,6 +42,7 @@ const CONSULTAS_DEL_ASISTENTE: Record<string, string> = {
   merma: 'merma',
   ventas_operador: 'ventas del operador',
   sesiones_operador: 'sesiones del operador',
+  terminales: 'terminales',
   envios_sunat: 'envíos a SUNAT',
   cajas: 'cajas',
 };

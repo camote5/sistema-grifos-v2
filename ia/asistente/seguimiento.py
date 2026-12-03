@@ -37,6 +37,7 @@ TARDANZAS = ("Tardanzas de hoy", "¿Quién llegó tarde hoy?", "asistencia")
 TURNOS = ("Turnos de mañana", "¿Quién trabaja mañana?", "horario")
 ANOMALIAS = ("Anomalías de la semana", "¿Qué anomalías del personal hubo esta semana?", "anomalias")
 SUNAT = ("Envíos a SUNAT", "¿Cómo van los envíos a SUNAT?", "envios_sunat")
+TERMINALES = ("Terminales ahora", "¿Qué terminales están ocupadas ahora?", "terminales")
 
 DESPUES_DE = {
     "ventas": (CAJAS, MERMA, STOCK),
@@ -48,8 +49,9 @@ DESPUES_DE = {
     "horario": (TARDANZAS, ANOMALIAS),
     "asistencia": (TURNOS, ANOMALIAS),
     "anomalias": (TARDANZAS, TURNOS),
-    "ventas_operador": (VENTAS, TARDANZAS),
-    "sesiones_operador": (TARDANZAS, ANOMALIAS),
+    "ventas_operador": (VENTAS, TERMINALES, TARDANZAS),
+    "sesiones_operador": (TERMINALES, TARDANZAS, ANOMALIAS),
+    "terminales": (VENTAS, CAJAS, TARDANZAS),
     "envios_sunat": (VENTAS, CAJAS),
     "equipamiento": (STOCK, VENTAS),
 }

@@ -603,6 +603,86 @@ def sesiones_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | Non
     return Resultado("sesiones_operador", hechos, " ".join(partes), bloques=[estructura])
 
 
+# ---------- terminales ahora: solo el administrador ----------
+
+def _cuantas(n: int, una: str, varias: str) -> str:
+    return f"{n} {una if n == 1 else varias}"
+
+
+def terminales(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) -> Resultado:
+    """
+    Qué terminales tienen a alguien trabajando ahora y cuáles esperan una aprobación, de GET /terminales; y lo que
+    vendió hoy cada uno, ya calculado en «operadores» del reporte diario. El periodo no aplica: es «ahora».
+    """
+    lista = cliente.get("/api/v1/terminales")
+    if not lista:
+        return Resultado("terminales", {"terminales": 0}, "No hay terminales registradas.", solo_plantilla=True)
+    # Lo vendido hoy por cada operador, por su usuario. El reporte ya trae sus ventas y su total: aquí no se suma.
+    # Solo trae a quien vendió: quien no está en la lista no tiene ventas hoy.
+    vendio = {o["operador"]: o for o in cliente.get("/api/v1/reportes/diario", **periodo("hoy").parametro)["operadores"]}
+    varias_estaciones = len({t["estacionCodigo"] for t in lista}) > 1
+
+    def nombre(t: dict) -> str:
+        return (f"terminal {t['codigo']}" + (f" (isla {t['islaCodigo']})" if t.get("islaCodigo") else "")
+                + (f" de la estación {t['estacionCodigo']}" if varias_estaciones else ""))
+
+    trabajando, por_aprobar, libres, sin_equipo, desactivadas = [], [], [], [], []
+    for t in lista:
+        ocupante = t.get("ocupante")
+        if not t["activo"]:
+            desactivadas.append(nombre(t))
+        elif ocupante and ocupante["pendiente"]:
+            por_aprobar.append({"terminal": nombre(t), "operador": ocupante["nombre"],
+                                "espera_desde": _fecha_hora(ocupante["desde"])})
+        elif ocupante:
+            fila = {"terminal": nombre(t), "operador": ocupante["nombre"], "desde": _fecha_hora(ocupante["desde"])}
+            suyo = vendio.get(ocupante["username"])
+            fila["vendio_hoy"] = {"ventas": suyo["ventas"], "total": formato.soles(suyo["total"])} if suyo \
+                else "sin ventas hoy"
+            trabajando.append(fila)
+        elif not t["activada"]:
+            sin_equipo.append(nombre(t))
+        else:
+            libres.append(nombre(t))
+    activas = len(lista) - len(desactivadas)
+    hechos = {"momento": "ahora", "terminales_activas": activas,
+              "con_un_operador_trabajando": len(trabajando), "trabajando": trabajando,
+              "con_un_ingreso_por_aprobar": len(por_aprobar), "por_aprobar": por_aprobar,
+              "libres": len(libres), "terminales_libres": libres,
+              "sin_equipo_activado": len(sin_equipo), "terminales_sin_equipo_activado": sin_equipo,
+              "desactivadas": len(desactivadas), "terminales_desactivadas": desactivadas}
+
+    def de_hoy(f: dict) -> str:
+        v = f["vendio_hoy"]
+        return v if isinstance(v, str) else f"hoy lleva {_cuantas(v['ventas'], 'venta', 'ventas')} por {v['total']}"
+
+    lineas_trabajando = [f"{f['operador']} en la {f['terminal']} desde el {f['desde']}, {de_hoy(f)}" for f in trabajando]
+    lineas_por_aprobar = [f"{f['operador']} en la {f['terminal']}, espera desde el {f['espera_desde']}" for f in por_aprobar]
+    estado = [f"Activas: {activas}", f"Con un operador trabajando: {len(trabajando)}",
+              f"Con un ingreso por aprobar: {len(por_aprobar)}", f"Libres: {len(libres)}",
+              f"Sin equipo activado: {len(sin_equipo)}", f"Desactivadas: {len(desactivadas)}"]
+
+    if trabajando:
+        partes = [f"Ahora hay {_cuantas(len(trabajando), 'terminal', 'terminales')} con un operador trabajando: "
+                  + "; ".join(lineas_trabajando) + "."]
+    else:
+        partes = ["Ahora no hay ninguna terminal con un operador trabajando."]
+    if por_aprobar:
+        partes.append(f"{_cuantas(len(por_aprobar), 'ingreso espera', 'ingresos esperan')} tu aprobación: "
+                      + "; ".join(lineas_por_aprobar) + ".")
+    partes.append(f"De {_cuantas(activas, 'terminal activa', 'terminales activas')}, "
+                  f"{_cuantas(len(libres), 'está libre', 'están libres')} y {len(sin_equipo)} sin equipo activado. "
+                  f"Desactivadas: {len(desactivadas)}.")
+    estructura = bloque("Terminales ahora",
+                        None if trabajando else ["Ninguna terminal tiene un operador trabajando ahora"],
+                        [("Con un operador trabajando", lineas_trabajando),
+                         ("Ingresos que esperan aprobación", lineas_por_aprobar),
+                         ("Estado de las terminales", estado),
+                         ("Libres", libres), ("Sin equipo activado", sin_equipo), ("Desactivadas", desactivadas)])
+    # Los códigos de terminal y las horas respaldarían cualquier conteo pequeño que el modelo escribiera: no se redacta.
+    return Resultado("terminales", hechos, " ".join(partes), solo_plantilla=True, bloques=[estructura])
+
+
 # ---------- envíos de comprobantes a SUNAT: dueño y administrador ----------
 
 ESTADOS = {"PENDIENTE": "en cola", "ENVIADO": "enviado, esperando respuesta", "ACEPTADO": "aceptado",
@@ -1226,9 +1306,10 @@ HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios, "quiebre_de_stock": quiebre_de_stock,
     "cajas": cajas}
 # Consultas del personal: solo el administrador. Reciben además el nombre de la persona, si se dijo.
+# «terminales» también es solo suya: dice quién trabaja ahora (el nombre no le aplica).
 HERRAMIENTAS_ADMIN: dict[str, Callable[..., Resultado]] = {
     "horario": horario, "asistencia": asistencia, "anomalias": anomalias, "ventas_operador": ventas_operador,
-    "sesiones_operador": sesiones_operador}
+    "sesiones_operador": sesiones_operador, "terminales": terminales}
 
 
 # Dueño y administrador. Reciben además el número del comprobante, si se dijo.
