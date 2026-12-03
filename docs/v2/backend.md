@@ -596,6 +596,26 @@ la sede, como las demás.
   responde nombrando la estación; si existe en varias (cada estación tiene su `M-1-1`) lo dice y no elige una; el
   resumen es por estación.
 
+Consulta `terminales` (solo administrador, 03/12/26): cómo están las terminales de la sede **ahora** («¿hay alguna
+terminal abierta?», «¿qué terminales están activas?», «¿quién está trabajando ahora?»). El periodo no aplica.
+- **El estado sale de `GET /terminales`** (4.1, 4.2): cada terminal con `activo`, `activada` y su `ocupante` (nombre,
+  `desde`, `pendiente`). Cada terminal cae en un solo grupo: **desactivada** (`activo` falso), **con un ingreso por
+  aprobar** (ocupante `pendiente`: todavía no trabaja), **con un operador trabajando** (ocupante aprobado; se dice
+  quién, en qué terminal e isla y desde cuándo), **sin equipo activado** (`activada` falso) o **libre**. «Activas» son
+  todas menos las desactivadas.
+- **Lo que vendió hoy cada operador que trabaja ahora** sale de `operadores[]` del reporte diario de hoy
+  (`GET /reportes/diario?fecha=`, 4.7), cruzado por su usuario: número de ventas y total, ya calculados por la API. El
+  asistente no suma nada. El reporte solo trae a quien vendió: de quien no está se dice «sin ventas hoy». Quien vendió
+  hoy y ya no está en una terminal no aparece.
+- **Sin nadie trabajando lo dice** («Ahora no hay ninguna terminal con un operador trabajando.») y da igual los conteos.
+- **Siempre responde la plantilla**, sin redacción del modelo: los códigos de terminal y las horas respaldarían
+  cualquier conteo pequeño inventado.
+- **Sin modelo, las palabras clave** la eligen con «terminal» más una palabra de estado («abierta», «activas»,
+  «ocupadas», «libres»), «¿qué/cuántas terminales…?» o «¿quién está trabajando ahora?», después de las consultas con un
+  operador nombrado y solo si la pregunta es de hoy. «¿Cuánto vendió la terminal 11?» sigue siendo `ventas`.
+- **El dueño no la recibe todavía.** Las dos rutas también las lee el DUEÑO, pero la consulta dice quién trabaja, como
+  las demás del personal (4.14), y no se ha probado con su token del centro contra una sede.
+
 **Qué modelo responde (27/11/26).** El asistente habla con el modelo a través de `ia/asistente/proveedores.py`. Sin más
 configuración es el modelo local de Ollama (`OLLAMA_URL`, `IA_MODELO`). Con `IA_NUBE_URL`, `IA_NUBE_CLAVE` e
 `IA_NUBE_MODELO` definidos —un proveedor compatible con la API de OpenAI, por ejemplo Groq con

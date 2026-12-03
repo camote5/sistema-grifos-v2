@@ -722,5 +722,29 @@
     "elemento": "isla 2"
    }
   ]
+ },
+ {
+  "pregunta": "¿Hay alguna terminal abierta?",
+  "rol": "ADMIN",
+  "herramienta": "terminales",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué terminales están activas ahora?",
+  "rol": "ADMIN",
+  "herramienta": "terminales",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Quién está trabajando ahora?",
+  "rol": "ADMIN",
+  "herramienta": "terminales",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "terminales ocupadas",
+  "rol": "ADMIN",
+  "herramienta": "terminales",
+  "periodo": "hoy"
  }
 ]
