@@ -130,6 +130,8 @@ describe('Resumen', () => {
     expect(within(indicadores).getByText('y 35.20 m³ de GNV')).toBeInTheDocument();
     expect(within(indicadores).getByText(/\+12\.5 % frente a ayer a esta hora/)).toBeInTheDocument();
     expect(within(indicadores).getByText('Gasohol 90 (T-02) al 11.3 %: nivel bajo')).toBeInTheDocument();
+    // Cada alerta es un enlace a la pantalla donde se atiende.
+    expect(within(indicadores).getByRole('link', { name: 'Gasohol 90 (T-02) al 11.3 %: nivel bajo' })).toHaveAttribute('href', '/tanques');
 
     const tanques = screen.getByRole('region', { name: 'Niveles de combustible' });
     const normal = within(tanques).getByRole('listitem', { name: /T-01/ });

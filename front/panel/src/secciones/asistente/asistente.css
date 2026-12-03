@@ -186,3 +186,44 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* El saludo de un chat vacío: su texto y, debajo, el botón de las guías. */
+div.asistente-vacio {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+/* Tocar un aviso con destino lleva a su pantalla: el cursor lo dice. */
+.asistente-burbuja--aviso:has(a.g-boton) {
+  cursor: pointer;
+}
+/* En el móvil: el título arriba y las acciones debajo, en un renglón; las sugerencias en una fila que se desplaza, y
+   la conversación con el alto que deja la pantalla. */
+@media (max-width: 39.99rem) {
+  .asistente-chat__cabecera {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .asistente-chat__acciones {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+  }
+  .asistente-chat__acciones > * {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .asistente-sugerencias {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .asistente-sugerencias > * {
+    flex: none;
+  }
+  .asistente-mensajes {
+    max-block-size: 50dvh;
+  }
+}

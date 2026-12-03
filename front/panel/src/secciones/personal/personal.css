@@ -104,3 +104,9 @@
   gap: 16px;
   min-inline-size: min(100%, 360px);
 }
+
+/* Las columnas y los campos pueden encogerse hasta el ancho de la pantalla (un contenido largo no las ensancha). */
+.personal-columnas > *,
+.personal-campos > * {
+  min-inline-size: 0;
+}

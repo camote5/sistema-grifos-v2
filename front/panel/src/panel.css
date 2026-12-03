@@ -519,3 +519,25 @@ body {
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* ---- El panel en el móvil (docs/v2/frontend.md, «El panel en el móvil») ---- */
+/* Safari en iPhone amplía la página al tocar un campo con letra de menos de 16 px, y la deja ampliada: todo queda
+   cortado a los lados. En pantallas táctiles los campos del panel van a 16 px (ninguno usa una letra mayor). */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+/* Un campo nunca ensancha su columna: un desplegable con una opción larga se recorta, no saca el formulario de la pantalla. */
+.g-campo__etiqueta :where(input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+@media (max-width: 39.99rem) {
+  /* En el móvil la burbuja de PetroIA va en la barra de arriba (petroia.css): abajo ya no hace falta su hueco. */
+  .panel-contenido {
+    padding-block-end: 24px;
+  }
+}
