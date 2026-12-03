@@ -2,6 +2,10 @@
 El tutorial del panel (docs/v2/backend.md 4.31): cuando el administrador pregunta cómo se hace algo («¿cómo cierro una
 caja?»), el asistente responde con una guía corta, paso a paso, y el botón para ir a esa sección.
 
+Cada guía dice de qué rol es (`roles`): quien pregunta recibe solo las de su rol, que sale de su token. Cambiar un precio
+y bloquear una estación son decisiones del dueño: el administrador no las ve en la lista y, si las pide, se le dice
+quién las hace, sin darle los pasos.
+
 Las guías están escritas aquí, en código: el modelo no las redacta ni las elige. Si las redactara podría nombrar un
 botón que no existe. Qué guía corresponde lo deciden palabras de la pregunta; una pregunta que no es de «cómo se hace»
 sigue su camino normal. Los nombres entre «» son los que se leen en el panel (front/panel): si una pantalla cambia un
@@ -26,6 +30,8 @@ class Guia:
     nota: str | None
     # Se reconoce si la pregunta trae una palabra de cada grupo (ya sin tildes y en minúsculas).
     palabras: tuple[tuple[str, ...], ...]
+    # Quién puede recibirla: el rol del token de quien pregunta. Las del dueño no se le ofrecen al administrador.
+    roles: tuple[str, ...] = ("ADMIN",)
 
 
 GUIAS = (
@@ -44,7 +50,7 @@ GUIAS = (
          "El precio anterior queda en el historial y las ventas ya hechas no cambian. Si el precio lo publica el centro, "
          "no se cambia desde aquí.",
          (("cambio", "cambiar", "cambia ", "actualizo", "actualizar", "subo", "subir", "bajo ", "bajar", "modifico", "modificar"),
-          ("precio",))),
+          ("precio",)), roles=("DUENO",)),
     Guia("aprobar_ingreso", "Aprobar el ingreso de un operador", "¿Cómo apruebo el ingreso de un operador?", "solicitudes",
          ("Entra a «Solicitudes de ingreso».",
           "En «Ingresos por aprobar» está cada operador que espera, con su terminal y desde cuándo.",
@@ -84,7 +90,7 @@ GUIAS = (
           "Cuando pase la emergencia, toca «Desbloquear» y confirma con «Sí, desbloquear»."),
          "Mientras dure el bloqueo, la estación no vende ni abre cajas.",
          (("bloqueo", "bloquear", "bloquea ", "desbloqueo", "desbloquear", "cierro", "cerrar", "paro", "parar", "detengo", "detener"),
-          ("estacion",))),
+          ("estacion",)), roles=("DUENO",)),
     Guia("sacar_operador", "Sacar a un operador de una terminal", "¿Cómo saco a un operador de una terminal?", "terminales",
          ("Entra a «Terminales» y abre la terminal.",
           "En «Ahora trabajando» verás quién está en ella.",
@@ -129,16 +135,35 @@ def _de_una_guia(guia: Guia) -> dict:
             "destino": guia.destino, "sugerencias": [{"texto": "Ver otras guías", "pregunta": LISTA}]}
 
 
-def _la_lista() -> dict:
+def _la_lista(rol: str) -> dict:
     texto = "Puedo guiarte paso a paso en estas tareas del panel. Elige una, o pregúntame «¿cómo…?» con tus palabras."
     return {"respuesta": texto, "bloques": conversacion.bloques(texto),
-            "sugerencias": [{"texto": g.titulo, "pregunta": g.pregunta} for g in GUIAS]}
+            "sugerencias": [{"texto": g.titulo, "pregunta": g.pregunta} for g in guias_de(rol)]}
 
 
-def responder(pregunta: str) -> dict | None:
-    """La guía pedida o la lista de guías, lista para entregar; None si la pregunta no es del tutorial."""
+def guias_de(rol: str) -> list[Guia]:
+    """Las guías que le corresponden a ese rol, en su orden."""
+    return [g for g in GUIAS if rol in g.roles]
+
+
+QUIEN = {"DUENO": "el dueño", "ADMIN": "el administrador de la sede"}
+
+
+def _de_otro_rol(guia: Guia) -> dict:
+    """Pidió una guía que no es de su rol: se le dice quién lo hace, sin los pasos ni el botón a esa sección."""
+    quien = " o ".join(QUIEN.get(r, r) for r in guia.roles)
+    texto = f"«{guia.titulo}» no se hace desde tu cuenta: le corresponde a {quien}. Si hace falta, avísale."
+    return {"respuesta": texto, "bloques": conversacion.bloques(texto),
+            "sugerencias": [{"texto": "Ver otras guías", "pregunta": LISTA}]}
+
+
+def responder(pregunta: str, rol: str = "ADMIN") -> dict | None:
+    """La guía pedida o la lista de guías de ese rol, lista para entregar; None si la pregunta no es del tutorial."""
     guia = guia_de(pregunta)
     if guia is None and not PIDE_LA_LISTA.search(_plano(pregunta)):
         return None
-    return {"origen": "plantilla", "verificada": True, "datos": None, "resumen": None} \
-        | (_de_una_guia(guia) if guia else _la_lista())
+    if guia is None:
+        cuerpo = _la_lista(rol)
+    else:
+        cuerpo = _de_una_guia(guia) if rol in guia.roles else _de_otro_rol(guia)
+    return {"origen": "plantilla", "verificada": True, "datos": None, "resumen": None} | cuerpo

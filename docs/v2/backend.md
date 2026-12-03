@@ -1958,16 +1958,21 @@ con una guía corta y el botón para ir a esa pantalla.
   pregunta de datos («¿cómo van las ventas?») no encaja y sigue su camino normal. «Tutorial», «guías» o «¿cómo uso el
   sistema?» devuelven la lista de guías.
 - **Solo para el administrador**, que es quien usa el panel. El dueño sigue igual.
+- **Cada guía es de un rol** (`roles`, por defecto `ADMIN`) y se reparte por el rol **del token** de quien pregunta
+  (03/12/26). «Cambiar el precio de un combustible» y «Bloquear una estación» son del `DUENO`: al administrador no se
+  le listan ni se le ofrecen como «Guía de esta pantalla», y si las pide con sus palabras recibe una plantilla que dice
+  a quién le corresponde, sin pasos y sin `destino`. Hoy el dueño no recibe el tutorial (sus guías describirían la
+  app, no el panel), así que esas dos quedan escritas pero no se muestran a nadie.
 - La respuesta es `herramienta: "tutorial"`, `origen: "plantilla"`, sin datos, con `destino` (4.28) y `sugerencias`:
   preguntas a un toque (`[{texto, pregunta}]`) que el panel pinta como botones («Ver otras guías», o cada guía en la
   lista). Ambos campos quedan en el historial.
 - **En el panel**: el chip «Guías de uso» entre las sugerencias del administrador y, en la burbuja, «Guía de esta
-  pantalla» cuando la pantalla abierta tiene guía (cajas, combustibles, solicitudes, programación, personal,
-  estaciones, terminales, reportes).
+  pantalla» cuando la pantalla abierta tiene guía (cajas, solicitudes, programación, personal, terminales,
+  reportes).
 
-Guías actuales: contar y cerrar una caja, cambiar un precio, aprobar el ingreso de un operador, activar un equipo,
-programar turnos, registrar a un trabajador, bloquear una estación, sacar a un operador de una terminal y descargar un
-reporte.
+Guías del administrador: contar y cerrar una caja, aprobar el ingreso de un operador, activar un equipo, programar
+turnos, registrar a un trabajador, sacar a un operador de una terminal y descargar un reporte. Del dueño: cambiar un
+precio y bloquear una estación.
 
 Con el chat vacío, al administrador el panel le presenta a PetroIA y le ofrece el botón «Ver las guías de uso».
 

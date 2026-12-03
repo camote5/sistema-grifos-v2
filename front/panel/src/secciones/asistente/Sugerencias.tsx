@@ -18,14 +18,15 @@ const DEL_ADMIN = [
 /** El tutorial del panel (backend 4.31): las guías son para el administrador. */
 const GUIAS = { texto: 'Guías de uso', pregunta: '¿Qué guías tienes?' } as const;
 
-/** La guía de cada pantalla, por cómo empieza su ruta: en la burbuja, PetroIA la ofrece primero. */
+/**
+ * La guía de cada pantalla, por cómo empieza su ruta: en la burbuja, PetroIA la ofrece primero. Combustibles y
+ * estaciones no tienen: cambiar un precio y bloquear una estación son del dueño (backend 4.31).
+ */
 const GUIA_DE_LA_PANTALLA: ReadonlyArray<readonly [string, string]> = [
   ['/cajas', '¿Cómo cierro una caja?'],
-  ['/combustibles', '¿Cómo cambio el precio de un combustible?'],
   ['/solicitudes', '¿Cómo apruebo el ingreso de un operador?'],
   ['/programacion', '¿Cómo programo los turnos?'],
   ['/personal', '¿Cómo registro a un trabajador?'],
-  ['/estaciones', '¿Cómo bloqueo una estación?'],
   ['/terminales', '¿Cómo saco a un operador de una terminal?'],
   ['/reportes', '¿Cómo descargo un reporte?'],
 ];

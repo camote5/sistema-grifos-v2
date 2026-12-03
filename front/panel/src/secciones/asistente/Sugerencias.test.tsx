@@ -15,6 +15,14 @@ describe('Sugerencias · guía de la pantalla', () => {
     expect(elegidas).toEqual(['¿Cómo cierro una caja?']);
   });
 
+  it('en combustibles y en estaciones no se ofrece guía: cambiar un precio y bloquear son del dueño', () => {
+    for (const ruta of ['/combustibles', '/estaciones', '/estaciones/1']) {
+      const { unmount } = render(<Sugerencias rol="ADMIN" ruta={ruta} deshabilitadas={false} alElegir={() => {}} />);
+      expect(botones()).not.toContain('Guía de esta pantalla');
+      unmount();
+    }
+  });
+
   it('en una pantalla sin guía, o para el dueño, no aparece', () => {
     const { unmount } = render(<Sugerencias rol="ADMIN" ruta="/asistente" deshabilitadas={false} alElegir={() => {}} />);
     expect(botones()).not.toContain('Guía de esta pantalla');
