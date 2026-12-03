@@ -58,7 +58,8 @@ class GuiasTests(unittest.TestCase):
             r = tutorial.responder(pregunta, "ADMIN")
             self.assertNotIn("destino", r, pregunta)
             self.assertIn(titulo, r["respuesta"])
-            self.assertIn("el dueño", r["respuesta"])
+            self.assertIn("le corresponde al dueño", r["respuesta"])
+            self.assertNotIn("a el ", r["respuesta"])
             self.assertNotIn("1. ", r["respuesta"])
             self.assertEqual(r["bloques"][0]["grupos"], [])
             self.assertEqual(r["sugerencias"], [{"texto": "Ver otras guías", "pregunta": "¿Qué guías tienes?"}])
@@ -121,7 +122,7 @@ class ServicioTests(unittest.TestCase):
         for r in (precio, bloqueo):
             self.assertEqual((r["herramienta"], r["origen"]), ("tutorial", "plantilla"))
             self.assertIsNone(r.get("destino"))
-            self.assertIn("el dueño", r["respuesta"])
+            self.assertIn("al dueño", r["respuesta"])
         self.assertEqual([s["texto"] for s in lista["sugerencias"]], [g.titulo for g in tutorial.guias_de("ADMIN")])
 
     def test_el_dueno_no_recibe_las_guias_del_panel(self):
