@@ -35,13 +35,35 @@ class GuiasTests(unittest.TestCase):
                          "¿Quién trabaja mañana?", "hola, ¿cómo estás?"):
             self.assertIsNone(tutorial.responder(pregunta), pregunta)
 
-    def test_pedir_las_guias_las_lista_todas_a_un_toque(self):
+    def test_pedir_las_guias_lista_a_un_toque_las_del_rol_de_quien_pregunta(self):
+        del_admin = tutorial.guias_de("ADMIN")
         for pregunta in ("¿Qué guías tienes?", "tutorial", "¿Cómo uso el sistema?", "enséñame a usar el panel"):
-            r = tutorial.responder(pregunta)
-            self.assertEqual([s["texto"] for s in r["sugerencias"]], [g.titulo for g in tutorial.GUIAS], pregunta)
+            r = tutorial.responder(pregunta, "ADMIN")
+            self.assertEqual([s["texto"] for s in r["sugerencias"]], [g.titulo for g in del_admin], pregunta)
             self.assertNotIn("destino", r)
         # cada sugerencia, al tocarla, abre su guía
-        self.assertEqual([tutorial.guia_de(s["pregunta"]).clave for s in r["sugerencias"]], [g.clave for g in tutorial.GUIAS])
+        self.assertEqual([tutorial.guia_de(s["pregunta"]).clave for s in r["sugerencias"]], [g.clave for g in del_admin])
+
+    def test_cambiar_un_precio_y_bloquear_una_estacion_son_del_dueno_y_no_se_le_ofrecen_al_administrador(self):
+        self.assertEqual({g.clave for g in tutorial.GUIAS if g.roles == ("DUENO",)}, {"cambiar_precio", "bloquear_estacion"})
+        ofrecidas = [s["texto"] for s in tutorial.responder("¿Qué guías tienes?", "ADMIN")["sugerencias"]]
+        self.assertNotIn("Cambiar el precio de un combustible", ofrecidas)
+        self.assertNotIn("Bloquear una estación por una emergencia", ofrecidas)
+        self.assertIn("Contar y cerrar una caja", ofrecidas)
+        self.assertEqual({g.clave for g in tutorial.guias_de("DUENO")}, {"cambiar_precio", "bloquear_estacion"})
+
+    def test_si_el_administrador_pide_una_guia_del_dueno_no_recibe_los_pasos_ni_el_boton(self):
+        for pregunta, titulo in (("¿Cómo cambio el precio de un combustible?", "Cambiar el precio de un combustible"),
+                                 ("¿Cómo bloqueo una estación?", "Bloquear una estación por una emergencia")):
+            r = tutorial.responder(pregunta, "ADMIN")
+            self.assertNotIn("destino", r, pregunta)
+            self.assertIn(titulo, r["respuesta"])
+            self.assertIn("el dueño", r["respuesta"])
+            self.assertNotIn("1. ", r["respuesta"])
+            self.assertEqual(r["bloques"][0]["grupos"], [])
+            self.assertEqual(r["sugerencias"], [{"texto": "Ver otras guías", "pregunta": "¿Qué guías tienes?"}])
+        # al dueño sí le corresponde
+        self.assertEqual(tutorial.responder("¿Cómo bloqueo una estación?", "DUENO")["destino"], "estaciones")
 
     def test_una_guia_trae_sus_pasos_numerados_su_seccion_y_como_volver(self):
         r = tutorial.responder("¿Cómo cierro una caja?")
@@ -85,11 +107,22 @@ class ServicioTests(unittest.TestCase):
 
     def test_el_administrador_recibe_la_guia_sin_que_intervenga_el_modelo(self):
         with patch.object(modelo, "elegir", side_effect=AssertionError("no se llama al modelo")):
-            r = self.preguntar("¿Cómo cambio el precio de un combustible?")
+            r = self.preguntar("¿Cómo cierro una caja?")
         self.assertEqual((r["herramienta"], r["origen"], r["destino"], r["modelo"], r["eleccion"]),
-                         ("tutorial", "plantilla", "combustibles", None, "palabras"))
-        self.assertEqual(r["bloques"][0]["titulo"], "Cambiar el precio de un combustible")
+                         ("tutorial", "plantilla", "cajas", None, "palabras"))
+        self.assertEqual(r["bloques"][0]["titulo"], "Contar y cerrar una caja")
         self.assertEqual(r["sugerencias"][0]["texto"], "Ver otras guías")
+
+    def test_al_administrador_no_se_le_dan_los_pasos_de_lo_que_decide_el_dueno(self):
+        with patch.object(modelo, "elegir", side_effect=AssertionError("no se llama al modelo")):
+            precio = self.preguntar("¿Cómo cambio el precio de un combustible?")
+            bloqueo = self.preguntar("¿Cómo bloqueo una estación?")
+            lista = self.preguntar("¿Qué guías tienes?")
+        for r in (precio, bloqueo):
+            self.assertEqual((r["herramienta"], r["origen"]), ("tutorial", "plantilla"))
+            self.assertIsNone(r.get("destino"))
+            self.assertIn("el dueño", r["respuesta"])
+        self.assertEqual([s["texto"] for s in lista["sugerencias"]], [g.titulo for g in tutorial.guias_de("ADMIN")])
 
     def test_el_dueno_no_recibe_las_guias_del_panel(self):
         self.rol = "DUENO"

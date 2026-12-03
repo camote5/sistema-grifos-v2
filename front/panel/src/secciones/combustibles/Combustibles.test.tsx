@@ -214,8 +214,15 @@ describe('Detalle de un producto', () => {
     expect(screen.queryByRole('button', { name: 'Cambiar precio' })).not.toBeInTheDocument();
   });
 
-  it('si alguna estación cobra el precio de la empresa, «Cambiar precio» sigue disponible', async () => {
+  it('al administrador no se le ofrece «Cambiar precio»: lo cambia el dueño', async () => {
     preparar();
+    montar('/combustibles/5');
+    expect(await screen.findByText('El precio lo cambia el dueño.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cambiar precio' })).not.toBeInTheDocument();
+  });
+
+  it('si alguna estación cobra el precio de la empresa, «Cambiar precio» sigue disponible para el dueño', async () => {
+    preparar('DUENO');
     montar('/combustibles/5');
     expect(await screen.findByRole('rowheader', { name: 'E02 · Sede Norte' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cambiar precio' })).toBeInTheDocument();
@@ -231,7 +238,7 @@ describe('Detalle de un producto', () => {
   });
 
   it('con ms-precios activo el cambio manual da 409 y el mensaje de la API se ve claro', async () => {
-    const { envios } = preparar();
+    const { envios } = preparar('DUENO');
     aceptar(envios, 'put', '/productos/5/precio', () =>
       HttpResponse.json({ title: 'Operación bloqueada', detail: 'Los precios los publica ms-precios' }, { status: 409 }),
     );
@@ -245,7 +252,7 @@ describe('Detalle de un producto', () => {
   });
 
   it('cambiar precio valida lo escrito, envia texto con dos decimales y avisa con la respuesta', async () => {
-    const { envios, pedidos } = preparar();
+    const { envios, pedidos } = preparar('DUENO');
     aceptar(envios, 'put', '/productos/5/precio', () => HttpResponse.json(producto({ precioVigente: 16.9 })));
     montar('/combustibles/5');
     const usuario = userEvent.setup();
@@ -279,7 +286,7 @@ describe('Detalle de un producto', () => {
   });
 
   it('un rechazo de la API al cambiar el precio se ve en el dialogo', async () => {
-    const { envios } = preparar();
+    const { envios } = preparar('DUENO');
     aceptar(envios, 'put', '/productos/5/precio', () =>
       HttpResponse.json({ title: 'Solicitud inválida', detail: 'El precio debe ser mayor que 0' }, { status: 422 }),
     );
@@ -348,20 +355,20 @@ describe('Detalle de un producto', () => {
   });
 
   it('«Activo» sigue al producto cuando cambia en el servidor y no se editó (otro administrador)', async () => {
-    const { envios } = preparar();
-    let actual = producto();
+    // Enlazar con el catálogo vuelve a pedir el producto: mientras tanto otro administrador lo desactivó.
+    const sinClave = { combustible: undefined, nombreCorto: undefined };
+    const { envios } = preparar('ADMIN', producto(sinClave));
+    let actual = producto(sinClave);
     servidor.use(http.get(`${BASE}/api/v1/productos/5`, () => HttpResponse.json(actual)));
-    aceptar(envios, 'put', '/productos/5/precio', () => {
-      actual = producto({ activo: false, precioVigente: 17 });
+    aceptar(envios, 'put', '/productos/5', () => {
+      actual = producto({ activo: false });
       return HttpResponse.json(actual);
     });
     montar('/combustibles/5');
     const usuario = userEvent.setup();
     expect(await screen.findByLabelText('Activo')).toBeChecked();
-    await usuario.click(screen.getByRole('button', { name: 'Cambiar precio' }));
-    const dialogo = await screen.findByRole('dialog');
-    await usuario.type(within(dialogo).getByLabelText('Nuevo precio (S/)'), '17');
-    await usuario.click(within(dialogo).getByRole('button', { name: 'Guardar precio' }));
+    await usuario.selectOptions(await screen.findByLabelText('Combustible'), 'GASOLINA_REGULAR');
+    await usuario.click(screen.getByRole('button', { name: 'Enlazar con el catálogo' }));
     await waitFor(() => expect(screen.getByLabelText('Activo')).not.toBeChecked());
   });
 

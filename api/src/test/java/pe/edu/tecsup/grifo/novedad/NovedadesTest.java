@@ -215,12 +215,12 @@ class NovedadesTest {
     @Test
     void bloquearYDesbloquearDejanDosNovedadesConSuAutor() throws Exception {
         String dueno = Escenario.entrar(mvc, "n.dueno");
-        bloquear(admin, "{\"bloquear\":true,\"motivo\":\"Robo\"}");
+        bloquear(dueno, "{\"bloquear\":true,\"motivo\":\"Robo\"}");
         bloquear(dueno, "{\"bloquear\":false}");
 
         List<Map<String, Object>> filas = nuevas();
         assertThat(filas).extracting(f -> f.get("tipo")).containsExactly("estacion_bloqueada", "estacion_desbloqueada");
-        assertThat(filas).extracting(f -> f.get("autor")).containsExactly("n.admin", "n.dueno");
+        assertThat(filas).extracting(f -> f.get("autor")).containsExactly("n.dueno", "n.dueno");
         assertThat(filas).extracting(f -> f.get("clave")).containsOnlyNulls();
         assertThat(JsonPath.<String>read((String) filas.get(0).get("datos"), "$.motivo")).isEqualTo("Robo");
         assertThat((String) filas.get(1).get("datos")).isEqualTo("{}");
@@ -231,7 +231,7 @@ class NovedadesTest {
         Integer tienda = jdbc.queryForObject("INSERT INTO producto (codigo, nombre, tipo, unidad) "
                 + "VALUES ('N-AGUA', 'Agua 625 ml', 'TIENDA', 'UND') RETURNING id", Integer.class);
         try {
-            mvc.perform(put("/api/v1/productos/" + tienda + "/precio").header("Authorization", "Bearer " + admin)
+            mvc.perform(put("/api/v1/productos/" + tienda + "/precio").header("Authorization", "Bearer " + Escenario.entrar(mvc, "n.dueno"))
                     .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":2.5}")).andExpect(status().isOk());
 
             assertThat(nuevas()).isEmpty();
@@ -243,13 +243,13 @@ class NovedadesTest {
 
     @Test
     void elPrecioCambiadoEnLaSedeDejaAnteriorNuevoYSuAutor() throws Exception {
-        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + admin)
+        mvc.perform(put("/api/v1/productos/" + e.producto + "/precio").header("Authorization", "Bearer " + Escenario.entrar(mvc, "n.dueno"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"precio\":17.5}")).andExpect(status().isOk());
 
         List<Map<String, Object>> filas = nuevas();
         assertThat(filas).hasSize(1);
         assertThat(filas.getFirst().get("tipo")).isEqualTo("precio_cambiado");
-        assertThat(filas.getFirst().get("autor")).isEqualTo("n.admin");
+        assertThat(filas.getFirst().get("autor")).isEqualTo("n.dueno");
         String datos = (String) filas.getFirst().get("datos");
         assertThat(JsonPath.<String>read(datos, "$.combustible")).isEqualTo("Gasohol 90");
         assertThat(JsonPath.<String>read(datos, "$.anterior")).isEqualTo("16.50");

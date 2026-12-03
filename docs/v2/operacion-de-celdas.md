@@ -91,7 +91,7 @@ Lo que el dueño ve por sede en `GET /api/v1/sedes` de `ms-central`:
 |---|---|---|
 | `SIN_CONEXION` | Sin latido en 90 s | Revisar el internet o la API de la sede. **La sede sigue vendiendo** si solo cayó el enlace |
 | `SINCRONIZACION_ATRASADA` | Tiene eventos por enviar y el centro no recibe un lote hace 10 min | Revisar el log de la API de la sede (`EnvioAlCentro`) y `evento_salida.error` |
-| `BLOQUEO_SIN_APLICAR` | La sede no está como el dueño la dejó | Un administrador levantó un bloqueo, o la orden aún no llegó |
+| `BLOQUEO_SIN_APLICAR` | La sede no está como el dueño la dejó | La orden aún no llegó a la sede (desde el 03/12/26 el administrador ya no bloquea ni desbloquea) |
 | `SERIE_DISTINTA` | La celda usa otro número de serie que el asignado | Corregir la configuración **antes** de que emita |
 
 En cada celda: `SELECT count(*) FROM evento_salida WHERE enviado_en IS NULL` (lo que falta enviar) y

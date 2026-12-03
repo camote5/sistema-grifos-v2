@@ -56,14 +56,17 @@ class ProductoControllerTest {
 
     private String admin;
     private String operador;
+    private String dueno;
 
     @BeforeEach
     void prepararUsuarios() throws Exception {
         Catalogo.liberar(jdbc);
         crearUsuario("prueba.admin", "ADMIN");
         crearUsuario("prueba.operador", "OPERADOR");
+        crearUsuario("prueba.dueno", "DUENO");
         admin = tokenDe("prueba.admin");
         operador = tokenDe("prueba.operador");
+        dueno = tokenDe("prueba.dueno");
     }
 
     // ---------- 1. crear, listar y editar ----------
@@ -157,10 +160,10 @@ class ProductoControllerTest {
     void alCambiarElPrecioElAnteriorQuedaEnElHistorialYSoloUnoEsVigente() throws Exception {
         int id = idDe(crearCombustible("GASOHOL_PREMIUM", "19.00"));
 
-        mvc.perform(cambiarPrecio(admin, id, "19.40"))
+        mvc.perform(cambiarPrecio(dueno, id, "19.40"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precioVigente").value(19.40));
-        mvc.perform(cambiarPrecio(admin, id, "19.80")).andExpect(status().isOk());
+        mvc.perform(cambiarPrecio(dueno, id, "19.80")).andExpect(status().isOk());
 
         mvc.perform(get(BASE + "/" + id + "/precios").header("Authorization", "Bearer " + operador))
                 .andExpect(status().isOk())
@@ -176,7 +179,7 @@ class ProductoControllerTest {
     @Test
     void elPrimerPrecioDeUnProductoSinPrecioQuedaVigente() throws Exception {
         int id = idDe(crear("T-NUEVO", "Lubricante", "TIENDA", "UND", null));
-        mvc.perform(cambiarPrecio(admin, id, "45.00"))
+        mvc.perform(cambiarPrecio(dueno, id, "45.00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precioVigente").value(45.00));
     }
@@ -186,7 +189,16 @@ class ProductoControllerTest {
     @CsvSource({"0, 400", "-1, 400", "0.001, 400", "0.01, 200", "99999999.99, 200"})
     void valoresLimiteDelPrecio(String precio, int esperado) throws Exception {
         int id = idDe(crear("T-LIM", "Límite", "TIENDA", "UND", null));
-        mvc.perform(cambiarPrecio(admin, id, precio)).andExpect(status().is(esperado));
+        mvc.perform(cambiarPrecio(dueno, id, precio)).andExpect(status().is(esperado));
+    }
+
+    /** Cambiar un precio es del dueño (03/12/26): al administrador la API le responde 403. */
+    @Test
+    void elAdministradorNoCambiaPrecios() throws Exception {
+        int id = idDe(crearCombustible("GASOHOL_PREMIUM", "19.00"));
+        mvc.perform(cambiarPrecio(admin, id, "19.40")).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/" + id).header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.precioVigente").value(19.00));
     }
 
     // ---------- 3. solo ADMIN modifica ----------

@@ -558,7 +558,8 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         disponibles = herramientas_de(rol)  # el dueño nunca recibe las consultas del personal
         historial = _historial(cuerpo.historial, rol)
         # «¿Cómo cierro una caja?»: una guía del panel escrita en código (4.31). No se le pregunta al modelo.
-        if rol == "ADMIN" and (guia := tutorial.responder(cuerpo.pregunta)):
+        # Las guías se reparten por el rol del token: el administrador no recibe las que son del dueño.
+        if rol == "ADMIN" and (guia := tutorial.responder(cuerpo.pregunta, rol)):
             return {"herramienta": "tutorial", "eleccion": "palabras", "modelo": None,
                     "contexto": _contexto("tutorial", {}, rol, sede),
                     "generadoEn": datetime.now(LIMA).isoformat(timespec="seconds")} | guia
