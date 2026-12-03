@@ -238,11 +238,14 @@ describe('Asistente', () => {
     const usuario = userEvent.setup();
     await usuario.click(within(await screen.findByRole('group', { name: 'Sugerencias' })).getByRole('button', { name: 'Guías de uso' }));
     const registro = within(screen.getByRole('log'));
-    expect(await registro.findByText('2. Toca «Cerrar caja».')).toBeInTheDocument();
+    // los pasos van en una lista numerada: el número lo pone la lista, no el texto (si no, saldría viñeta y número)
+    const segundo = await registro.findByText('Toca «Cerrar caja».');
+    expect(segundo.closest('ol')).not.toBeNull();
+    expect(registro.queryByText('2. Toca «Cerrar caja».')).toBeNull();
     expect(registro.getByText('Guía de uso del panel')).toBeInTheDocument();
     expect(registro.getByRole('link', { name: 'Ir a Turnos y cajas' })).toHaveAttribute('href', '/cajas');
     // una guía no es un aviso: tocar su texto no saca del chat
-    await usuario.click(registro.getByText('2. Toca «Cerrar caja».'));
+    await usuario.click(registro.getByText('Toca «Cerrar caja».'));
     expect(enrutador.state.location.pathname).toBe('/asistente');
     // «Ver otras guías» pregunta en el chat
     await usuario.click(registro.getByRole('button', { name: 'Ver otras guías' }));
