@@ -6,6 +6,12 @@ import { ErrorDeApi, exigir } from './errores';
  * Respuesta de `POST /api/v1/asistente/preguntar`. El servicio `ia/` (FastAPI) no está en el OpenAPI de
  * Spring, así que el tipo se declara a mano según `ia/asistente/app.py`.
  */
+/**
+ * Una pregunta a un toque. Si es una guía del tutorial trae además su clave, la sección del panel a la que lleva y
+ * cuántos pasos tiene: el panel la pinta como tarjeta.
+ */
+export type SugerenciaDelAsistente = { texto: string; pregunta: string; guia?: string; destino?: string; pasos?: number };
+
 export type RespuestaAsistente = {
   respuesta: string;
   /** `modelo`: redactada por la IA con cifras verificadas; `plantilla`: armada en código con los datos. */
@@ -34,7 +40,9 @@ export type RespuestaAsistente = {
   /** La sección del panel donde se atiende lo avisado o de la que trata una guía (`cajas`, `tanques`, …). Es un nombre, no una ruta. */
   destino?: string;
   /** Preguntas a un toque que propone esta respuesta (las guías del tutorial, backend 4.31; con qué seguir, 4.32). */
-  sugerencias?: ReadonlyArray<{ texto: string; pregunta: string }>;
+  sugerencias?: ReadonlyArray<SugerenciaDelAsistente>;
+  /** La respuesta es una guía del tutorial (4.31): su clave (`cerrar_caja`…). Una respuesta guardada antes no la trae. */
+  guia?: string;
   /** Solo en la respuesta en dos tiempos (4.32): son los datos ya consultados; la redacción llega después. */
   parcial?: boolean;
 };

@@ -76,6 +76,15 @@ class GuiasTests(unittest.TestCase):
         self.assertIn("«Cerrar caja»", pasos[-1])
         self.assertIn("Contar y cerrar una caja", r["respuesta"])
         self.assertEqual(r["sugerencias"], [{"texto": "Ver otras guías", "pregunta": "¿Qué guías tienes?"}])
+        self.assertEqual(r["guia"], "cerrar_caja")   # el panel sabe que es una guía y cuál
+
+    def test_la_lista_dice_de_cada_guia_su_seccion_y_cuantos_pasos_tiene(self):
+        lista = tutorial.responder("¿Qué guías tienes?", "ADMIN")
+        self.assertNotIn("guia", lista)
+        caja = lista["sugerencias"][0]
+        self.assertEqual(caja, {"texto": "Contar y cerrar una caja", "pregunta": "¿Cómo cierro una caja?",
+                                "guia": "cerrar_caja", "destino": "cajas", "pasos": 4})
+        self.assertTrue(all(s["pasos"] >= 2 and s["destino"] and s["guia"] for s in lista["sugerencias"]))
 
     def test_cada_guia_lleva_a_una_seccion_y_tiene_pasos(self):
         for guia in tutorial.GUIAS:

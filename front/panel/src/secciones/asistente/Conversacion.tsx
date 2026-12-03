@@ -1,7 +1,9 @@
-import type { BloqueDeRespuesta, RespuestaAsistente } from '@grifo/compartido/api';
+import type { BloqueDeRespuesta, RespuestaAsistente, SugerenciaDelAsistente } from '@grifo/compartido/api';
 import { Boton } from '@grifo/compartido/ui';
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { PetroIA } from '../../componentes/petroia/PetroIA';
+import { esListaDeGuias, GuiaAbierta, ListaDeGuias } from './Guias';
 
 export type Mensaje =
   | { id: number; tipo: 'persona'; texto: string; hora: string }
@@ -20,7 +22,11 @@ export type Mensaje =
       /** La sección del panel donde se atiende lo avisado, o de la que trata una guía. */
       destino?: { texto: string; a: string };
       /** Preguntas a un toque que propone la respuesta (otras guías del tutorial). */
-      sugerencias?: ReadonlyArray<{ texto: string; pregunta: string }>;
+      sugerencias?: ReadonlyArray<SugerenciaDelAsistente>;
+      /** La respuesta es una guía del tutorial: su clave. Con ella se pinta como guía (icono, pasos en línea de tiempo). */
+      guia?: string;
+      /** El nombre de la sección del `destino` tal como lo envía el asistente (`cajas`): dice de qué área del menú es. */
+      seccion?: string;
     }
   | { id: number; tipo: 'error'; texto: string; hora: string; reintentoDe?: number }
   /** Donde empezó una conversación nueva: lo anterior sigue a la vista, pero ya no cuenta para un «¿y ayer?». */
@@ -78,6 +84,11 @@ export function destinoDeAviso(destino: RespuestaAsistente['destino']): { texto:
   return seccion === undefined ? undefined : { texto: `Ir a ${seccion.nombre}`, a: seccion.a };
 }
 
+/** Cómo se llama en el menú una sección del panel («Turnos y cajas»), o `undefined` si este panel no la conoce. */
+export function nombreDeSeccion(seccion: string | undefined): string | undefined {
+  return seccion === undefined ? undefined : SECCIONES_DE_UN_AVISO[seccion]?.nombre;
+}
+
 /** Debajo de cada respuesta: quién la redactó y qué consulta usó (fuera de alcance no nombra ninguna). */
 export function pieDeRespuesta(respuesta: Pick<RespuestaAsistente, 'origen' | 'herramienta' | 'aviso'>): string {
   if (respuesta.aviso === true) {
@@ -104,6 +115,8 @@ type ConversacionProps = {
   alSeguir?: (pregunta: string) => void;
   /** Con el chat vacío, al administrador se le presenta PetroIA y se le ofrecen las guías del panel (backend 4.31). */
   conGuias?: boolean;
+  /** Hay una pregunta en curso: al final de la conversación asoma PetroIA con tres puntos que avanzan como una oruga. */
+  pensando?: boolean;
 };
 
 const PASO = /^(\d+)\.\s+/;
@@ -157,8 +170,15 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
   );
 }
 
+type MensajeDelAsistente = Extract<Mensaje, { tipo: 'asistente' }>;
+
+/** Una guía del tutorial con sus pasos: un solo bloque con renglones y la clave de la guía. */
+function esGuiaAbierta(m: MensajeDelAsistente): m is MensajeDelAsistente & { guia: string; bloques: ReadonlyArray<BloqueDeRespuesta> } {
+  return m.guia !== undefined && m.bloques != null && m.bloques.length === 1 && m.bloques[0]!.grupos.some((g) => g.renglones.length > 0);
+}
+
 /** La lista de mensajes: `role="log"` (región educada) para que cada respuesta nueva se anuncie sola. */
-export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir, conGuias = false }: ConversacionProps) {
+export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes, alSeguir, conGuias = false, pensando = false }: ConversacionProps) {
   const navegar = useNavigate();
   /**
    * Tocar un aviso en cualquier parte lleva a su sección, igual que su enlace «Ir a …» (que es lo que usa el teclado).
@@ -201,12 +221,24 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             onClick={m.aviso === true && m.destino !== undefined ? (evento) => alTocarAviso(evento, m.destino!.a) : undefined}
           >
             {m.aviso === true && <p className="asistente-burbuja__marca">Aviso del asistente</p>}
-            {m.bloques != null && m.bloques.length > 0 ? (
+            {esGuiaAbierta(m) ? (
+              <GuiaAbierta guia={m.guia} bloque={m.bloques[0]!} destino={m.destino} nombreDeLaSeccion={nombreDeSeccion(m.seccion)} seccion={m.seccion}>
+                {alSeguir !== undefined &&
+                  m.sugerencias?.map((s) => (
+                    <Boton key={s.texto} disabled={deshabilitado} onClick={() => alSeguir(s.pregunta)}>
+                      {s.texto}
+                    </Boton>
+                  ))}
+              </GuiaAbierta>
+            ) : m.bloques != null && m.bloques.length > 0 ? (
               <Estructura bloques={m.bloques} resumen={m.resumen ?? null} />
             ) : (
               <p className="asistente-burbuja__texto">{m.texto}</p>
             )}
-            {(((m.seguir !== undefined || m.sugerencias !== undefined) && alSeguir !== undefined) || m.destino !== undefined) && (
+            {!esGuiaAbierta(m) && esListaDeGuias(m.sugerencias) && alSeguir !== undefined && (
+              <ListaDeGuias guias={m.sugerencias} nombreDeSeccion={nombreDeSeccion} deshabilitado={deshabilitado} alElegir={alSeguir} />
+            )}
+            {!esGuiaAbierta(m) && !esListaDeGuias(m.sugerencias) && (((m.seguir !== undefined || m.sugerencias !== undefined) && alSeguir !== undefined) || m.destino !== undefined) && (
               <div className="asistente-burbuja__seguir">
                 {m.destino !== undefined && (
                   <Link className="g-boton g-boton--secundario" to={m.destino.a}>
@@ -244,6 +276,19 @@ export function Conversacion({ mensajes, alReintentar, deshabilitado, fin, antes
             </p>
           </div>
         ),
+      )}
+      {pensando && (
+        // Decorativo: quien usa lector de pantalla oye «Pensando…» en la región de estado, bajo la conversación.
+        <div className="asistente-pensando" aria-hidden="true">
+          <span className="asistente-pensando__cara">
+            <PetroIA gesto="pensando" tamano={30} encuadre="gota" />
+          </span>
+          <span className="asistente-oruga">
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
       )}
       <div ref={fin} />
     </div>

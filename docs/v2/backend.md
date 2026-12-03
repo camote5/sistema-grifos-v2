@@ -1988,6 +1988,15 @@ precio y bloquear una estación.
 
 Con el chat vacío, al administrador el panel le presenta a PetroIA y le ofrece el botón «Ver las guías de uso».
 
+**Cómo se ven (03/12/26).** Una guía trae `guia` (su clave, por ejemplo `cerrar_caja`) y, en la lista, cada sugerencia
+trae además `guia`, `destino` y `pasos` (cuántos tiene). Con eso el panel pinta la lista como **tarjetas** agrupadas por
+el área del menú de su sección (Operación, Equipos, Personas, Análisis), con su icono, su pantalla y sus pasos; y una
+guía abierta con los **pasos en una línea de tiempo numerada**, los nombres entre «» como rótulos, la nota en un recuadro
+e «Ir a …» como acción principal. Una respuesta guardada antes de este cambio no trae `guia` y se pinta como antes. El
+texto no cambia: lo sigue escribiendo el asistente en código. Mientras hay una pregunta en curso, al final de la
+conversación asoma PetroIA con tres puntos que avanzan como una oruga (decorativo; «Pensando…» sigue en la región de
+estado y quien pide menos movimiento ve los puntos quietos).
+
 ### 4.32 Conversación fluida: con qué seguir, aclarar, preguntas compuestas y respuesta en dos tiempos
 
 Cuatro mejoras de la conversación. En todas decide el código (`ia/asistente/seguimiento.py`); el modelo sigue haciendo

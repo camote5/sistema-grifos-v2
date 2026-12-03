@@ -238,3 +238,244 @@ div.asistente-vacio {
     max-block-size: 50dvh;
   }
 }
+
+/* ---------- Guías del tutorial (backend 4.31): tarjetas, pasos en línea de tiempo y nota ---------- */
+.asistente-guias {
+  display: grid;
+  gap: 8px;
+}
+.asistente-guias__area {
+  display: grid;
+  gap: 6px;
+}
+.asistente-guias__titulo {
+  margin-block-start: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-texto-suave);
+}
+.asistente-guia-tarjeta {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  gap: 11px;
+  align-items: center;
+  inline-size: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+  background: var(--g-tarjeta);
+  color: var(--g-texto);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.asistente-guia-tarjeta:not(:disabled):hover {
+  border-color: var(--g-primario);
+}
+.asistente-guia-tarjeta:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.asistente-guia-tarjeta__texto {
+  display: grid;
+  gap: 1px;
+}
+.asistente-guia-tarjeta__nombre {
+  font-weight: 600;
+  line-height: 1.25;
+}
+.asistente-guia-tarjeta__detalle {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.asistente-guia-tarjeta__flecha {
+  font-size: 18px;
+  color: var(--g-texto-suave);
+}
+.asistente-guia__icono {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 10px;
+}
+.asistente-guia__icono--azul {
+  background: var(--g-azul-fondo);
+  color: var(--g-azul-texto);
+}
+.asistente-guia__icono--verde {
+  background: var(--g-verde-fondo);
+  color: var(--g-verde-texto);
+}
+.asistente-guia__icono--ambar {
+  background: var(--g-ambar-fondo);
+  color: var(--g-ambar-texto);
+}
+.asistente-guia__icono--gris {
+  background: var(--g-gris-fondo);
+  color: var(--g-gris-texto);
+}
+.asistente-guia {
+  display: grid;
+  gap: 10px;
+}
+.asistente-guia__cabecera {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.asistente-guia__datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 3px;
+}
+.asistente-guia__dato {
+  padding: 1px 9px;
+  border-radius: 20px;
+  background: var(--g-gris-fondo);
+  color: var(--g-gris-texto);
+  font-size: 12px;
+  font-weight: 600;
+}
+.asistente-guia__pasos {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+.asistente-guia__pasos li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  padding-block-end: 12px;
+  counter-increment: paso;
+}
+.asistente-guia__pasos li:last-child {
+  padding-block-end: 0;
+}
+.asistente-guia__pasos li::before {
+  content: counter(paso);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--g-primario);
+  color: var(--g-primario-texto);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* La línea que une un paso con el siguiente. */
+.asistente-guia__pasos li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: 28px 0;
+  inset-inline-start: 13px;
+  inline-size: 2px;
+  background: var(--g-azul-fondo);
+}
+.asistente-guia__pasos li > span {
+  padding-block-start: 3px;
+}
+/* El nombre de un botón o de una pantalla, tal como se lee en el panel. */
+.asistente-rotulo {
+  padding: 0 6px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 6px;
+  background: var(--g-tarjeta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.asistente-guia__nota {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--g-azul-fondo);
+  color: var(--g-azul-texto);
+  font-size: 13px;
+}
+
+/* ---------- PetroIA pensando: tres puntos que avanzan como una oruga ---------- */
+.asistente-pensando {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.asistente-pensando__cara {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+  background: var(--g-primario);
+}
+.asistente-oruga {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 13px 16px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 18px;
+  background: var(--g-superficie);
+}
+.asistente-oruga i {
+  display: block;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--g-primario);
+  transform-origin: center bottom;
+}
+.asistente-oruga i:nth-child(1) {
+  opacity: 0.55;
+}
+.asistente-oruga i:nth-child(2) {
+  opacity: 0.8;
+}
+/* Solo se mueve si la persona no pidió menos movimiento: cada punto se estira, se levanta y vuelve, de la cola a la cabeza. */
+@media (prefers-reduced-motion: no-preference) {
+  .asistente-oruga {
+    animation: asistente-oruga-avanza 1.25s ease-in-out infinite;
+  }
+  .asistente-oruga i {
+    animation: asistente-oruga-paso 1.25s cubic-bezier(0.45, 0.05, 0.3, 1) infinite;
+  }
+  .asistente-oruga i:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  .asistente-oruga i:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+@keyframes asistente-oruga-paso {
+  0%,
+  55%,
+  100% {
+    transform: translate(0, 0) scale(1, 1);
+  }
+  14% {
+    transform: translate(-1px, 0) scale(1.45, 0.78);
+  }
+  30% {
+    transform: translate(2px, -6px) scale(0.9, 1.15);
+  }
+  44% {
+    transform: translate(1px, 0) scale(1.2, 0.85);
+  }
+}
+@keyframes asistente-oruga-avanza {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(2px);
+  }
+}

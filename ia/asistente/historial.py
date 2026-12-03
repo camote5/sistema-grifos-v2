@@ -20,7 +20,7 @@ POR_PAGINA = 50
 # Lo que se guarda de una respuesta: lo que el panel y la app necesitan para volver a pintarla. El detalle crudo
 # («datos») no: ocupa mucho y nadie lo muestra.
 GUARDADO = ("respuesta", "bloques", "resumen", "herramienta", "origen", "verificada", "generadoEn", "contexto", "sede",
-            "sedeNombre", "modelo", "eleccion", "aviso", "gesto", "novedad", "propio", "destino", "sugerencias")
+            "sedeNombre", "modelo", "eleccion", "aviso", "gesto", "novedad", "propio", "destino", "sugerencias", "guia")
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS turno (
     id INTEGER PRIMARY KEY AUTOINCREMENT, quien TEXT NOT NULL, cuando TEXT NOT NULL, pregunta TEXT NOT NULL,

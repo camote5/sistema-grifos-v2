@@ -80,6 +80,11 @@ describe('Asistente', () => {
     expect(within(conversacion).getByText('¿Cuánto se vendió ayer?')).toBeInTheDocument();
     const pensando = screen.getByText('Pensando…');
     expect(pensando.closest('[aria-live="polite"]')).not.toBeNull();
+    // mientras piensa, PetroIA asoma al final de la conversación con los tres puntos (decorativo: lo anuncia «Pensando…»)
+    const oruga = conversacion.querySelector('.asistente-pensando');
+    expect(oruga).not.toBeNull();
+    expect(oruga).toHaveAttribute('aria-hidden', 'true');
+    expect(oruga!.querySelectorAll('.asistente-oruga i')).toHaveLength(3);
     expect(enviar()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
 
@@ -87,6 +92,7 @@ describe('Asistente', () => {
     expect(await within(conversacion).findByText('Ayer se vendieron S/ 1,024.80 en 42 ventas.')).toBeInTheDocument();
     expect(within(conversacion).getByText('Redactado por la IA con cifras verificadas · consulta ventas')).toBeInTheDocument();
     expect(screen.queryByText('Pensando…')).not.toBeInTheDocument();
+    expect(conversacion.querySelector('.asistente-pensando')).toBeNull();
     expect(campo()).toHaveValue('');
     // El mismo fetch con sesión del resto del panel: token y cabecera de navegador.
     expect(pedidos).toEqual([{ cuerpo: { pregunta: '¿Cuánto se vendió ayer?' }, autorizacion: 'Bearer token-1', cliente: 'navegador' }]);
@@ -251,6 +257,71 @@ describe('Asistente', () => {
     await usuario.click(registro.getByRole('button', { name: 'Ver otras guías' }));
     expect(await registro.findByRole('button', { name: 'Contar y cerrar una caja' })).toBeInTheDocument();
     expect(pedidos.map((p) => p.cuerpo.pregunta)).toEqual(['¿Qué guías tienes?', '¿Qué guías tienes?']);
+  });
+
+  it('una guía que dice cuál es se pinta con sus pasos en línea de tiempo, los rótulos, la nota y «Ir a…» como acción principal', async () => {
+    const guia = {
+      ...RESPUESTA,
+      origen: 'plantilla',
+      herramienta: 'tutorial',
+      guia: 'cerrar_caja',
+      respuesta: 'Contar y cerrar una caja. 1. Entra a «Turnos y cajas». 2. Toca «Cerrar caja».',
+      bloques: [
+        { titulo: 'Contar y cerrar una caja', grupos: [{ titulo: null, renglones: ['1. Entra a «Turnos y cajas».', '2. Toca «Cerrar caja».'] }], nota: 'El sistema calcula la diferencia.' },
+      ],
+      destino: 'cajas',
+      sugerencias: [{ texto: 'Ver otras guías', pregunta: '¿Qué guías tienes?' }],
+    };
+    preparar(() => HttpResponse.json(guia));
+    montar('/asistente');
+    expect(await screen.findByRole('heading', { level: 1, name: 'PetroIA' })).toBeInTheDocument();
+    const usuario = userEvent.setup();
+    await usuario.type(campo(), '¿Cómo cierro una caja?');
+    await usuario.click(enviar());
+    const registro = within(screen.getByRole('log'));
+    const pasos = (await registro.findByText('Cerrar caja')).closest('ol')!;
+    expect(pasos).toHaveClass('asistente-guia__pasos');
+    expect(within(pasos).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Entra a Turnos y cajas.', 'Toca Cerrar caja.']);
+    // lo que va entre «» es el nombre de un botón o de una pantalla: se pinta como rótulo
+    expect(registro.getByText('Cerrar caja')).toHaveClass('asistente-rotulo');
+    expect(registro.getByText('2 pasos')).toBeInTheDocument();
+    expect(registro.getByText('El sistema calcula la diferencia.')).toHaveClass('asistente-guia__nota');
+    const ir = registro.getByRole('link', { name: 'Ir a Turnos y cajas' });
+    expect(ir).toHaveAttribute('href', '/cajas');
+    expect(ir).toHaveClass('g-boton--primario');
+    expect(registro.getByRole('button', { name: 'Ver otras guías' })).toBeInTheDocument();
+  });
+
+  it('la lista de guías se pinta como tarjetas agrupadas por el área del menú, con su pantalla y sus pasos', async () => {
+    const lista = {
+      ...RESPUESTA,
+      origen: 'plantilla',
+      herramienta: 'tutorial',
+      respuesta: 'Puedo guiarte paso a paso.',
+      bloques: undefined,
+      sugerencias: [
+        { texto: 'Contar y cerrar una caja', pregunta: '¿Cómo cierro una caja?', guia: 'cerrar_caja', destino: 'cajas', pasos: 4 },
+        { texto: 'Aprobar el ingreso de un operador', pregunta: '¿Cómo apruebo el ingreso de un operador?', guia: 'aprobar_ingreso', destino: 'solicitudes', pasos: 3 },
+        { texto: 'Programar los turnos de la semana', pregunta: '¿Cómo programo los turnos?', guia: 'programar_turnos', destino: 'programacion', pasos: 4 },
+        { texto: 'Una guía de un asistente más nuevo', pregunta: '¿Cómo hago lo nuevo?', guia: 'algo_nuevo', destino: 'seccion_nueva', pasos: 2 },
+      ],
+    };
+    const pedidos = preparar((n) => HttpResponse.json(n === 1 ? lista : RESPUESTA));
+    montar('/asistente');
+    const usuario = userEvent.setup();
+    await usuario.click(within(await screen.findByRole('group', { name: 'Sugerencias' })).getByRole('button', { name: 'Guías de uso' }));
+    const registro = within(screen.getByRole('log'));
+    const caja = await registro.findByRole('button', { name: 'Contar y cerrar una caja' });
+    expect(caja).toHaveClass('asistente-guia-tarjeta');
+    expect(caja).toHaveTextContent('Turnos y cajas · 4 pasos');
+    // agrupadas como en el menú; una sección que este panel no conoce va aparte y sin nombre de pantalla
+    expect(within(registro.getByRole('region', { name: 'Operación' })).getAllByRole('button')).toHaveLength(1);
+    expect(within(registro.getByRole('region', { name: 'Equipos' })).getByRole('button', { name: 'Aprobar el ingreso de un operador' })).toHaveTextContent('Solicitudes de ingreso · 3 pasos');
+    expect(within(registro.getByRole('region', { name: 'Personas' })).getAllByRole('button')).toHaveLength(1);
+    expect(within(registro.getByRole('region', { name: 'Otras guías' })).getByRole('button', { name: 'Una guía de un asistente más nuevo' })).toHaveTextContent('2 pasos');
+    // tocar una tarjeta pregunta en el chat
+    await usuario.click(caja);
+    await waitFor(() => expect(pedidos.map((p) => p.cuerpo.pregunta)).toEqual(['¿Qué guías tienes?', '¿Cómo cierro una caja?']));
   });
 
   it('el DUENO ve 3 sugerencias y el ADMIN las 6', async () => {
