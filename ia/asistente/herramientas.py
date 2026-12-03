@@ -4,6 +4,7 @@ hechos (textos ya formateados) y una respuesta de plantilla armada en código, s
 usa si el modelo no está disponible o si su redacción no pasa la verificación.
 """
 import calendar
+import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -97,6 +98,29 @@ def periodo(nombre: str | None, fecha: str | None = None, hoy: date | None = Non
     return Periodo("diario", etiqueta, [dia], {"fecha": dia.isoformat()})
 
 
+def _del(etiqueta: str) -> str:
+    """«de hoy», «de la semana…», pero «del 03/11/2026»: la etiqueta de un día cualquiera empieza con «el»."""
+    return f"del {etiqueta[3:]}" if etiqueta.startswith("el ") else f"de {etiqueta}"
+
+
+def _frente_al_anterior(comparacion: dict) -> dict:
+    """
+    Cómo le fue al periodo frente al anterior, en palabras: con qué se compara, cuánto vendió ese y si subió o bajó.
+    Los tres datos vienen del reporte (`comparacion`): aquí no se calcula ninguna cifra, solo se les pone el signo en
+    palabras. Vacío si el reporte no trae variación (no hubo ventas antes).
+    """
+    variacion = comparacion.get("variacionTotal")
+    if variacion is None:
+        return {}
+    valor = Decimal(str(variacion))
+    palabras = "igual" if valor == 0 else f"{'subió' if valor > 0 else 'bajó'} {formato.porcentaje(abs(valor))}"
+    anterior = comparacion.get("periodoAnterior") or ""
+    # un día viene como 2026-11-02; una semana (2026-W44) o un mes (2026-10) se nombran «el periodo anterior»
+    contra = f"al {formato.fecha(anterior)}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", anterior) else "al periodo anterior"
+    total = comparacion.get("totalAnterior")
+    return {"contra": contra, "variacion_en_palabras": palabras,
+            "total_del_periodo_anterior": formato.soles(total) if total is not None else None}
+
 # ---------- ventas ----------
 
 def ventas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
@@ -118,10 +142,17 @@ def ventas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         "variacion_vs_periodo_anterior": formato.porcentaje(c.get("variacionTotal")),
         "periodo_anterior": c.get("periodoAnterior"),
     }
+    frente = _frente_al_anterior(c)
+    comparado = None
+    if frente:
+        hechos |= {"total_del_periodo_anterior": frente["total_del_periodo_anterior"],
+                   "variacion_en_palabras": frente["variacion_en_palabras"]}
+        vendio = f" ({frente['total_del_periodo_anterior']})" if frente["total_del_periodo_anterior"] else ""
+        comparado = f"Frente {frente['contra']}{vendio}: {frente['variacion_en_palabras']}"
     if not v["cantidad"]:
         plantilla = f"No hubo ventas {per.etiqueta}."
     else:
-        partes = [f"Ventas de {per.etiqueta}: {hechos['total_vendido']} en {v['cantidad']} ventas "
+        partes = [f"Ventas {_del(per.etiqueta)}: {hechos['total_vendido']} en {v['cantidad']} ventas "
                   f"({hechos['volumen']})."]
         if combustibles:
             partes.append("Por combustible: " + "; ".join(f"{x['combustible']} {x['cantidad']} ({x['importe']})"
@@ -129,8 +160,8 @@ def ventas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         if hechos["operador_con_mas_ventas"]:
             o = hechos["operador_con_mas_ventas"]
             partes.append(f"Quien más vendió: {o['nombre']} con {o['total']}.")
-        if hechos["variacion_vs_periodo_anterior"]:
-            partes.append(f"Frente al periodo anterior: {hechos['variacion_vs_periodo_anterior']}.")
+        if comparado:
+            partes.append(comparado + ".")
         if v["anuladas"]:
             partes.append(f"Anuladas: {v['anuladas']}.")
         plantilla = " ".join(partes)
@@ -138,11 +169,10 @@ def ventas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         return Resultado("ventas", hechos, plantilla)
     o = hechos["operador_con_mas_ventas"]
     estructura = bloque(
-        f"Ventas de {per.etiqueta}",
+        f"Ventas {_del(per.etiqueta)}",
         [f"Total vendido: {hechos['total_vendido']} en {v['cantidad']} ventas", f"Volumen: {hechos['volumen']}",
          f"Quien más vendió: {o['nombre']} con {o['total']}" if o else None,
-         f"Frente al periodo anterior: {hechos['variacion_vs_periodo_anterior']}"
-         if hechos["variacion_vs_periodo_anterior"] else None,
+         comparado,
          f"Anuladas: {v['anuladas']}" if v["anuladas"] else None],
         [("Por combustible", [f"{x['combustible']}: {x['cantidad']} ({x['importe']})" for x in combustibles]),
          ("Por medio de pago", [f"{m.capitalize()}: {x}" for m, x in hechos["por_medio_de_pago"].items()])])
@@ -185,7 +215,7 @@ def cajas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
         return Resultado("cajas", hechos, f"Las {len(cierres)} cajas cerradas {per.etiqueta} cuadraron.",
                          solo_plantilla=True)
     con = [o for o in operadores if o["descuadrados"]]
-    plantilla = (f"Cajas de {per.etiqueta}: {len(descuadres)} de {len(cierres)} cierres descuadraron (diferencia total "
+    plantilla = (f"Cajas {_del(per.etiqueta)}: {len(descuadres)} de {len(cierres)} cierres descuadraron (diferencia total "
                  f"{hechos['diferencia_total']}). " + "; ".join(
                      f"{o['operador']}: {o['descuadrados']} de {o['cierres']}, faltante {o['faltante']}"
                      + (f", sobrante {o['sobrante']}" if o["sobrante"] != formato.soles(0) else "") for o in con) + ".")
@@ -195,7 +225,7 @@ def cajas(cliente: ClienteGrifo, per: Periodo) -> Resultado:
                                  if d["operador"] == o["operador"]]]) for o in con]
     # Con cifras de varias personas la verificación no sabe de quién es cada número: no se redacta.
     return Resultado("cajas", hechos, plantilla, solo_plantilla=len(con) > 1,
-                     bloques=[bloque(f"Cajas de {per.etiqueta}", grupos=grupos)])
+                     bloques=[bloque(f"Cajas {_del(per.etiqueta)}", grupos=grupos)])
 
 
 # ---------- tanques ----------
@@ -264,7 +294,7 @@ def merma(cliente: ClienteGrifo, per: Periodo) -> Resultado:
             linea += "; revisar " + ", ".join(f"{s['nombre']} ({s['merma']} en {s['veces']} intervalos)"
                                               for s in h["sospechosos"])
         lineas.append(linea)
-    plantilla = f"Merma de {per.etiqueta}: " + ("; ".join(lineas) if lineas else "no hay tanques activos") + "."
+    plantilla = f"Merma {_del(per.etiqueta)}: " + ("; ".join(lineas) if lineas else "no hay tanques activos") + "."
     grupos = []
     for _, h in resultados:
         p, renglones = h.get("perdida_sin_ventas"), [f"Nivel: {h['nivel']}"]
@@ -274,7 +304,7 @@ def merma(cliente: ClienteGrifo, per: Periodo) -> Resultado:
             renglones.append(f"Sin ventas perdió {p['cantidad']} entre {p['desde']} y {p['hasta']}")
         renglones += [f"Revisar {x['nombre']}: {x['merma']} en {x['veces']} intervalos" for x in h.get("sospechosos", [])]
         grupos.append((f"{h['combustible']} (tanque {h['tanque']})", renglones))
-    return Resultado("merma", hechos, plantilla, bloques=[bloque(f"Merma de {per.etiqueta}", grupos=grupos)] if grupos else [])
+    return Resultado("merma", hechos, plantilla, bloques=[bloque(f"Merma {_del(per.etiqueta)}", grupos=grupos)] if grupos else [])
 
 
 def _fecha(texto: str) -> datetime:
@@ -328,8 +358,8 @@ def asistencia(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = Non
                              f"{t['horas_en_falta']} en falta",
                              f"Tardanzas: {t['tardanzas']} ({t['tardanza']})",
                              f"Calificación: {t['calificacion']}"]) for t in lista]
-    return Resultado("asistencia", hechos, f"Asistencia de {per.etiqueta}: " + "; ".join(lineas) + ".",
-                     solo_plantilla=len(lista) > 1, bloques=[bloque(f"Asistencia de {per.etiqueta}", grupos=grupos)])
+    return Resultado("asistencia", hechos, f"Asistencia {_del(per.etiqueta)}: " + "; ".join(lineas) + ".",
+                     solo_plantilla=len(lista) > 1, bloques=[bloque(f"Asistencia {_del(per.etiqueta)}", grupos=grupos)])
 
 
 ORDEN_DE_TURNOS = {"manana": 0, "tarde": 1, "noche": 2}
@@ -357,7 +387,7 @@ def horario(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None) 
         # Mañana, tarde y noche en ese orden; un turno con otro nombre, después.
         en_orden = sorted(por_turno, key=lambda t: ORDEN_DE_TURNOS.get(_sin_tildes(t), len(ORDEN_DE_TURNOS)))
         titulo = (f"Horario del {per.etiqueta[3:]}" if per.etiqueta.startswith("el ")
-                  else f"Horario de {per.etiqueta} ({hechos['desde']})")
+                  else f"Horario {_del(per.etiqueta)} ({hechos['desde']})")
         if not por_turno:
             # Sin ningún turno ese día no es que todos descansen: no se programó.
             aviso = f"Nadie tiene turno programado {per.etiqueta}"
@@ -389,9 +419,9 @@ def anomalias(cliente: ClienteGrifo, per: Periodo, trabajador: str | None = None
     por_persona: dict[str, list[str]] = {}
     for a in lista:
         por_persona.setdefault(a["trabajador"], []).append(f"{a['fecha']}: {a['tipo']} ({a['detalle']})")
-    return Resultado("anomalias", hechos, f"Anomalías de {per.etiqueta}: " + "; ".join(lineas) + ".",
+    return Resultado("anomalias", hechos, f"Anomalías {_del(per.etiqueta)}: " + "; ".join(lineas) + ".",
                      solo_plantilla=len(por_persona) > 1,
-                     bloques=[bloque(f"Anomalías de {per.etiqueta}", grupos=list(por_persona.items()))])
+                     bloques=[bloque(f"Anomalías {_del(per.etiqueta)}", grupos=list(por_persona.items()))])
 
 
 # ---------- ventas de un operador: solo el administrador ----------
@@ -463,7 +493,7 @@ def ventas_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | None 
     partes = [f"La última venta de {nombre} fue el {u['fecha_hora']} en la terminal {u['terminal']}: {despachos}; "
               f"total {u['total']}, pagado con {u['pago']}, {u['comprobante']}" + (" (anulada)." if u["anulada"] else ".")]
     if validas:
-        partes.append(f"Ventas de {per.etiqueta}: {len(validas)} por {hechos['total_del_periodo']} "
+        partes.append(f"Ventas {_del(per.etiqueta)}: {len(validas)} por {hechos['total_del_periodo']} "
                       f"({hechos['volumen_del_periodo']}); por medio de pago: "
                       + ", ".join(f"{m} {x}" for m, x in hechos["por_medio_de_pago"].items()) + ".")
     else:
@@ -479,7 +509,7 @@ def ventas_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | None 
         ("Última venta", [f"Cuándo: {u['fecha_hora']}", f"Terminal: {u['terminal']}"]
          + [f"{d['combustible']}: {d['cantidad']} ({d['importe']})" for d in u["despachos"]]
          + [f"Total: {u['total']}", f"Pago: {u['pago']}", f"Comprobante: {u['comprobante']}" + (" (anulada)" if u["anulada"] else "")]),
-        (f"Ventas de {per.etiqueta}", del_periodo_)])
+        (f"Ventas {_del(per.etiqueta)}", del_periodo_)])
     return Resultado("ventas_operador", hechos, " ".join(partes), bloques=[estructura])
 
 
@@ -557,7 +587,7 @@ def sesiones_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | Non
     elif not u["abierta"]:
         partes.append(f"Terminó el {u['fin']}: {u['como_termino']}.")
     if del_periodo:
-        partes.append(f"Inicios de sesión de {per.etiqueta}: {len(del_periodo)} ({', '.join(terminales)}).")
+        partes.append(f"Inicios de sesión {_del(per.etiqueta)}: {len(del_periodo)} ({', '.join(terminales)}).")
     else:
         partes.append(f"No inició sesión {per.etiqueta}.")
     ultimo = [f"Cuándo: {u['inicio']}", f"Dónde: {u['terminal']}",
@@ -568,7 +598,7 @@ def sesiones_operador(cliente: ClienteGrifo, per: Periodo, trabajador: str | Non
         ultimo.append(f"Terminó el {u['fin']}: {u['como_termino']}")
     estructura = bloque(f"Sesiones de {nombre}", grupos=[
         ("Último inicio de sesión", ultimo),
-        (f"Inicios de sesión de {per.etiqueta}", [f"Cantidad: {len(del_periodo)}"] + terminales if del_periodo
+        (f"Inicios de sesión {_del(per.etiqueta)}", [f"Cantidad: {len(del_periodo)}"] + terminales if del_periodo
          else [f"No inició sesión {per.etiqueta}"])])
     return Resultado("sesiones_operador", hechos, " ".join(partes), bloques=[estructura])
 

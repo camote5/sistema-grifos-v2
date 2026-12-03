@@ -89,6 +89,34 @@ class CadaConsultaTests(unittest.TestCase):
         self.assertIn({"titulo": "Por combustible", "renglones": ["Regular: 75.80 gal (S/ 1,250.50)"]},
                       r.bloques[0]["grupos"])
 
+    def test_un_dia_cualquiera_se_nombra_con_del_y_no_con_de_el(self):
+        dia = herramientas.periodo("fecha", "2026-11-03", hoy=herramientas.date(2026, 12, 3))
+        r = herramientas.ventas(self.cliente(test_asistente.api_simulada()), dia)
+        self.assertEqual(r.bloques[0]["titulo"], "Ventas del 03/11/2026")
+        self.assertTrue(r.plantilla.startswith("Ventas del 03/11/2026: "))
+        self.assertNotIn("de el ", r.plantilla)
+
+    def test_la_comparacion_dice_contra_que_dia_cuanto_vendio_y_si_subio_o_bajo(self):
+        def con(comparacion):
+            reporte = test_asistente.REPORTE | {"comparacion": test_asistente.REPORTE["comparacion"] | comparacion}
+            with patch.object(test_asistente, "REPORTE", reporte):
+                return herramientas.ventas(self.cliente(test_asistente.api_simulada()), HOY_PERIODO)
+
+        subio = con({"periodoAnterior": "2026-11-02", "totalAnterior": 16480.55, "variacionTotal": 6.5})
+        self.assertIn("Frente al 02/11/2026 (S/ 16,480.55): subió 6.50 %", subio.bloques[0]["grupos"][0]["renglones"])
+        self.assertIn("Frente al 02/11/2026 (S/ 16,480.55): subió 6.50 %.", subio.plantilla)
+        self.assertEqual((subio.hechos["variacion_en_palabras"], subio.hechos["total_del_periodo_anterior"]),
+                         ("subió 6.50 %", "S/ 16,480.55"))
+        self.comprobar(subio)
+        bajo = con({"periodoAnterior": "2026-11-02", "totalAnterior": 16480.55, "variacionTotal": -7.9})
+        self.assertIn("Frente al 02/11/2026 (S/ 16,480.55): bajó 7.90 %", bajo.bloques[0]["grupos"][0]["renglones"])
+        # una semana o un mes no son una fecha: se nombra «el periodo anterior»
+        semana = con({"periodoAnterior": "2026-W44", "totalAnterior": 90000, "variacionTotal": 0})
+        self.assertIn("Frente al periodo anterior (S/ 90,000.00): igual", semana.bloques[0]["grupos"][0]["renglones"])
+        # sin ventas antes, el reporte no trae variación y no se dice nada
+        sin = con({"periodoAnterior": "2026-11-02", "totalAnterior": 0, "variacionTotal": None})
+        self.assertFalse(any(r.startswith("Frente") for r in sin.bloques[0]["grupos"][0]["renglones"]))
+
     def test_personal(self):
         cliente = self.cliente(test_personal.api_simulada("ADMIN", []))
         quincena = herramientas.periodo("quincena")

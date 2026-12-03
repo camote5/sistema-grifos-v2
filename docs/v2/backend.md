@@ -503,6 +503,13 @@ El dueño pregunta en el chat de la app; responde el servicio `ia/` con un model
 4. El modelo redacta con esos datos y **cada número de la respuesta se verifica** contra ellos; si
    uno no coincide, o si el modelo no está disponible, se responde una plantilla armada en código.
 
+**Cómo se nombra el periodo y la comparación (03/12/26).** Un día cualquiera se escribe «del 03/11/2026» (no «de el»),
+en todas las consultas. En ventas, la comparación con el periodo anterior dice contra qué día, cuánto vendió ese día y
+si subió o bajó: «Frente al 02/11/2026 (S/ 16,480.55): subió 6.50 %». Las tres cifras vienen de `comparacion` del
+reporte (`periodoAnterior`, `totalAnterior`, `variacionTotal`); el asistente no calcula ninguna, solo pone el signo en
+palabras. Una semana o un mes se nombran «el periodo anterior». Comparar dos fechas elegidas por la persona todavía no
+existe: el asistente compara cada periodo solo con el inmediato anterior.
+
 Consulta `envios_sunat` (dueño y administrador): comprobantes en cola, en duda, por vencer su plazo
 y rechazados con su motivo, el certificado, o el estado de uno por su número ("¿por qué rechazaron la
 F001-312?"), desde `GET /comprobantes/envios` y `GET /comprobantes?numero=`.
