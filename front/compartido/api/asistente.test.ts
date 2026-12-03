@@ -94,6 +94,26 @@ describe('asistente', () => {
     expect(revision.nuevos[0]!.respuesta.gesto).toBe('alerta');
   });
 
+  it('pendientes lee la lista con GET, con la sesión de quien mira, y un error llega como ErrorDeApi', async () => {
+    const pendiente = { clave: 'sunat_sin_entregar:sede', prioridad: 1, tipo: 'sunat_sin_entregar', titulo: 'SUNAT · 2 sin entregar', detalle: 'Hay 2 comprobantes sin entregar a SUNAT.', destino: 'comprobantes', desde: '2026-12-02T08:10:00-05:00', cuenta: 2 };
+    let pedido: { metodo: string; autorizacion: string | null } | undefined;
+    servidor.use(
+      http.get(`${BASE}/api/v1/asistente/pendientes`, ({ request }) => {
+        pedido = { metodo: request.method, autorizacion: request.headers.get('Authorization') };
+        return HttpResponse.json({ pendientes: [pendiente], total: 1 });
+      }),
+    );
+    expect(await crearAsistente(fuente(), { base: BASE }).pendientes()).toEqual({ pendientes: [pendiente], total: 1 });
+    expect(pedido?.metodo).toBe('GET');
+    expect(pedido?.autorizacion).toMatch(/^Bearer /);
+
+    servidor.use(http.get(`${BASE}/api/v1/asistente/pendientes`, () => HttpResponse.json({ detail: 'El asistente es para el dueño y el administrador' }, { status: 403 })));
+    const error = await crearAsistente(fuente(), { base: BASE })
+      .pendientes()
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ estado: 403 });
+  });
+
   describe('en dos tiempos', () => {
     const PROGRESIVA = `${RUTA}/progresivo`;
     const lineas = (...objetos: object[]) =>

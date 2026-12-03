@@ -17,6 +17,81 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Pendientes: lo que sigue sin resolver, fijo sobre la conversación (no está dentro de `.asistente-mensajes`, que es
+   lo que se desplaza). El número de orden lo pone la lista: la prioridad no depende del color. */
+.asistente-pendientes {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--g-borde-tarjeta);
+  border-radius: 12px;
+  background: var(--g-superficie);
+}
+.asistente-pendientes__titulo {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-texto-suave);
+}
+.asistente-pendientes__lista {
+  list-style: decimal;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 24px;
+}
+.asistente-pendientes__fila::marker {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.asistente-pendientes__enlace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: var(--g-tamano-objetivo, 24px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--g-texto);
+  text-decoration: none;
+}
+a.asistente-pendientes__enlace:hover .asistente-pendientes__nombre {
+  text-decoration: underline;
+}
+a.asistente-pendientes__enlace:focus-visible {
+  outline: 3px solid var(--g-foco);
+  outline-offset: 2px;
+}
+/* SUNAT (prioridad 1) lleva tono de alerta, además de ir primero. */
+.asistente-pendientes__fila--alerta .asistente-pendientes__enlace {
+  background: var(--g-rojo-fondo);
+  color: var(--g-rojo-texto);
+}
+.asistente-pendientes__texto {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.asistente-pendientes__nombre {
+  font-weight: 600;
+}
+.asistente-pendientes__sede,
+.asistente-pendientes__detalle {
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
+.asistente-pendientes__fila--alerta .asistente-pendientes__sede,
+.asistente-pendientes__fila--alerta .asistente-pendientes__detalle {
+  color: inherit;
+}
+.asistente-pendientes__resto {
+  margin: 0;
+  padding-inline-start: 32px;
+  font-size: 13px;
+  color: var(--g-texto-suave);
+}
 .asistente-mensajes {
   display: grid;
   gap: 12px;

@@ -53,6 +53,33 @@ type LineaEnDosTiempos = (RespuestaAsistente & { etapa: 'datos' | 'final' }) | {
 /** Lo que devuelve la revisión de avisos: los que el asistente acaba de escribir y cuántos hay sin leer. */
 export type RevisionDeAvisos = { nuevos: ReadonlyArray<TurnoGuardado>; sinLeer: number };
 
+/**
+ * Algo que sigue sin resolver (backend 4.28, «Pendientes»): una fila de la lista fija sobre el chat. El asistente lo
+ * calcula del estado real cada vez; no se marca como leído ni se descarta.
+ */
+export type PendienteDelAsistente = {
+  /** Estable mientras el problema siga: sirve de `key`. */
+  clave: string;
+  /** 1 SUNAT, 2 estación bloqueada, 3 tanque sin stock, 4 solicitudes que esperan, 5 cajas abiertas de días anteriores. */
+  prioridad: number;
+  tipo: string;
+  /** Corto, para una línea de la lista. */
+  titulo: string;
+  /** Una frase con el detalle. */
+  detalle: string;
+  /** La sección del panel donde se atiende (`cajas`, `comprobantes`, …). Es un nombre, no una ruta. */
+  destino: string | null;
+  /** Desde cuándo (ISO con desfase), si se sabe. */
+  desde: string | null;
+  cuenta: number;
+  /** Solo en el centro: de qué sede es. */
+  sede?: string | null;
+  sedeNombre?: string | null;
+};
+
+/** Lo que responde `GET /api/v1/asistente/pendientes`: ya ordenados por prioridad y, dentro de ella, del más antiguo al más nuevo. */
+export type PendientesDelAsistente = { pendientes: ReadonlyArray<PendienteDelAsistente>; total: number };
+
 /** Un título, sus renglones (sueltos o en grupos con subtítulo) y una nota al pie. */
 export type BloqueDeRespuesta = {
   titulo: string;
@@ -196,6 +223,14 @@ export function crearAsistente(sesion: FuenteDeToken, opciones: OpcionesCliente 
       const response = await enviar(new Request(`${base}/api/v1/asistente/novedades/revisar`, { method: 'POST', headers: { Accept: 'application/json' } }));
       const cuerpo: unknown = await response.json().catch(() => undefined);
       return exigir<RevisionDeAvisos>(response.ok ? { data: cuerpo as RevisionDeAvisos, response } : { error: cuerpo, response });
+    },
+    /** Lo que sigue sin resolver, por prioridad (backend 4.28, «Pendientes»). Solo lee: se puede pedir cuantas veces haga falta. */
+    async pendientes(señal?: AbortSignal): Promise<PendientesDelAsistente> {
+      const response = await enviar(
+        new Request(`${base}/api/v1/asistente/pendientes`, { headers: { Accept: 'application/json' }, ...(señal !== undefined && { signal: señal }) }),
+      );
+      const cuerpo: unknown = await response.json().catch(() => undefined);
+      return exigir<PendientesDelAsistente>(response.ok ? { data: cuerpo as PendientesDelAsistente, response } : { error: cuerpo, response });
     },
     /** Marca como leídos todos los avisos de quien tiene la sesión. */
     async marcarAvisosLeidos(): Promise<void> {
