@@ -25,7 +25,9 @@ import pe.edu.tecsup.grifo.inventario.StockService;
 import pe.edu.tecsup.grifo.inventario.dto.StockResponse;
 import pe.edu.tecsup.grifo.producto.Producto;
 import pe.edu.tecsup.grifo.producto.ProductoRepository;
+import pe.edu.tecsup.grifo.terminal.EventosDeActivacion;
 import pe.edu.tecsup.grifo.terminal.EventosDeIngreso;
+import pe.edu.tecsup.grifo.terminal.dto.ActivacionDtos.ActivacionPendiente;
 import pe.edu.tecsup.grifo.terminal.dto.TerminalDtos.SolicitudResponse;
 import pe.edu.tecsup.grifo.usuario.Usuario;
 import pe.edu.tecsup.grifo.usuario.UsuarioRepository;
@@ -120,6 +122,18 @@ public class OyenteDeNovedades {
             datos.put("terminal", solicitud.terminalCodigo());
             datos.put("isla", solicitud.islaCodigo());
             return new Anotacion("ingreso_pendiente", null, "ingreso_pendiente:" + solicitud.sesionId(), datos);
+        });
+    }
+
+    /** Un equipo pide activarse como terminal: el administrador debe asignarle su terminal y aprobarlo (4.1). */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void alSolicitarActivacion(EventosDeActivacion.Solicitada evento) {
+        ActivacionPendiente solicitud = evento.solicitud();
+        anotar("la activación " + solicitud.id(), () -> {
+            Map<String, Object> datos = new LinkedHashMap<>();
+            datos.put("equipo", solicitud.referencia());
+            datos.put("solicitud", solicitud.id());
+            return new Anotacion("activacion_pendiente", null, "activacion_pendiente:" + solicitud.id(), datos);
         });
     }
 

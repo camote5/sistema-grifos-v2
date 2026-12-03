@@ -27,13 +27,13 @@ PEDIDAS = 100      # el máximo que entrega la API de una vez
 TRANQUILO, ALERTA, CONTENTO, PENSANDO = "tranquilo", "alerta", "contento", "pensando"
 GESTOS = {"comprobante_rechazado": ALERTA, "caja_con_faltante": ALERTA, "estacion_bloqueada": ALERTA,
           "estacion_desbloqueada": TRANQUILO, "precio_cambiado": TRANQUILO, "tanque_sin_stock": ALERTA,
-          "ingreso_pendiente": TRANQUILO}
+          "ingreso_pendiente": TRANQUILO, "activacion_pendiente": TRANQUILO}
 
 
 # A qué sección del panel lleva cada novedad (4.28): el nombre de la sección, no su ruta, que es cosa del panel.
 DESTINOS = {"comprobante_rechazado": "comprobantes", "caja_con_faltante": "cajas", "estacion_bloqueada": "estaciones",
             "estacion_desbloqueada": "estaciones", "precio_cambiado": "combustibles", "tanque_sin_stock": "tanques",
-            "ingreso_pendiente": "solicitudes"}
+            "ingreso_pendiente": "solicitudes", "activacion_pendiente": "solicitudes"}
 
 
 def gesto(tipo: str) -> str:
@@ -79,6 +79,9 @@ PLANTILLAS = {
                                        f"ventas{en}."),
     "ingreso_pendiente": lambda d, en: (f"{d['operador']} pide ingresar en la terminal {d['terminal']} y espera tu "
                                         f"aprobación{en}."),
+    # un equipo nuevo (4.1): el administrador le asigna su terminal y lo aprueba en «Solicitudes de ingreso»
+    "activacion_pendiente": lambda d, en: (f"El equipo «{d['equipo']}» pide activarse como terminal{en}: asígnale su "
+                                           f"terminal y apruébalo."),
 }
 
 

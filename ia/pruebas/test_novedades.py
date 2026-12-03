@@ -44,6 +44,8 @@ EJEMPLOS = [
      "El tanque T-01 (Diésel B5 S-50) se quedó sin stock según las ventas.", "alerta"),
     ("ingreso_pendiente", {"operador": "Walter Huamán", "terminal": "T2", "isla": "I-01"},
      "Walter Huamán pide ingresar en la terminal T2 y espera tu aprobación.", "tranquilo"),
+    ("activacion_pendiente", {"equipo": "Tablet de la isla 2", "solicitud": 79},
+     "El equipo «Tablet de la isla 2» pide activarse como terminal: asígnale su terminal y apruébalo.", "tranquilo"),
 ]
 
 
@@ -180,7 +182,7 @@ class RevisarTests(ConApi):
                          {"comprobante_rechazado": "comprobantes", "caja_con_faltante": "cajas",
                           "estacion_bloqueada": "estaciones", "estacion_desbloqueada": "estaciones",
                           "precio_cambiado": "combustibles", "tanque_sin_stock": "tanques",
-                          "ingreso_pendiente": "solicitudes"})
+                          "ingreso_pendiente": "solicitudes", "activacion_pendiente": "solicitudes"})
         self.assertIsNone(novedades.destino("resumen"))
 
     def test_dos_revisiones_a_la_vez_no_duplican(self):

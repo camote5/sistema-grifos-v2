@@ -1271,7 +1271,7 @@ también. No depende de que el código se acuerde de avisar. Vender no espera a 
 | `turno_caja`, `comprobante` | Al crear y en cada cambio |
 | `venta` (entera: con `detalles`, `pagos` y `despachos`; cada despacho con su manguera, su tanque, sus galones y su hora) | Al crear o cambiar la venta, un detalle o un pago |
 | `tanque` (con `stock_gal`, `porcentaje`, `nivel`, `stock_en`) | Al cambiar el tanque y, cada minuto, si su stock calculado cambió |
-| `novedad` (4.29; nunca `ingreso_pendiente`, tampoco en la carga inicial) | Solo al crearla |
+| `novedad` (4.29; nunca `ingreso_pendiente` ni `activacion_pendiente`, tampoco en la carga inicial) | Solo al crearla |
 
 **Qué sale de la sede.** Al enviar, la API lee el **estado actual** de la fila de las vistas del esquema `analitica`
 (V24): exactamente lo que la analítica ya podía leer. No salen contraseñas, PIN, credenciales de terminal, DNI, XML
@@ -1687,6 +1687,7 @@ como un mensaje con una **plantilla fija: ninguna pasa por el modelo ni gasta GP
 | `precio_cambiado` | «Gasohol Regular pasó de S/ 17.33 a S/ 17.50.» (sin anterior: «Gasohol Regular ahora está a S/ 17.50.») | tranquilo |
 | `tanque_sin_stock` | «El tanque T-01 (Diésel B5 S-50) se quedó sin stock según las ventas.» | alerta |
 | `ingreso_pendiente` | «Walter Huamán pide ingresar en la terminal T2 y espera tu aprobación.» | tranquilo |
+| `activacion_pendiente` | «El equipo «Tablet de la isla 2» pide activarse como terminal: asígnale su terminal y apruébalo.» | tranquilo |
 
 - *Guardado:* un turno con `pregunta` vacía y `respuesta` (el texto), `aviso: true`, `herramienta: "novedad"`,
   `origen: "plantilla"`, `novedad: <tipo>`, `gesto`, `propio`, `generadoEn` (el `cuando` de la novedad), `sede` y
@@ -1862,6 +1863,7 @@ en un mensaje del chat con una plantilla, sin el modelo.
 | `estacion_bloqueada` / `estacion_desbloqueada` | cambia el bloqueo (también por orden del dueño, 4.20) | `{motivo}` / `{}` | — | quien lo hizo |
 | `precio_cambiado` | cambia el precio vigente de un combustible, en la sede o aplicado desde ms-precios (el de un producto de tienda no deja novedad) | `{combustible, anterior: "17.33" \| null, nuevo: "17.50", origen}` | — | quien lo cambió en la sede; nadie si vino de ms-precios |
 | `ingreso_pendiente` | un operador entra a una terminal y espera aprobación | `{operador, terminal, isla}` (nombre, código de terminal y de isla) | `ingreso_pendiente:<sesión>` | — |
+| `activacion_pendiente` (03/12/26, V37) | un equipo pide activarse como terminal (4.1) | `{equipo, solicitud}` (la referencia que escribió el equipo y el número de la solicitud) | `activacion_pendiente:<solicitud>` |
 | `tanque_sin_stock` | una venta deja el stock teórico de un tanque de sus despachos en 0 o menos (4.26); una vez por vaciada: las ventas siguientes con el tanque en negativo no dejan otra y una nueva recepción de cisterna lo vuelve a armar | `{tanque: "T1", combustible}` (código del tanque y nombre del producto) | `tanque_sin_stock:<tanqueId>:<última recepción de ese tanque, o 0>` | — |
 
 - Los montos van como texto con dos decimales. `operador` es el nombre que ven las pantallas; `origen` es el que
@@ -1890,7 +1892,7 @@ en un mensaje del chat con una plantilla, sin el modelo.
   número existente (0 si no hay) y `total`, cuántas hay después de `despuesDe`. `sede` es `GRIFO_SEDE_CODIGO` y
   `sedeNombre` el nombre de esa estación; fuera del modo celda, ambos `null`.
 - **Al centro.** La tabla tiene su vista `analitica.novedad` y su disparador de la bandeja de salida (4.21), solo al
-  insertar y nunca para `ingreso_pendiente` (lo aprueba el administrador de la sede); la carga inicial tampoco lo
+  insertar y nunca para `ingreso_pendiente` ni `activacion_pendiente` (los resuelve el administrador de la sede; V37); la carga inicial tampoco lo
   incluye. Viajan en los lotes de siempre: el centro nunca le pide novedades a la sede.
 - **En el centro (V6 de `ms-central`).** `Consolidado.recibir` desvía cada fila `novedad` a
   `NovedadesDelCentro.anotar`, en la transacción del lote: el mismo candado `pg_advisory_xact_lock` que la sede, luego
