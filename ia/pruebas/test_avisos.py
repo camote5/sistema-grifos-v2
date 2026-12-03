@@ -370,6 +370,7 @@ class ConArchivo(unittest.TestCase):
         self.personal, self.personal_antes = [], []
         self.productos, self.precios = [], []
         self.envios = lambda peticion: httpx.Response(404, json={"detail": "no simulado"})   # GET /comprobantes/envios
+        self.cajas = lambda peticion: httpx.Response(404, json={"detail": "no simulado"})    # GET /cajas
 
         def responder(peticion: httpx.Request) -> httpx.Response:
             self.pedidos.append((peticion.url.host, peticion.url.path))
@@ -381,6 +382,8 @@ class ConArchivo(unittest.TestCase):
                 return httpx.Response(200, json=[])
             if peticion.url.path == "/api/v1/comprobantes/envios":
                 return self.envios(peticion)
+            if peticion.url.path == "/api/v1/cajas":
+                return self.cajas(peticion)
             if peticion.url.path == "/api/v1/productos":
                 return httpx.Response(200, json=self.productos)
             if peticion.url.path.endswith("/precios"):
@@ -417,8 +420,10 @@ class DestinoTests(unittest.TestCase):
         self.assertEqual({tipo: avisos.destino(tipo) for tipo in (
             "caja_descuadre_operador", "caja_descuadre_turno", "caja_impecable_operador", "asistencia_faltas",
             "asistencia_tardanzas", "asistencia_puntual", "merma_tanque", "precio_irregular", "sunat_sin_entregar",
-            "sunat_rechazados", "sunat_certificado", "venta_posible_duplicada", "varios")},
+            "sunat_rechazados", "sunat_certificado", "venta_posible_duplicada", "caja_abierta_de_dias_anteriores",
+            "varios")},
             {"caja_descuadre_operador": "cajas", "caja_descuadre_turno": "cajas", "caja_impecable_operador": "cajas",
+             "caja_abierta_de_dias_anteriores": "cajas",
              "asistencia_faltas": "personal", "asistencia_tardanzas": "personal", "asistencia_puntual": "personal",
              "merma_tanque": "tanques", "precio_irregular": "combustibles", "sunat_sin_entregar": "comprobantes",
              "sunat_rechazados": "comprobantes", "sunat_certificado": "comprobantes",

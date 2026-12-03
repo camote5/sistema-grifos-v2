@@ -1647,7 +1647,8 @@ duplicada, `GRIFO_HALLAZGOS_DUPLICADAS_DIAS` (7), `_SEGUNDOS` (120), `_TOLERANCI
 **Límites.** La historia simulada no tiene descuadres: hasta sembrarlos con `datos/semillas/patrones_de_caja.sql`
 (patrones con respuesta conocida; ver `datos/semillas/README.md`), la lista solo trae reconocimientos.
 Faltas, tardanzas, merma y precios no salen de aquí: sus reglas ya están en Spring y en el asistente, que los llevará
-al mismo formato.
+al mismo formato. Las cajas que siguen abiertas de días anteriores (`caja_abierta_de_dias_anteriores`) tampoco: el
+asistente las lee de la API de cada sede (4.28).
 
 ### 4.28 Avisos por iniciativa: el asistente habla primero
 
@@ -1672,7 +1673,7 @@ sede; en el centro, los de todas. Mientras nadie abre el panel ni la app no se g
 | Situación | Se avisa |
 |---|---|
 | Hallazgo nunca avisado | Si es un problema (`nuevo`) o un reconocimiento. Una mejora de algo que nunca se avisó, no |
-| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad **o trae más casos (`cuenta`) que lo avisado** (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14), o `IA_AVISOS_RECORDAR_DIAS_URGENTE` (1) en los avisos de SUNAT y en los de ventas parecidas con pares sospechosos (`cifras.sospechosos` > 0, 4.27; sin la cifra, de una analítica anterior, cuentan los `pares`) (`sigue`) |
+| Ya avisado como problema | Si se corrigió (`mejoro`), si subió de gravedad **o trae más casos (`cuenta`) que lo avisado** (`empeoro`) o como recordatorio pasados `IA_AVISOS_RECORDAR_DIAS` (14), o `IA_AVISOS_RECORDAR_DIAS_URGENTE` (1) en los avisos de SUNAT, en los de cajas que siguen abiertas de días anteriores y en los de ventas parecidas con pares sospechosos (`cifras.sospechosos` > 0, 4.27; sin la cifra, de una analítica anterior, cuentan los `pares`) (`sigue`) |
 | Ya avisado como mejora o reconocimiento | Solo si ahora es un problema |
 
 Lo más grave primero y como mucho `IA_AVISOS_TOPE` (3) por revisión; el resto espera a la siguiente. Los recordatorios
@@ -1685,8 +1686,8 @@ avisado es **por persona** (tablas `aviso` y `revision` en el mismo archivo del 
 **Redacción.** El modelo recibe solo los hechos de ese aviso (`prompts/avisar.md`): qué pasa, por qué importa y qué
 propone revisar; no acusa ni decide. Su texto pasa por `verificacion.no_respaldados`: una cifra que no esté en los
 hechos lo descarta y sale la **plantilla** armada en código. Con gravedad 3 el aviso dice que cualquier medida le
-corresponde aprobarla al dueño. Un seguimiento de SUNAT o de ventas parecidas no propone nada: ni «Conviene …» ni
-renglón «Propuesta», y sus hechos no traen `propuesta`.
+corresponde aprobarla al dueño. Un seguimiento de SUNAT, de ventas parecidas o de cajas abiertas no propone nada: ni
+«Conviene …» ni renglón «Propuesta», y sus hechos no traen `propuesta`.
 
 **Cómo queda guardado.** Un turno del historial con `pregunta` vacía y, en la respuesta, `aviso: true`,
 `herramienta: "aviso"`, `eleccion: "iniciativa"`, `bloques` (título, cifras y propuesta), `contexto` (tipo, sede,
@@ -1755,6 +1756,7 @@ como un mensaje con una **plantilla fija: ninguna pasa por el modelo ni gasta GP
 | `sunat_certificado` | `certificadoVence` y `faltaCertificado`: gravedad 1 a `IA_AVISOS_CERTIFICADO_DIAS` (30) días o menos, 2 a `IA_AVISOS_CERTIFICADO_DIAS_URGENTE` (7) o menos, 3 si venció o falta; más de 30 días no se emite | Administrador y dueño, sede por sede |
 | `venta_posible_duplicada` | Analítica (4.27): pares de ventas iguales con menos de dos minutos entre una y otra, por operador y día de caja. `cuenta` = pares sin corregir; con todos corregidos sale como seguimiento. Si todos sus pares fueron confirmados en la terminal y no hay respaldo de caja (`sospechosos` 0) se avisa una vez y se recuerda a los 14 días, no cada día: dos ventas iguales legítimas son frecuentes | Administrador de la sede; dueño |
 | `precio_irregular` | El historial de precios de cada combustible: 4 cambios o más en 30 días (`IA_AVISOS_CAMBIOS_DE_PRECIO`) que además cambian de sentido 2 veces o doblan los del período anterior | Administrador y dueño, sede por sede |
+| `caja_abierta_de_dias_anteriores` | `GET /cajas?estado=ABIERTO` (4.6) de cada sede: las cajas en `ABIERTO` cuyo día (`fecha`; si no viene, el de `abiertoEn` en hora de Lima) es **anterior a hoy**. Las de hoy no cuentan, ni las `ENTREGADO`. Un hallazgo por sede con todas sus cajas. Gravedad 1: la más antigua es de ayer; 2: lleva dos días o más (nunca 3); 0 sin ninguna: sirve de seguimiento. `cuenta` = cajas | Administrador de la sede; dueño (en el centro, sede por sede), como los demás avisos de cajas |
 
 Merma, precios y SUNAT son fuentes secundarias: si una sede no responde, se avisa lo demás (un 403 o 404 de
 `/comprobantes/envios` es «sin hallazgos de SUNAT», no un error). Una sede de versión anterior no trae `causas`: el aviso
@@ -1763,6 +1765,32 @@ venta parecida confirmada en la terminal y sin respaldo de caja, a los 14 días)
 (`empeoro`) apenas hay más comprobantes por vencer o más pares sin corregir. La tabla `aviso` guarda esa `cuenta`
 (columna añadida con `ALTER TABLE` si falta, sin perder lo ya avisado). La fuente y el armado de estos avisos están en
 `avisos_sunat.py`.
+
+**Cajas que siguen abiertas de días anteriores (3/12/26).** El sistema permite una sola caja abierta por operador
+(4.6): si nadie la entrega ni la cierra, al día siguiente el operador ingresa, **no se le pide el monto inicial** y sus
+ventas se suman a la caja vieja, sin que nadie se entere. El aviso (`avisos_caja_abierta.py`) dice cuántas cajas son, de
+quién es cada una (el operador), desde cuándo está abierta («01/12/2026 07:58», hora de Lima) y cuántos días lleva, y
+propone que el operador la entregue y que el administrador la cuente y la cierre. Lleva a la sección `cajas`.
+
+- *Regla:* estado `ABIERTO` y día de la caja anterior a hoy en Lima. Los días se cuentan en código, de fecha a fecha
+  (una caja del 01/12 lleva 2 días el 03/12), nunca por el modelo. Las `ENTREGADO` sin cerrar no entran: el operador ya
+  cumplió y lo pendiente es del administrador, que es quien recibe el aviso (el monitoreo ya las cuenta, 4.8).
+- *Un aviso por sede:* todas las cajas de la sede van en un solo aviso, la más antigua primero. Se detallan hasta 5; de
+  las demás se dice cuántas son (`cajas_sin_detallar`). No se cruza por persona con los demás avisos de ese operador.
+- *Cuándo vuelve:* la primera vez (`nuevo`); si hay más cajas que las avisadas o la más antigua pasa de un día a dos
+  (`empeoro`); cada día mientras siga (`sigue`, urgente); y una vez como seguimiento cuando ya no queda ninguna
+  (`mejoro`, sin propuesta). Si una caja se cierra y otra queda abierta el mismo día, la cuenta no sube: lo dice el
+  recordatorio del día siguiente.
+- *Fuente secundaria:* un 403 o un 404 de `/cajas` es «sin hallazgo»; si la sede no responde se avisa lo demás.
+- *Redacción:* los hechos llevan `cajas_abiertas_de_dias_anteriores`, `cajas` (`operador`, `turno`, `abierta_desde`,
+  `dias_abierta`) y la ventana (`desde`, `hasta`); la redacción del modelo se descarta si alguna cifra no está ahí o si
+  no nombra al operador de cada caja detallada. Como las fechas traen números sueltos que respaldarían por casualidad
+  «lleva 1 día» o «hay 12 cajas», aquí además todo «N días» debe ser el `dias_abierta` de alguna caja y todo «N cajas»,
+  la cantidad o las sin detallar (en cifras o en letras, del dos al veinte). Su `contexto` no lleva consulta de seguimiento: la consulta `cajas`
+  habla de cierres y descuadres.
+- *Límite conocido:* el turno Noche (22:00 a 06:00) cruza la medianoche; su caja, abierta ayer, cuenta como «de un día
+  anterior» si la revisión ocurre de madrugada, antes de que termine el turno. La respuesta de `/cajas` no trae las horas
+  del turno y `GET /programacion/turnos` es solo del administrador (el dueño no la lee), así que no se distingue.
 
 **Redacción de SUNAT y ventas parecidas.** El desglose usa una frase fija por causa (`SIN_RESPUESTA`: «SUNAT no
 respondió»; `SUNAT_NO_ATIENDE`: «SUNAT respondió que no puede atender ahora»; `SIN_FIRMAR`; `FALTAN_DATOS_EMPRESA`;
@@ -1796,7 +1824,8 @@ avisos de cajas, merma y precios; los de asistencia no, porque esos datos no sal
 **Reparos a la redacción.** Además de las cifras, el texto del modelo se descarta si no nombra a quien trata el aviso,
 si acusa o decide (robo, hurto, culpa, fraude, investigar, sancionar, despedir, denunciar), si debía mencionar al dueño
 y no lo hace o, en una posible venta duplicada, si ninguna oración dice «posible» junto a «duplicad…»/«repetid…» o
-alguna dice «duplicad…» sin «posible» (afirmaría que lo es). El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
+alguna dice «duplicad…» sin «posible» (afirmaría que lo es) o, en un aviso de cajas que siguen abiertas, si deja sin
+nombrar al operador de alguna caja o cita días o cantidad de cajas que no son los de los hechos. El modelo no recibe el nombre de quien lee: un modelo pequeño lo confundía con el trabajador del aviso.
 
 **Seguir la conversación.** El `contexto` del aviso lleva la consulta con la que sigue: `cajas` (mes), `asistencia`
 (mes), `merma` (semana) o `precios`. La consulta **`cajas`** es nueva (dueño y administrador): los cierres del período

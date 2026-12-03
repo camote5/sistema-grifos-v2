@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from . import avisos_sunat, config, formato
+from . import avisos_caja_abierta, avisos_sunat, config, formato
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import LIMA, SIN_SERVICIO, Periodo, _sin_tildes, bloque, merma
@@ -231,7 +231,8 @@ def _de_precios(cliente: ClienteGrifo, sede: str | None, hoy: date) -> list[dict
 
 def _de_cada_sede(cliente: ClienteGrifo, hoy: date, ahora: datetime | None = None) -> list[dict]:
     """
-    Merma, precios y envíos a SUNAT salen de la API de cada sede: en una sede, la suya; en el centro, la de cada una con el mismo token.
+    Merma, precios, envíos a SUNAT y cajas que siguen abiertas de días anteriores salen de la API de cada sede: en una
+    sede, la suya; en el centro, la de cada una con el mismo token.
     Son fuentes secundarias: si una sede no responde, se sigue con lo demás.
     """
     apis = [(codigo, cliente.con_base(url)) for codigo, url in config.SEDES.items()] if config.SEDES else [(None, cliente)]
@@ -240,7 +241,9 @@ def _de_cada_sede(cliente: ClienteGrifo, hoy: date, ahora: datetime | None = Non
         for sede, api in apis:
             for nombre, leer in (("_de_merma", lambda: _de_merma(api, sede, hoy)),
                                  ("_de_precios", lambda: _de_precios(api, sede, hoy)),
-                                 ("_de_sunat", lambda: avisos_sunat.de_sunat(api, sede, hoy, ahora))):
+                                 ("_de_sunat", lambda: avisos_sunat.de_sunat(api, sede, hoy, ahora)),
+                                 ("_de_cajas_abiertas",
+                                  lambda: avisos_caja_abierta.de_cajas_abiertas(api, sede, hoy))):
                 try:
                     salida += leer()
                 except (ErrorApi, KeyError, TypeError, ValueError) as error:
@@ -254,7 +257,7 @@ def _de_cada_sede(cliente: ClienteGrifo, hoy: date, ahora: datetime | None = Non
 
 TIPOS = {"caja_descuadre_operador", "caja_descuadre_turno", "caja_impecable_operador", "asistencia_faltas",
          "asistencia_tardanzas", "asistencia_puntual", "merma_tanque", "precio_irregular", "venta_posible_duplicada",
-         *avisos_sunat.TIPOS_DE_SUNAT}   # los que esta versión sabe armar
+         *avisos_sunat.TIPOS_DE_SUNAT, avisos_caja_abierta.TIPO}   # los que esta versión sabe armar
 
 
 def _conocidos(lista: list[dict]) -> list[dict]:
@@ -309,7 +312,8 @@ def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date) -> list[tup
     - Nunca avisado: se avisa un problema o un reconocimiento. Una mejora de algo que nunca se avisó no dice nada.
     - Ya avisado como problema: se vuelve si se corrigió (seguimiento), si subió de gravedad o trae más casos
       («cuenta») que lo avisado, o como recordatorio pasados IA_AVISOS_RECORDAR_DIAS (los de SUNAT y las ventas
-      parecidas con pares sospechosos, IA_AVISOS_RECORDAR_DIAS_URGENTE; avisos_sunat.es_urgente).
+      parecidas con pares sospechosos y las cajas abiertas de días anteriores, IA_AVISOS_RECORDAR_DIAS_URGENTE;
+      avisos_sunat.es_urgente y avisos_caja_abierta.es_urgente).
     - Ya avisado como mejora o reconocimiento: solo se vuelve si ahora es un problema.
     Lo más grave primero. El tope se aplica después de agrupar por persona.
     """
@@ -320,8 +324,8 @@ def decidir(lista: list[dict], avisados: dict[str, dict], hoy: date) -> list[tup
             motivo = "nuevo" if estado == PROBLEMA else "reconocimiento" if estado == RECONOCIMIENTO else None
         elif antes["estado"] == PROBLEMA:
             dias = (hoy - date.fromisoformat(antes["cuando"][:10])).days
-            recordar = config.AVISOS_RECORDAR_DIAS_URGENTE if avisos_sunat.es_urgente(h) \
-                else config.AVISOS_RECORDAR_DIAS
+            urgente = avisos_sunat.es_urgente(h) or avisos_caja_abierta.es_urgente(h)
+            recordar = config.AVISOS_RECORDAR_DIAS_URGENTE if urgente else config.AVISOS_RECORDAR_DIAS
             motivo = ("mejoro" if estado == MEJORA
                       else "empeoro" if estado == PROBLEMA and (h["gravedad"] > antes["gravedad"]
                                                                 or h.get("cuenta", 0) > antes.get("cuenta", 0))
@@ -472,7 +476,9 @@ def _de_un_precio(h: dict, estado: str, donde: str, desde: str, hasta: str) -> t
 
 
 SIGUE_CON = {"caja": ("cajas", "mes"), "asistencia": ("asistencia", "mes"), "merma": ("merma", "semana"),
-             "precio": ("precios", "hoy"), "sunat": ("envios_sunat", "hoy"), "venta": None}   # venta: sin consulta
+             "precio": ("precios", "hoy"), "sunat": ("envios_sunat", "hoy"), "venta": None,   # venta: sin consulta
+             # la consulta «cajas» habla de cierres y descuadres, no de las que siguen abiertas: este tipo va sin consulta
+             avisos_caja_abierta.TIPO: None}
 
 
 def _mayuscula(texto: str) -> str:
@@ -503,6 +509,9 @@ def armar(h: dict, motivo: str) -> Aviso:
     elif avisos_sunat.es_de_este_modulo(h["tipo"]):
         titulo, texto, cifras, propuesta = avisos_sunat.armar(h, estado, donde)
         hechos |= avisos_sunat.hechos(h)
+    elif avisos_caja_abierta.es_de_este_modulo(h["tipo"]):   # antes que «de_caja»: también empieza por «caja_»
+        titulo, texto, cifras, propuesta = avisos_caja_abierta.armar(h, estado, donde)
+        hechos |= avisos_caja_abierta.hechos(h)
     elif de_caja:
         hechos["dias_del_periodo"] = DIAS
         quien = f"el turno {nombre} de {sede}" if es_turno else f"{nombre} ({sede})"
@@ -515,7 +524,8 @@ def armar(h: dict, motivo: str) -> Aviso:
         titulo, texto, cifras, propuesta = _de_personal(h, estado, nombre, desde, hasta)
         hechos |= {"periodo": _cifras_de_asistencia(h["cifras"], h["tipo"]),
                    "periodo_anterior": _cifras_de_asistencia(h["anterior"], h["tipo"])}
-    # Un seguimiento de SUNAT o de ventas parecidas no propone nada: sin «Conviene …» ni renglón de propuesta.
+    # Un seguimiento de SUNAT, de ventas parecidas o de cajas abiertas no propone nada: sin «Conviene …» ni renglón
+    # de propuesta.
     if propuesta:
         hechos["propuesta"] = propuesta
     prefijo = "Reconocimiento: " if estado == RECONOCIMIENTO else "Seguimiento: " if estado == MEJORA else ""
@@ -528,7 +538,7 @@ def armar(h: dict, motivo: str) -> Aviso:
         plantilla += f" {porque}, {aprueba[0].lower()}{aprueba[1:]}"
         renglones.append(aprueba)
     # «herramienta» y «periodo» son la consulta con la que sigue la conversación si la persona pregunta por el aviso.
-    sigue = SIGUE_CON[h["tipo"].split("_")[0]]
+    sigue = SIGUE_CON[h["tipo"] if h["tipo"] in SIGUE_CON else h["tipo"].split("_")[0]]
     contexto = ({"herramienta": sigue[0], "periodo": sigue[1]} if sigue else {}) \
         | {"tipo": h["tipo"], "motivo": motivo, campo: nombre} | ({"sede": sede} if sede else {})
     return Aviso([Parte(h["clave"], estado, h.get("gravedad", 0), h.get("cuenta", 0))], motivo, hechos, plantilla,
@@ -654,6 +664,8 @@ def reparos(texto: str, aviso: Aviso) -> list[str]:
         faltas.append("no dice que la medida la aprueba el dueño")
     if duplicada := _sin_posible(texto, aviso):
         faltas.append(duplicada)
+    if sin_operador := avisos_caja_abierta.reparo(texto, aviso.hechos):
+        faltas.append(sin_operador)
     return faltas
 
 
