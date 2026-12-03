@@ -1951,9 +1951,9 @@ ya ordenado:
   falla, no se dibuja nada. Se pide al abrir el chat, cada 60 s y con los avisos en vivo `novedad`, `pendientes`,
   `solicitud`, `resuelta`, `activacion`, `activacion-resuelta`, `bloqueo`, `caja` y `comprobante` (a lo más una vez cada
   5 s). La app móvil todavía no la muestra.
-- **Falta en nginx:** la ruta aún no tiene su `location =` exacta (como la de las novedades), así que en la sede y en el
-  borde cae en `location /api/v1/asistente/`, con el límite de las preguntas (10 por minuto por IP). No usa la GPU: debe
-  ir con el límite general antes de desplegarse.
+- **En nginx:** la ruta tiene su `location =` exacta en la sede y en el borde, con el límite general (como la de las
+  novedades): no usa la GPU y, si cayera en `location /api/v1/asistente/`, gastaría el cupo de las preguntas (10 por
+  minuto por IP).
 
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 
