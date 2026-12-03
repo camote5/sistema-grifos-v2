@@ -108,6 +108,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ...(seguir !== undefined && { seguir }),
           ...(destino !== undefined && { destino }),
           ...(r.sugerencias != null && r.sugerencias.length > 0 && { sugerencias: r.sugerencias }),
+          ...(r.guia != null && { guia: r.guia }),
+          ...(r.destino != null && { seccion: r.destino }),
         },
       ];
     });
@@ -300,6 +302,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ...(respuesta.bloques != null && { bloques: respuesta.bloques, resumen: respuesta.resumen ?? null }),
           ...(destino !== undefined && { destino }),
           ...(respuesta.sugerencias != null && respuesta.sugerencias.length > 0 && { sugerencias: respuesta.sugerencias }),
+          ...(respuesta.guia != null && { guia: respuesta.guia }),
+          ...(respuesta.destino != null && { seccion: respuesta.destino }),
         };
         setMensajes((previos) => (previos.some((m) => m.id === completa.id) ? previos.map((m) => (m.id === completa.id ? completa : m)) : [...previos, completa]));
       },

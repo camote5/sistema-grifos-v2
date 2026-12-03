@@ -132,13 +132,17 @@ def _de_una_guia(guia: Guia) -> dict:
     pasos = [f"{n}. {paso}" for n, paso in enumerate(guia.pasos, start=1)]
     return {"respuesta": " ".join([f"{guia.titulo}.", *pasos, guia.nota or ""]).strip(),
             "bloques": [{"titulo": guia.titulo, "grupos": [{"titulo": None, "renglones": pasos}], "nota": guia.nota}],
-            "destino": guia.destino, "sugerencias": [{"texto": "Ver otras guías", "pregunta": LISTA}]}
+            # «guia» le dice al panel que esto es una guía y cuál: la pinta con su icono y sus pasos en línea de tiempo.
+            "guia": guia.clave, "destino": guia.destino,
+            "sugerencias": [{"texto": "Ver otras guías", "pregunta": LISTA}]}
 
 
 def _la_lista(rol: str) -> dict:
     texto = "Puedo guiarte paso a paso en estas tareas del panel. Elige una, o pregúntame «¿cómo…?» con tus palabras."
     return {"respuesta": texto, "bloques": conversacion.bloques(texto),
-            "sugerencias": [{"texto": g.titulo, "pregunta": g.pregunta} for g in guias_de(rol)]}
+            # cada guía con su sección y cuántos pasos tiene: el panel la pinta como tarjeta, agrupada por área del menú
+            "sugerencias": [{"texto": g.titulo, "pregunta": g.pregunta, "guia": g.clave, "destino": g.destino,
+                             "pasos": len(g.pasos)} for g in guias_de(rol)]}
 
 
 def guias_de(rol: str) -> list[Guia]:
