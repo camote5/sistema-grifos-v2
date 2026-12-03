@@ -67,6 +67,13 @@
   gap: 8px;
   margin-block-start: 4px;
 }
+/* «Ir a …» es un enlace con forma de botón: sin esto queda subrayado y con otro alto que los botones de al lado. */
+.asistente-burbuja__seguir > a.g-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 .asistente-burbuja__texto {
   white-space: pre-wrap;
 }
@@ -155,6 +162,10 @@
   margin: 0;
   padding-inline-start: 18px;
   list-style: disc;
+}
+.asistente-grupo__renglones--pasos {
+  padding-inline-start: 22px;
+  list-style: decimal;
 }
 .asistente-grupo__renglones li {
   padding-block: 1px;

@@ -106,6 +106,32 @@ type ConversacionProps = {
   conGuias?: boolean;
 };
 
+const PASO = /^(\d+)\.\s+/;
+
+/**
+ * Los renglones de un grupo. Si vienen numerados en orden desde el 1 («1. …», «2. …», como los pasos de una guía),
+ * van como lista numerada y el número lo pone la lista: si no, saldría la viñeta y además el número.
+ */
+function Renglones({ renglones }: { renglones: ReadonlyArray<string> }) {
+  const sonPasos = renglones.length > 0 && renglones.every((renglon, k) => PASO.exec(renglon)?.[1] === String(k + 1));
+  if (sonPasos) {
+    return (
+      <ol className="asistente-grupo__renglones asistente-grupo__renglones--pasos">
+        {renglones.map((renglon, k) => (
+          <li key={k}>{renglon.replace(PASO, '')}</li>
+        ))}
+      </ol>
+    );
+  }
+  return (
+    <ul className="asistente-grupo__renglones">
+      {renglones.map((renglon, k) => (
+        <li key={k}>{renglon}</li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Una respuesta con estructura: el resumen de la IA (si redactó) y, por bloque, su título, sus renglones como lista
  * (con subtítulo si van en grupo) y su nota. Todo el texto viene armado del asistente: aquí solo se pinta.
@@ -121,11 +147,7 @@ function Estructura({ bloques, resumen }: { bloques: ReadonlyArray<BloqueDeRespu
           {bloque.grupos.map((grupo, j) => (
             <div key={j} className="asistente-grupo">
               {grupo.titulo !== null && <p className="asistente-grupo__titulo">{grupo.titulo}</p>}
-              <ul className="asistente-grupo__renglones">
-                {grupo.renglones.map((renglon, k) => (
-                  <li key={k}>{renglon}</li>
-                ))}
-              </ul>
+              <Renglones renglones={grupo.renglones} />
             </div>
           ))}
           {bloque.nota !== null && <p className="asistente-bloque__nota">{bloque.nota}</p>}
