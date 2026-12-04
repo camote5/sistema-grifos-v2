@@ -1413,7 +1413,8 @@ puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. E
 **Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
 ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
 tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez, salvo los precios, el quiebre de
-stock (4.12) y la comparación de las sedes (abajo), que responden de toda la empresa.
+stock (4.12), la comparación de las sedes (abajo) y «¿qué hago ahora?» (los pendientes, 4.28), que responden de toda
+la empresa.
 
 **Consulta `comparar_sedes`: las ventas de las sedes por mes (04/12/26).** Solo para el **DUEÑO** y solo en el
 asistente del **centro** (`IA_SEDES` e `IA_CENTRO_URL` definidos): «compara las ventas de los últimos meses de todas las
@@ -1987,6 +1988,43 @@ ya ordenado:
 - **En nginx:** la ruta tiene su `location =` exacta en la sede y en el borde, con el límite general (como la de las
   novedades): no usa la GPU y, si cayera en `location /api/v1/asistente/`, gastaría el cupo de las preguntas (10 por
   minuto por IP).
+
+**Consulta `que_hago`: «¿qué hago ahora?» en el chat (04/12/26).** La misma lista, como respuesta de PetroIA a
+«¿Qué hago ahora?», «¿Qué tengo pendiente?», «¿Hay algo urgente que atender?», «¿Qué me recomiendas revisar hoy?»,
+«¿Por dónde empiezo?», «¿Qué falta resolver?» (también «mis pendientes», «mis prioridades», «¿qué hay que atender?»).
+Antes caían en fuera de alcance, en charla o, para el administrador, «¿qué falta…?» en asistencia.
+- **Fuente:** `herramientas.que_hago` llama a `pendientes.calcular`, la misma función de `GET /asistente/pendientes`, con
+  el cliente de quien pregunta y, en el centro, los nombres de las sedes: no repite ninguna regla.
+- **Roles:** los de la ruta. En una sede, el administrador y el dueño; en el centro, solo el dueño (el único que entra
+  al asistente del centro) y de **todas** las sedes, sin pedir que elija una (está en `SIN_SEDE`): la sede de la
+  petición o del turno anterior no la recorta ni nombra la respuesta. Un centro sin `IA_CENTRO_URL` no la ofrece
+  (`herramientas_de` no la incluye).
+- **Qué responde** (siempre plantilla, `solo_plantilla`: sin modelo; cada cifra está en el título o el detalle de un
+  pendiente): «Tienes N pendientes. Empieza por: <título> — <detalle>. Después: <título>; <título>…» («1 pendiente» en
+  singular). Tras el primero se nombran hasta cinco por su título y de los demás se dice cuántos son («…; y 2
+  pendientes más.»). En el centro cada título lleva delante la sede: «Sede Norte · Estación bloqueada». Bloques:
+  «Qué atender primero» (el primero, título — detalle) y «Después» (hasta cinco, con su detalle y la nota «Y N
+  pendientes más.»). Ejemplo en una sede: «Tienes 2 pendientes. Empieza por: SUNAT · 2 rechazados — SUNAT rechazó 2
+  comprobantes en los últimos días. Después: Caja abierta hace 2 días: Jorge Paucar.»
+- **Destino:** la respuesta lleva `destino` = el del primer pendiente (`comprobantes`, `estaciones`, `tanques`,
+  `solicitudes` o `cajas`; todos los conoce el panel), y el chat pinta su «Ir a …». `Resultado.destino` es el campo
+  general: la respuesta solo lo lleva si una consulta lo pone.
+- **Sin pendientes:** «No tienes nada pendiente: no hay problemas con SUNAT, estaciones bloqueadas, tanques sin stock,
+  solicitudes en espera ni cajas abiertas de días anteriores.», sin destino. Como la lista, no distingue «no hay
+  nada» de «no se pudo leer»: una fuente o una sede caída se omite en silencio.
+- **Si el cálculo falla** (`ErrorApi`, error de `httpx`): «No pude revisar los pendientes ahora. Vuelve a preguntarme en
+  un momento.», con `datos: null` (sin sugerencias); el chat no recibe un error.
+- **Elección:** sin modelo, en dos pasos y nunca si la pregunta nombra otro tema (`NO_ES_QUE_HAGO`: ventas, cajas,
+  SUNAT y comprobantes, tanques y stock, terminales, ingresos, turnos, precios… y «mañana») ni con «¿qué hago
+  si…/para…?». Las frases (`modelo.QUE_HAGO`: «qué hago / qué hay que hacer», «me recomiendas revisar», «por dónde
+  empiezo», «qué falta resolver/atender») van después del quiebre de stock y de comparar las sedes y antes de las cajas
+  y del personal. Las palabras sueltas (`QUE_HAGO_SUELTO`: pendiente(s), urgente, prioridades, sin resolver) solo
+  cuentan si ninguna otra consulta reconoció la pregunta: «¿el B001-45 está pendiente?» sigue en SUNAT y «¿hay
+  anomalías pendientes?» en merma. Con modelo, su línea en `prompts/elegir.md` (de los dos roles); si el modelo la toma por
+  charla o por fuera de alcance y las palabras dicen `que_hago`, ganan las palabras (nunca se le quita a una consulta
+  con datos). El tutorial (4.31) se revisa antes y no cambia; «hola», «¿qué puedes hacer?», «¿qué comprobantes están
+  pendientes?» o «¿hay alguna terminal abierta?» siguen yendo a donde iban.
+- **Después** se sugieren las ventas de hoy, las cajas y los envíos a SUNAT.
 
 ### 4.29 Novedades: la sede anota lo importante y lo entrega
 

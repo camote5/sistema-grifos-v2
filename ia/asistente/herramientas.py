@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import httpx
+
 from . import conocimiento, config, formato
 from .api_grifo import ClienteGrifo, ErrorApi
 from .merma import Lectura, Movimiento, clasificar
@@ -39,6 +41,8 @@ class Resultado:
     # La misma respuesta con estructura (docs/v2/backend.md 4.12): un título y renglones cortos, agrupados. La arma el
     # código con los hechos; quien la pinta es el panel o la app. Vacío: «bloques_de» da la plantilla como un bloque.
     bloques: list[dict] = field(default_factory=list)
+    # La sección del panel donde se atiende lo que dice la respuesta (el botón «Ir a …» del chat); None, ninguna.
+    destino: str | None = None
 
 
 def bloque(titulo: str, renglones=None, grupos=None, nota: str | None = None) -> dict:
@@ -1511,6 +1515,59 @@ def equipamiento_de(nodo: conocimiento.Nodo) -> Resultado:
          ("Contiene", hechos["contiene"])])])
 
 
+# ---------- qué hago ahora: los pendientes por prioridad (4.28) ----------
+
+PRIMERO = "Qué atender primero"
+NOMBRADOS_DESPUES = 5   # tras el primero se nombran hasta cinco; de los demás se dice cuántos son
+NADA_PENDIENTE = ("No tienes nada pendiente: no hay problemas con SUNAT, estaciones bloqueadas, tanques sin stock, "
+                  "solicitudes en espera ni cajas abiertas de días anteriores.")
+NO_PUDE_REVISAR = "No pude revisar los pendientes ahora. Vuelve a preguntarme en un momento."
+
+
+def _titulo_pendiente(p: dict) -> str:
+    """El título; en el centro, con la sede delante («Sede Norte · Estación bloqueada»)."""
+    return f"{p.get('sedeNombre') or p['sede']} · {p['titulo']}" if p.get("sede") else p["titulo"]
+
+
+def _renglon_pendiente(p: dict) -> str:
+    return f"{_titulo_pendiente(p)} — {p['detalle'].rstrip('.')}."
+
+
+def armar_que_hago(lista: list[dict]) -> Resultado:
+    """
+    La respuesta a «¿qué hago ahora?» con los pendientes ya calculados y ordenados (pendientes.calcular). Plantilla
+    siempre: cada cifra viene en el título o el detalle de un pendiente. Lleva el destino del primero, para el botón
+    «Ir a …» del chat.
+    """
+    hechos = {"total": len(lista), "pendientes": lista}
+    if not lista:
+        return Resultado("que_hago", hechos, NADA_PENDIENTE, solo_plantilla=True)
+    primero, resto = lista[0], lista[1:]
+    nombrados, sobran = resto[:NOMBRADOS_DESPUES], len(resto) - NOMBRADOS_DESPUES
+    mas = f"{sobran} {'pendiente' if sobran == 1 else 'pendientes'} más" if sobran > 0 else None
+    plantilla = (f"Tienes {len(lista)} {'pendiente' if len(lista) == 1 else 'pendientes'}. "
+                 f"Empieza por: {_renglon_pendiente(primero)}")
+    bloques = [bloque(PRIMERO, [_renglon_pendiente(primero)])]
+    if nombrados:
+        plantilla += " Después: " + "; ".join([*map(_titulo_pendiente, nombrados), *([f"y {mas}"] if mas else [])]) + "."
+        bloques.append(bloque("Después", [_renglon_pendiente(p) for p in nombrados], nota=f"Y {mas}." if mas else None))
+    return Resultado("que_hago", hechos, plantilla, solo_plantilla=True, bloques=bloques, destino=primero.get("destino"))
+
+
+def que_hago(cliente: ClienteGrifo, nombres: dict[str, str] | None = None, ahora: datetime | None = None) -> Resultado:
+    """
+    «¿Qué hago ahora?», «¿qué tengo pendiente?»: los pendientes de quien pregunta, de pendientes.calcular, la misma
+    función que GET /asistente/pendientes (en el centro, de cada sede, con «nombres»: código → nombre). Las reglas no
+    se repiten aquí. Si el cálculo falla, un mensaje corto y sin datos (hechos None): el chat no se rompe.
+    """
+    from . import pendientes   # pendientes usa LIMA de este módulo: se importa al usarse
+    try:
+        calculo = pendientes.calcular(cliente, nombres, ahora)
+    except (ErrorApi, httpx.HTTPError):
+        return Resultado("que_hago", None, NO_PUDE_REVISAR, solo_plantilla=True)
+    return armar_que_hago(calculo["pendientes"])
+
+
 HERRAMIENTAS: dict[str, Callable[[ClienteGrifo, Periodo], Resultado]] = {
     "ventas": ventas, "tanques": tanques, "merma": merma, "precios": precios, "quiebre_de_stock": quiebre_de_stock,
     "cajas": cajas}
@@ -1535,13 +1592,22 @@ HERRAMIENTAS_ELEMENTO: dict[str, Callable[..., Resultado]] = {"equipamiento": eq
 HERRAMIENTAS_CENTRO: dict[str, Callable[..., Resultado]] = {"comparar_sedes": comparar_sedes}
 
 
+# Dueño y administrador: lo que tienen pendiente, de pendientes.calcular (4.28). Reciben los nombres de las sedes.
+HERRAMIENTAS_PENDIENTES: dict[str, Callable[..., Resultado]] = {"que_hago": que_hago}
+
+
 def en_el_centro() -> bool:
     return bool(config.SEDES and config.CENTRO_URL)
 
 
 def herramientas_de(rol: str, centro: bool | None = None) -> dict[str, Callable[..., Resultado]]:
-    """Las consultas de un rol. «centro»: si es el asistente del centro; None, lo que diga la configuración."""
+    """
+    Las consultas de un rol. «centro»: si es el asistente del centro; None, lo que diga la configuración. Los
+    pendientes, como su ruta, no se ofrecen en un centro que no puede comprobar quién mira (IA_SEDES sin IA_CENTRO_URL).
+    """
     comunes = HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE | HERRAMIENTAS_ELEMENTO
+    if not config.SEDES or config.CENTRO_URL:
+        comunes |= HERRAMIENTAS_PENDIENTES
     if rol == "ADMIN":
         return comunes | HERRAMIENTAS_ADMIN
     return comunes | HERRAMIENTAS_CENTRO if (en_el_centro() if centro is None else centro) else comunes
