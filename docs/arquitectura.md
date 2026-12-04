@@ -1,155 +1,107 @@
 # Arquitectura del sistema — GRIFO-9
 
-Cómo se reparte el trabajo entre las tres aplicaciones, qué decisiones ya están tomadas y
-cuáles siguen abiertas. Documento vivo: cuando una decisión cambie, se actualiza aquí.
+**Fecha:** 03/12/26
 
-> **Desactualizado en v2.** Este documento describe la primera versión (panel Django, tokens HS256).
-> Lo vigente está en [`v2/backend.md`](v2/backend.md) (API, analítica en Django de solo lectura,
-> tokens RS256) y en [`v2/frontend.md`](v2/frontend.md) (frontend React, en diseño).
+Cómo se reparte el trabajo entre las aplicaciones y qué decisiones están tomadas. Documento vivo: cuando una decisión
+cambie, se actualiza aquí. El detalle de cada flujo está en [`v2/backend.md`](v2/backend.md) (la sección se cita entre
+paréntesis), el frontend en [`v2/frontend.md`](v2/frontend.md), la app en [`v2/movil.md`](v2/movil.md) y la operación
+de la demo en [`v2/operacion-de-celdas.md`](v2/operacion-de-celdas.md).
+
+> Hasta el 03/12/26 este documento describía la primera versión (panel Django, una sola API para todas las sedes y
+> tokens HS256). Esa versión quedó en la historia de git.
 
 ## La idea en una frase
 
-Una sola API con toda la lógica del negocio y un solo modelo de datos; el panel web y la app
-móvil son clientes de esa API, cada uno para un usuario distinto del grifo.
-
-```mermaid
-flowchart TB
-    subgraph clientes["Quién usa el sistema"]
-        admin["Administrador<br/>oficina"]
-        cajero["Cajero<br/>mostrador"]
-        playero["Playero<br/>isla"]
-    end
-
-    web["web/ — Panel administrativo<br/>Django · Fabian"]
-    movil["movil/ — App de playeros<br/>Kotlin + Compose · Mia"]
-    api["api/ — API REST<br/>Spring Boot 4 + Java 25 · Manuel<br/>toda la lógica del negocio"]
-    db[("datos/ — PostgreSQL 17<br/>28 tablas · Anders<br/>fuente única del modelo")]
-
-    admin --> web
-    cajero --> web
-    playero --> movil
-    web -->|HTTP + token| api
-    movil -->|HTTP + token| api
-    api -->|JDBC| db
-```
-
-## ms-precios (v2)
-
-Desde la v2, los precios de combustible los calcula y publica un servicio aparte, `precios/` (**ms-precios**), con su
-propia base `grifo_precios`. Es el único que escribe precios; la API copia por estación lo que él publica y nunca lo
-llama al vender ni cotizar: si cae, la API vende con su último precio. Detalle en
-[`v2/backend.md`](v2/backend.md), sección 4.17.
+Cada sede es una **celda** que vende sola, con su API, su base y sus pantallas; un **centro** reúne lo de todas para
+el dueño. Una sede nunca espera al centro para vender (4.19 a 4.23).
 
 ```mermaid
 flowchart LR
-    fuentes["Petroperú (PDF)<br/>SUNAT · BCRP · OilPriceAPI"] --> ms["precios/ — ms-precios<br/>calcula · revisa · publica"]
-    ms --> dbp[("grifo_precios")]
-    ms -->|"aviso + GET vigentes (clave de servicio)"| api["api/ — API REST"]
-    api -->|"cada 30 s: desdeVersion=N"| ms
-    api --> db[("PostgreSQL grifo")]
-    api -->|"aviso en vivo"| term["terminales y panel"]
+    subgraph Sede["Celda de una sede (E01, E02, E03)"]
+        terminal["Terminal de venta<br/>React"] --> entrada["Entrada<br/>nginx"]
+        panel["Panel del administrador<br/>React"] --> entrada
+        entrada --> api["API de la sede<br/>Spring Boot 4.2 · Java 25"]
+        api --> bd[("PostgreSQL 17<br/>de la sede")]
+        analitica["Analítica · Django<br/>solo lee"] --> bd
+        ia["PetroIA · FastAPI"] --> api
+    end
+    subgraph Centro["Centro"]
+        borde["Entrada del centro<br/>nginx"] --> central["ms-central"]
+        borde --> precios["ms-precios"]
+        central --> bdc[("grifo_central")]
+        precios --> bdp[("grifo_precios")]
+        iac["PetroIA del centro"] --> central
+    end
+    app["App del dueño<br/>Kotlin · Compose"] --> borde
+    api -- "cambios cada 5 s, latido<br/>y consulta de precios" --> borde
+    central -- "consulta en vivo y bloqueo" --> api
+    api --> sunat["SUNAT"]
+    precios --> petroperu["Petroperú"]
+    ia --> modelo["Modelo de lenguaje:<br/>DeepSeek en la nube,<br/>respaldo local en Ollama"]
 ```
 
 ## Qué hace cada parte
 
-| Parte | Responsabilidad | No le corresponde |
-|---|---|---|
-| **`api/`** | Todas las reglas del negocio: stock, mermas, validación de lecturas, crédito de clientes, arqueo de caja, comprobantes, alertas de tanque. Autenticación y autorización por rol | Pintar pantallas |
-| **`web/`** | Pantallas del administrador y del cajero: mantenimientos, punto de venta, cierre de turno, reportes e indicadores | Calcular nada por su cuenta: todo se lo pide a la API |
-| **`movil/`** | Lo que ocurre en la isla: el playero elige surtidor, registra despachos y consulta tanques. Funciona sin señal y sincroniza después | Reglas del negocio; solo valida el formato de lo que se escribe |
-| **`datos/`** | El modelo: migraciones versionadas y datos de prueba compartidos | Contener código de aplicación |
-| **`qa/`** | Pruebas de integración que recorren el flujo completo entre las tres aplicaciones | Reemplazar las pruebas propias de cada app |
+| Parte | Carpeta | Responsabilidad | No le corresponde |
+|---|---|---|---|
+| **API de la sede** | `api/` | Todas las reglas del negocio de una sede: ventas, cajas, comprobantes y su envío a SUNAT, playa, tanques, personal, crédito. Es la única que escribe en la base de la sede | Pintar pantallas; hablar con otra sede |
+| **Panel y terminal** | `front/` | Las pantallas del administrador y del operador (React) | Calcular cifras: todo se lo pide a la API |
+| **Analítica** | `analitica/` | Reportes, tendencias y hallazgos, **solo lectura** sobre vistas sin datos sensibles (4.16, 4.27). La misma aplicación corre en cada sede y en el centro | Escribir datos |
+| **PetroIA** | `ia/` | El asistente: responde con datos de la API, avisa por iniciativa propia, guía en el panel y lista lo pendiente (4.12, 4.27 a 4.32) | Calcular cifras o cambiar datos |
+| **ms-central** | `central/` | Sedes, cuenta del dueño, órdenes a las sedes, copia consolidada y novedades de todas las sedes (4.20 a 4.23) | Escribir en la base de una sede |
+| **ms-precios** | `precios/` | Calcula, revisa y publica el precio de cada combustible por sede (4.17) | Que una venta lo espere |
+| **App del dueño** | `movil/` | Todas las sedes en el teléfono; cambia precios, bloquea una sede y pregunta a PetroIA | Vender o guardar datos sin conexión |
+| **Modelo de datos** | `datos/` | Migraciones versionadas, [modelo ER](../datos/modelo-er-v2.md) y [diccionario de datos](../datos/diccionario-de-datos.md) | Contener código de aplicación |
+| **Despliegue** | `despliegue/` | Configuración de cada máquina, entradas nginx y autodespliegue | Guardar secretos en claro |
 
 ## Decisiones tomadas
 
-### 1. Una sola API, no una por aplicación
-El panel y la app consumen los mismos endpoints. Si la regla de crédito cambia, se cambia en un
-solo lugar y las dos aplicaciones la respetan. El costo es que la API es la pieza crítica: si se
-cae, se cae todo menos el registro de despachos sin conexión.
+### 1. Una instalación por sede, no una API para todas
+Cada sede corre su propia API con su propia base (4.19). Un administrador solo ve su sede porque su base solo tiene
+los datos de su sede, y una caída del centro o de otra sede no detiene las ventas. El costo es operar varias
+instalaciones; el autodespliegue y la configuración desde el repositorio lo reducen.
 
 ### 2. El modelo de datos vive en `datos/`, no en el código
-Las migraciones de `datos/migraciones/` son la fuente única (GRIFO-12). La API las copia al
-compilar y Flyway las aplica al arrancar; Hibernate está en `ddl-auto=none` y Django usará
-`managed = False`. **Ninguna aplicación crea ni modifica tablas por su cuenta**: un cambio de
-modelo es una migración nueva, revisada por Anders.
+Las migraciones son la fuente única (GRIFO-12). Flyway las aplica al arrancar; ninguna aplicación crea ni modifica
+tablas por su cuenta. Un cambio de modelo es una migración nueva.
 
-### 3. Solo la API habla con la base de datos
-El panel Django no se conecta directo a PostgreSQL aunque técnicamente podría. Si lo hiciera,
-las reglas del negocio quedarían duplicadas entre Java y Python y se irían separando con el tiempo.
+### 3. Cada servicio escribe solo en su base
+La API escribe en la de su sede, ms-central en la del centro y ms-precios en la suya. La analítica y PetroIA solo leen,
+y el centro nunca escribe en la base de una sede: le pide a la sede que lo haga, con el token del dueño.
 
-### 4. Autenticación con token, la misma para los tres
-La API emite un **token JWT firmado (HS256) que vence a las 8 horas**, un turno completo, al
-iniciar sesión (GRIFO-18), y valida el rol en cada endpoint con una matriz de permisos por grupo
-de rutas (GRIFO-19; la tabla está en [`../api/README.md`](../api/README.md)). Los roles son
-**administrador, cajero y playero**, y están en la tabla `rol`. Sin token la API responde 401; con
-un rol sin permiso, 403, ambos en formato RFC 9457. La app guarda su sesión en el dispositivo (GRIFO-21).
+### 4. Tokens firmados con RS256 y permisos por rol
+Cada API firma sus tokens con su llave privada y publica la pública (4.16). Los roles son administrador, operador y
+dueño; el dueño ingresa una sola vez, en el centro, y con ese token consulta cada sede (4.20). Bloquear una estación y
+cambiar un precio son solo del dueño (sección 5 de `backend.md`).
 
-### 5. La app móvil funciona sin señal
-Es la única parte que guarda datos localmente. Cada despacho lleva un `uuid_dispositivo` que la
-app genera; al sincronizar, la base rechaza los repetidos, así que reenviar es seguro (GRIFO-40).
+### 5. La sede envía sus cambios al centro; nadie espera a nadie
+Una bandeja de salida anota cada cambio en la misma transacción y lo envía al centro cada 5 s, con reintentos (4.21).
+Vender no espera al centro, emitir no espera a SUNAT (4.4) y la sede vende con la última copia de precios aunque
+ms-precios no responda (4.17).
 
 ### 6. Monorepo con una carpeta por área
-Un repositorio para las tres aplicaciones, porque `datos/` y `qa/` son compartidos y así el
-modelo no se desincroniza. Cada carpeta tiene su dueño en `.github/CODEOWNERS` y su propio
-workflow de CI, que solo corre cuando cambia esa carpeta.
+Un repositorio para todas las aplicaciones, porque el modelo de datos y las pruebas son compartidos. Cada carpeta tiene
+su responsable en `.github/CODEOWNERS` y su propio flujo de integración continua.
 
 ### 7. Los cálculos no se guardan
-El stock por tanque, la merma y el costo de abastecimiento se calculan a partir de los datos base.
-Guardarlos obligaría a mantenerlos al día y a que dejen de cuadrar tarde o temprano. La excepción
-es `cliente.saldo_pendiente`, que sí se guarda porque hace falta para bloquear la venta a crédito
-dentro de la misma transacción.
+El stock por tanque, la merma y el costo de abastecimiento se calculan a partir de los datos base. Guardarlos obligaría
+a mantenerlos al día y a que dejen de cuadrar tarde o temprano. La excepción es `cliente.saldo_pendiente`, que sí se
+guarda porque hace falta para bloquear la venta a crédito dentro de la misma transacción.
 
-## Entornos
+### 8. La IA propone; la persona decide
+PetroIA no calcula cifras: elige la consulta, el sistema trae los datos y cada número de su respuesta se verifica
+contra ellos (4.12). Avisa y propone, pero no cambia datos. El modelo principal es DeepSeek en la nube y, si no
+responde, contesta un modelo local; sin ninguno, responde con plantillas.
 
-| Entorno | Base de datos | Cómo se levanta |
-|---|---|---|
-| Local | PostgreSQL 17 en Docker | `cd datos && docker compose up -d` |
-| CI | PostgreSQL 17 como servicio del workflow | Automático en cada push y pull request |
-| Despliegue final | Gateway nginx ([`front/despliegue/nginx/`](../front/despliegue/nginx/)); resto por definir | GRIFO-72 |
+## Despliegue
 
-La API no lleva credenciales en el código: se configuran con `GRIFO_DB_URL`, `GRIFO_DB_USER` y
-`GRIFO_DB_PASSWORD`, y por defecto apuntan al contenedor local.
-
-## Cómo fluye una operación real
-
-Un playero despacha 10 galones y el cliente paga en caja:
-
-```mermaid
-sequenceDiagram
-    participant P as Playero (app)
-    participant A as API
-    participant B as PostgreSQL
-    participant C as Cajero (panel)
-
-    P->>A: POST despacho (uuid, manguera, galones)
-    Note over P,A: sin señal, la app lo guarda y reintenta
-    A->>B: insertar despacho
-    C->>A: registrar venta del despacho
-    A->>B: venta + detalle + pago, en una transacción
-    A->>B: si es a crédito, descontar del disponible del cliente
-    A-->>C: comprobante emitido
-```
-
-La transacción es responsabilidad de la API: o se registran la venta, su detalle, su pago y el
-descuento del crédito, o no se registra nada.
-
-## Lo que falta decidir
-
-| Tema | Estado | Quién decide |
-|---|---|---|
-| Dónde se despliega el sistema | Abierto — GRIFO-72 | Equipo |
-| Vales de consumo del epic de clientes | Sin modelar, ninguna historia los pide | Equipo |
-| Serie y numeración de comprobantes | El modelo los soporta; falta la regla del negocio | Equipo |
-
-## Decisiones ya tomadas
-
-| Tema | Decisión | Dónde |
-|---|---|---|
-| Formato del token y su vencimiento | JWT HS256, vence a las 8 horas (un turno) | GRIFO-18, decisión 4 |
-| Lecturas de contómetro por manguera o por surtidor | **Por manguera**: cada manguera tiene su propio contómetro. Se registran por manguera, fecha y turno | GRIFO-32 |
+La demo corre en nueve máquinas virtuales: tres para la base del centro (PostgreSQL 17 con Patroni), dos para los
+servicios del centro, una entrada del centro y una por sede. Cada sede sale a internet por su propia máquina. Detalle
+en [`../despliegue/README.md`](../despliegue/README.md).
 
 ## Referencias
 
-- Modelo de datos y diagrama ER: [`../datos/modelo-er.md`](../datos/modelo-er.md)
+- Lógica y flujos: [`v2/backend.md`](v2/backend.md)
+- Modelo de datos: [`../datos/modelo-er-v2.md`](../datos/modelo-er-v2.md) y [`../datos/diccionario-de-datos.md`](../datos/diccionario-de-datos.md)
 - Cómo trabajamos, ramas y pull requests: [`../README.md`](../README.md)
-- Levantar la API: [`../api/README.md`](../api/README.md)
+- Manual de usuario: [`manual-usuario.md`](manual-usuario.md)
