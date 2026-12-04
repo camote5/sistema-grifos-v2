@@ -1225,6 +1225,214 @@ def _etiqueta(codigo: str, de: dict[str, str]) -> str:
     return codigo if nombre == codigo else f"{nombre} ({codigo})"
 
 
+# ---------- comparar las sedes por mes: solo el dueño, solo en el centro ----------
+
+NOMBRES_DE_MES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+                  "noviembre", "diciembre")
+MAXIMO_DE_MESES = 24          # lo que acepta GET /reportes/meses del centro
+MESES_CERRADOS_POR_DEFECTO = 6  # sin otro periodo: los últimos 6 meses cerrados más el actual
+NO_DISPONIBLE_COMPARACION = ("La comparación de las sedes por mes todavía no está disponible en el centro. "
+                             "Mientras tanto puedo decirte las ventas de una sede: nómbrala en la pregunta.")
+NUMERO_EN_PALABRAS = {"un": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
+                      "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12, "dieciocho": 18, "veinticuatro": 24}
+ULTIMOS_MESES = re.compile(r"\b[uú]ltimos?\s+(\d{1,2}|" + "|".join(NUMERO_EN_PALABRAS) + r")\s+mes(?:es)?\b")
+ULTIMO_MES = re.compile(r"\b(?:[uú]ltimo\s+mes|mes\s+pasado|mes\s+anterior)\b")
+ESTE_MES = re.compile(r"\beste\s+mes\b")
+ANIO_PASADO = re.compile(r"\ba[ñn]o\s+(?:pasado|anterior)\b")
+ESTE_ANIO = re.compile(r"\beste\s+a[ñn]o\b|\bva\s+del\s+a[ñn]o\b|\ben\s+el\s+a[ñn]o\b|\bdel\s+a[ñn]o\b")
+
+
+def _mes_mas(primero: date, meses: int) -> date:
+    anio, mes = divmod(primero.year * 12 + primero.month - 1 + meses, 12)
+    return date(anio, mes + 1, 1)
+
+
+def _nombre_de_mes(texto: str) -> str:
+    """«2026-11» → «noviembre de 2026»."""
+    return f"{NOMBRES_DE_MES[int(texto[5:7]) - 1]} de {texto[0:4]}"
+
+
+def rango_de_meses(pregunta: str, hoy: date | None = None) -> tuple[date, date]:
+    """
+    (primer mes, último mes) que pide la pregunta, como el día 1 de cada uno. Lo decide el código, con palabras:
+    «este año» es de enero al mes actual; «el año pasado», enero a diciembre de ese año; «los últimos N meses», los N
+    meses cerrados más el actual (como el rango por defecto, que son 6); «el mes pasado», solo ese; «este mes», solo el
+    actual. Sin nada de eso, los últimos 6 meses cerrados más el actual. Nunca más de 24 meses.
+    """
+    hoy = hoy or datetime.now(LIMA).date()
+    actual = hoy.replace(day=1)
+    texto = pregunta.lower()
+    if ultimos := ULTIMOS_MESES.search(texto):
+        crudo = ultimos.group(1)
+        n = int(crudo) if crudo.isdigit() else NUMERO_EN_PALABRAS[crudo]
+        if n >= 1:
+            return _mes_mas(actual, -min(n, MAXIMO_DE_MESES - 1)), actual
+    if ANIO_PASADO.search(texto):
+        return date(actual.year - 1, 1, 1), date(actual.year - 1, 12, 1)
+    if ULTIMO_MES.search(texto):
+        return _mes_mas(actual, -1), _mes_mas(actual, -1)
+    if ESTE_MES.search(texto):
+        return actual, actual
+    if ESTE_ANIO.search(texto):
+        return actual.replace(month=1), actual
+    return _mes_mas(actual, -MESES_CERRADOS_POR_DEFECTO), actual
+
+
+def _cambio(antes: Decimal, despues: Decimal) -> dict:
+    """Diferencia en soles y en % de «antes» a «despues», en palabras. Sin ventas antes no hay porcentaje."""
+    diferencia = despues - antes
+    if diferencia == 0:
+        return {"en_palabras": "igual", "diferencia": formato.soles(0), "porcentaje": None}
+    porcentaje = (abs(diferencia) * 100 / antes).quantize(Decimal("0.01")) if antes else None
+    verbo = "subió" if diferencia > 0 else "bajó"
+    palabras = (f"{verbo} {formato.soles(abs(diferencia))} ({formato.porcentaje(porcentaje)})" if porcentaje is not None
+                else f"{verbo} {formato.soles(abs(diferencia))} (el mes anterior no tuvo ventas)")
+    return {"en_palabras": palabras, "diferencia": formato.soles(abs(diferencia)),
+            "porcentaje": formato.porcentaje(porcentaje)}
+
+
+def comparar_sedes(cliente: ClienteGrifo, pregunta: str, nombradas: list[str] | None = None,
+                   de: dict[str, str] | None = None, hoy: date | None = None) -> Resultado:
+    """La comparación de las sedes; una respuesta del centro con otra forma no tumba al asistente (no es un 500)."""
+    try:
+        return _comparar_sedes(cliente, pregunta, nombradas, de, hoy)
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError, IndexError):
+        return Resultado("comparar_sedes", {"disponible": False}, NO_DISPONIBLE_COMPARACION, solo_plantilla=True)
+
+
+def _comparar_sedes(cliente: ClienteGrifo, pregunta: str, nombradas: list[str] | None,
+                    de: dict[str, str] | None, hoy: date | None) -> Resultado:
+    """
+    En el centro: las ventas de todas las sedes (o de las nombradas) mes a mes, de GET /reportes/meses de ms-central.
+    El total, las ventas y el ticket de cada sede en el rango los da la API (totalesPorSede): aquí no se suma dinero.
+    Solo se resta y se saca el porcentaje entre dos cifras de la API (la sede que más y la que menos vendió; el último
+    mes completo y el anterior), con Decimal, y todo queda en los hechos para que la verificación lo respalde.
+    """
+    de = de or {}
+    hoy = hoy or datetime.now(LIMA).date()
+    desde, hasta = rango_de_meses(pregunta, hoy)
+    actual = hoy.replace(day=1)
+    nombradas = [c.upper() for c in nombradas or []]
+    centro = cliente.con_base(config.CENTRO_URL) if config.CENTRO_URL else cliente
+    try:
+        r = centro.get("/api/v1/reportes/meses", desde=f"{desde:%Y-%m}", hasta=f"{hasta:%Y-%m}",
+                       sede=nombradas[0] if len(nombradas) == 1 else None)
+    except ErrorApi as error:
+        # La ruta es nueva en ms-central: mientras no exista, el centro responde 404 o, con su «denyAll», 403 (quien
+        # pregunta ya se comprobó que es el dueño). Ni eso ni un centro caído es un error del dueño: se le dice claro.
+        if error.estado == 401:
+            raise
+        return Resultado("comparar_sedes", {"disponible": False}, NO_DISPONIBLE_COMPARACION, solo_plantilla=True)
+    finally:
+        if centro is not cliente:
+            centro.cerrar()
+    sedes_api = {s["id"]: s for s in r["sedes"]}
+    totales = [t for t in r["totalesPorSede"] if not nombradas or str(t["sedeCodigo"]).upper() in nombradas]
+    meses = [m for m in r["meses"] if not nombradas or str(m["sedeCodigo"]).upper() in nombradas]
+
+    def etiqueta(sede_id, codigo) -> str:
+        codigo = str(codigo).upper()
+        nombre = " ".join(str((sedes_api.get(sede_id) or {}).get("nombre") or de.get(codigo, codigo)).split())
+        return codigo if nombre.upper() == codigo else f"{nombre} ({codigo})"
+
+    desde_texto, hasta_texto = _nombre_de_mes(f"{desde:%Y-%m}"), _nombre_de_mes(f"{hasta:%Y-%m}")
+    en_curso = _nombre_de_mes(f"{actual:%Y-%m}") if desde <= actual <= hasta else None
+    cuantos = (hasta.year - desde.year) * 12 + hasta.month - desde.month + 1
+    rango = (f"De {desde_texto} a {hasta_texto}" if desde != hasta else f"En {desde_texto}") \
+        + (f": {cuantos} meses" if cuantos > 1 else "") + (f" ({en_curso} va en curso)" if en_curso else "")
+    hechos = {"desde": desde_texto, "hasta": hasta_texto, "meses": cuantos, "mes_en_curso": en_curso, "ranking": []}
+    if not totales:
+        texto = "El centro no tiene ventas de esas sedes en ese periodo." if nombradas \
+            else "El centro no tiene sedes con ventas que comparar."
+        return Resultado("comparar_sedes", hechos, texto, solo_plantilla=True)
+
+    # Ranking por el total del rango, que da la API. A igual total, por código: siempre el mismo orden.
+    ordenados = sorted(totales, key=lambda t: (-Decimal(str(t["total"])), str(t["sedeCodigo"])))
+    for puesto, t in enumerate(ordenados, 1):
+        hechos["ranking"].append({"puesto": puesto, "sede": etiqueta(t["sedeId"], t["sedeCodigo"]),
+                                  "total": formato.soles(t["total"]), "ventas": t["ventas"],
+                                  "ticket_promedio": formato.soles(t["ticketPromedio"] or 0)})
+    lineas_ranking = [f"{f['puesto']}. {f['sede']}: {f['total']} en {f['ventas']} ventas, ticket promedio "
+                      f"{f['ticket_promedio']}" for f in hechos["ranking"]]
+    lineas_extremos = []
+    if len(ordenados) > 1:
+        mas, menos = ordenados[0], ordenados[-1]
+        cambio = _cambio(Decimal(str(menos["total"])), Decimal(str(mas["total"])))
+        hechos["mas_vendio"], hechos["menos_vendio"] = hechos["ranking"][0]["sede"], hechos["ranking"][-1]["sede"]
+        hechos["diferencia_entre_la_que_mas_y_la_que_menos"] = cambio["diferencia"]
+        hechos["porcentaje_mas_que_la_que_menos"] = cambio["porcentaje"]
+        lineas_extremos = [f"Más vendió: {hechos['mas_vendio']}", f"Menos vendió: {hechos['menos_vendio']}",
+                           f"Diferencia: {cambio['diferencia']}"
+                           + (f" ({cambio['porcentaje']} más)" if cambio["porcentaje"]
+                              else " (la que menos vendió no tuvo ventas)" if cambio["en_palabras"] != "igual"
+                              else " (vendieron lo mismo)")]
+
+    # Por sede, el mejor y el peor mes: sin el mes en curso, que va a medias (salvo que sea el único del rango).
+    por_sede, grupos_por_sede = [], []
+    cerrados = [m for m in meses if m["mes"] != f"{actual:%Y-%m}"] or meses
+    for t in ordenados:
+        propios = sorted((m for m in cerrados if m["sedeId"] == t["sedeId"]), key=lambda m: m["mes"])
+        nombre = etiqueta(t["sedeId"], t["sedeCodigo"])
+        if not propios:
+            continue
+        mejor = max(propios, key=lambda m: Decimal(str(m["total"])))
+        peor = min(propios, key=lambda m: Decimal(str(m["total"])))
+        fila = {"sede": nombre, "mejor_mes": _nombre_de_mes(mejor["mes"]), "total_del_mejor_mes": formato.soles(mejor["total"]),
+                "peor_mes": _nombre_de_mes(peor["mes"]), "total_del_peor_mes": formato.soles(peor["total"])}
+        if all(Decimal(str(m["total"])) == 0 for m in propios):
+            fila = {"sede": nombre, "sin_ventas": True}
+            renglones = ["Sin ventas en esos meses"]
+        elif len(propios) == 1:
+            renglones = [f"Un solo mes: {fila['mejor_mes']} con {fila['total_del_mejor_mes']}"]
+        else:
+            renglones = [f"Mejor mes: {fila['mejor_mes']} con {fila['total_del_mejor_mes']}",
+                         f"Peor mes: {fila['peor_mes']} con {fila['total_del_peor_mes']}"]
+        por_sede.append(fila)
+        grupos_por_sede.append((nombre, renglones))
+    hechos["por_sede"] = por_sede
+
+    # El último mes completo del rango frente al anterior, por sede.
+    ultimo = _mes_mas(actual, -1) if hasta >= actual else hasta
+    anterior = _mes_mas(ultimo, -1)
+    lineas_ultimo, cabecera_ultimo = [], None
+    if anterior >= desde:
+        cabecera_ultimo = f"{_nombre_de_mes(f'{ultimo:%Y-%m}').capitalize()} frente a {_nombre_de_mes(f'{anterior:%Y-%m}')}"
+        hechos["ultimo_mes_completo"] = _nombre_de_mes(f"{ultimo:%Y-%m}")
+        hechos["mes_anterior"] = _nombre_de_mes(f"{anterior:%Y-%m}")
+        hechos["ultimo_mes_frente_al_anterior"] = []
+        for t in ordenados:
+            fila_de = {m["mes"]: m for m in meses if m["sedeId"] == t["sedeId"]}
+            este, previo = fila_de.get(f"{ultimo:%Y-%m}"), fila_de.get(f"{anterior:%Y-%m}")
+            if este is None or previo is None:
+                continue
+            cambio = _cambio(Decimal(str(previo["total"])), Decimal(str(este["total"])))
+            nombre = etiqueta(t["sedeId"], t["sedeCodigo"])
+            hechos["ultimo_mes_frente_al_anterior"].append(
+                {"sede": nombre, "ultimo_mes": formato.soles(este["total"]), "mes_anterior": formato.soles(previo["total"]),
+                 "cambio": cambio["en_palabras"]})
+            lineas_ultimo.append(f"{nombre}: {cambio['en_palabras']}, de {formato.soles(previo['total'])} a "
+                                 f"{formato.soles(este['total'])}")
+
+    nota_por_sede = f"Sin contar {en_curso}, que va en curso." if en_curso and cerrados is not meses else None
+    partes = [f"Ventas por sede. {rango}.", "Ranking: " + "; ".join(lineas_ranking) + "."]
+    if lineas_extremos:
+        partes.append(". ".join(lineas_extremos) + ".")
+    if grupos_por_sede:
+        partes.append("Mejor y peor mes" + (f" (sin contar {en_curso}, que va en curso)" if nota_por_sede else "")
+                      + ": " + "; ".join(f"{n}: {', '.join(r[0].lower() + r[1:] for r in rs)}"
+                                         for n, rs in grupos_por_sede) + ".")
+    if lineas_ultimo:
+        partes.append(f"{cabecera_ultimo}: " + "; ".join(lineas_ultimo) + ".")
+    bloques = [bloque("Ranking del periodo", [rango], [("Ranking", lineas_ranking), ("La que más y la que menos",
+                                                                                     lineas_extremos)])]
+    if grupos_por_sede:
+        bloques.append(bloque("Por sede", grupos=grupos_por_sede, nota=nota_por_sede))
+    if lineas_ultimo:
+        bloques.append(bloque("Último mes frente al anterior", [cabecera_ultimo], [("Por sede", lineas_ultimo)]))
+    # Siempre la plantilla: la verificación no sabe de qué sede es cada cifra y una redacción podría cruzar los totales.
+    return Resultado("comparar_sedes", hechos, " ".join(partes), solo_plantilla=True, bloques=bloques)
+
+
 # ---------- equipamiento: el árbol de conocimiento de la playa ----------
 
 def equipamiento(cliente: ClienteGrifo, per: Periodo, elemento: str | None = None) -> Resultado:
@@ -1320,6 +1528,19 @@ HERRAMIENTAS_COMPROBANTE: dict[str, Callable[..., Resultado]] = {"envios_sunat":
 HERRAMIENTAS_ELEMENTO: dict[str, Callable[..., Resultado]] = {"equipamiento": equipamiento}
 
 
-def herramientas_de(rol: str) -> dict[str, Callable[..., Resultado]]:
+# Solo el dueño y solo en el asistente del centro (IA_SEDES e IA_CENTRO_URL): comparan las sedes entre sí. En una sede
+# no existen: un administrador solo ve la suya. Reciben la pregunta (el rango de meses sale de sus palabras) y las sedes
+# que nombra.
+HERRAMIENTAS_CENTRO: dict[str, Callable[..., Resultado]] = {"comparar_sedes": comparar_sedes}
+
+
+def en_el_centro() -> bool:
+    return bool(config.SEDES and config.CENTRO_URL)
+
+
+def herramientas_de(rol: str, centro: bool | None = None) -> dict[str, Callable[..., Resultado]]:
+    """Las consultas de un rol. «centro»: si es el asistente del centro; None, lo que diga la configuración."""
     comunes = HERRAMIENTAS | HERRAMIENTAS_COMPROBANTE | HERRAMIENTAS_ELEMENTO
-    return comunes | HERRAMIENTAS_ADMIN if rol == "ADMIN" else comunes
+    if rol == "ADMIN":
+        return comunes | HERRAMIENTAS_ADMIN
+    return comunes | HERRAMIENTAS_CENTRO if (en_el_centro() if centro is None else centro) else comunes

@@ -54,6 +54,8 @@ DESPUES_DE = {
     "terminales": (VENTAS, CAJAS, TARDANZAS),
     "envios_sunat": (VENTAS, CAJAS),
     "equipamiento": (STOCK, VENTAS),
+    # Solo en el centro (el dueño): tras comparar las sedes, lo de hoy, los precios y cuándo se acaba el combustible.
+    "comparar_sedes": (VENTAS, PRECIOS, SE_ACABA),
 }
 
 # Cuando la pregunta no se entendió: de qué tema parece ser, por palabras sueltas, y qué se le ofrece.

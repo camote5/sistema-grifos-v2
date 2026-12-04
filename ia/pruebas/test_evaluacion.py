@@ -82,11 +82,12 @@ class BancoTests(unittest.TestCase):
         casos = puntaje.cargar_banco(puntaje.BANCO)
         self.assertGreaterEqual(len(casos), 50)
         for caso in casos:
-            permitidas = {*herramientas_de(caso["rol"]), "conversacion", "fuera_de_alcance"}
+            permitidas = {*herramientas_de(caso["rol"], centro=bool(caso.get("centro"))), "conversacion",
+                          "fuera_de_alcance"}
             self.assertIn(caso["herramienta"], permitidas, caso["pregunta"])
             self.assertIn(caso["periodo"], PERIODOS, caso["pregunta"])
         veces = Counter(c["herramienta"] for c in casos)
-        for herramienta in [*herramientas_de("ADMIN"), "fuera_de_alcance"]:
+        for herramienta in [*herramientas_de("ADMIN"), *herramientas_de("DUENO", centro=True), "fuera_de_alcance"]:
             self.assertGreaterEqual(veces[herramienta], 3, herramienta)
         # La misma pregunta de seguimiento («¿y ayer?») vale con conversaciones anteriores distintas.
         distintos = {(c["pregunta"], json.dumps(c.get("historial"), sort_keys=True)) for c in casos}

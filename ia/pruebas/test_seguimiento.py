@@ -31,7 +31,8 @@ class SugerenciasTests(unittest.TestCase):
                     for s in sugerencias:
                         elegida = modelo.elegir_por_palabras(s["pregunta"], rol)["herramienta"]
                         self.assertIn(elegida, herramientas_de(rol), (herramienta, rol, s))
-        self.assertEqual(set(seguimiento.DESPUES_DE), set(todas))
+        # comparar_sedes es del dueño en el centro: el administrador no la tiene (test_comparar_sedes la cubre)
+        self.assertEqual(set(seguimiento.DESPUES_DE), set(todas) | {"comparar_sedes"})
 
     def test_tras_las_ventas_de_hoy_ofrece_las_de_ayer(self):
         self.assertEqual(seguimiento.despues_de("ventas", "hoy", "DUENO")[0],
