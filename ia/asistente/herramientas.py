@@ -1429,7 +1429,8 @@ def _comparar_sedes(cliente: ClienteGrifo, pregunta: str, nombradas: list[str] |
         bloques.append(bloque("Por sede", grupos=grupos_por_sede, nota=nota_por_sede))
     if lineas_ultimo:
         bloques.append(bloque("Último mes frente al anterior", [cabecera_ultimo], [("Por sede", lineas_ultimo)]))
-    return Resultado("comparar_sedes", hechos, " ".join(partes), bloques=bloques)
+    # Siempre la plantilla: la verificación no sabe de qué sede es cada cifra y una redacción podría cruzar los totales.
+    return Resultado("comparar_sedes", hechos, " ".join(partes), solo_plantilla=True, bloques=bloques)
 
 
 # ---------- equipamiento: el árbol de conocimiento de la playa ----------

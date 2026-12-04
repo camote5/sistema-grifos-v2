@@ -111,7 +111,7 @@ class CompararTests(ConCentro):
         self.assertEqual(r.bloques[0]["titulo"], "Ranking del periodo")
         self.assertIn("1. Estación principal (E01): S/ 81,000.50 en 700 ventas, ticket promedio S/ 115.72",
                       r.bloques[0]["grupos"][1]["renglones"])
-        self.assertFalse(r.solo_plantilla)   # el modelo puede redactar: toda cifra pasa por la verificación
+        self.assertTrue(r.solo_plantilla)   # siempre la plantilla: la verificación no distingue de qué sede es cada cifra
 
     def test_la_que_mas_y_la_que_menos_con_la_diferencia_en_soles_y_en_porcentaje(self):
         r = self.comparar("compara E01 y E02", ["E01", "E02"])

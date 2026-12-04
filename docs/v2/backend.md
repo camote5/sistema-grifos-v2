@@ -1428,7 +1428,7 @@ enum de la elección ni a las palabras clave): un administrador solo ve su sede.
 - **Sedes:** las que nombra la pregunta (código o nombre, como en el resto del centro); una sola va en `sede=`, varias
   se filtran de la respuesta. Sin nombrar ninguna, todas: la `sede` de la petición o del turno anterior no la recorta.
   Solo si nombra una la respuesta se presenta como de esa sede.
-- **Qué responde** (plantilla en código; el modelo puede redactar y toda cifra pasa por `verificacion.py`): bloque
+- **Qué responde** (siempre la plantilla en código, sin redacción del modelo: la verificación de cifras no distingue de qué sede es cada una): bloque
   «Ranking del periodo» (cada sede por el total del rango, con sus ventas y su ticket promedio; la que más y la que
   menos vendió, con la diferencia en soles y en %), «Por sede» (el mejor y el peor mes, **sin contar el mes en curso**,
   que va a medias) y «Último mes frente al anterior» (el último mes completo del rango frente al anterior, por sede: subió
