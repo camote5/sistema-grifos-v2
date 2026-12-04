@@ -8,8 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import config, conversacion, proveedores, retrospectiva
-from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, en_el_centro,
-                           herramientas_de)
+from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, HERRAMIENTAS_PENDIENTES,
+                           PERIODOS, en_el_centro, herramientas_de)
 
 PROMPTS = Path(__file__).parent / "prompts"
 # Lo que se puede elegir sin consultar nada: charlar (4.12, «conversación») o decir que eso no se responde.
@@ -18,7 +18,7 @@ ESQUEMA_ELECCION = {
     "type": "object",
     "properties": {
         "herramienta": {"type": "string", "enum": [*HERRAMIENTAS, *HERRAMIENTAS_COMPROBANTE, *HERRAMIENTAS_ELEMENTO,
-                                                   *SIN_DATOS]},
+                                                   *HERRAMIENTAS_PENDIENTES, *SIN_DATOS]},
         "periodo": {"type": "string", "enum": [p for p in PERIODOS if p != "quincena"]},
         "fecha": {"type": ["string", "null"]},
         "comprobante": {"type": ["string", "null"]},
@@ -108,6 +108,10 @@ def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = Non
         except ValueError:
             eleccion = None
         if _valida(eleccion, esquema):
+            # «¿Qué tengo pendiente?» tomado por charla o por fuera de alcance: si las palabras dicen que pide sus
+            # pendientes, ganan ellas. Nunca le quita la pregunta a una consulta con datos.
+            if eleccion["herramienta"] in SIN_DATOS and _pide_que_hacer(pregunta.lower(), rol, sueltas=True):
+                return _de_que_hago(rol)
             return eleccion | {"por": "modelo"}
         retrospectiva.anotar("eleccion_invalida", modelo=respuesta.modelo, texto=respuesta.texto)
         if solo_local or not config.nube_activa() or respuesta.modelo == config.MODELO:
@@ -189,6 +193,39 @@ def _compara_sedes(texto: str, rol: str) -> bool:
     return len(codigos) >= 2 and bool(re.search(r"compar|\bvs\b|frente|m[aá]s|menos|vend|venta", texto))
 
 
+# Qué hago ahora (4.28): «¿qué hago ahora?», «¿qué me recomiendas revisar hoy?», «¿por dónde empiezo?», «¿qué falta
+# resolver?». Estas frases van antes que las demás reglas («¿qué falta…?» no es de faltas del personal); las palabras
+# sueltas (QUE_HAGO_SUELTO: «¿qué tengo pendiente?», «¿hay algo urgente que atender?») solo cuentan si ninguna otra
+# consulta reconoció la pregunta: «¿el B001-45 está pendiente?» sigue en SUNAT y «¿hay anomalías pendientes?» en merma.
+# Nunca con un tema en la pregunta: «¿qué hago si la caja no cuadra?» sigue en cajas o en el tutorial.
+QUE_HAGO = re.compile(
+    r"\bqu[eé]\s+(?:hago|hacemos|debo\s+hacer|tengo\s+que\s+hacer|hay\s+que\s+hacer|me\s+toca(?:\s+hacer)?)\b"
+    r"(?!\s+(?:si|cuando|con|para|en\s+caso)\b)"
+    r"|\brecomiend\w*\s+(?:revisar|atender|hacer|ver|mirar)\b"
+    r"|\bpor\s+d[oó]nde\s+(?:empiezo|comienzo|arranco|empezamos|comenzamos|empezar|comenzar|arrancar)\b"
+    r"|\bqu[eé]\s+(?:me\s+|nos\s+)?(?:falta|queda)\s+(?:por\s+)?(?:resolver|atender|revisar|hacer|arreglar|solucionar)\b"
+    r"|\bqu[eé]\s+(?:hay\s+que|tengo\s+que|debo|deber[ií]a)\s+(?:atender|resolver|revisar)\b")
+QUE_HAGO_SUELTO = re.compile(r"\bpendientes?\b|\burgen(?:te|tes|cia|cias)\b|\bprioridad(?:es)?\b|\bsin\s+resolver\b")
+# Un tema de otra consulta (o «mañana»: los pendientes son de ahora) en la pregunta: no es «qué hago».
+NO_ES_QUE_HAGO = re.compile(
+    r"vend|venta|ingres|factur|cobr|gal[oó]n|recaud|merma|p[eé]rdid|fuga|robo|hurto|evapora|tanque|stock|nivel"
+    r"|capacidad|combustible|cisterna|\bcajas?\b|cuadr|arqueo|sunat|comprobante|boleta|precio|terminal|horario|turno"
+    r"|asistencia|tardanza|\bfalt[oó]\b|descans|manguera|surtidor|\bislas?\b|sesi[oó]n|operador|pron[oó]stic|petroper"
+    r"|ma[ñn]ana")
+
+
+def _pide_que_hacer(texto: str, rol: str, sueltas: bool = False) -> bool:
+    """Si pide sus pendientes: por una frase («¿qué hago ahora?») o, con «sueltas», también por una palabra suelta."""
+    return ("que_hago" in herramientas_de(rol)
+            and bool(QUE_HAGO.search(texto) or (sueltas and QUE_HAGO_SUELTO.search(texto)))
+            and not NO_ES_QUE_HAGO.search(texto))
+
+
+def _de_que_hago(rol: str) -> dict:
+    eleccion = {"herramienta": "que_hago", "periodo": "hoy", "fecha": None, "por": "palabras"}
+    return eleccion | {"trabajador": None} if rol == "ADMIN" else eleccion
+
+
 def _de_quiebre(periodo: str, rol: str) -> dict:
     eleccion = {"herramienta": "quiebre_de_stock", "periodo": "mes" if periodo == "quincena" and rol != "ADMIN"
                 else periodo, "fecha": None, "por": "palabras"}
@@ -260,6 +297,9 @@ def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     # El rango de meses lo saca la consulta de la pregunta: el periodo de la elección no aplica.
     if _compara_sedes(texto, rol):
         return {"herramienta": "comparar_sedes", "periodo": "hoy", "fecha": None, "por": "palabras"}
+    # Las frases de los pendientes van antes que el personal: «¿qué falta resolver?» no es una pregunta de faltas.
+    if _pide_que_hacer(texto, rol):
+        return _de_que_hago(rol)
     # Las cajas van antes que el personal: «faltantes al cerrar su caja» no es una pregunta de faltas.
     if DE_CAJAS.search(texto) and not NO_ES_DE_CAJAS.search(texto):
         eleccion = {"herramienta": "cajas", "periodo": "mes" if periodo == "quincena" else periodo, "fecha": None,
@@ -308,6 +348,9 @@ def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
         herramienta = "ventas"
     elif PRECIOS_AMBIGUO.search(texto):
         return _de_precios(periodo, rol)
+    elif _pide_que_hacer(texto, rol, sueltas=True):
+        # «pendiente», «urgente», «prioridades» sueltas: solo si nada más reconoció la pregunta
+        return _de_que_hago(rol)
     else:
         # Un saludo o un «gracias» sin nada que consultar es conversación; con una consulta, ya se eligió arriba.
         herramienta = "conversacion" if conversacion.tipo_de(pregunta) else "fuera_de_alcance"

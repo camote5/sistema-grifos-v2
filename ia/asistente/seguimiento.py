@@ -56,6 +56,8 @@ DESPUES_DE = {
     "equipamiento": (STOCK, VENTAS),
     # Solo en el centro (el dueño): tras comparar las sedes, lo de hoy, los precios y cuándo se acaba el combustible.
     "comparar_sedes": (VENTAS, PRECIOS, SE_ACABA),
+    # Tras los pendientes: lo de hoy (ventas y cajas) y SUNAT, que es lo primero de la lista.
+    "que_hago": (VENTAS, CAJAS, SUNAT),
 }
 
 # Cuando la pregunta no se entendió: de qué tema parece ser, por palabras sueltas, y qué se le ofrece.

@@ -24,7 +24,8 @@ from . import (avisos, config, conversacion, modelo, novedades, pendientes, prov
 from . import historial as guardado
 from .api_grifo import ClienteGrifo, ErrorApi
 from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_ADMIN, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, LIMA,
-                           PERIODOS, bloques_de, comparar_sedes, herramientas_de, periodo, quiebre_de_la_empresa)
+                           PERIODOS, bloques_de, comparar_sedes, herramientas_de, periodo, que_hago,
+                           quiebre_de_la_empresa)
 from .verificacion import no_respaldados, piezas_no_respaldadas
 
 ROLES = {"DUENO", "ADMIN"}
@@ -104,7 +105,7 @@ class Pregunta(BaseModel):
 
 
 # Lo que el centro responde sin que se nombre una sede: es de toda la empresa, o no lleva datos.
-SIN_SEDE = ("precios", "conversacion", "quiebre_de_stock", "comparar_sedes")
+SIN_SEDE = ("precios", "conversacion", "quiebre_de_stock", "comparar_sedes", "que_hago")
 ELIGE_UNA_SEDE = ("Respondo de una sede a la vez. Dime de cuál escribiendo su código en la pregunta, por ejemplo: "
                   "«¿cuánto se vendió hoy en la sede …?»")
 
@@ -609,6 +610,10 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
             # recorta, y solo si nombra una sola la respuesta se presenta como de esa sede.
             comparadas = sedes.nombradas(cuerpo.pregunta, de)
             sede = comparadas[0] if len(comparadas) == 1 else ""
+        elif nombre == "que_hago" and config.SEDES:
+            # Como GET /asistente/pendientes: en el centro, los de todas las sedes; la sede de la petición o del turno
+            # anterior no la recorta ni le pone nombre a la respuesta.
+            sede = ""
         # «modelo» es el que redactó la respuesta; None mientras salga una plantilla armada en código
         contexto = _contexto(nombre, eleccion, rol, sede)
         base = {"herramienta": nombre, "eleccion": eleccion["por"], "modelo": None, "contexto": contexto,
@@ -643,6 +648,9 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         elif nombre == "comparar_sedes":
             # De ms-central (GET /reportes/meses), con el token del dueño, aunque la pregunta nombre una sede.
             resultado = comparar_sedes(cliente, cuerpo.pregunta, comparadas, de)
+        elif nombre == "que_hago":
+            # pendientes.calcular, como la ruta de pendientes; en el centro, con los nombres de las sedes
+            resultado = que_hago(cliente, de or None)
         elif nombre == "quiebre_de_stock" and config.SEDES:
             # En el centro sale de su copia: de toda la empresa, o de la sede nombrada.
             resultado = quiebre_de_la_empresa(cliente, per, sede or None, de)
@@ -654,7 +662,8 @@ def _responder(cuerpo: Pregunta, authorization: str, identidad: dict | None = No
         cliente.cerrar()
 
     # La estructura la arma siempre el código con los datos; el modelo, si redacta, aporta solo el resumen.
-    base |= {"bloques": bloques_de(resultado), "resumen": None}
+    base |= {"bloques": bloques_de(resultado), "resumen": None} \
+        | ({"destino": resultado.destino} if resultado.destino else {})
     if resultado.solo_plantilla:
         return base | {"respuesta": resultado.plantilla, "origen": "plantilla", "verificada": True,
                        "datos": resultado.hechos}

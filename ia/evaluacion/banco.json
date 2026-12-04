@@ -774,5 +774,48 @@
   "centro": true,
   "herramienta": "comparar_sedes",
   "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué hago ahora?",
+  "rol": "ADMIN",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué tengo pendiente?",
+  "rol": "ADMIN",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Hay algo urgente que atender?",
+  "rol": "DUENO",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué me recomiendas revisar hoy?",
+  "rol": "ADMIN",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Por dónde empiezo?",
+  "rol": "ADMIN",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué falta resolver?",
+  "rol": "ADMIN",
+  "herramienta": "que_hago",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué tengo pendiente en mis sedes?",
+  "rol": "DUENO",
+  "centro": true,
+  "herramienta": "que_hago",
+  "periodo": "hoy"
  }
 ]
