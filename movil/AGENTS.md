@@ -48,6 +48,9 @@ di/
   propio rótulo. La app no suma dinero: el total por día lo da `/reportes/serie/dias` y la variación y el volumen
   anterior por unidad vienen de `comparacion` (solo se dibujan razones y proporciones).
 - Inicio, Ventas, Emergencia, Estaciones y Auditoría comparten un solo resumen en memoria (`ResumenCompartido`).
+- Precios muestra el último cálculo de ms-precios por combustible (`GET /precios/api/v1/calculos`) y «Mercado hoy» (señales
+  del panorama); Ventas → Comparar usa `GET /api/v1/reportes/meses`. Si fallan (404, 5xx…) solo esa parte lo dice. Detalle en
+  `docs/v2/movil.md`, «Estadística para decidir».
 - Asistente: sobre el chat se dibuja el panorama de precios (`GET /api/v1/precios/panorama`, `PanoramaRepository`):
   tarjeta «Próxima lista» y alertas. 404, 501, cuerpo ilegible, error de red o `disponible=false` son lo mismo: una
   línea «Alertas de precios no disponibles», sin error. El porcentaje de acierto solo se dibuja si la API lo manda. Se

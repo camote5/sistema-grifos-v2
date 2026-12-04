@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.grifo.movil.R
 import com.tecsup.grifo.movil.datos.ErrorCarga
+import com.tecsup.grifo.movil.datos.PanoramaRepository
 import com.tecsup.grifo.movil.datos.PreciosRepository
 import com.tecsup.grifo.movil.datos.Resultado
 import com.tecsup.grifo.movil.ui.componentes.textoDeError
@@ -28,6 +29,8 @@ import kotlinx.coroutines.launch
 class PreciosViewModel(
     private val precios: PreciosRepository,
     private val guardado: SavedStateHandle = SavedStateHandle(),
+    /** Las señales del mercado («Mercado hoy»); sin él no hay tarjeta. */
+    private val panorama: PanoramaRepository? = null,
     private val ahora: () -> Instant = Instant::now,
 ) : ViewModel() {
 
@@ -36,6 +39,8 @@ class PreciosViewModel(
 
     private var carga: Job? = null
     private var cargaDeHistorial: Job? = null
+    private var cargaDePropuestas: Job? = null
+    private var cargaDeMercado: Job? = null
 
     init {
         cargar(conPantallaDeCarga = true)
@@ -65,6 +70,7 @@ class PreciosViewModel(
         guardado[SEDE] = id
         _estado.update { it.copy(sedeId = id) }
         cargarHistorial()
+        cargarPropuestas()
     }
 
     fun elegirProducto(id: Int) {
@@ -169,6 +175,42 @@ class PreciosViewModel(
                     productos = productos, porEstacion = porEstacion, actualizadoEn = ahora())
             }
             cargarHistorial()
+            cargarPropuestas()
+            cargarMercado()
+        }
+    }
+
+    /**
+     * Los últimos cálculos de ms-precios de la sede elegida. Va aparte de la carga de precios: si falla (error, 404, 5xx,
+     * cuerpo ilegible) solo esa parte dice «Propuesta no disponible». Al recargar se conservan los de la misma sede.
+     */
+    private fun cargarPropuestas() {
+        val sede = _estado.value.codigoSedeActiva ?: return
+        cargaDePropuestas?.cancel()
+        cargaDePropuestas = viewModelScope.launch {
+            _estado.update {
+                if (it.propuestas?.sede == sede && it.propuestas.estado == EstadoDePropuesta.LISTA) it
+                else it.copy(propuestas = PropuestasDeSede(sede, EstadoDePropuesta.CARGANDO))
+            }
+            val nuevas = when (val r = precios.calculos(sede)) {
+                is Resultado.Exito -> PropuestasDeSede(sede, EstadoDePropuesta.LISTA, r.dato)
+                is Resultado.Fallo -> PropuestasDeSede(sede, EstadoDePropuesta.NO_DISPONIBLE)
+            }
+            // Una respuesta tardía de otra sede no pisa la elegida.
+            _estado.update { if (it.codigoSedeActiva != sede) it else it.copy(propuestas = nuevas) }
+        }
+    }
+
+    /** Las señales del día del panorama. No cancela una carga en curso; si falla o no hay señales, no hay tarjeta. */
+    private fun cargarMercado() {
+        val repositorio = panorama ?: return
+        if (cargaDeMercado?.isActive == true) return
+        cargaDeMercado = viewModelScope.launch {
+            val senales = when (val r = repositorio.panorama()) {
+                is Resultado.Exito -> r.dato.takeIf { it.disponible }?.senales?.filter { !it.tipo.isNullOrBlank() }?.takeIf { it.isNotEmpty() }
+                is Resultado.Fallo -> null
+            }
+            _estado.update { it.copy(mercado = senales) }
         }
     }
 

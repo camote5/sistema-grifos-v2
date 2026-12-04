@@ -1,5 +1,6 @@
 package com.tecsup.grifo.movil.datos.remoto
 
+import com.tecsup.grifo.movil.datos.remoto.dto.MesesDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeDiaDto
@@ -36,4 +37,11 @@ interface ReportesApi {
         @Query("hasta") hasta: String,
         @Query("estacionId") estacionId: Int?,
     ): List<PuntoDeSerieDto>
+
+    /**
+     * Ventas por mes y sede entre dos meses (AAAA-MM, hasta 24), con el total del rango de cada sede. Sin sede, todas.
+     * Ruta nueva del centro: mientras no exista responde 404 (o 403 por la regla «todo lo demás se niega»).
+     */
+    @GET("api/v1/reportes/meses")
+    suspend fun meses(@Query("desde") desde: String, @Query("hasta") hasta: String, @Query("sede") sede: String? = null): MesesDto?
 }

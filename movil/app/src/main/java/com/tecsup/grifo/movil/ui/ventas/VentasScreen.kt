@@ -68,6 +68,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -103,18 +107,41 @@ data class AccionesDeVentas(
 
 /** Pestaña Ventas: estadísticas por período (Hoy, Semana, Mes) y sede. «Hoy» se actualiza cada 10 s mientras se ve. */
 @Composable
-fun VentasScreen(viewModel: VentasViewModel, perfil: @Composable () -> Unit) {
+fun VentasScreen(
+    viewModel: VentasViewModel,
+    perfil: @Composable () -> Unit,
+    comparar: CompararViewModel? = null,
+    alPreguntarAPetroIA: (String) -> Unit = {},
+) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     ActualizarCada10Segundos(viewModel::refrescar)
     val acciones = remember(viewModel) {
         AccionesDeVentas(viewModel::elegirTipo, viewModel::anterior, viewModel::siguiente, viewModel::elegirSede, viewModel::actualizar)
     }
-    VentasContenido(estado, acciones, perfil)
+    // Período o Comparar: un estado de la pantalla, que sobrevive al giro.
+    var modoComparar by rememberSaveable { mutableStateOf(false) }
+    val estadoComparar = comparar?.estado?.collectAsStateWithLifecycle()?.value
+    val accionesComparar = remember(comparar) {
+        comparar?.let { c ->
+            AccionesDeComparar(c::elegirTipo, c::moverMesA, c::moverMesB, c::moverAnioA, c::moverAnioB, c::elegirRango,
+                c::elegirSedeDeAnios, c::reintentar, alPreguntarAPetroIA)
+        } ?: AccionesDeComparar()
+    }
+    LaunchedEffect(modoComparar) { if (modoComparar) comparar?.abrir() }
+    VentasContenido(estado, acciones, perfil, modoComparar, { modoComparar = it }, estadoComparar, accionesComparar)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @Composable () -> Unit) {
+fun VentasContenido(
+    estado: VentasUiState,
+    acciones: AccionesDeVentas,
+    perfil: @Composable () -> Unit,
+    modoComparar: Boolean = false,
+    alCambiarModo: (Boolean) -> Unit = {},
+    comparar: CompararUiState? = null,
+    accionesComparar: AccionesDeComparar = AccionesDeComparar(),
+) {
     val recursos = LocalContext.current.resources
     Column(Modifier.fillMaxSize()) {
         // Solo el título queda fijo: los selectores se desplazan con el contenido (en horizontal no sobraría pantalla).
@@ -130,7 +157,11 @@ fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @
         // los datos, así que no se recrea y se conservan el foco y la posición de TalkBack.
         PullToRefreshBox(isRefreshing = estado.actualizando, onRefresh = acciones.actualizar, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item(key = "selectores") { Selectores(estado, acciones) }
+                item(key = "selectores") { Selectores(estado, acciones, modoComparar && comparar != null, alCambiarModo.takeIf { comparar != null }, comparar, accionesComparar) }
+                if (modoComparar && comparar != null) {
+                    itemsDeComparar(comparar, accionesComparar)
+                    return@LazyColumn
+                }
                 when {
                     cargando -> item(key = "estado") { CargandoEnLista() }
                     sinDatos && errorSinDatos != null -> item(key = "estado") {
@@ -147,12 +178,23 @@ fun VentasContenido(estado: VentasUiState, acciones: AccionesDeVentas, perfil: @
 }
 
 @Composable
-private fun Selectores(estado: VentasUiState, acciones: AccionesDeVentas) {
+private fun Selectores(
+    estado: VentasUiState, acciones: AccionesDeVentas, modoComparar: Boolean, alCambiarModo: ((Boolean) -> Unit)?,
+    comparar: CompararUiState?, accionesComparar: AccionesDeComparar,
+) {
     val recursos = LocalContext.current.resources
     val sedes = estado.sedes
     val opcionesDeSede = listOf(stringResource(R.string.inicio_sede_todas)) + sedes.map { it.codigo }
     val tipos = listOf(stringResource(R.string.ventas_periodo_hoy), stringResource(R.string.ventas_periodo_semana), stringResource(R.string.ventas_periodo_mes))
     PanelDeSelectores {
+        if (alCambiarModo != null) {
+            SelectorSegmentado(listOf(stringResource(R.string.ventas_modo_periodo), stringResource(R.string.ventas_modo_comparar)),
+                if (modoComparar) 1 else 0, { alCambiarModo(it == 1) })
+        }
+        if (modoComparar && comparar != null) {
+            SelectoresDeComparar(comparar, accionesComparar)
+            return@PanelDeSelectores
+        }
         SelectorSegmentado(tipos, estado.tipo.ordinal, { acciones.elegirTipo(TipoDePeriodo.entries[it]) })
         NavegadorDePeriodo(Formato.rotulo(recursos, estado.rotulo), estado.puedeAvanzar, acciones.anterior, acciones.siguiente)
         if (sedes.isNotEmpty()) {
@@ -162,7 +204,7 @@ private fun Selectores(estado: VentasUiState, acciones: AccionesDeVentas) {
 }
 
 @Composable
-private fun NavegadorDePeriodo(rotulo: String, puedeAvanzar: Boolean, alAnterior: () -> Unit, alSiguiente: () -> Unit) {
+internal fun NavegadorDePeriodo(rotulo: String, puedeAvanzar: Boolean, alAnterior: () -> Unit, alSiguiente: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = alAnterior, modifier = Modifier.size(48.dp)) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.ventas_periodo_anterior), tint = Color.White)
@@ -214,6 +256,7 @@ private fun LazyListScope.itemsEnVivo(estado: VentasUiState, alReintentar: () ->
                 ), Modifier.padding(top = 14.dp))
             }
         }
+        itemsDeTarjetasPorSede(estado, recursos)
         item {
             TarjetaGrifo(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ventas_por_sede), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
@@ -267,10 +310,57 @@ private fun LazyListScope.itemsDePeriodo(estado: VentasUiState, alReintentar: ()
             return@run
         }
         item { TotalesDelPeriodo(totales, rotuloDeDatos, sede) }
+        itemsDeTarjetasPorSede(estado, recursos)
         item { VentasPorDiaCard(estado) }
         if (estado.combustible.isNotEmpty()) item { CombustibleCard(estado) }
         if (estado.mediosDePago.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_medio), estado.mediosDePago, Formato::medioDePago) }
         if (estado.comprobantes.isNotEmpty()) item { RepartoCard(stringResource(R.string.ventas_por_comprobante), estado.comprobantes, { Formato.comprobante(recursos, it) }) }
+    }
+}
+
+/**
+ * Con «Todas»: una tarjeta por sede con su total, ventas, ticket y variación frente al período anterior (de los reportes
+ * de cada sede). Si fallan, una línea; las demás cifras siguen.
+ */
+private fun LazyListScope.itemsDeTarjetasPorSede(estado: VentasUiState, recursos: Resources) {
+    if (estado.sedeId != null) return
+    val tarjetas = estado.tarjetasPorSede
+    if (tarjetas.isEmpty()) {
+        if (estado.errorPorSede != null) item(key = "sedes-error") {
+            Text(stringResource(R.string.ventas_tarjetas_error), color = TextoSecundario, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+    item(key = "sedes-titulo") {
+        Text(stringResource(R.string.ventas_tarjetas_sede, Formato.rotulo(recursos, estado.rotulo)), style = MaterialTheme.typography.titleMedium)
+    }
+    tarjetas.forEach { t -> item(key = "sede-${t.sedeId}") { TarjetaDeSedeCard(t, estado.periodo, estado.enVivo) } }
+}
+
+@Composable
+private fun TarjetaDeSedeCard(t: TarjetaDeSede, periodo: PeriodoDeVentas, enVivo: Boolean) {
+    TarjetaGrifo(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.nombre, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(Formato.soles(t.total), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+        }
+        val sufijo = stringResource(when {
+            enVivo -> R.string.indicador_vs_ayer
+            periodo is PeriodoDeVentas.Dia -> R.string.ventas_vs_dia
+            periodo is PeriodoDeVentas.Semana -> R.string.ventas_vs_semana
+            else -> R.string.ventas_vs_mes
+        })
+        when {
+            t.variacion != null -> Variacion(t.variacion, sufijo)
+            enVivo -> Text(stringResource(R.string.indicador_sin_dato_ayer), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
+            t.anteriorCompleto != null -> Text(stringResource(R.string.ventas_anterior_completo, Formato.soles(t.anteriorCompleto)),
+                color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
+            else -> Text(stringResource(R.string.ventas_sin_dato_anterior), color = TextoSecundario, style = MaterialTheme.typography.labelMedium)
+        }
+        CuadriculaDeDatos(listOf(
+            Triple(stringResource(R.string.ventas_tarjeta_ventas), t.ventas.toString(), null),
+            Triple(stringResource(R.string.indicador_ticket), t.ticketPromedio?.let { Formato.soles(it) } ?: "—", null),
+        ), Modifier.padding(top = 10.dp))
     }
 }
 
@@ -472,4 +562,27 @@ private fun VentasSemanaSinVentasPreview() {
 private fun VentasSemanaSinConexionPreview() {
     val base = ejemploDeSemana()
     GrifoTheme { VentasContenido(base.copy(periodo = base.periodo.anterior(), errorPeriodo = ErrorCarga.SIN_CONEXION), AccionesDeVentas(), {}) }
+}
+
+@Preview(showBackground = true, heightDp = 1100)
+@Composable
+private fun VentasCompararSedesPreview() {
+    val sedes = listOf(com.tecsup.grifo.movil.datos.remoto.dto.SedeDeMesesDto(1, "E01", "Estación principal"),
+        com.tecsup.grifo.movil.datos.remoto.dto.SedeDeMesesDto(2, "E02", "Sede Norte"))
+    val dto = com.tecsup.grifo.movil.datos.remoto.dto.MesesDto("2026-07", "2026-12", sedes, emptyList(), listOf(
+        com.tecsup.grifo.movil.datos.remoto.dto.TotalDeSedeDto(1, "E01", 1500, BigDecimal("180000.00"), BigDecimal("120.00")),
+        com.tecsup.grifo.movil.datos.remoto.dto.TotalDeSedeDto(2, "E02", 900, BigDecimal("98000.00"), BigDecimal("108.89"))))
+    val mes = java.time.YearMonth.of(2026, 12)
+    val comparar = CompararUiState(tipo = TipoDeComparacion.SEDES, mesActual = mes,
+        sedes = DatosDeSedes(6, mes.minusMonths(5), mes, dto))
+    GrifoTheme { VentasContenido(ejemplo(), AccionesDeVentas(), {}, modoComparar = true, comparar = comparar) }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VentasCompararNoDisponiblePreview() {
+    GrifoTheme {
+        VentasContenido(ejemplo(), AccionesDeVentas(), {}, modoComparar = true,
+            comparar = CompararUiState(mesActual = java.time.YearMonth.of(2026, 12), noDisponible = true))
+    }
 }

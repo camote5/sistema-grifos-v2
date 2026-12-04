@@ -3,7 +3,11 @@ package com.tecsup.grifo.movil.prueba
 import com.tecsup.grifo.movil.datos.remoto.ReportesApi
 import com.tecsup.grifo.movil.datos.remoto.dto.ComparacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.CombustibleDelReporteDto
+import com.tecsup.grifo.movil.datos.remoto.dto.MesDeSedeDto
+import com.tecsup.grifo.movil.datos.remoto.dto.MesesDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PeriodoInfoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.SedeDeMesesDto
+import com.tecsup.grifo.movil.datos.remoto.dto.TotalDeSedeDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDelReporteDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PuntoDeSerieDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ReporteDto
@@ -47,6 +51,16 @@ class ReportesApiFalsa : ReportesApi {
         return serie.invoke(desde, hasta, estacionId)
     }
 
+    /** Ventas por mes y sede (`reportes/meses`); cada consulta se guarda como "meses|2026-01|2026-12|null". */
+    var meses: (String, String, String?) -> MesesDto? = { d, h, _ -> MesesDto(d, h) }
+
+    override suspend fun meses(desde: String, hasta: String, sede: String?): MesesDto? {
+        val consulta = "meses|$desde|$hasta|$sede"
+        consultas += consulta
+        compuertas[consulta]?.await()
+        return meses.invoke(desde, hasta, sede)
+    }
+
     private suspend fun consultar(tipo: String, clave: String, estacionId: Int?): ReporteDto {
         val consulta = "$tipo|$clave|$estacionId"
         consultas += consulta
@@ -76,3 +90,13 @@ fun reporteDePrueba(
 
 fun puntoDeSerie(fecha: String, estacionId: Int, codigo: String, ventas: Long, total: String) =
     PuntoDeSerieDto(fecha, estacionId, codigo, ventas, BigDecimal(total), listOf(VolumenDto("GAL", BigDecimal("10.000"))))
+
+val SEDES_DE_PRUEBA = listOf(SedeDeMesesDto(1, "E01", "Estación principal"), SedeDeMesesDto(2, "E02", "Sede Norte"))
+
+/** Una fila de mes × sede de `reportes/meses`. */
+fun mesDeSede(mes: String, sedeId: Int, total: String, ventas: Long = 10, ticket: String? = null) =
+    MesDeSedeDto(mes, sedeId, if (sedeId == 1) "E01" else "E02", ventas, BigDecimal(total), ticket?.let { BigDecimal(it) },
+        listOf(VolumenDto("GAL", BigDecimal("100.0"))))
+
+fun totalDeSede(sedeId: Int, total: String, ventas: Long = 10, ticket: String? = null) =
+    TotalDeSedeDto(sedeId, if (sedeId == 1) "E01" else "E02", ventas, BigDecimal(total), ticket?.let { BigDecimal(it) })

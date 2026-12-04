@@ -1,5 +1,6 @@
 package com.tecsup.grifo.movil.datos.remoto
 
+import com.tecsup.grifo.movil.datos.remoto.dto.CalculoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaDto
@@ -34,4 +35,11 @@ interface ProductosApi {
      */
     @POST("precios/api/v1/precios/emergencia")
     suspend fun fijarPrecio(@Body peticion: PrecioDeEmergenciaRequest): PrecioDeEmergenciaDto
+
+    /**
+     * Los últimos cálculos de ms-precios de una sede (por código: E01), del más reciente al más antiguo (`ORDER BY id
+     * DESC`); limite entre 1 y 1000. Lectura para DUENO y ADMIN, por la entrada del centro.
+     */
+    @GET("precios/api/v1/calculos")
+    suspend fun calculos(@Query("sede") sede: String, @Query("limite") limite: Int): List<CalculoDto?>?
 }

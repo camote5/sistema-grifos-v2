@@ -74,3 +74,48 @@ elegida** (`POST /precios/api/v1/precios/emergencia`), con **motivo** obligatori
 aleja del actual, el diálogo sigue según lo que responda el servicio, igual al subir que al bajar: muestra el salto y
 pide «Sí, cambiar» (pasa del máximo configurado), o pide **escribir el precio otra vez** (25 % o más); «Corregir» vuelve
 a los datos. Un combustible sin `clave` del catálogo no se puede cambiar desde la app. Detalle en `backend.md` 4.17.
+
+## Estadística para decidir (04/12/26)
+
+La app deja de ser un panel genérico: le da al dueño lo que el administrador de una sede no ve (solo ve la suya), para
+comparar sedes y períodos y encontrar falencias.
+
+**Precios: vigente frente a lo que propone ms-precios.**
+
+- Cada combustible de la sede elegida muestra, bajo su precio vigente, el **último cálculo de ms-precios**: «Propuesto
+  S/ x.xx» con su estado (Publicado, Retenido, Forzado, Pendiente), el motivo si quedó retenido, «Costo de planta S/ … ·
+  lista …» (la lista de Petroperú de la que salió) y la diferencia vigente − propuesto («Cobra S/ 0.57 menos que lo
+  propuesto»); si son iguales, «✓ Coincide con lo propuesto». Es una resta de dos cifras del servidor (`BigDecimal`).
+- Datos: `GET /precios/api/v1/calculos?sede=E01&limite=60` (DUENO y ADMIN; la entrada del centro lo lleva a ms-precios).
+  La API los da del más reciente al más antiguo; por combustible se toma el de mayor `id`. El cruce es
+  `CalculoDto.producto` = `ProductoDto.clave` (clave del catálogo). Se piden al cargar y al cambiar de sede (una
+  respuesta tardía de otra sede se descarta). Sin cálculo, sin precio o sin clave: «Sin propuesta de ms-precios».
+- Si ms-precios no responde (error, 404, 5xx, cuerpo ilegible, sin red) los precios se ven igual y cada fila dice
+  «Propuesta no disponible». Nunca rompe la pantalla.
+- **Mercado hoy:** tarjeta arriba de Precios con Brent y WTI (US$ / barril) y el dólar de venta (S/), con su variación
+  en N días tal como la da `GET /api/v1/precios/panorama` (`senales`). Sin panorama, `disponible=false` o sin señales no
+  hay tarjeta.
+
+**Ventas: tarjetas por sede.** Con «Todas», bajo los totales del período (Hoy, Semana o Mes) va una tarjeta por sede con
+su total, ventas, ticket promedio y ▲ ▼ frente al período anterior (o «Período anterior completo» si sigue en curso),
+del reporte de cada sede (`GET /api/v1/reportes/{diario|semanal|mensual}?estacionId=`). En «Hoy» el total, las ventas y
+la variación (vs. ayer a esta hora) salen del resumen en vivo, igual que «Ventas por sede»; del reporte diario de cada
+sede solo el ticket. Si fallan los reportes, solo las tarjetas lo dicen.
+
+**Ventas → Comparar.** Arriba de Ventas, «Período | Comparar». Comparar tiene tres opciones:
+
+| Opción | Qué elige | Qué muestra | Llamadas |
+|---|---|---|---|
+| Meses | Dos meses (‹ ›, hasta el mes en curso; por defecto los dos últimos cerrados) | Por sede: total, ventas y ticket de cada mes y la variación % del primero al segundo | `GET /api/v1/reportes/meses?desde=M&hasta=M`, una por mes |
+| Años | Dos años y la sede de las barras | 12 barras por año de la sede elegida (una sola escala, el mejor mes con su cifra) y el total del año por sede con su variación | `desde=AAAA-01&hasta=AAAA-12`, una por año |
+| Sedes | Últimos 3, 6 o 12 meses (el mes en curso incluido) | Ranking por total con barras horizontales, ventas y ticket de cada sede, la que más y la que menos vendió, y «Preguntar a PetroIA» | `desde=hoy−(n−1) meses&hasta=mes en curso` |
+
+- **La app no suma dinero:** los totales de cada mes y de cada año por sede son los de la API (`meses`,
+  `totalesPorSede`); las variaciones son `(b − a) × 100 / a` con un decimal, y sin ventas en el primero no hay porcentaje
+  («sin ventas en …»). Por eso **no hay un total de «todas las sedes»** por mes o por año: cada sede va por separado.
+- «Preguntar a PetroIA» envía al chat «Compara las ventas de los últimos N meses de todas las sedes» (N, el rango
+  elegido; 6 por defecto) en la conversación compartida y abre la pestaña PetroIA.
+- `reportes/meses` es una ruta nueva del centro (contrato en `CompararViewModel`/`MesesDto`). Mientras no exista, el
+  centro responde 404 (o 403, porque su seguridad niega toda ruta que no conoce): la vista dice «Comparación no
+  disponible todavía» con «Reintentar». Otro error muestra su texto. Nada se pide hasta abrir Comparar; un pedido a la
+  vez, el último gana; lo elegido se guarda en el `SavedStateHandle`.

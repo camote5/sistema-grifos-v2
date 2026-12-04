@@ -67,6 +67,7 @@ import com.tecsup.grifo.movil.ui.precios.PreciosScreen
 import com.tecsup.grifo.movil.ui.precios.PreciosViewModel
 import com.tecsup.grifo.movil.ui.ventas.VentasScreen
 import com.tecsup.grifo.movil.ui.ventas.VentasViewModel
+import com.tecsup.grifo.movil.ui.ventas.CompararViewModel
 import com.tecsup.grifo.movil.ui.inicio.InicioScreen
 import com.tecsup.grifo.movil.ui.inicio.InicioViewModel
 import com.tecsup.grifo.movil.ui.petroia.PetroIAEnLasSecciones
@@ -132,14 +133,21 @@ fun GrifoNavHost(
                 }
                 composable<RutaVentas> { pantalla ->
                     val panel = resumenDelPanel(nav, pantalla)
+                    val conversacion = conversacionDelAsistente(nav, pantalla)
                     VentasScreen(
                         viewModel = viewModel(factory = fabricaConEstado { contenedor, guardado -> VentasViewModel(panel.resumen, contenedor.reportesRepository, guardado) }),
                         perfil = { Perfil(nav, pantalla) },
+                        comparar = viewModel(factory = fabricaConEstado { c, guardado -> CompararViewModel(c.reportesRepository, guardado) }),
+                        // La pregunta va a la conversación compartida (la misma del chat y la burbuja) y se abre PetroIA.
+                        alPreguntarAPetroIA = { pregunta ->
+                            conversacion.enviar(pregunta)
+                            irA(nav, Seccion.ASISTENTE)
+                        },
                     )
                 }
                 composable<RutaPrecios> { pantalla ->
                     PreciosScreen(
-                        viewModel = viewModel(factory = fabricaConEstado { c, guardado -> PreciosViewModel(c.preciosRepository, guardado) }),
+                        viewModel = viewModel(factory = fabricaConEstado { c, guardado -> PreciosViewModel(c.preciosRepository, guardado, c.panoramaRepository) }),
                         perfil = { Perfil(nav, pantalla) },
                     )
                 }
