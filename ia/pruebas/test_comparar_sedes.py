@@ -129,13 +129,13 @@ class CompararTests(ConCentro):
         por_sede = {f["sede"]: f for f in r.hechos["por_sede"]}
         e01 = por_sede["Estación principal (E01)"]
         self.assertEqual((e01["mejor_mes"], e01["total_del_mejor_mes"], e01["peor_mes"], e01["total_del_peor_mes"]),
-                         ("noviembre de 2026", "S/ 16,000.50", "junio de 2026", "S/ 10,000.00"))
+                         ("noviembre de 2026", "S/ 16,000.50", "agosto de 2026", "S/ 11,000.00"))
         e02 = por_sede["Sede Norte (E02)"]
         self.assertEqual((e02["mejor_mes"], e02["peor_mes"]), ("octubre de 2026", "julio de 2026"))
         bloque = r.bloques[1]
         self.assertEqual(bloque["titulo"], "Por sede")
         self.assertEqual(bloque["grupos"][0], {"titulo": "Estación principal (E01)", "renglones": [
-            "Mejor mes: noviembre de 2026 con S/ 16,000.50", "Peor mes: junio de 2026 con S/ 10,000.00"]})
+            "Mejor mes: noviembre de 2026 con S/ 16,000.50", "Peor mes: agosto de 2026 con S/ 11,000.00"]})
         self.assertEqual(bloque["nota"], "Sin contar diciembre de 2026, que va en curso.")
 
     def test_el_ultimo_mes_completo_frente_al_anterior_sube_y_baja(self):
@@ -189,7 +189,7 @@ class CompararTests(ConCentro):
             self.assertEqual(no_respaldados(texto_de(r.bloques), r.hechos), set())
 
     def test_ejemplo_de_plantilla(self):
-        r = self.comparar("compara E01 y E02 en los últimos 3 meses", ["E01", "E02"])
+        r = self.comparar("compara E01 y E02 en los últimos 4 meses", ["E01", "E02"])
         self.assertEqual(r.plantilla,
                          "Ventas por sede. De septiembre de 2026 a diciembre de 2026: 4 meses (diciembre de 2026 va en "
                          "curso). Ranking: 1. Estación principal (E01): S/ 81,000.50 en 700 ventas, ticket promedio "
@@ -203,10 +203,10 @@ class CompararTests(ConCentro):
                          "(E02): bajó S/ 500.00 (5.26 %), de S/ 9,500.00 a S/ 9,000.00.")
 
     def test_la_ruta_del_centro_recibe_desde_y_hasta(self):
-        casos = {"compara las sedes": ("2026-06", "2026-12"),           # 6 meses cerrados más el actual
+        casos = {"compara las sedes": ("2026-07", "2026-12"),           # 6 meses contando el actual, como la app
                  "¿qué sede vendió más este año?": ("2026-01", "2026-12"),
-                 "compara E01 y E02 en los últimos 3 meses": ("2026-09", "2026-12"),
-                 "ranking de sedes de los últimos doce meses": ("2025-12", "2026-12"),
+                 "compara E01 y E02 en los últimos 3 meses": ("2026-10", "2026-12"),
+                 "ranking de sedes de los últimos doce meses": ("2026-01", "2026-12"),
                  "ranking de sedes del año pasado": ("2025-01", "2025-12"),
                  "¿qué sede vendió más el mes pasado?": ("2026-11", "2026-11"),
                  "compara las sedes este mes": ("2026-12", "2026-12"),
@@ -219,9 +219,9 @@ class CompararTests(ConCentro):
 
     def test_el_rango_por_defecto_cruza_el_cambio_de_anio(self):
         self.assertEqual(herramientas.rango_de_meses("compara las sedes", date(2026, 2, 10)),
-                         (date(2025, 8, 1), date(2026, 2, 1)))
+                         (date(2025, 9, 1), date(2026, 2, 1)))
         self.assertEqual(herramientas.rango_de_meses("últimos 3 meses", date(2026, 1, 31)),
-                         (date(2025, 10, 1), date(2026, 1, 1)))
+                         (date(2025, 11, 1), date(2026, 1, 1)))
 
     def test_el_anio_pasado_compara_diciembre_con_noviembre(self):
         r = self.comparar("ranking de sedes del año pasado")
