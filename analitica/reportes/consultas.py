@@ -98,9 +98,11 @@ def _ventas(filtro) -> dict:
             WHERE v.estado = 'EMITIDA' AND k.tipo IN ('01', '03') AND k.estado <> 'RECHAZADO' AND""" + FILTRO_VENTA
                     + " GROUP BY k.tipo", filtro):
         por_comprobante[f["clave"]] = f["monto"]
+    # Como la API de la sede (Reporte.Ventas.ticketPromedio): total entre cantidad, a 2 decimales; None sin ventas.
+    ticket = (Decimal(fila["total"]) / fila["cantidad"]).quantize(CERO, rounding=ROUND_HALF_UP) if fila["cantidad"] else None
     return OrderedDict([("cantidad", fila["cantidad"]), ("anuladas", fila["anuladas"]), ("total", fila["total"]),
                         ("gravada", fila["gravada"]), ("igv", fila["igv"]), ("porMedioDePago", por_medio),
-                        ("porComprobante", por_comprobante)])
+                        ("porComprobante", por_comprobante), ("ticketPromedio", ticket)])
 
 
 def _comparacion(anterior: Periodo, estacion_id, ventas, combustible) -> dict:

@@ -916,7 +916,8 @@ credenciales y secretos de terminales, intentos de login, XML/CDR, documentos de
 
 **Reportes.** `GET /analitica/v1/reportes/{diario|semanal|mensual}` con los mismos parámetros y la
 misma respuesta que `/api/v1/reportes/*` de Spring, sin la sección `inventario` (stock teórico y
-merma son cálculos del negocio). Roles: ADMIN, DUENO y REPORTES; el token debe ser de un usuario
+merma son cálculos del negocio). `ventas.ticketPromedio` se calcula igual que en Spring (total entre cantidad, a 2
+decimales; nulo sin ventas; 04/12/26: faltaba y la app del dueño lo mostraba vacío). Roles: ADMIN, DUENO y REPORTES; el token debe ser de un usuario
 activo y sin ingreso pendiente. Un periodo mal escrito responde 422. Los reportes de Spring siguen
 hasta que la IA y React lean de la analítica.
 

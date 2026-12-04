@@ -53,6 +53,7 @@ class ReportesTests(SimpleTestCase):
         self.assertEqual(ventas["total"], 264.00)
         self.assertEqual(ventas["porMedioDePago"], {"EFECTIVO": 231.00, "TARJETA": 33.00, "BILLETERA": 0, "CREDITO": 0})
         self.assertEqual(ventas["porComprobante"], {"BOLETA": 198.00, "FACTURA": 66.00})
+        self.assertEqual(ventas["ticketPromedio"], 88.00)   # 264.00 / 3, como la API de la sede
         self.assertEqual(r["combustible"]["galones"], 16.000)
         productos = {p["codigo"]: p for p in r["combustible"]["porProducto"]}
         self.assertEqual(productos["V-G90"]["importe"], 264.00)
@@ -90,6 +91,7 @@ class ReportesTests(SimpleTestCase):
         self.assertEqual(self.pedir("mensual", mes=dia.strftime("%Y-%m")).json()["ventas"]["cantidad"], 3)
         ayer = self.pedir("diario", fecha=(dia - timedelta(days=1)).isoformat()).json()
         self.assertEqual((ayer["ventas"]["cantidad"], ayer["ventas"]["total"]), (0, 0))
+        self.assertIsNone(ayer["ventas"]["ticketPromedio"])   # sin ventas no hay ticket
         # Hoy contra ayer: ayer no hubo ventas, así que no hay variación.
         self.assertEqual(self.pedir("diario").json()["comparacion"]["periodoAnterior"],
                          (dia - timedelta(days=1)).isoformat())
