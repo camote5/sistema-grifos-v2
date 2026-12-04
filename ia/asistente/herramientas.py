@@ -1230,7 +1230,7 @@ def _etiqueta(codigo: str, de: dict[str, str]) -> str:
 NOMBRES_DE_MES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
                   "noviembre", "diciembre")
 MAXIMO_DE_MESES = 24          # lo que acepta GET /reportes/meses del centro
-MESES_CERRADOS_POR_DEFECTO = 6  # sin otro periodo: los últimos 6 meses cerrados más el actual
+MESES_POR_DEFECTO = 6  # sin otro periodo: los últimos 6 meses contando el actual, como «6 meses» en la app
 NO_DISPONIBLE_COMPARACION = ("La comparación de las sedes por mes todavía no está disponible en el centro. "
                              "Mientras tanto puedo decirte las ventas de una sede: nómbrala en la pregunta.")
 NUMERO_EN_PALABRAS = {"un": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
@@ -1255,9 +1255,9 @@ def _nombre_de_mes(texto: str) -> str:
 def rango_de_meses(pregunta: str, hoy: date | None = None) -> tuple[date, date]:
     """
     (primer mes, último mes) que pide la pregunta, como el día 1 de cada uno. Lo decide el código, con palabras:
-    «este año» es de enero al mes actual; «el año pasado», enero a diciembre de ese año; «los últimos N meses», los N
-    meses cerrados más el actual (como el rango por defecto, que son 6); «el mes pasado», solo ese; «este mes», solo el
-    actual. Sin nada de eso, los últimos 6 meses cerrados más el actual. Nunca más de 24 meses.
+    «este año» es de enero al mes actual; «el año pasado», enero a diciembre de ese año; «los últimos N meses», N meses
+    contando el actual (como «Últimos N meses» de la app); «el mes pasado», solo ese; «este mes», solo el actual. Sin
+    nada de eso, los últimos 6 meses contando el actual. Nunca más de 24 meses.
     """
     hoy = hoy or datetime.now(LIMA).date()
     actual = hoy.replace(day=1)
@@ -1266,7 +1266,8 @@ def rango_de_meses(pregunta: str, hoy: date | None = None) -> tuple[date, date]:
         crudo = ultimos.group(1)
         n = int(crudo) if crudo.isdigit() else NUMERO_EN_PALABRAS[crudo]
         if n >= 1:
-            return _mes_mas(actual, -min(n, MAXIMO_DE_MESES - 1)), actual
+            # N meses contando el actual: los mismos que «Últimos N meses» de la app del dueño
+            return _mes_mas(actual, -(min(n, MAXIMO_DE_MESES) - 1)), actual
     if ANIO_PASADO.search(texto):
         return date(actual.year - 1, 1, 1), date(actual.year - 1, 12, 1)
     if ULTIMO_MES.search(texto):
@@ -1275,7 +1276,7 @@ def rango_de_meses(pregunta: str, hoy: date | None = None) -> tuple[date, date]:
         return actual, actual
     if ESTE_ANIO.search(texto):
         return actual.replace(month=1), actual
-    return _mes_mas(actual, -MESES_CERRADOS_POR_DEFECTO), actual
+    return _mes_mas(actual, -(MESES_POR_DEFECTO - 1)), actual
 
 
 def _cambio(antes: Decimal, despues: Decimal) -> dict:

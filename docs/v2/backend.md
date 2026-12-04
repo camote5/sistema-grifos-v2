@@ -1423,8 +1423,8 @@ enum de la elección ni a las palabras clave): un administrador solo ve su sede.
   el token del dueño, aunque la pregunta nombre una sede. Responde `sedes`, `meses` (una fila por mes × sede, con ceros
   si no hubo ventas) y `totalesPorSede` (ventas, total y ticket promedio del rango). Máximo 24 meses.
 - **Rango, de las palabras de la pregunta** (`herramientas.rango_de_meses`; el periodo de la elección no aplica y va
-  como `hoy`): sin otro, **los últimos 6 meses cerrados más el actual**; «este año», de enero al mes actual; «el año
-  pasado», enero a diciembre de ese año; «los últimos N meses» (en cifras o en palabras), los N meses cerrados más el
+  como `hoy`): sin otro, **los últimos 6 meses contando el actual**; «este año», de enero al mes actual; «el año
+  pasado», enero a diciembre de ese año; «los últimos N meses» (en cifras o en palabras), N meses contando el
   actual, como el rango por defecto (nunca más de 24 en total); «el mes pasado», solo ese; «este mes», solo el actual.
 - **Sedes:** las que nombra la pregunta (código o nombre, como en el resto del centro); una sola va en `sede=`, varias
   se filtran de la respuesta. Sin nombrar ninguna, todas: la `sede` de la petición o del turno anterior no la recorta.
