@@ -42,6 +42,24 @@ data class DatosDePeriodo(
 
 enum class TipoDePeriodo { HOY, SEMANA, MES }
 
+/** El reporte del período de cada sede (por id), pedido con estacionId. Lleva su período: nunca se rotula con otro. */
+data class ReportesPorSede(val periodo: PeriodoDeVentas, val reportes: Map<Int, ReporteDto>)
+
+/**
+ * Una tarjeta por sede: total, ventas y ticket del período (de la API) y la variación frente al período anterior. Como
+ * en los totales, en un período en curso no hay flecha: se da lo vendido en el anterior completo.
+ */
+data class TarjetaDeSede(
+    val sedeId: Int,
+    val codigo: String,
+    val nombre: String,
+    val total: BigDecimal,
+    val ventas: Long,
+    val ticketPromedio: BigDecimal?,
+    val variacion: BigDecimal?,
+    val anteriorCompleto: BigDecimal?,
+)
+
 /** Las cifras del período que se muestran arriba: todas de la API. */
 data class TotalesVista(
     val periodo: PeriodoDeVentas,
@@ -94,6 +112,10 @@ data class VentasUiState(
     val datos: DatosDePeriodo? = null,
     val cargandoPeriodo: Boolean = false,
     val errorPeriodo: ErrorCarga? = null,
+    /** Los reportes de cada sede para las tarjetas por sede (solo con «Todas»). */
+    val porSede: ReportesPorSede? = null,
+    /** Falló la carga de las tarjetas por sede y no hay otras del mismo período. */
+    val errorPorSede: ErrorCarga? = null,
 ) {
     /** «Hoy»: las cifras salen del resumen en vivo; cualquier otro período sale de los reportes. */
     val enVivo: Boolean get() = periodo == PeriodoDeVentas.Dia(hoy)
@@ -213,6 +235,27 @@ data class VentasUiState(
     val cargandoOtroPeriodo: Boolean get() = cargandoPeriodo && fuente != null && datos?.periodo != periodo
 
     val sedes: List<SedeOpcion> get() = resumen?.detalle.orEmpty().map { SedeOpcion(it.estacionId, it.codigo) }
+
+    /** Una tarjeta por sede del período elegido, en el orden de las sedes; vacía con una sede elegida o mientras llegan. */
+    val tarjetasPorSede: List<TarjetaDeSede>
+        get() {
+            if (sedeId != null) return emptyList()
+            val datos = porSede?.takeIf { it.periodo == periodo }
+            // «Hoy» en vivo: total, ventas y variación (vs. ayer a esta hora) del resumen de cada 10 s, como la barra de
+            // «Ventas por sede»; del reporte diario de cada sede solo el ticket, que el resumen no trae.
+            if (enVivo) return resumen?.detalle.orEmpty().map { e ->
+                TarjetaDeSede(e.estacionId, e.codigo, e.nombre, e.hoy.total, e.hoy.ventas,
+                    datos?.reportes?.get(e.estacionId)?.ventas?.ticketPromedio, variacion = e.hoy.variacion, anteriorCompleto = null)
+            }
+            if (datos == null) return emptyList()
+            val enCurso = !periodo.hasta().isBefore(hoy)
+            return resumen?.detalle.orEmpty().mapNotNull { e ->
+                val r = datos.reportes[e.estacionId] ?: return@mapNotNull null
+                TarjetaDeSede(e.estacionId, e.codigo, e.nombre, r.ventas.total, r.ventas.cantidad, r.ventas.ticketPromedio,
+                    variacion = if (enCurso) null else r.comparacion.variacionTotal,
+                    anteriorCompleto = if (enCurso && r.comparacion.ventasAnterior > 0) r.comparacion.totalAnterior else null)
+            }
+        }
 
     private val sede get() = resumen?.detalle.orEmpty().firstOrNull { it.estacionId == sedeId }
 

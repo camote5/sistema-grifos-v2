@@ -142,7 +142,15 @@ private fun Cuerpo(
 ) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (selector != null) item(key = "selector") { selector() }
+        // «Mercado hoy» y el selector van en un solo elemento fijo arriba. La lista conserva su posición por la clave del
+        // primer elemento visible: si la tarjeta llegara después como un elemento nuevo encima del selector, quedaría
+        // fuera de la pantalla, por arriba (pasaba en el teléfono: el panorama llega después que los precios).
+        item(key = "cabecera") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                estado.mercado?.let { MercadoHoy(it) }
+                selector?.invoke()
+            }
+        }
         item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }
         val cambios = estado.movimientos?.cambios.orEmpty().asReversed().take(8)
@@ -177,6 +185,7 @@ private fun Vigentes(estado: PreciosUiState, codigoSede: String, alAbrirDialogo:
                         if (fila.origen == "ESTACION") Tono.EXITO else Tono.NEUTRO)
                 }
             }
+            PropuestaDeFila(estado.propuestasDeLaSede?.estado, estado.propuestaDe(fila))
         }
         val hora = estado.actualizadoEn?.let { Formato.horaMinuto(it) }
         if (hora != null) {
@@ -192,6 +201,99 @@ private fun Vigentes(estado: PreciosUiState, codigoSede: String, alAbrirDialogo:
         if (estado.cambioBloqueado) {
             Text(stringResource(R.string.precios_publica_ms), color = TextoSecundario, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+/**
+ * Lo último que calculó ms-precios para el combustible, frente al vigente: precio propuesto con su estado (y el motivo si
+ * quedó retenido), costo de planta y lista de Petroperú, y la diferencia. Si ms-precios no responde, una sola línea.
+ */
+@Composable
+private fun PropuestaDeFila(estado: EstadoDePropuesta?, propuesta: Propuesta?) {
+    val pequeno = MaterialTheme.typography.bodySmall
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        when {
+            estado == null || estado == EstadoDePropuesta.CARGANDO ->
+                Text(stringResource(R.string.precios_propuesta_cargando), color = TextoTenue, style = pequeno)
+            estado == EstadoDePropuesta.NO_DISPONIBLE ->
+                Text(stringResource(R.string.precios_propuesta_no_disponible), color = TextoTenue, style = pequeno)
+            propuesta == null -> Text(stringResource(R.string.precios_sin_propuesta), color = TextoTenue, style = pequeno)
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.precios_propuesto, Formato.soles(propuesta.precio)),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                    textoDeResultado(propuesta.resultado)?.let { (texto, tono) -> Pastilla(stringResource(texto), tono) }
+                }
+                if (propuesta.retenido && propuesta.motivo != null) {
+                    Text(stringResource(R.string.precios_propuesta_motivo, propuesta.motivo), color = Tono.AVISO.texto, style = pequeno)
+                }
+                if (propuesta.costo != null) {
+                    Text(if (propuesta.lista.isNullOrBlank()) stringResource(R.string.precios_propuesta_origen_sin_lista, Formato.soles(propuesta.costo))
+                        else stringResource(R.string.precios_propuesta_origen, Formato.soles(propuesta.costo), propuesta.lista),
+                        color = TextoSecundario, style = pequeno)
+                }
+                val diferencia = propuesta.diferencia
+                when {
+                    propuesta.coincide -> Text("✓ " + stringResource(R.string.precios_coincide), color = Tono.EXITO.texto, style = pequeno)
+                    diferencia.signum() > 0 -> Text("▲ " + stringResource(R.string.precios_diferencia_mas, Formato.soles(diferencia)),
+                        color = Tono.AVISO.texto, style = pequeno.copy(fontWeight = FontWeight.SemiBold))
+                    else -> Text("▼ " + stringResource(R.string.precios_diferencia_menos, Formato.soles(diferencia.abs())),
+                        color = Tono.BAJA.texto, style = pequeno.copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+        }
+    }
+}
+
+/** El estado del cálculo en texto y tono; null si la API manda uno que la app no conoce (no se inventa). */
+internal fun textoDeResultado(resultado: String?): Pair<Int, Tono>? = when (resultado) {
+    "PUBLICADO" -> R.string.precios_resultado_publicado to Tono.EXITO
+    "RETENIDO" -> R.string.precios_resultado_retenido to Tono.AVISO
+    "FORZADO" -> R.string.precios_resultado_forzado to Tono.ACCION
+    "PENDIENTE" -> R.string.precios_resultado_pendiente to Tono.NEUTRO
+    else -> null
+}
+
+/** El nombre de una señal del panorama; null si la app no la conoce (no se dibuja). */
+internal fun nombreDeSenal(tipo: String?): Int? = when (tipo) {
+    "BRENT" -> R.string.precios_mercado_brent
+    "WTI" -> R.string.precios_mercado_wti
+    "TC_VENTA" -> R.string.precios_mercado_dolar
+    else -> null
+}
+
+/** «Mercado hoy»: Brent, WTI y el dólar del panorama, con su variación tal como la da la API. */
+@Composable
+private fun MercadoHoy(senales: List<com.tecsup.grifo.movil.datos.remoto.dto.SenalDto>) {
+    val recursos = LocalContext.current.resources
+    val filas = senales.map { s ->
+        val nombre = recursos.getString(nombreDeSenal(s.tipo) ?: return@map null)
+        val valor = s.valor?.let {
+            if (s.unidad == "PEN") recursos.getString(R.string.precios_mercado_soles, it.toPlainString())
+            else recursos.getString(R.string.precios_mercado_barril, Formato.precio(it))
+        } ?: recursos.getString(R.string.precios_mercado_sin_dato)
+        Triple(nombre, valor, s)
+    }.filterNotNull()
+    if (filas.isEmpty()) return
+    val descripcion = filas.joinToString("; ") { (nombre, valor, s) ->
+        listOfNotNull(nombre, valor, s.variacionPct?.let { v -> (if (v.signum() >= 0) "+" else "−") + v.abs().toPlainString() + " %" +
+            (s.dias?.let { d -> " " + recursos.getString(R.string.precios_mercado_dias, d) } ?: "") }).joinToString(" ")
+    }
+    TarjetaGrifo(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = recursos.getString(R.string.precios_mercado_descripcion, descripcion) }) {
+        Text(stringResource(R.string.precios_mercado), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            filas.forEach { (nombre, valor, s) ->
+                Column(Modifier.weight(1f)) {
+                    Text(nombre, color = TextoTenue, style = MaterialTheme.typography.labelSmall)
+                    Text(valor, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
+                    if (s.variacionPct != null) {
+                        com.tecsup.grifo.movil.ui.componentes.Variacion(s.variacionPct,
+                            s.dias?.let { stringResource(R.string.precios_mercado_dias, it) }.orEmpty())
+                    }
+                    if (s.vigente == false) Text(stringResource(R.string.precios_mercado_vencido), color = TextoTenue, style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
 }
@@ -304,7 +406,11 @@ private fun UltimosCambios(producto: String, cambios: List<CambioDePrecio>) {
 }
 
 private fun ejemplo(): PreciosUiState {
-    val productos = listOf(ProductoDto(1, "REG", "Regular", null), ProductoDto(2, "PRE", "Premium", null), ProductoDto(3, "DB5", "Diésel B5", null))
+    val productos = listOf(ProductoDto(1, "REG", "Regular", null, clave = "GASOHOL_REGULAR"), ProductoDto(2, "PRE", "Premium", null, clave = "GASOHOL_PREMIUM"),
+        ProductoDto(3, "DB5", "Diésel B5", null, clave = "DIESEL_B5_S50"))
+    fun calculo(id: Long, producto: String, precio: String, resultado: String = "PUBLICADO", motivo: String? = null) =
+        com.tecsup.grifo.movil.datos.remoto.dto.CalculoDto(id, "E02", producto, "2026-118", BigDecimal("14.10"), BigDecimal(precio), resultado, motivo,
+            "2026-12-03T06:00:00-05:00", "2026-12-03T05:58:00-05:00")
     fun p(id: Int, cod: String, precio: String, origen: String = "ESTACION") =
         PrecioPorEstacionDto(id, cod, "Sede $cod", BigDecimal(precio), "2026-11-19T06:10:00-05:00", origen)
     val historial = listOf(
@@ -318,6 +424,11 @@ private fun ejemplo(): PreciosUiState {
         porEstacion = mapOf(1 to listOf(p(1, "E01", "17.33"), p(2, "E02", "17.33", "EMPRESA")),
             2 to listOf(p(1, "E01", "18.05"), p(2, "E02", "18.05")), 3 to listOf(p(1, "E01", "21.81"), p(2, "E02", "21.81", "EMPRESA"))),
         historial = historial, movimientos = movimientosDe(historial, Instant.parse("2026-11-25T20:00:00Z")),
+        propuestas = PropuestasDeSede("E02", EstadoDePropuesta.LISTA, listOf(calculo(3, "GASOHOL_REGULAR", "17.33"),
+            calculo(2, "GASOHOL_PREMIUM", "18.40", "RETENIDO", "Sube más que el máximo diario"), calculo(1, "DIESEL_B5_S50", "21.90"))),
+        mercado = listOf(com.tecsup.grifo.movil.datos.remoto.dto.SenalDto("BRENT", BigDecimal("72.10"), "USD", null, BigDecimal("4.2"), 3, true),
+            com.tecsup.grifo.movil.datos.remoto.dto.SenalDto("WTI", BigDecimal("68.35"), "USD", null, BigDecimal("3.1"), 3, true),
+            com.tecsup.grifo.movil.datos.remoto.dto.SenalDto("TC_VENTA", BigDecimal("3.751"), "PEN", null, BigDecimal("-0.3"), 7, true)),
     )
 }
 

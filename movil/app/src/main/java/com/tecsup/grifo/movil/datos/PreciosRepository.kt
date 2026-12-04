@@ -2,6 +2,8 @@ package com.tecsup.grifo.movil.datos
 
 import com.tecsup.grifo.movil.datos.local.AlmacenSesion
 import com.tecsup.grifo.movil.datos.remoto.ProductosApi
+import com.google.gson.JsonParseException
+import com.tecsup.grifo.movil.datos.remoto.dto.CalculoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioDeEmergenciaDto
@@ -34,4 +36,27 @@ class PreciosRepository(
         llamarApi(almacen, control) {
             api.fijarPrecio(PrecioDeEmergenciaRequest(sede, clave, precio, motivo, confirmado.takeIf { it }, precioRepetido))
         }
+
+    /**
+     * Los últimos cálculos de ms-precios de una sede (por su código), del más reciente al más antiguo. Un cuerpo
+     * ilegible o vacío es un Fallo como cualquier otro: la pantalla dice «Propuesta no disponible» y sigue.
+     */
+    suspend fun calculos(sede: String, limite: Int = LIMITE_DE_CALCULOS): Resultado<List<CalculoDto>> = try {
+        when (val r = llamarApi(almacen, control) { api.calculos(sede, limite) }) {
+            is Resultado.Exito -> Resultado.Exito(r.dato.orEmpty().filterNotNull())
+            is Resultado.Fallo -> r
+        }
+    } catch (error: JsonParseException) {
+        Resultado.Fallo(ErrorCarga.DESCONOCIDO)
+    } catch (error: IllegalStateException) {
+        // Gson lanza IllegalStateException si llega un objeto donde se esperaba una lista.
+        Resultado.Fallo(ErrorCarga.DESCONOCIDO)
+    } catch (error: NullPointerException) {
+        Resultado.Fallo(ErrorCarga.DESCONOCIDO)
+    }
+
+    companion object {
+        /** Basta para cubrir varias listas de Petroperú de todos los combustibles de una sede. */
+        const val LIMITE_DE_CALCULOS = 60
+    }
 }

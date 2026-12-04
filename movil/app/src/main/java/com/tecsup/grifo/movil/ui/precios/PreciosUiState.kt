@@ -2,6 +2,8 @@ package com.tecsup.grifo.movil.ui.precios
 
 import androidx.annotation.StringRes
 import com.tecsup.grifo.movil.datos.ErrorCarga
+import com.tecsup.grifo.movil.datos.remoto.dto.CalculoDto
+import com.tecsup.grifo.movil.datos.remoto.dto.SenalDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.ProductoDto
@@ -12,7 +14,52 @@ import java.time.Instant
 import java.time.OffsetDateTime
 
 /** El precio que cobra una sede por un combustible. origen: ESTACION (propio, de ms-precios) o EMPRESA. */
-data class PrecioVigente(val productoId: Int, val producto: String, val precio: BigDecimal, val vigenteDesde: String?, val origen: String)
+data class PrecioVigente(val productoId: Int, val producto: String, val precio: BigDecimal, val vigenteDesde: String?, val origen: String,
+    /** La clave del catálogo (GASOHOL_REGULAR…): con ella se busca lo que propone ms-precios. */
+    val clave: String? = null)
+
+/** En qué van los cálculos de ms-precios de la sede elegida. NO_DISPONIBLE: error, 404 o 5xx; Precios sigue igual. */
+enum class EstadoDePropuesta { CARGANDO, LISTA, NO_DISPONIBLE }
+
+/** Los últimos cálculos de ms-precios de una sede (por su código), del más reciente al más antiguo. */
+data class PropuestasDeSede(val sede: String, val estado: EstadoDePropuesta, val calculos: List<CalculoDto> = emptyList()) {
+    /** El cálculo más reciente de cada combustible (clave del catálogo). */
+    val ultimos: Map<String, CalculoDto> get() = ultimoCalculoPorProducto(calculos)
+}
+
+/**
+ * Lo que propone ms-precios frente al precio vigente. diferencia = vigente − propuesto: una resta de dos cifras del
+ * servidor (positiva: la sede cobra más de lo propuesto). costo es el costo de planta de la lista de Petroperú.
+ */
+data class Propuesta(
+    val precio: BigDecimal,
+    val resultado: String?,
+    val motivo: String?,
+    val costo: BigDecimal?,
+    val lista: String?,
+    val creadoEn: String?,
+    val diferencia: BigDecimal,
+) {
+    /** compareTo y no equals: 17.3 y 17.30 son el mismo precio. */
+    val coincide: Boolean get() = diferencia.signum() == 0
+    val retenido: Boolean get() = resultado == "RETENIDO"
+}
+
+/** El cálculo más reciente de cada combustible: el de mayor id (la API ya los da así, pero no se depende del orden). */
+fun ultimoCalculoPorProducto(calculos: List<CalculoDto>): Map<String, CalculoDto> =
+    calculos.withIndex()
+        .filter { !it.value.producto.isNullOrBlank() }
+        .sortedWith(compareByDescending<IndexedValue<CalculoDto>> { it.value.id ?: Long.MIN_VALUE }.thenBy { it.index })
+        .map { it.value }
+        .distinctBy { it.producto }
+        .associateBy { it.producto!! }
+
+/** La propuesta frente al vigente; null si no hay cálculo o si el cálculo no llegó a tener precio (sin costo en la lista). */
+fun propuestaPara(vigente: BigDecimal, calculo: CalculoDto?): Propuesta? {
+    val precio = calculo?.precio ?: return null
+    return Propuesta(precio, calculo.resultado, calculo.motivo?.takeIf { it.isNotBlank() }, calculo.costo, calculo.lista,
+        calculo.creadoEn, vigente.subtract(precio))
+}
 
 /** Un cambio de precio: de anterior a nuevo en ese instante. Las diferencias salen de dos precios consecutivos de la API. */
 data class CambioDePrecio(val instante: OffsetDateTime, val anterior: BigDecimal, val nuevo: BigDecimal) {
@@ -113,6 +160,10 @@ data class PreciosUiState(
     val historialDeEmpresa: Boolean = false,
     /** dd/mm desde cuando la sede cobra su propio precio, si la API no da el precio anterior para mostrar el cambio. */
     val precioPropioDesde: String? = null,
+    /** Los cálculos de ms-precios de la sede elegida; null antes de pedirlos. */
+    val propuestas: PropuestasDeSede? = null,
+    /** Las señales del mercado del panorama (Brent, WTI, dólar); null si el panorama no está disponible: no hay tarjeta. */
+    val mercado: List<SenalDto>? = null,
 ) {
     val sedes: List<SedeOpcion>
         get() = porEstacion.values.flatten().distinctBy { it.estacionId }.map { SedeOpcion(it.estacionId, it.estacionCodigo) }
@@ -123,8 +174,20 @@ data class PreciosUiState(
     val vigentes: List<PrecioVigente>
         get() = productos.mapNotNull { p ->
             porEstacion[p.id]?.firstOrNull { it.estacionId == sedeActiva }
-                ?.let { PrecioVigente(p.id, p.nombre, it.precio, it.vigenteDesde, it.origen) }
+                ?.let { PrecioVigente(p.id, p.nombre, it.precio, it.vigenteDesde, it.origen, p.clave) }
         }
+
+    /** El código de la sede elegida (E01), con el que se piden los cálculos de ms-precios. */
+    val codigoSedeActiva: String? get() = sedes.firstOrNull { it.id == sedeActiva }?.codigo
+
+    /** Los cálculos que corresponden a la sede elegida; null mientras llegan los de otra. */
+    val propuestasDeLaSede: PropuestasDeSede? get() = propuestas?.takeIf { it.sede == codigoSedeActiva }
+
+    /** Lo que propone ms-precios para un combustible de la sede elegida; null si no hay propuesta. */
+    fun propuestaDe(fila: PrecioVigente): Propuesta? {
+        val p = propuestasDeLaSede?.takeIf { it.estado == EstadoDePropuesta.LISTA } ?: return null
+        return propuestaPara(fila.precio, fila.clave?.let { p.ultimos[it] })
+    }
 
     val productoDelGrafico: ProductoDto? get() = productos.firstOrNull { it.id == productoGraficoId } ?: productos.firstOrNull()
 }

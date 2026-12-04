@@ -3,6 +3,7 @@ package com.tecsup.grifo.movil.prueba
 import com.tecsup.grifo.movil.datos.remoto.EstacionesApi
 import com.tecsup.grifo.movil.datos.remoto.ProductosApi
 import com.tecsup.grifo.movil.datos.remoto.dto.BloqueoRequest
+import com.tecsup.grifo.movil.datos.remoto.dto.CalculoDto
 import com.tecsup.grifo.movil.datos.remoto.dto.EstacionDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioHistorialDto
 import com.tecsup.grifo.movil.datos.remoto.dto.PrecioPorEstacionDto
@@ -39,7 +40,22 @@ class ProductosApiFalsa : ProductosApi {
         compuerta?.await()
         return precio(peticion)
     }
+
+    /** Los cálculos de ms-precios por sede; cada consulta se guarda como "E01|60". */
+    var calculos: (String, Int) -> List<CalculoDto?>? = { _, _ -> emptyList() }
+    val consultasDeCalculos = mutableListOf<String>()
+
+    override suspend fun calculos(sede: String, limite: Int): List<CalculoDto?>? {
+        consultasDeCalculos += "$sede|$limite"
+        return calculos.invoke(sede, limite)
+    }
 }
+
+/** Un cálculo de ms-precios para una sede y un combustible (clave del catálogo). */
+fun calculoDePrueba(id: Long, sede: String, producto: String, precio: String?, resultado: String = "PUBLICADO",
+    motivo: String? = null, costo: String? = "14.10", lista: String? = "2026-118") =
+    CalculoDto(id, sede, producto, lista, costo?.let { BigDecimal(it) }, precio?.let { BigDecimal(it) }, resultado, motivo,
+        "2026-12-03T06:00:00-05:00", "2026-12-03T05:58:00-05:00")
 
 /** Bloqueo de estaciones simulado. */
 class EstacionesApiFalsa : EstacionesApi {

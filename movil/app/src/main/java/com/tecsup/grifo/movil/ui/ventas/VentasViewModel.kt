@@ -40,11 +40,17 @@ class VentasViewModel(
     val estado: StateFlow<VentasUiState> = _estado.asStateFlow()
 
     private var trabajo: Job? = null
+    private var trabajoPorSede: Job? = null
     private var ultimoIntento: Instant? = null
 
     init {
         viewModelScope.launch {
-            resumen.estado.collect { r -> _estado.update { it.copy(cargando = r.cargando, resumen = r.resumen, error = r.error) } }
+            resumen.estado.collect { r ->
+                val sinSedes = _estado.value.sedes.isEmpty()
+                _estado.update { it.copy(cargando = r.cargando, resumen = r.resumen, error = r.error) }
+                // Las tarjetas por sede necesitan saber qué sedes hay: si llegan ahora, se piden.
+                if (sinSedes && _estado.value.sedes.isNotEmpty()) cargarPorSede()
+            }
         }
         refrescarResumen()
         cargar()
@@ -148,7 +154,33 @@ class VentasViewModel(
             }
         }
         trabajo = nuevo
+        cargarPorSede()
         return nuevo
+    }
+
+    /**
+     * Con «Todas», el reporte del período de cada sede (con su estacionId) para las tarjetas por sede. Va aparte: si
+     * falla, solo las tarjetas lo dicen. Un pedido a la vez; una respuesta de otro período se descarta.
+     */
+    private fun cargarPorSede() {
+        val elegido = _estado.value
+        val periodo = elegido.periodo
+        val sedes = elegido.sedes
+        if (elegido.sedeId != null || sedes.isEmpty()) return
+        trabajoPorSede?.cancel()
+        trabajoPorSede = viewModelScope.launch {
+            val respuestas = coroutineScope { sedes.map { s -> async { s.id to reportes.reporte(periodo, s.id) } }.map { it.await() } }
+            if (_estado.value.periodo != periodo) return@launch
+            val fallo = respuestas.firstNotNullOfOrNull { (it.second as? Resultado.Fallo)?.error }
+            _estado.update {
+                when {
+                    fallo == null -> it.copy(errorPorSede = null, porSede = ReportesPorSede(periodo,
+                        respuestas.associate { (id, r) -> id to (r as Resultado.Exito).dato }))
+                    it.porSede?.periodo == periodo -> it
+                    else -> it.copy(errorPorSede = fallo)
+                }
+            }
+        }
     }
 
     private companion object {
