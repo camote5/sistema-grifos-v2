@@ -43,6 +43,7 @@ const CONSULTAS_DEL_ASISTENTE: Record<string, string> = {
   ventas_operador: 'ventas del operador',
   sesiones_operador: 'sesiones del operador',
   terminales: 'terminales',
+  comparar_sedes: 'comparación de sedes',
   envios_sunat: 'envíos a SUNAT',
   cajas: 'cajas',
 };

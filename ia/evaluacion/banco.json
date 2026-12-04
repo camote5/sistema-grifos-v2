@@ -746,5 +746,33 @@
   "rol": "ADMIN",
   "herramienta": "terminales",
   "periodo": "hoy"
+ },
+ {
+  "pregunta": "Compara las ventas de los últimos meses de todas las sedes",
+  "rol": "DUENO",
+  "centro": true,
+  "herramienta": "comparar_sedes",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "¿Qué sede vendió más este año?",
+  "rol": "DUENO",
+  "centro": true,
+  "herramienta": "comparar_sedes",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "Compara E01 y E02 en los últimos 3 meses",
+  "rol": "DUENO",
+  "centro": true,
+  "herramienta": "comparar_sedes",
+  "periodo": "hoy"
+ },
+ {
+  "pregunta": "ranking de sedes por ventas",
+  "rol": "DUENO",
+  "centro": true,
+  "herramienta": "comparar_sedes",
+  "periodo": "hoy"
  }
 ]

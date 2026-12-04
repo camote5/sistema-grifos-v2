@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import config, conversacion, proveedores, retrospectiva
-from .herramientas import HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, herramientas_de
+from .herramientas import (HERRAMIENTAS, HERRAMIENTAS_COMPROBANTE, HERRAMIENTAS_ELEMENTO, PERIODOS, en_el_centro,
+                           herramientas_de)
 
 PROMPTS = Path(__file__).parent / "prompts"
 # Lo que se puede elegir sin consultar nada: charlar (4.12, «conversación») o decir que eso no se responde.
@@ -28,9 +29,15 @@ ESQUEMA_ELECCION = {
 
 
 def esquema_de_eleccion(rol: str) -> dict:
-    """El dueño solo elige ventas, tanques o merma; el administrador también las consultas del personal."""
+    """
+    El dueño elige entre las consultas comunes y, en el centro, también la comparación de las sedes; el administrador,
+    además, las consultas del personal. Una consulta que el rol no tiene no entra al enum.
+    """
     if rol != "ADMIN":
-        return ESQUEMA_ELECCION
+        if not en_el_centro():
+            return ESQUEMA_ELECCION
+        herramienta = {"type": "string", "enum": [*herramientas_de(rol), *SIN_DATOS]}
+        return ESQUEMA_ELECCION | {"properties": ESQUEMA_ELECCION["properties"] | {"herramienta": herramienta}}
     propiedades = ESQUEMA_ELECCION["properties"] | {
         "herramienta": {"type": "string", "enum": [*herramientas_de("ADMIN"), *SIN_DATOS]},
         "periodo": {"type": "string", "enum": list(PERIODOS)},
@@ -84,6 +91,8 @@ def elegir(pregunta: str, rol: str = "DUENO", historial: list[dict] | None = Non
     sistema = (PROMPTS / "elegir.md").read_text(encoding="utf-8")
     if rol == "ADMIN":
         sistema += "\n" + (PROMPTS / "elegir_admin.md").read_text(encoding="utf-8")
+    elif "comparar_sedes" in esquema["properties"]["herramienta"]["enum"]:
+        sistema += "\n" + (PROMPTS / "elegir_centro.md").read_text(encoding="utf-8")
     usuario = pregunta
     if historial:
         sistema += "\n" + (PROMPTS / "elegir_seguimiento.md").read_text(encoding="utf-8")
@@ -150,6 +159,34 @@ TERMINALES = re.compile(
     r"|\bqui[eé]n(?:es)?\s+(?:est[aá]n?\s+)?(?:trabaj\w+|atiend\w+|atend\w+|despach\w+)\s+(?:ahora|ahorita|en\s+este\s+momento)"
     r"|\bqui[eé]n(?:es)?\s+est[aá]n?\s+(?:trabajando|atendiendo|despachando|en\s+(?:la|las|una)\s+(?:terminal(?:es)?|islas?|playa))"
     r"(?!\s+(?:de\s+)?ma[ñn]ana)")
+
+
+# Comparar las sedes (4.22), solo para el dueño en el centro: «compara las sedes», «¿qué sede vendió más?», «ranking de
+# sedes», «compara E01 y E02» (dos códigos de IA_SEDES). «Compara con el mes pasado», de una sola sede, sigue siendo de
+# ventas: hace falta hablar de sedes en plural, de «qué sede» o nombrar dos.
+COMPARAR_SEDES = re.compile(
+    r"\bcompar\w*\b.*\b(?:sedes|grifos|estaciones|locales|sucursales)\b"
+    r"|\b(?:sedes|grifos|estaciones|locales|sucursales)\b.*\bcompar\w*"
+    r"|\b(?:qu[eé]|cu[aá]l|cu[aá]les)\s+(?:sedes?|grifos?|estaci[oó]n|estaciones|locale?s?|sucursal(?:es)?)\b"
+    r".*\b(?:m[aá]s|menos|mejor|peor)\b"
+    r"|\branking\b.*\b(?:sedes|grifos|estaciones|locales)\b|\b(?:sedes?|grifos?|estaci[oó]n|estaciones)\s+(?:que\s+)?(?:m[aá]s|menos)\s+(?:vend|factur|recaud)"
+    r"|\b(?:todas\s+las\s+sedes|cada\s+sede)\b.*\b(?:meses|a[ñn]o|mes\s+a\s+mes|por\s+mes)\b"
+    r"|\b(?:meses|a[ñn]o|mes\s+a\s+mes|por\s+mes)\b.*\b(?:todas\s+las\s+sedes|cada\s+sede)\b")
+
+
+# Comparar sedes es de ventas: «compara los precios de las sedes» o «¿qué sede tiene más merma?» siguen con su consulta.
+DE_OTRO_TEMA = re.compile(r"precio|merma|p[eé]rdid|fuga|robo|hurto|evapora|stock|tanque|nivel|capacidad|\bcajas?\b|cuadr"
+                          r"|arqueo|sunat|comprobante|boleta|manguera|surtidor|\bislas?\b|pron[oó]stic|petroper")
+
+
+def _compara_sedes(texto: str, rol: str) -> bool:
+    if "comparar_sedes" not in herramientas_de(rol) or DE_OTRO_TEMA.search(texto):
+        return False
+    if COMPARAR_SEDES.search(texto):
+        return True
+    # «compara E01 y E02»: dos códigos de sede en una pregunta de comparar o de quién vendió más.
+    codigos = [c for c in config.SEDES if re.search(rf"\b{re.escape(c.lower())}\b", texto)]
+    return len(codigos) >= 2 and bool(re.search(r"compar|\bvs\b|frente|m[aá]s|menos|vend|venta", texto))
 
 
 def _de_quiebre(periodo: str, rol: str) -> dict:
@@ -220,6 +257,9 @@ def _por_palabras(pregunta: str, rol: str = "DUENO") -> dict:
     if (QUIEBRE.search(texto) and DE_COMBUSTIBLE.search(texto) and not EN_PASADO.search(texto)
             and not COMPROBANTE.search(texto) and not SUNAT.search(texto)):
         return _de_quiebre(periodo, rol)
+    # El rango de meses lo saca la consulta de la pregunta: el periodo de la elección no aplica.
+    if _compara_sedes(texto, rol):
+        return {"herramienta": "comparar_sedes", "periodo": "hoy", "fecha": None, "por": "palabras"}
     # Las cajas van antes que el personal: «faltantes al cerrar su caja» no es una pregunta de faltas.
     if DE_CAJAS.search(texto) and not NO_ES_DE_CAJAS.search(texto):
         eleccion = {"herramienta": "cajas", "periodo": "mes" if periodo == "quincena" else periodo, "fecha": None,

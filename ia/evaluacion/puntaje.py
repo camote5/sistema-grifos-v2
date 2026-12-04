@@ -5,8 +5,11 @@ modelo: recibe la función que elige, así se prueba sin red y sirve para compar
 import json
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
+from asistente import config
 from asistente.herramientas import PERIODOS, herramientas_de
 
 BANCO = Path(__file__).parent / "banco.json"
@@ -25,16 +28,33 @@ def cargar_banco(ruta: Path = BANCO) -> list[dict]:
             raise ValueError(f"caso {numero}: falta la pregunta")
         if caso.get("rol") not in ROLES:
             raise ValueError(f"caso {numero}: el rol debe ser DUENO o ADMIN")
-        if caso.get("herramienta") not in {*herramientas_de(caso["rol"]), *SIN_DATOS}:
+        # «centro»: el caso es del asistente del centro, donde el dueño tiene además comparar_sedes.
+        consultas = herramientas_de(caso["rol"], centro=bool(caso.get("centro")))
+        if caso.get("herramienta") not in {*consultas, *SIN_DATOS}:
             raise ValueError(f"caso {numero}: {caso.get('herramienta')} no es una consulta de {caso['rol']}")
         if caso.get("periodo") not in PERIODOS:
             raise ValueError(f"caso {numero}: periodo desconocido {caso.get('periodo')}")
         # Un caso de seguimiento trae los turnos anteriores, como los reenvía el cliente: solo consultas con datos.
         for turno in caso.get("historial", []):
-            if not isinstance(turno.get("pregunta"), str) or turno.get("herramienta") not in herramientas_de(caso["rol"]) \
+            if not isinstance(turno.get("pregunta"), str) or turno.get("herramienta") not in consultas \
                     or turno.get("periodo") not in PERIODOS:
                 raise ValueError(f"caso {numero}: un turno del historial no es de una consulta de {caso['rol']}")
     return casos
+
+
+# Las sedes de un centro de prueba, para los casos marcados «centro» si quien evalúa no corre como el centro.
+SEDES_DE_PRUEBA = {"E01": "http://e01.invalid", "E02": "http://e02.invalid", "E03": "http://e03.invalid"}
+
+
+@contextmanager
+def _como_el_centro(caso: dict):
+    """Un caso «centro» se elige como en el asistente del centro; los demás, con la configuración de siempre."""
+    if not caso.get("centro") or (config.SEDES and config.CENTRO_URL):
+        yield
+        return
+    with patch.object(config, "SEDES", config.SEDES or SEDES_DE_PRUEBA), \
+            patch.object(config, "CENTRO_URL", config.CENTRO_URL or "http://centro.invalid"):
+        yield
 
 
 def calificar(casos: list[dict], elegir: Callable[..., dict]) -> dict:
@@ -57,8 +77,9 @@ def calificar(casos: list[dict], elegir: Callable[..., dict]) -> dict:
             resultado["retrospectiva"]["total"] += 1
         inicio = time.perf_counter()
         try:
-            eleccion = (elegir(caso["pregunta"], caso["rol"], caso["historial"]) if caso.get("historial")
-                        else elegir(caso["pregunta"], caso["rol"]))
+            with _como_el_centro(caso):
+                eleccion = (elegir(caso["pregunta"], caso["rol"], caso["historial"]) if caso.get("historial")
+                            else elegir(caso["pregunta"], caso["rol"]))
             obtenida = eleccion.get("herramienta")
         except Exception as error:  # un modelo que falla es un fallo del caso, no de la corrida
             eleccion, obtenida = {}, f"error: {error}"

@@ -1411,8 +1411,39 @@ puede ver en esa sede, en vivo, así que necesita que la sede esté en línea. E
 
 **Límites.** Los reportes del centro van unos segundos por detrás de cada sede y, tras un corte, hasta que la sede se
 ponga al día. El stock y la merma siguen sin estar en la analítica (los da la API de cada sede; el stock de cada
-tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez, salvo los precios y el quiebre de
-stock, que responden de toda la empresa (4.12).
+tanque sí está en `analitica.tanque` del centro). El asistente del centro responde de una sede a la vez, salvo los precios, el quiebre de
+stock (4.12) y la comparación de las sedes (abajo), que responden de toda la empresa.
+
+**Consulta `comparar_sedes`: las ventas de las sedes por mes (04/12/26).** Solo para el **DUEÑO** y solo en el
+asistente del **centro** (`IA_SEDES` e `IA_CENTRO_URL` definidos): «compara las ventas de los últimos meses de todas las
+sedes», «¿qué sede vendió más este año?», «compara E01 y E02 en los últimos 3 meses». En una sede no existe (no entra al
+enum de la elección ni a las palabras clave): un administrador solo ve su sede.
+- **Fuente:** `GET {IA_CENTRO_URL}/api/v1/reportes/meses?desde=AAAA-MM&hasta=AAAA-MM[&sede=CODIGO]` de `ms-central`, con
+  el token del dueño, aunque la pregunta nombre una sede. Responde `sedes`, `meses` (una fila por mes × sede, con ceros
+  si no hubo ventas) y `totalesPorSede` (ventas, total y ticket promedio del rango). Máximo 24 meses.
+- **Rango, de las palabras de la pregunta** (`herramientas.rango_de_meses`; el periodo de la elección no aplica y va
+  como `hoy`): sin otro, **los últimos 6 meses cerrados más el actual**; «este año», de enero al mes actual; «el año
+  pasado», enero a diciembre de ese año; «los últimos N meses» (en cifras o en palabras), los N meses cerrados más el
+  actual, como el rango por defecto (nunca más de 24 en total); «el mes pasado», solo ese; «este mes», solo el actual.
+- **Sedes:** las que nombra la pregunta (código o nombre, como en el resto del centro); una sola va en `sede=`, varias
+  se filtran de la respuesta. Sin nombrar ninguna, todas: la `sede` de la petición o del turno anterior no la recorta.
+  Solo si nombra una la respuesta se presenta como de esa sede.
+- **Qué responde** (plantilla en código; el modelo puede redactar y toda cifra pasa por `verificacion.py`): bloque
+  «Ranking del periodo» (cada sede por el total del rango, con sus ventas y su ticket promedio; la que más y la que
+  menos vendió, con la diferencia en soles y en %), «Por sede» (el mejor y el peor mes, **sin contar el mes en curso**,
+  que va a medias) y «Último mes frente al anterior» (el último mes completo del rango frente al anterior, por sede: subió
+  o bajó cuánto y en %). Los totales, las ventas y el ticket los da la API: **el asistente no suma dinero**; solo resta y
+  saca el porcentaje entre dos cifras de la API, con `Decimal`, y las deja en los hechos. Contra cero no hay porcentaje
+  («la que menos vendió no tuvo ventas», «el mes anterior no tuvo ventas»). Con un solo mes no hay comparación mensual.
+- **Si el centro no tiene la ruta** (404, o 403 por su `denyAll` mientras no se habilite; quien pregunta ya se comprobó
+  que es el dueño), o está caído: «La comparación de las sedes por mes todavía no está disponible en el centro…», sin
+  error. Un 401 se propaga.
+- **Sin modelo, las palabras clave** (`modelo.COMPARAR_SEDES`): «compar…» con «sedes» (o grifos, estaciones) en plural,
+  «¿qué/cuál sede … más/menos/mejor/peor?», «ranking de sedes», dos códigos de `IA_SEDES` con «compara/vende/más», o
+  «todas las sedes / cada sede» con «meses/año». Va después del quiebre de stock y antes de todo lo demás. «Compara con el
+  mes pasado», de una sede, no la elige. Al modelo se le ofrece con `prompts/elegir_centro.md`, solo en ese caso.
+- **Después** se sugieren las ventas de hoy, los precios y cuándo se acaba cada combustible. En el banco de evaluación
+  sus casos llevan `"centro": true` y se califican como en el centro.
 
 ### 4.23 La puerta del dueño: su app contra el centro (fase 6)
 **Qué es (26/11/26).** La app del dueño hablaba con la API de **una** sede. Ahora apunta al **centro**, que le ofrece
