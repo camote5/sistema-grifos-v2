@@ -13,6 +13,7 @@ import com.tecsup.grifo.movil.prueba.ProductosApiFalsa
 import com.tecsup.grifo.movil.prueba.ReglaDispatcherPrincipal
 import com.tecsup.grifo.movil.prueba.calculoDePrueba
 import com.tecsup.grifo.movil.prueba.errorHttp
+import com.tecsup.grifo.movil.prueba.panoramaDeJson
 import com.tecsup.grifo.movil.prueba.panoramaDePrueba
 import com.tecsup.grifo.movil.prueba.precioDeEstacion
 import java.io.IOException
@@ -151,5 +152,26 @@ class PropuestaDePreciosTest {
         assertNotNull(textoDeResultado("FORZADO"))
         assertNotNull(textoDeResultado("PENDIENTE"))
         assertNull(textoDeResultado("OTRO"))
+    }
+
+    /** El panorama tal como lo respondió el centro de la demo el 04/12/26 (señales del teléfono del supervisor). */
+    @Test
+    fun elPanoramaRealDelCentroDaLasTresSenalesDeMercadoHoy() {
+        panoramaApi.respuesta = {
+            panoramaDeJson("""{"disponible":true,"consultadoEn":"2026-12-04T08:30:00-05:00","desactualizado":false,
+                "senales":[{"tipo":"BRENT","valor":90.56,"unidad":"USD","fechaDato":"2026-12-04T08:21:26-05:00","variacionPct":-1.4,"dias":3,"vigente":true},
+                {"tipo":"WTI","valor":86.10,"unidad":"USD","fechaDato":"2026-12-04T08:21:26-05:00","variacionPct":-1.1,"dias":3,"vigente":true},
+                {"tipo":"TC_VENTA","valor":3.477,"unidad":"PEN","fechaDato":"2026-12-04T08:00:00-05:00","variacionPct":0.2,"dias":7,"vigente":true}],
+                "pronostico":null,"alertas":[]}""")
+        }
+        val mercado = estado().mercado!!
+        assertEquals(listOf("BRENT", "WTI", "TC_VENTA"), mercado.map { it.tipo })
+        assertEquals(BigDecimal("90.56"), mercado[0].valor)
+        assertEquals(BigDecimal("3.477"), mercado[2].valor)
+        // La tarjeta conoce los tres tipos: ninguno se descarta al dibujarla.
+        assertTrue(mercado.all { nombreDeSenal(it.tipo) != null })
+        assertNull(nombreDeSenal("OTRO"))
+        // Llega después que los precios, que ya se ven.
+        assertEquals(3, estado().vigentes.size)
     }
 }

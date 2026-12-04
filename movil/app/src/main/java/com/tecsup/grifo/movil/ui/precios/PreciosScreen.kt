@@ -142,8 +142,15 @@ private fun Cuerpo(
 ) {
     val codigoSede = estado.sedes.firstOrNull { it.id == estado.sedeActiva }?.codigo.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = EspacioDeLaBurbuja), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        estado.mercado?.let { senales -> item(key = "mercado") { MercadoHoy(senales) } }
-        if (selector != null) item(key = "selector") { selector() }
+        // «Mercado hoy» y el selector van en un solo elemento fijo arriba. La lista conserva su posición por la clave del
+        // primer elemento visible: si la tarjeta llegara después como un elemento nuevo encima del selector, quedaría
+        // fuera de la pantalla, por arriba (pasaba en el teléfono: el panorama llega después que los precios).
+        item(key = "cabecera") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                estado.mercado?.let { MercadoHoy(it) }
+                selector?.invoke()
+            }
+        }
         item { Vigentes(estado, codigoSede, alAbrirDialogo, alReintentar) }
         item { Movimientos(estado, codigoSede, alElegirProducto, alReintentarHistorial) }
         val cambios = estado.movimientos?.cambios.orEmpty().asReversed().take(8)
@@ -248,17 +255,20 @@ internal fun textoDeResultado(resultado: String?): Pair<Int, Tono>? = when (resu
     else -> null
 }
 
+/** El nombre de una señal del panorama; null si la app no la conoce (no se dibuja). */
+internal fun nombreDeSenal(tipo: String?): Int? = when (tipo) {
+    "BRENT" -> R.string.precios_mercado_brent
+    "WTI" -> R.string.precios_mercado_wti
+    "TC_VENTA" -> R.string.precios_mercado_dolar
+    else -> null
+}
+
 /** «Mercado hoy»: Brent, WTI y el dólar del panorama, con su variación tal como la da la API. */
 @Composable
 private fun MercadoHoy(senales: List<com.tecsup.grifo.movil.datos.remoto.dto.SenalDto>) {
     val recursos = LocalContext.current.resources
     val filas = senales.map { s ->
-        val nombre = recursos.getString(when (s.tipo) {
-            "BRENT" -> R.string.precios_mercado_brent
-            "WTI" -> R.string.precios_mercado_wti
-            "TC_VENTA" -> R.string.precios_mercado_dolar
-            else -> 0
-        }.takeIf { it != 0 } ?: return@map null)
+        val nombre = recursos.getString(nombreDeSenal(s.tipo) ?: return@map null)
         val valor = s.valor?.let {
             if (s.unidad == "PEN") recursos.getString(R.string.precios_mercado_soles, it.toPlainString())
             else recursos.getString(R.string.precios_mercado_barril, Formato.precio(it))
