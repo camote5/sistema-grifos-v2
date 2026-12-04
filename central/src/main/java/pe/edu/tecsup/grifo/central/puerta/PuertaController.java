@@ -25,9 +25,11 @@ import tools.jackson.databind.JsonNode;
 public class PuertaController {
 
     private final PuertaDelDueno puerta;
+    private final VentasPorMes ventasPorMes;
 
-    public PuertaController(PuertaDelDueno puerta) {
+    public PuertaController(PuertaDelDueno puerta, VentasPorMes ventasPorMes) {
         this.puerta = puerta;
+        this.ventasPorMes = ventasPorMes;
     }
 
     @GetMapping("/api/v1/monitoreo/resumen")
@@ -56,6 +58,13 @@ public class PuertaController {
     public JsonNode serie(@RequestParam(required = false) String desde, @RequestParam(required = false) String hasta,
             @RequestParam(required = false) Integer estacionId) {
         return puerta.serie(desde, hasta, estacionId);
+    }
+
+    /** Ventas por mes y sede, con una fila por cada mes y sede del rango (hasta 24 meses), para comparar. */
+    @GetMapping("/api/v1/reportes/meses")
+    public VentasPorMes.Respuesta meses(@RequestParam String desde, @RequestParam String hasta,
+            @RequestParam(required = false) String sede) {
+        return ventasPorMes.meses(desde, hasta, sede);
     }
 
     @GetMapping("/api/v1/productos")
