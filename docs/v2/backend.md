@@ -1427,6 +1427,7 @@ stock, que responden de toda la empresa (4.12).
 | `POST /api/v1/estaciones/{id}/bloqueo` | `ms-central` | Deja la orden (4.20) **y además** lo intenta en el acto en la sede |
 | `GET /api/v1/reportes/diario`, `semanal`, `mensual` | La analítica del centro (4.22) | El modelo consolidado |
 | `GET /api/v1/reportes/serie`, `serie/dias` | `ms-central` | El modelo consolidado (hasta 92 días; el día es el de Lima) |
+| `GET /api/v1/reportes/meses?desde=AAAA-MM&hasta=AAAA-MM[&sede=E01]` | `ms-central` | El modelo consolidado (04/12/26): ventas vigentes por mes de Lima y sede, para comparar. Una fila por **cada** mes × sede del rango (con ceros si no hubo ventas; `ticketPromedio` nulo), ordenada por mes y código; `ventas`, `total` (2 decimales), `ticketPromedio` (total / ventas, HALF_UP) y `volumenes` por unidad. Trae además `sedes` (todas las registradas, o la pedida) y `totalesPorSede`. Hasta 24 meses, entre 2000 y 2100; falta un mes, 400; mes mal escrito o fuera de esos años, `desde` > `hasta` o más de 24 meses, 422; sede inexistente, 404 |
 | `GET /api/v1/productos` | `ms-central` | Los combustibles del catálogo que alguna sede vende; su `id` es el número de su código (`002` → 2) |
 | `GET /api/v1/productos/{id}/precios-por-estacion` | `ms-central` | El precio vigente en cada sede, pedido a cada una |
 | `PUT /api/v1/productos/{id}/precio` | `ms-central` | 409: los precios los publica `ms-precios` |
@@ -2187,7 +2188,7 @@ Todos bajo `/api/v1`, con token `Authorization: Bearer`. Errores en formato RFC 
 | Comprobantes | `GET /comprobantes` (también por partes: `limite` y `antesDe`, igual que ventas; `numero` no pagina), `GET /comprobantes/{id}`, `POST /comprobantes/{id}/nota-credito`, `POST /comprobantes/{id}/reintentar` |
 | Clientes | `GET/POST /clientes` (el `GET` por partes con `limite` y `antesDe`, por razón social; `q` filtra en la base), `GET/PUT /clientes/{id}`, `GET /clientes/documento/{numero}` (autocompletar) |
 | Despachos | `GET /despachos`, `GET /despachos/{id}` (se crean solo al vender) |
-| Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional; `/reportes/serie?desde=&hasta=` (ventas por día y estación, hasta 92 días) y `/reportes/serie/dias` (por día, todas las estaciones) |
+| Reportes | `GET /reportes/diario?fecha=`, `/semanal?semana=2026-W43`, `/mensual?mes=2026-10`, todos con `estacionId` opcional; `/reportes/serie?desde=&hasta=` (ventas por día y estación, hasta 92 días) y `/reportes/serie/dias` (por día, todas las estaciones); solo en el centro, `/reportes/meses?desde=AAAA-MM&hasta=AAAA-MM` (por mes y sede, hasta 24 meses, 4.23) |
 | Monitoreo | `GET /monitoreo/resumen`, `GET /monitoreo/estaciones`, `GET /monitoreo/estaciones/{id}` |
 | IA | `POST /analisis-ia` (cuenta REPORTES), `GET /analisis-ia`, `GET /analisis-ia/{id}` |
 

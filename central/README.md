@@ -60,8 +60,10 @@ ordenes:[{id, tipo, motivo, creadaPor}]}`. Solo crece: los campos desconocidos s
 `ms-central` responde también las rutas que la app del dueño ya usaba contra una sede (`/api/v1/monitoreo/…`,
 `/api/v1/estaciones/{id}/bloqueo`, `/api/v1/reportes/serie…`, `/api/v1/productos…`), reuniendo todas las sedes: la
 app solo cambia de dirección. Lo que es en vivo se le pide a cada sede con el token del dueño
-(`GRIFO_CENTRAL_CELDAS=E01=http://…,E02=…`); si una no responde, se muestra lo último que sincronizó. Detalle y
-tabla de rutas: sección 4.23 del backend.
+(`GRIFO_CENTRAL_CELDAS=E01=http://…,E02=…`); si una no responde, se muestra lo último que sincronizó. Además, solo
+en el centro, `GET /api/v1/reportes/meses?desde=AAAA-MM&hasta=AAAA-MM[&sede=E01]` da las ventas por mes y sede del
+consolidado para comparar (hasta 24 meses, con ceros donde no hubo ventas). Detalle y tabla de rutas: sección 4.23
+del backend.
 
 ## Modelo consolidado
 
